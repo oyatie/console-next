@@ -2,6 +2,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #[path = "fixtures/ops_recovery.rs"]
 mod fixture;
+#[path = "ops_recovery/without_a_passkey.rs"]
+mod without_a_passkey;
 use console_kernel_core::OrgId;
 use console_platform_provisioning::{
     BootstrapCredentialStore, OpsRecoveryCommand as C, OpsRecoveryState, ProvisioningError,

@@ -33,7 +33,14 @@
   .list :is(th, td):is(:nth-child(1), :nth-child(4)) { display: none; }
 }
 .consoleFilters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
-.consoleTable { min-width: 0; }
+.consoleTable { display: flex; flex-direction: column; min-width: 0; }
+/* The bar for the ticked rows lies at their lower edge. Above them it moved every row down with the first tick, and the
+   second press took another paper. In the markup it stays before them, two keys from the boxes and not sixty rows. */
+.consoleTable { --bar-h: calc(var(--control-h) + var(--space-3) * 2 + 1px); }
+.consoleTable > [data-sticky] { order: 1; box-sizing: border-box; min-height: var(--bar-h); }
+.consoleTable:has(> [data-sticky]) [data-id], .consoleTable:has(> [data-sticky]) [data-id] :is(a, input) { scroll-margin-block-end: calc(var(--bar-h) + var(--space-3)); }
+/* Its place under the last row is kept while it is away: a list at its end stays where it is. */
+@media (min-width: 768px) { .consoleTable[data-selectable]:not(:has(> [data-sticky]))::after { content: ""; flex: none; block-size: var(--bar-h); } }
 .consoleTitle { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .consoleRoute { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .consolePhoneMeta { display: none; }
@@ -62,3 +69,4 @@
 
 /* Holds the bulk bar's buttons for focus without a box of its own. */
 .bulkActions { display: contents; }
+.bulkActions[data-empty] > * { visibility: hidden; }

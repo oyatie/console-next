@@ -100,6 +100,7 @@ export const enEntityRecord = {
   "entityRecord.state.depts": "Departments",
   "entityRecord.state.todos": "{count, number} to-dos · {first}",
   "entityRecord.todo.noCert": "Enter the certificate",
+  "entityRecord.todo.certPart": "Fill in the rest of the certificate",
   "entityRecord.todo.confirm": "Confirm what was entered",
   "entityRecord.todo.workplace": "Add the first workplace",
   "entityRecord.hf.vat_unit_mode": "VAT filing unit",

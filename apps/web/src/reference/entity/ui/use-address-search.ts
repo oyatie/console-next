@@ -17,8 +17,8 @@ function useSettled(value: string, ms: number) {
 /**
  * Road-name address search through the server (which holds the key and talks to juso.go.kr). The juso service
  * refuses keywords under two characters, so shorter input asks nothing. Unavailable (no key, an expired key, the
- * service down, or our request failing) turns the field into manual entry.
- * features/entity/ui/use-ref.ts keeps its own copy until that lane switches to this one.
+ * service down, or our request failing) turns the field into manual entry. Until the text as typed is answered the
+ * search is `loading`: the hits still shown belong to the letters before, and Enter must not take one of them.
  */
 export function useAddressSearch() {
   const [query, setQuery] = useState("");
@@ -32,5 +32,5 @@ export function useAddressSearch() {
     const juso = v.verified ? items.find((h) => h.bd_mgt_sn === v.key) : undefined;
     return juso ? { ...v, juso } : v;
   };
-  return { query, setQuery, hits, problem, loading: r.isFetching, withCodes };
+  return { query, setQuery, hits, problem, loading: r.isFetching || q !== query.trim(), withCodes };
 }

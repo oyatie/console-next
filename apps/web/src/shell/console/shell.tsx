@@ -169,22 +169,7 @@ function ConsoleLayout({
     }));
   }, [labeledTabs, workspaceTabs.activeId, platform, titlePending, currentTitle]);
 
-  useKeys(
-    platform
-      ? {}
-      : {
-          "shell.search": () => {
-            const mainEl = document.getElementById("main");
-            const inPageFind = mainEl?.querySelector<HTMLInputElement>('[data-list-find] input, input[type="search"]');
-            if (inPageFind && inPageFind.offsetParent !== null) {
-              inPageFind.focus();
-              inPageFind.select();
-              return;
-            }
-            onSearch();
-          },
-        },
-  );
+  useKeys(platform ? {} : { "shell.search": onSearch });
 
   const rawName = (effectiveProfile?.display_name?.trim() || claims?.name?.trim()) ?? "";
   const shortName = personName(
@@ -294,9 +279,7 @@ function ConsoleLayout({
           </>
         )}
 
-        <ConsoleLiveNotices active={noticesActive} />
-
-        {children}
+        <ConsoleLiveNotices active={noticesActive} opening={routing}>{children}</ConsoleLiveNotices>
 
         {!isPhone ? (
           <div className={s.statusArea}>

@@ -111,7 +111,14 @@ test("over 60 with a pension base, the people picked together get one answer", a
   await expect(page.getByText(t("payrollRun.pension.applied"))).toHaveCount(1);
   await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: t("payrollRun.pension.continue", { amount: "285,000" }), exact: true }).click();
-  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectAfter60", { count: 2 }), exact: true }).click();
+  // The first tick moves no question: a press on its way to one person would answer for another, and it asks nothing first.
+  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectAfter60", { count: 2 }), exact: true });
+  await expect(everyone).toBeVisible();
+  const top = () => page.getByRole("button", { name: t("payrollRun.pension.continue", { amount: "304,000" }), exact: true }).evaluate(button => button.getBoundingClientRect().y);
+  const seen = await top();
+  await expect(page.getByRole("button", { name: t("payrollRun.pension.stopSelected", { count: 0 }), exact: true })).toBeDisabled();
+  await everyone.check();
+  expect(await top()).toBe(seen);
   await page.getByRole("button", { name: t("payrollRun.pension.stopSelected", { count: 2 }), exact: true }).click();
   await expect(page.getByText(t("payrollRun.exceptions.empty"))).toBeVisible();
   expect(sent).toEqual([{ employee_ids: ["b"], wished: true }, { employee_ids: ["a", "c"], wished: false }]);

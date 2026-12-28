@@ -141,7 +141,7 @@ There is one look and one size. No prop changes either, apart from the width a l
 
 | Part | Look |
 |---|---|
-| Box | `flex: 1`, `min-height: 0`, `max-height: 100%`, `overflow: auto`, `overscroll-behavior: contain`. It scrolls down only inside a parent that bounds its height. |
+| Box | `flex: 1`, `min-height: 0`, `max-height: 100%`, `overflow: auto`, `overscroll-behavior-x: contain`. It scrolls down only inside a parent that bounds its height. |
 | Table | As wide as its content and at least as wide as the box. 13 px text (`--text-sm`), tabular numbers. |
 | Head cells | Stick to the top of the box. `--surface` fill, a 1 px `--border` line below, 4 px padding top and bottom (`--space-1`), 8 px at the sides (`--space-2`), `--fw-medium`, `--steel`. |
 | Lead column | The first two stick to the left; a third and later ones scroll with the days: see the sticky side columns below. `--surface` fill, aligned left, 8 px side padding, one line, `--fw-body`. |
@@ -620,13 +620,9 @@ uses touch: `e2e` was searched for `hasTouch`, `tap(`, `touchscreen` and `isMobi
 | `cell` | yes | `(r: R, day: number) => ReactNode` |  |  |
 | `days` | yes | `readonly DayColumn[]` |  |  |
 | `describe` | yes | `(r: R, day: number) => string` |  | The cell's text for screen readers (value, marks, draft state). |
-| `editing` | yes | `{ value: string; cell: Cell; } \| null` |  | The open editor and the cell it belongs to: it is drawn only there, whatever has moved since. |
 | `label` | yes | `string` |  |  |
 | `lead` | yes | `readonly SideColumn<R>[]` |  |  |
 | `look` | yes | `(r: R, day: number) => CellLook` |  |  |
-| `onCommit` | yes | `(then: "down" \| "right" \| "stay") => void` |  | Commit the open editor; the grid then moves `then`. |
-| `onEdit` | yes | `(value: string \| null) => void` |  | Closed: a typed character opens the editor on it, "" (Enter, F2, a double-click) on what the cell holds. Open: its new text; null cancels. |
-| `onKey` | yes | `(e: KeyboardEvent<Element>) => boolean` |  | The feature's keys first (⌘D, ⌘↵, =, Delete, P …), also those on a link or a button in a cell; true when handled. |
 | `onRange` | yes | `(range: Range) => void` |  | The new selection. Never a commit: the grid commits the open editor itself before a person moves the selection, and its own collapse (the people under a range changed) leaves the editor and what is being typed alone. |
 | `range` | yes | `Range \| null` |  | By row and column key; null (or a corner not shown) selects nothing. |
 | `rowKey` | yes | `(r: R) => string` |  |  |
@@ -634,10 +630,16 @@ uses touch: `e2e` was searched for `hasTouch`, `tap(`, `touchscreen` and `isMobi
 | `tail` | yes | `readonly SideColumn<R>[]` |  |  |
 | `total` | yes | `number` |  | Rows matching the scope on the server (aria-rowcount), loaded or not. |
 | `activeRowId` | no | `string` |  | Active/selected employee row key highlighted with the selected row bar. |
+| `editing` | no | `{ value: string; cell: Cell; } \| null` |  | The open editor and the cell it belongs to: it is drawn only there, whatever has moved since. |
 | `footerRows` | no | `readonly GridFooterRow[]` |  | Optional summary rows rendered inside tfoot beneath the grid body. |
 | `groupOf` | no | `(r: R) => string` |  | A row group's head is drawn above the first row of each group. |
-| `tableRef` | no | `RefObject<HTMLTableElement \| null>` |  | The grid's table, for a caller that must tell the grid itself having the focus from a control in it. |
+| `keysRef` | no | `Ref<HTMLElement>` |  | What has the grid's own keys while no editor is open, for a caller that gives it the focus or must tell it from a control in a cell. |
+| `onCommit` | no | `(then: "down" \| "right" \| "stay") => void` |  | Commit the open editor; the grid then moves `then`. |
+| `onEdit` | no | `(value: string \| null) => void` |  | Absent, the grid is only read. Closed: a typed character opens the editor on it, "" (Enter, F2, a double-click) on what the cell holds. Open: its new text; null cancels. |
+| `onKey` | no | `(e: KeyboardEvent<Element>, own: boolean) => boolean` |  | The feature's keys first (⌘D, ⌘↵, =, Delete, P …); true when handled. `own` is false on a link or a button in a cell. |
 | `tailGroupHeader` | no | `ReactNode` |  | Optional group header above the tail columns, at the end of the first head row; the tail headers move to a second row (2-row thead). |
+| `tone` | no | `(r: R, day: number) => "holiday" \| "rest" \| undefined` |  | The cell's own background where people differ on a day; without it, its column's. |
+| `wideDays` | no | `boolean` |  | Some day of the period holds more than four characters: every day column is drawn wider, whether that day is drawn or not. |
 
 <!-- /ds:props -->
 
@@ -660,8 +662,9 @@ Two descriptions say more than the code does. `groupOf` draws a rule above the f
 | `--control-border` | `--rules` |
 | `--control-selected` | `background` |
 | `--danger-bg` | `background` |
-| `--danger-solid` | `border`, `outline` |
+| `--danger-solid` | `border`, `outline`, `outline-color` |
 | `--danger-tx` | `border`, `color` |
+| `--day-w` | `max-width`, `min-width`, `width` |
 | `--faint` | `color` |
 | `--font-mono` | `font-family` |
 | `--fw-body` | `font-weight` |
@@ -680,7 +683,7 @@ Two descriptions say more than the code does. `groupOf` draws a rule above the f
 | `--space-1` | `padding` |
 | `--space-1-5` | `padding` |
 | `--space-2` | `padding` |
-| `--space-5` | `padding-inline-start` |
+| `--space-5` | `max-width`, `padding-inline-start` |
 | `--space-half` | `padding` |
 | `--steel` | `color` |
 | `--surface` | `background` |

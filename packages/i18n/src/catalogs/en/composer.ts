@@ -18,9 +18,9 @@ export const enComposer = {
   "composer.unit.units": "departments",
   "composer.dismiss": "Close",
   "composer.saveDraft": "Save draft",
-  "composer.signoffs": "Confirm every statement before recording",
+  "composer.signoffs": "Statements",
   "composer.signoffs.missing": "Confirm every statement",
-  "composer.missing": "Check {count, number} items",
+  "composer.missing": "Still needed: {fields}",
   "composer.action.orgCreate": "department creation",
   "composer.action.orgRename": "department renaming",
   "composer.action.orgMove": "department move",
@@ -81,5 +81,6 @@ export const enComposer = {
   "composer.receipt.copy": "Copy receipt number",
   "composer.receipt.copied": "Receipt number copied",
   "composer.unsaved": "Unsaved changes · press again to close",
+  "composer.held": "You can leave once the outcome is known",
   "composer.reason": "Reason to {verb}",
 } as const;

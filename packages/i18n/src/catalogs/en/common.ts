@@ -54,6 +54,7 @@ export const enCommon = {
   "common.failed.code.rehire_requires_exited": "Only an exited employee can be rehired. Check the current status in personnel history.",
   "common.failed.code.session_renewal_unreachable": "Your changes were not saved because the connection failed. Try again when connected.",
   "common.failed.code.change_request_closed": "This request has already been decided or withdrawn. Check its current status in the request list.",
+  "common.failed.code.outcome_required": "Enter the action summary. A record is confirmed as legitimate only with one.",
   "common.failed.code.snooze_past": "Choose a day after today.",
   "common.failed.code.snooze_past_legal_due": "This item has a legal deadline. Choose a day before it.",
   "common.failed.code.snooze_not_allowed": "Someone is waiting on this decision, so it cannot be snoozed.",

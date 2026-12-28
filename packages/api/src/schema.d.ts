@@ -2184,7 +2184,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Append an idempotent post-close amendment */
+        /**
+         * Append an idempotent post-close amendment
+         * @deprecated
+         */
         post: operations["amendAttendanceClose"];
         delete?: never;
         options?: never;
@@ -2199,7 +2202,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Crews of the caller's workplace with members on a date */
+        /** Crews of the caller's workplace with their members on a date and those who join later */
         get: operations["listAttendanceCrews"];
         put?: never;
         /** Add a crew to a workplace */
@@ -2236,7 +2239,7 @@ export interface paths {
         };
         /**
          * One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
+         * @description Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
          */
         get: operations["readAttendanceDayBoard"];
         put?: never;
@@ -2499,11 +2502,28 @@ export interface paths {
         };
         /**
          * The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
-         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
+         * @description Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
          */
         get: operations["readAttendanceMonthGrid"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/attendance/overtime-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve the overtime still open on many person-days in one press, or take such approvals back */
+        post: operations["decideAttendanceOvertimeDays"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2554,7 +2574,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval */
+        /**
+         * Approve the overtime still open on a day recorded as hours without clock times, or cancel such an approval
+         * @deprecated
+         */
         post: operations["decideAttendanceDeclaredOvertime"];
         delete?: never;
         options?: never;
@@ -2571,7 +2594,7 @@ export interface paths {
         };
         /**
          * One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-         * @description Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
+         * @description Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
          */
         get: operations["readAttendancePersonMonth"];
         put?: never;
@@ -19109,7 +19132,8 @@ export interface components {
             from_minutes: number;
             to_minutes: number;
             covered_employee_id: components["schemas"]["Uuid"];
-            reason_kind: string;
+            /** @enum {string} */
+            reason_kind: "NO_SHOW" | "APPROVED_LEAVE" | "HALF_DAY" | "LONG_TERM" | "OTHER";
             reason_detail?: string | null;
             worker_employee_id: components["schemas"]["Uuid"];
             exception_id?: components["schemas"]["Uuid"] | null;
@@ -19174,15 +19198,19 @@ export interface components {
             unit_id?: components["schemas"]["Uuid"];
             name: string;
             people: number;
-            /** @description People without a mark who are not on a day off. Older servers counted days off here too. */
+            /** @description People without a mark who are not on a day off, once there is something to judge: somebody at work, or a day with no record yet, counts nobody. Older servers counted days off here too. */
             normal: number;
             no_schedule: number;
             /** @description People of the group on a day off (a rest day or approved annual leave) with nothing recorded. Absent from older servers: read as 0. */
             rest?: number;
             marks: components["schemas"]["AttendanceMarkCounts"];
             rows: components["schemas"]["AttendanceBoardRow"][];
-            /** @description clean rows folded behind the expand toggle */
+            /** @description People without a mark whose rows are left out of rows; the rows parameter reads them. */
             hidden: number;
+            /** @description Of the hidden, the people at work. Absent from older servers: read as 0. */
+            clocked_in?: number;
+            /** @description Of the hidden, the people with nothing recorded yet today. Absent from older servers: read as 0. */
+            waiting?: number;
             /** @description People of the group on a leave of absence that day with nothing recorded, left out of people, normal and rows. Absent from older servers: read as 0. */
             on_leave?: number;
         };
@@ -19253,7 +19281,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed or blocking_marks; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0 */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19266,6 +19294,21 @@ export interface components {
             branch_scope: string;
             checks: components["schemas"]["AttendanceCloseCheck"][];
             can_close: boolean;
+            /** @description The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers. */
+            before_start?: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+                /** @description How many of the days from the first to the last each of them is short of */
+                days: number;
+                people: number;
+                /** @description The first three of them; nobody after the fifth group, where people are only counted */
+                named: {
+                    employee_id: components["schemas"]["Uuid"];
+                    name: string;
+                }[];
+            }[];
         };
         AttendanceCloseRequest: {
             month: string;
@@ -19359,6 +19402,10 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description On a person's month: whether the day takes writes, by the workplace the person has on it. Absent otherwise. */
+            month_state?: components["schemas"]["AttendanceMonthState"];
+            /** @description On a person's month: the minutes worked in the week of the day on days this reader may not see, as one sum. Absent when there are none. */
+            week_elsewhere_minutes?: number;
             /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */
@@ -19514,6 +19561,9 @@ export interface components {
             /** Format: date */
             date: string;
             plan_kind: components["schemas"]["AttendanceDayKind"];
+            shift?: components["schemas"]["AttendanceWindow"];
+            /** @description The name the day's rotation gives its shift. Absent on a day with no shift or outside a rotation. */
+            slot_code?: string;
             entry_id?: components["schemas"]["Uuid"];
             entry_kind?: components["schemas"]["AttendanceEntryKind"];
             segments?: components["schemas"]["AttendanceWindow"][];
@@ -19529,6 +19579,8 @@ export interface components {
             off_work?: string;
             /** @description The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none. */
             half_leave?: string[];
+            /** @description Whether the day takes writes, by the workplace of that day. Set only where it differs from the row's, after a move in mid-month. */
+            month_state?: components["schemas"]["AttendanceMonthState"];
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -19739,7 +19791,7 @@ export interface components {
             effective_to?: string | null;
             version: number;
         };
-        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending (pending: today, not judged yet). A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
+        /** @description people = no_schedule + rest + no_record + missing_out + absent + outside + trip + late_or_early + normal + pending. A person on a leave of absence with nothing recorded is not an attendance subject that day: counted in on_leave alone, outside people. */
         AttendanceLedger: {
             people: number;
             no_schedule: number;
@@ -19751,7 +19803,10 @@ export interface components {
             trip: number;
             late_or_early: number;
             normal: number;
+            /** @description People whose day owes nothing yet: at work (on the shift that began that day, also after midnight), or with nothing recorded on a day that still runs or before the company started. */
             pending: number;
+            /** @description Those of pending who have clocked in. Absent from older servers: read as 0. */
+            clocked_in?: number;
             /** @description People on a leave of absence that day with nothing recorded, left out of people and every part. Absent from older servers: read as 0. */
             on_leave?: number;
         };
@@ -19802,6 +19857,8 @@ export interface components {
             branch_scope: string;
             closed: boolean;
             close?: components["schemas"]["AttendanceMonthClose"];
+            /** @description Sent, as true, only to somebody who may manage period locks: a workplace's close alone holds the month, it takes no writes, and no payroll period lock is in force over any day of it, so the month can be locked. */
+            no_period_lock?: boolean;
             /**
              * Format: int64
              * @description Open exception count. Frozen from close.checks at close time when closed is true; current preflight count otherwise.
@@ -19851,14 +19908,46 @@ export interface components {
             /** Format: int64 */
             overtime_people_count: number;
         };
-        /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null when none covers the month); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
+        /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null for a workplace's close without a lock of the whole organization); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
             /** @enum {string} */
             state: "OPEN" | "CLOSED" | "REOPENED";
             /** Format: uuid */
             lock_id?: string | null;
+            /** @description Sent, as true, only to somebody who may manage period locks: a workplace's close alone holds the month, and no payroll period lock is in force over any day of it, so the month can be locked. */
+            no_period_lock?: boolean;
             /** Format: date-time */
             relock_at?: string | null;
+        };
+        /** @description POST_APPROVED approves the minutes still open on each day; with undo the newest approvals that make up the minutes are taken back. A day whose entry or minutes changed since it was read is left out. */
+        AttendanceOvertimeDaysInput: {
+            /** @enum {string} */
+            action: "POST_APPROVED";
+            undo?: boolean;
+            days: {
+                /** Format: uuid */
+                employee_id: string;
+                /** Format: date */
+                work_date: string;
+                /**
+                 * Format: uuid
+                 * @description The day's entry as the caller saw it.
+                 */
+                entry_id: string;
+                /** @description The minutes the caller saw and decides. */
+                minutes: number;
+            }[];
+        };
+        AttendanceOvertimeDaysReceipt: {
+            days: number;
+            minutes: number;
+            left_out: {
+                /** Format: uuid */
+                employee_id: string;
+                /** Format: date */
+                work_date: string;
+                reason: string;
+            }[];
         };
         AttendanceOvertimeDecision: {
             id: components["schemas"]["Uuid"];
@@ -19908,6 +19997,8 @@ export interface components {
             };
         };
         AttendanceOvertimeRegister: {
+            /** @description Whether work_date takes a decision, by the workplace the person has on that date. */
+            month_state?: components["schemas"]["AttendanceMonthState"];
             decisions: components["schemas"]["AttendanceOvertimeDecision"][];
             sources: {
                 employee_id: components["schemas"]["Uuid"];
@@ -19922,8 +20013,8 @@ export interface components {
                 /** @enum {string} */
                 settlement_state: "APPROVED" | "DISPUTED" | "EXCLUDED" | "OPEN" | "SCHEDULE_REQUIRED";
                 pay_components: ("OVERTIME" | "HOLIDAY" | "NIGHT")[];
-                /** @enum {string|null} */
-                evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION" | null;
+                /** @description What approved or excluded these minutes. Known kinds; a client must tolerate kinds it does not know. */
+                evidence_kind: string | null;
                 /** Format: uuid */
                 evidence_id: string | null;
                 /** Format: uuid */
@@ -20205,6 +20296,7 @@ export interface components {
             /** @description nearest level first */
             stack: components["schemas"]["AttendanceStackEntry"][];
             upcoming: components["schemas"]["AttendanceLayerSummary"][];
+            /** @description of a person only the days they work here */
             days: components["schemas"]["AttendanceScheduleDay"][];
             holidays_loaded: boolean;
         };
@@ -20220,6 +20312,15 @@ export interface components {
             holiday_work?: boolean;
             decided_by?: components["schemas"]["AttendanceScopeKind"];
             layer_id?: components["schemas"]["Uuid"];
+            /** @description How many people of the scope work that day, each by the schedule that decides for them; absent for a person, and where nobody has a schedule */
+            working?: number;
+            /** @description The hours those people work, by their start, with how many work each; absent where nobody works */
+            shifts?: {
+                start: number;
+                /** @description past 1440 = the next day */
+                end: number;
+                people: number;
+            }[];
         };
         AttendanceScheduleKept: {
             level: components["schemas"]["AttendanceScopeKind"];
@@ -25468,9 +25569,9 @@ export interface components {
         };
         EntityBusinessTypeInput: {
             is_main: boolean;
-            /** @description Business type as printed */
+            /** @description Business type as printed; blank only while the certificate is incomplete */
             sector: string;
-            /** @description Business item as printed */
+            /** @description Business item as printed; blank only while the certificate is incomplete */
             item: string;
             nts_code?: string | null;
             ksic?: components["schemas"]["CodeInput"] | null;
@@ -25989,6 +26090,16 @@ export interface components {
                      * @description The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal.
                      */
                     latest?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the customer's data was erased, present on a tenant_erased refusal.
+                     */
+                    erased_at?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the last of its audit rows loses its names, present on a tenant_erased refusal.
+                     */
+                    audit_rows_until?: string;
                 };
                 code: string;
                 message: string;
@@ -31387,13 +31498,13 @@ export interface components {
                     /** @description The group's name; absent when it is restricted. */
                     pay_group?: string;
                 }[];
-                /** @description On PRORATION, planned work days that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
                 uncounted_days?: {
                     /** Format: date */
                     from: string;
                     /** Format: date */
                     to: string;
-                    /** @description The minutes planned on these days, shifts on public holidays included. */
+                    /** @description The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule. */
                     scheduled_minutes: number;
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
@@ -32369,7 +32480,7 @@ export interface components {
                         /** Format: uuid */
                         entry_id: string;
                         /** @enum {string} */
-                        evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION";
+                        evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION" | "SCHEDULE";
                         /** Format: uuid */
                         evidence_id: string;
                     };
@@ -33045,6 +33156,16 @@ export interface components {
             erase_notice?: "OVERDUE" | "RECONFIRM" | null;
             /** Format: date-time */
             erase_notice_since?: string | null;
+            /**
+             * Format: int32
+             * @description Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+             */
+            audit_rows_late_days?: number | null;
+            /**
+             * Format: int32
+             * @description Days the daily job still needs for this customer, with audit_rows_late_days.
+             */
+            audit_rows_days_left?: number | null;
             /**
              * @description Derived from live credentials, enrollment and go-live facts.
              * @enum {string}
@@ -34534,7 +34655,7 @@ export interface components {
             }[];
             can_manage: boolean;
         };
-        /** @description One business registration certificate. brn, or brn_pending_reason when the number is not issued yet. */
+        /** @description One business registration certificate. A complete one has brn (or brn_pending_reason when the number is not issued yet), opened_on, business_address, business_types, unit_taxation, tax_office_label and tax_type. A create that leaves some of them out keeps what is given as a certificate awaiting confirmation (needs_confirmation), and so does each revision of it until none is missing; what is given is always checked. A complete certificate is not revised back into an incomplete one (422 required), and a certificate with none of them is refused. */
         RegistrationInput: {
             /** @description Sole proprietor: the trade name printed in item ① of the business registration certificate; ignored for a corporation. Absent on create defaults to the entity name; absent on revise preserves the stored value. */
             trade_name?: string | null;
@@ -34544,9 +34665,9 @@ export interface components {
             brn?: string | null;
             brn_pending_reason?: components["schemas"]["BrnPendingReason"] | null;
             /** Format: date */
-            opened_on: string;
-            business_address: components["schemas"]["KrAddress"];
-            business_types: components["schemas"]["EntityBusinessTypeInput"][];
+            opened_on?: string;
+            business_address?: components["schemas"]["KrAddress"];
+            business_types?: components["schemas"]["EntityBusinessTypeInput"][];
             production_factor?: string | null;
             issue_reason_kind?: components["schemas"]["EntityIssueReasonKind"] | null;
             issue_reason_sub?: components["schemas"]["EntityCorrectionReason"] | null;
@@ -34554,14 +34675,14 @@ export interface components {
             co_owners?: string[];
             liquor_license_no?: string | null;
             /** @description Whether the business applies business-unit taxation (⑩); no default. */
-            unit_taxation: boolean;
+            unit_taxation?: boolean;
             /** Format: email */
             e_invoice_email?: string | null;
             /** Format: date */
             cert_issued_on?: string | null;
             tax_office_code?: string | null;
-            tax_office_label: string;
-            tax_type: components["schemas"]["NtsTaxType"];
+            tax_office_label?: string;
+            tax_type?: components["schemas"]["NtsTaxType"];
         };
         RegistrationReissueRequest: {
             /**
@@ -35406,7 +35527,6 @@ export interface components {
                 step_up: boolean;
                 /** @enum {boolean} */
                 second_person: false;
-                worker_consent?: boolean;
             };
             earliest_effective_from: components["schemas"]["Timestamp"];
             /** @description Value and deciding scope at the request's current time, independent of scheduled changes. */
@@ -37839,9 +37959,14 @@ export interface components {
         Workplace: {
             /**
              * Format: date
-             * @description First date both the workplace and its legal entity exist; earliest permitted placement date.
+             * @description First date both the workplace and its legal entity exist.
              */
             placement_opens_on?: string | null;
+            /**
+             * Format: date
+             * @description Earliest permitted placement date; an earlier one is refused (422 workplace_not_open_on_date). Null permits any date, as during setup while nobody entered an opening date.
+             */
+            placement_admits_from?: string | null;
             /** @description What the opening date rests on; a client ignores a value it does not know. ENTERED means a person entered it. When nobody did (a workplace saved during setup without one), EARLIEST_PLACEMENT means placement_opens_on is the earliest placement there and NOT_ENTERED means it is unknown; either stays after go-live until someone enters the date. */
             opened_on_basis?: string;
             /** Format: uuid */
@@ -39978,6 +40103,8 @@ export interface operations {
                         request: components["schemas"]["OpsRecoveryRequest"] | null;
                         state: components["schemas"]["OpsRecoveryState"] | null;
                         recovery_available: boolean;
+                        /** @description Whom the code of the running request, or of the next one, is for. Absent when nobody ever registered a passkey. */
+                        holder_name?: string;
                         ops_has_passkey: boolean;
                         ops_enrolled: boolean;
                         second_operator_available: boolean;
@@ -43022,7 +43149,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Typed close board */
+            /** @description Typed close board; no item for a month without a record while the company sets itself up */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -43238,8 +43365,8 @@ export interface operations {
                 cursor?: components["schemas"]["Uuid"];
                 /** @description bound returned rows; omitted preserves the unpaged board */
                 limit?: number;
-                /** @description return every row without folding normal people; existing filters still apply */
-                rows?: "all";
+                /** @description all: every row, none folded; existing filters still apply. Up to 200 people none is folded without it either. clocked_in, waiting, others: only the people the one group of workplace_id and unit_id folds, or would, who are at work, have nothing recorded yet today, or are neither. Without unit_id that is the group of the people without a department. */
+                rows?: "all" | "clocked_in" | "waiting" | "others";
             };
             header?: never;
             path?: never;
@@ -43769,6 +43896,44 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    decideAttendanceOvertimeDays: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceOvertimeDaysInput"];
+            };
+        };
+        responses: {
+            /** @description What was decided, and each day left out with its reason */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceOvertimeDaysReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            /** @description The idempotency key was used for another request */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             422: components["responses"]["ValidationError"];
         };
     };

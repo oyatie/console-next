@@ -150,7 +150,7 @@ export const enExit = {
   "exit.follow": "Show the current step",
   "exit.changed": "This case may have changed · Show the latest",
   "exit.draft": "Your unsent memo (you can copy it)",
-  "exit.acks": "Statements · all are required to record",
+  "exit.acks": "Statements",
   "exit.blocker.schedule.title": "Scheduled records block this exit",
   "exit.blocker.you": "HR staff who can edit the history",
   "exit.check": "Check whether it was recorded",

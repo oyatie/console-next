@@ -66,7 +66,6 @@
   "packages/i18n/src/catalogs/ko/people-jump.ts peopleJump.exited term.검색 3254d1c599741c424026": 1,
   "packages/i18n/src/catalogs/ko/people-jump.ts peopleJump.keys prose.단축키 086f41200b4712b3a5e4": 1,
   "packages/i18n/src/catalogs/ko/people-jump.ts peopleJump.keys.filter term.검색 05f66dd046d34e9606f8": 1,
-  "packages/i18n/src/catalogs/ko/people-jump.ts peopleJump.keys.find term.검색 59098c3b0cf2e9f27194": 1,
   "packages/i18n/src/catalogs/ko/people-jump.ts peopleJump.keys.jump term.검색 e131073320df32c690c9": 1,
   "packages/i18n/src/catalogs/ko/people-jump.ts peopleJump.label term.검색 90dfc32a8a6517a274f8": 1,
   "packages/i18n/src/catalogs/ko/period-locks.ts periodLocks.request.decision.mine term.대기 b76b5652dc3261587743": 1,

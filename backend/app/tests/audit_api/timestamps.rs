@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+#[path = "settings_once.rs"]
+mod settings_once;
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn admin_reads_only_branch_scoped_audits_and_read_access_is_audited(pool: PgPool) {
     let signing_key = SigningKey::generate();

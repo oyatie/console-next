@@ -29,6 +29,7 @@ test("a first-time user opens attendance from the main menu", async ({ page }) =
 for (const today of ["2026-10-15", "2026-11-15"]) test(`closed month board and card show the served lock state with clock ${today}`, async ({ page }) => {
   await page.clock.setFixedTime(new Date(`${today}T12:00:00+09:00`));
   const fixture = await mockScreen(page, dayScreen, "populated");
+  await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { ...screenAccess("/attendance"), entries: ["/attendance", "/people/period-locks"].flatMap(path => screenAccess(path).entries) } });
   await mockRoute(page, "get", "/api/v1/attendance/days", { status: 200, json: { ...attendanceDayBoard, groups: attendanceDayBoard.groups.map(group => ({ ...group, rows: group.rows.map(row => ({ ...row, month_state: { state: "CLOSED" as const } })) })) } });
   const months: string[] = [];
   await mockRoute(page, "get", "/api/v1/attendance/people/{employee_id}/month", request => {
@@ -37,7 +38,9 @@ for (const today of ["2026-10-15", "2026-11-15"]) test(`closed month board and c
   });
   await page.goto(dayScreen.path);
   await expect(page.getByRole("link", { name: t("attendanceRecords.month.locks"), exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox")).toHaveCount(0);
+  // The page's day and time stay fields; no row of a closed month is one.
+  await expect(page.getByRole("textbox")).toHaveCount(2);
+  for (const name of [t("uiDate.calendar.label"), t("attendanceOverview.moment.field")]) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "근태직원 1", exact: true }).click();
   await expect(page.getByText(t("attendanceRecords.card.closed", { month: "2026년 10월" }), { exact: true })).toBeVisible();
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ date: attendanceDayBoard.date, month: attendancePerson.month, person: attendancePerson.employee_id });

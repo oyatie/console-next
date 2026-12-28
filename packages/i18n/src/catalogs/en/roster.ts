@@ -167,5 +167,4 @@ export const enRoster = {
   "roster.foot.move": "move",
   "roster.foot.open": "preview",
   "roster.foot.card": "record",
-  "roster.foot.find": "find",
 } as const;

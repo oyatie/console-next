@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "support/plan.rs"]
+mod plan;
 mod support;
 
 use axum::http::{Method, StatusCode};
@@ -259,7 +261,8 @@ async fn assert_search_plan(w: &support::World) {
             .await
             .unwrap();
         let rendered = serde_json::to_string_pretty(&plan).unwrap();
-        assert!(!rendered.contains("Seq Scan"), "{term}: {rendered}");
+        let scans = plan::full_scans(&plan);
+        assert!(scans.is_empty(), "{term}: {scans:?} {rendered}");
         assert!(rendered.contains("Index"), "{term}: {rendered}");
         eprintln!("search={term}: {rendered}");
     }

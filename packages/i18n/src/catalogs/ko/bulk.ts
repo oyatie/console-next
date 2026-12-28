@@ -178,7 +178,6 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.page.doneFuture": "예약함",
   "bulk.page.doneNow": "반영함",
   "bulk.position.catalogMissing": "직위 목록에서 사용 중인 직위를 선택하십시오. 붙여넣은 직위는 목록의 이름과 같아야 합니다.",
-  "bulk.missing": "{count, plural, other {#개}} 항목을 채워야 합니다",
   "bulk.stale.repin": "확인 후 {count, number}명을 현재 기록 기준으로 다시 불러오기",
 
 };

@@ -168,7 +168,6 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  overscroll-behavior: contain;
   overflow-wrap: anywhere;
 }
 
@@ -177,7 +176,6 @@
   max-height: var(--pane-footer-max-h);
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
   border-block-start: 1px solid var(--border);
   background: var(--surface-2);
   padding: var(--space-2) var(--space-3);

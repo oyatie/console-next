@@ -5,6 +5,7 @@ use console_entity_domain::Refusal;
 use serde_json::Value;
 use uuid::Uuid;
 
+use crate::org_batch::Run;
 use crate::org_tree::Head;
 use crate::{PgEntityError, Tx};
 
@@ -24,16 +25,18 @@ pub(crate) fn effective(
 }
 
 /// A dated write stands on what is already recorded: a change is never
-/// before the unit's current record, a unit never before its parent's first.
+/// before the unit's current record, a unit never before its parent's first. The unit of a
+/// workplace starts at the opening date typed since, when that is what the write needs.
 pub(crate) async fn stands(
     tx: &mut Tx<'_>,
-    on: &str,
+    run: &Run<'_>,
     current: Option<&Head>,
     attributes: &Value,
 ) -> Result<(), PgEntityError> {
+    let on = run.today.to_string();
     if current
         .and_then(|head| head.attributes["effective_from"].as_str())
-        .is_some_and(|recorded| recorded > on)
+        .is_some_and(|recorded| recorded > on.as_str())
     {
         return Err(Refusal::field("effective_date", "org_setup_date_before_current").into());
     }
@@ -41,15 +44,26 @@ pub(crate) async fn stands(
         .as_str()
         .and_then(|id| Uuid::parse_str(id).ok());
     if let Some(parent) = parent {
-        let first: Option<String> = sqlx::query_scalar(
-            "SELECT min(attributes->>'effective_from') FROM org_unit_revisions WHERE org_unit_id = $1",
-        )
-        .bind(parent)
-        .fetch_one(tx.as_mut())
-        .await?;
-        if first.is_some_and(|first| first.as_str() > on) {
+        if first_day(tx, parent)
+            .await?
+            .is_some_and(|first| first > run.today)
+            && !crate::site_unit::start_at_opening(tx, run, parent).await?
+        {
             return Err(Refusal::field("effective_date", "org_setup_date_before_parent").into());
         }
     }
     Ok(())
+}
+
+/// The day the unit's first record starts.
+pub(crate) async fn first_day(
+    tx: &mut Tx<'_>,
+    unit: Uuid,
+) -> Result<Option<time::Date>, PgEntityError> {
+    Ok(sqlx::query_scalar(
+        "SELECT min(entity_try_iso_date(attributes->>'effective_from')) FROM org_unit_revisions WHERE org_unit_id = $1",
+    )
+    .bind(unit)
+    .fetch_one(tx.as_mut())
+    .await?)
 }

@@ -18,7 +18,7 @@ const columns: LongColumn<Person>[] = [
 ];
 
 /**
- * 3,214 rows in pages of 100 (a stand-in for the caller's infinite query), compact rows, search on `/`, J/K row
+ * 3,214 rows in pages of 100 (a stand-in for the caller's infinite query), compact rows, search, J/K row
  * keys, and the first page selected: selecting all 3,214 matches is offered disabled (one action takes up to 500).
  * Then the first page's placeholder and the empty table.
  */

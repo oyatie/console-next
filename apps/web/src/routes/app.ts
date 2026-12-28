@@ -35,7 +35,7 @@ export const flag = (v: unknown) => v === true || v === "true" || undefined;
 export { screen };
 
 let loadedGuards: typeof import("../lib/react/session") | undefined;
-const guards = () => chunk(import("../lib/react/session")).then(module => (loadedGuards = module));
+const guards = () => chunk(() => import("../lib/react/session")).then(module => (loadedGuards = module));
 // Deferring an already-loaded guard loses consecutive keyboard navigations.
 const ensureSession: typeof import("../lib/react/session").ensureSession = context => loadedGuards
   ? loadedGuards.ensureSession(context) : guards().then(module => module.ensureSession(context));

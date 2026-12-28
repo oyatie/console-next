@@ -135,7 +135,9 @@ for (const typed of ["", "2027-03-01"]) test(`the unlock waits for a last day it
 test("a month closed by the workplace offers no unlock of the pay group's lock", async ({ page }) => {
   await setup(page, { closedBy: "workplace" });
   await expect(picked(page)).toHaveCount(4);
-  await expect(page.getByText(t("attendanceRecords.month.closedNoLock", { month: fmtMonth("2026-10") }))).toBeVisible();
+  const month = { month: fmtMonth("2026-10") };
+  await expect(page.getByText(t("attendanceRecords.card.closed", month), { exact: true })).toBeVisible();
+  await expect(page.getByText(t("attendanceRecords.month.closedNoLock", month))).toHaveCount(0);
   await expect(unlock(page)).toHaveCount(0);
   await expect(asScheduled(page)).toHaveCount(0);
 });

@@ -26,6 +26,7 @@ pub(crate) struct RevisionAt {
     pub command: Uuid,
 }
 
+// A copy of a revision that is not complete yet keeps the form the completeness rule allows it.
 const REGISTRATION: &str = "WITH src AS (SELECT * FROM business_registration_revisions r WHERE r.registration_id = $1 {SRC}), \
               ins AS (INSERT INTO business_registration_revisions (org_id, registration_id, version, effective_from, trade_name, \
                         opened_on, business_address_id, production_factor, issue_reason_kind, issue_reason_sub, \
@@ -35,7 +36,9 @@ const REGISTRATION: &str = "WITH src AS (SELECT * FROM business_registration_rev
                       SELECT org_id, registration_id, (SELECT max(version) + 1 FROM business_registration_revisions WHERE registration_id = $1), \
                         GREATEST($2, effective_from), CASE WHEN (SELECT e.biz_kind FROM legal_entities e JOIN business_registrations b ON b.legal_entity_id = e.id WHERE b.id = $1) = 'INDIVIDUAL' THEN trade_name ELSE NULL END, opened_on, business_address_id, production_factor, issue_reason_kind, \
                         issue_reason_sub, issue_reason_as_printed, liquor_license_no, unit_taxation, e_invoice_email, cert_issued_on, \
-                        tax_office_code, tax_office_label, tax_type, {STATUS}, {SINCE}, $3, $4, $5, \
+                        tax_office_code, tax_office_label, tax_type, {STATUS}, {SINCE}, \
+                        CASE WHEN opened_on IS NULL OR business_address_id IS NULL OR unit_taxation IS NULL OR tax_office_label IS NULL \
+                          OR tax_type IS NULL THEN 'MIGRATION' ELSE $3 END, $4, $5, \
                         sha256(convert_to(jsonb_build_object('{KEY}', version, 'status_since', $2::date)::text, 'UTF8')), $6, $7, classification_reason \
                       FROM src RETURNING id), \
               types AS (INSERT INTO business_registration_business_types (org_id, revision_id, seq, is_main, sector_as_printed, \
@@ -45,8 +48,7 @@ const REGISTRATION: &str = "WITH src AS (SELECT * FROM business_registration_rev
                         FROM business_registration_business_types b, src, ins WHERE b.revision_id = src.id) \
          INSERT INTO business_registration_co_owners (org_id, revision_id, seq, name) \
          SELECT c.org_id, ins.id, c.seq, c.name FROM business_registration_co_owners c, src, ins WHERE c.revision_id = src.id";
-// A copy of an imported draft's revision that is not complete yet (no address or opening date)
-// keeps the import's form, as the completeness rule allows only it.
+// As above: a workplace's record is incomplete without an address or an opening date.
 const WORKPLACE: &str = "INSERT INTO workplace_revisions (org_id, workplace_id, version, effective_from, name, address_id, mail_address_id, \
            opened_on, representative_name, main_product, phone, fax, mobile, email, is_construction_site, status, status_since, \
            withholding_mode, bulk_filed_on, independent_lsa_unit, independent_lsa_evidence, is_abstract, change_mode, reason_code, \

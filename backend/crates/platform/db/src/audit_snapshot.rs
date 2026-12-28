@@ -4,7 +4,7 @@ use console_kernel_core::OrgId;
 use console_settings_domain::SettingKey;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use std::{collections::BTreeMap, sync::OnceLock};
 use uuid::Uuid;
 
@@ -26,6 +26,20 @@ pub(crate) fn default_versions() -> &'static BTreeMap<String, Value> {
             })
             .collect()
     })
+}
+
+/// Stores the defaults of this program as a set, once. The next release writes rows that name it, and takes it as
+/// the sign that a server able to read such rows has run on this database.
+///
+/// # Errors
+/// Database failure.
+pub async fn store_default_settings(pool: &PgPool) -> Result<(), DbError> {
+    sqlx::query("SELECT audit_setting_set($1)")
+        .bind(sqlx::types::Json(default_versions()))
+        // rls-arming: ok SECURITY DEFINER, stores setting names and checksums of no company
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 pub(crate) async fn admission(

@@ -30,12 +30,14 @@ import {
   type TenantSortField,
   type View,
 } from "../domain/tenants";
+import { ErasedTenant } from "./erased-tenant";
 import { TenantConsoleOverlays, type IssuedTenantCode } from "./tenant-console-overlays";
 import { TenantConsolePanel } from "./tenant-console-panel";
 import { buildTenantColumns, statusesForView, viewForStatuses } from "./tenants-console-data";
 import { TenantsConsoleRail } from "./tenants-console-rail";
 import { useDelayedSearch } from "./use-delayed-search";
 import { useDesktopAutoSelect } from "./use-desktop-auto-select";
+import { useOpenTenant } from "./use-open-tenant";
 import s from "./platform-console.module.css";
 
 const route = getRouteApi("/app/platform");
@@ -102,14 +104,15 @@ function TenantsConsolePage({
   );
   const rows = useMemo(() => sortTenants(filtered, sort.field, sort.direction), [filtered, sort]);
   const columns = useMemo(() => buildTenantColumns(health), [health]);
-  const { effectiveId: effectiveSel, select, dismiss } = useDesktopAutoSelect({
+  const { effectiveId, select, dismiss: close } = useDesktopAutoSelect({
     rows,
     getId: (o) => o.id,
     explicitId: sel,
     onSelectExplicit: (id) => void set({ sel: id }),
     onClearExplicit: () => void set({ sel: undefined }),
   });
-  const selected = all.find((o) => o.id === effectiveSel);
+  const { selected, erased, forget } = useOpenTenant(sel, effectiveId, list.data && all);
+  const dismiss = () => { forget(); close(); };
 
   const record = (r: Recorded) => {
     setRecorded(r);
@@ -240,14 +243,20 @@ function TenantsConsolePage({
               actions={<Button onClick={resetFilters}>{t("tenants.rail.reset")}</Button>}
             />
           ) : (
-            <Table label={t("tenants.table")} rows={rows} rowId={(o: Org) => o.id} selected={effectiveSel} onSelect={select} mobileLayout="compact" density="compact" columns={columns} />
+            <Table label={t("tenants.table")} rows={rows} rowId={(o: Org) => o.id} selected={selected?.id} onSelect={select} mobileLayout="compact" density="compact" columns={columns} />
           )}
         </div>
       }
       full={full}
       onFull={setFull}
       onSelect={select}
-      record={selected ? {
+      record={erased ? {
+        id: erased.id,
+        label: erased.name,
+        title: erased.name,
+        onClose: dismiss,
+        children: <ErasedTenant at={erased.at} auditRowsUntil={erased.auditRowsUntil} />,
+      } : selected ? {
         id: selected.id,
         label: selected.name,
         title: selected.name,

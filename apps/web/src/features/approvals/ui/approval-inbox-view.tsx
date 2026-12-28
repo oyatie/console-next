@@ -53,7 +53,7 @@ export function ApprovalInboxView({ items, sel, selected, record, onSelect, onCl
       {hasNext && <div className={s.more}><Button disabled={loadingMore} onClick={onMore}>{t("approvals.more")}</Button></div>}
     </div> : <EmptyState title={emptyTitle ?? t("approvals.empty.title")} reason={t("approvals.empty.reason")} />}
   </Card>;
-  return <FlexibleColumns list={list} onSelect={onSelect} onFind={onFind} full={full} onFull={onFull} record={sel && {
+  return <FlexibleColumns list={list} onSelect={onSelect} full={full} onFull={onFull} record={sel && {
     id: sel, label: t("approvals.document.title"), title: selected?.title ?? t("approvals.document.title"), crumb: selected?.document_no,
     expand: <SourceViewerLink viewer={selected?.viewer} />, onClose,
     returnFocus: () => {

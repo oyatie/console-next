@@ -82,7 +82,7 @@ In the foot, top to bottom:
 |---|---|---|
 | Notice | The caller's node | `notice`: what the server said. |
 | Unrouted line | `<div>` | Shown when `routing` says the change is not routed. In the drawer it sits in the consequence row of the sheet. |
-| Actions | `<div>` | In order: the commit, the missing line, `secondary`, the draft button, the close button. |
+| Actions | `<div>` | In order: the commit, the missing line (drawn above the commit, below it in the inline layout), `secondary`, the draft button, the close button. |
 
 The actions, in order:
 
@@ -90,7 +90,7 @@ The actions, in order:
 |---|---|---|
 | Commit | `<button type="submit" form="<form id>">`: the label from `action`, then a `Kbd` (see [Kbd](kbd.md)) with the OS-aware shortcut hint (`⌘↵` on Apple platforms, `Ctrl+↵` elsewhere) | `onSubmit` is given and the commit is not blocked. Its id is `commitId`. |
 | Blocked commit | `DisabledReason` around a `<button type="button">` with the same label and no `Kbd`: see [DisabledReason](disabled-reason.md) | `blocked` is given and the server has not refused permission. It is shown with or without `onSubmit`. |
-| Missing line | `<span role="status">` with message `composer.missing` | `missing` is more than zero. |
+| Missing line | `<span>` with message `composer.missing`, which describes the commit. It lists the labels, in reading order, of the required fields that are empty or marked wrong | `missing` is more than zero or `incomplete` is set, and the form has such a field. It is a `role="status"` only for `missing`. |
 | Secondary | The caller's node | `secondary` is given. |
 | Draft button | `<button>` with message `composer.saveDraft`, or the label of `draftAction` | `onSaveDraft` is given. |
 | Close button | `<button class="btn btn--ghost">` with message `composer.dismiss` | `onClose` is given, in the page and inline layouts only. |
@@ -183,9 +183,9 @@ No prop picks a visual style. The stylesheet has no transition.
 | Rest | The commit is a primary button, or a danger button with `tone="danger"`. |
 | Hover, focus, pressed | The composer's stylesheet has no rule for them. Its buttons take the looks on the [Button](button.md) page, and the global focus outline. |
 | Selected | Does not exist. |
-| Incomplete (`incomplete`) | The commit gets `aria-disabled="true"`. A primary commit takes the look `app.css` gives that: a dashed `--primary` border, `--primary-soft` fill and `--primary` text in `baseline`, and a solid `--border` border, `--muted` fill and `--steel` text in non-baseline experiences. A danger commit is drawn at half opacity. Both show a not-allowed cursor. The button is not disabled: a press, the key chord and Enter in a field still submit, and `onSubmit` still runs. |
+| Incomplete (`incomplete`) | The commit gets `aria-disabled="true"`. A primary commit takes the look `app.css` gives that: a dashed `--primary` border, `--primary-soft` fill and `--primary` text in `baseline`, and a solid `--border` border, `--muted` fill and `--steel` text in non-baseline experiences. A danger commit is drawn at half opacity. Both show a not-allowed cursor. The button is not disabled: a press, the key chord and Enter in a field still submit, and `onSubmit` still runs. The missing line names the fields the commit waits for. |
 | Blocked (`blocked`) | The commit is replaced by the blocked commit, with `blocked.reason` and then `blocked.remedy` as its reason. A press does nothing, unless `blocked.press` is given: then a press runs it, as long as the composer is not pending, loading or locked. A submit that still reaches the form is dropped. |
-| Missing (`missing` above zero) | The missing line appears after the commit, with the count. |
+| Missing (`missing` above zero) | The missing line names the fields and is announced. |
 | Invalid | The composer has no invalid look, and neither the browser nor the shared form checks the fields on submit. The `<form>` has `novalidate`, which turns the browser's check off. The shared `Form` (`ui/button`) skips its own validity check and its error summary when it is given `noValidate`, as it is here. So `required` and the other native constraints do not stop a submit: the caller validates in `onSubmit` and returns `false`. Focus then moves on the next frame to the first element in the form that has `aria-invalid="true"` or is an `input` inside an element with `data-invalid`. With `signoffs.missing`, the sign-offs show message `composer.signoffs.missing`. |
 | Pending (`pending`) | The commit, the draft button and the close button are disabled, and so are the sign-offs. The body is `inert` at half opacity in all three layouts. In the drawer the sheet is pending, which also makes its whole actions row `inert`: see [Sheet](sheet.md). In the page and inline layouts `secondary` is left as the caller made it. |
 | Loading (`loading`) | The commit is disabled. In the drawer the sheet shows its placeholder in place of the body. In the page and inline layouts nothing else changes: the body is drawn and can be edited. |
@@ -292,7 +292,7 @@ The WCAG 2.2 criteria that apply:
 | 2.4.7 Focus Visible | The global 2 px outline on every button and field. |
 | 2.4.11 Focus Not Obscured (Minimum) | In the page layout the foot is sticky over the bottom of the scrolling page. See the gaps. |
 | 2.5.8 Target Size (Minimum) | Its buttons are at least 36 px high: see [Button](button.md). |
-| 3.3.1 Error Identification | The missing line gives the count, and the sign-offs say when one is missing. Errors of the fields are the caller's. |
+| 3.3.1 Error Identification | The missing line names the fields, and the sign-offs say when one is missing. Errors of the fields are the caller's. |
 | 3.3.4 Error Prevention (Legal, Financial, Data) | The preview states what the change will do before the commit, and sign-offs must be ticked one by one. |
 | 4.1.2 Name, Role, Value | The table above. |
 | 4.1.3 Status Messages | The missing line, with the limit stated above. |
@@ -413,13 +413,13 @@ The text of the key hint is formatted by `modHint("↵")` in `apps/web/src/lib/m
 | `error` | no | `unknown` |  | The command error locks writes after an authoritative permission denial; render its refusal in notice. |
 | `formId` | no | `string` |  |  |
 | `headingLevel` | no | `2 \| 3 \| 4` |  |  |
-| `incomplete` | no | `boolean` |  |  |
+| `incomplete` | no | `boolean` |  | The commit waits for the form; the foot names the fields it waits for. |
 | `kicker` | no | `ReactNode` |  |  |
 | `layout` | no | `"drawer" \| "inline" \| "page"` |  |  |
 | `loading` | no | `boolean` |  |  |
 | `localDraft` | no | `boolean` |  |  |
 | `locked` | no | `boolean` |  |  |
-| `missing` | no | `number` |  |  |
+| `missing` | no | `number` |  | Fields still missing after a press; the foot names them. |
 | `notice` | no | `ReactNode` |  |  |
 | `onClose` | no | `() => void` |  |  |
 | `onSaveDraft` | no | `() => void` |  |  |

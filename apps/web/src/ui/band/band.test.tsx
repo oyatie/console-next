@@ -18,4 +18,10 @@ test("Band supports canvas tone and none edge", () => {
   expect(out).toContain("<section");
   expect(out).toContain('data-edge="none"');
   expect(out).toContain('data-tone="canvas"');
+  expect(out).not.toContain("data-inset");
+});
+
+test("Band starts its content at the page's inset when asked to", () => {
+  const row = "Row";
+  expect(html(<Band inset>{row}</Band>)).toContain("data-inset");
 });

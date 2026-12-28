@@ -110,7 +110,7 @@ export function buildPanelSummaryItems(opts: {
     const workedDays = attMonth.days.filter(day => day.recognition.recognised > 0).length;
     summaryItems.push({
       key: "att",
-      label: <Link to="/attendance" search={{}}>{t("people.panel.summary.monthAtt", { month: monthNum })}</Link>,
+      label: <Link to="/attendance" search={{ tab: "month", month }}>{t("people.panel.summary.monthAtt", { month: monthNum })}</Link>,
       value: t("people.panel.summary.attDetail", { work: workedDays, ot: fmtMinutes(attMonth.totals.approved) }),
     });
   }

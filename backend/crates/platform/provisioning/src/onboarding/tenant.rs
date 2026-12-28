@@ -134,14 +134,7 @@ impl PlatformProvisioner {
         now: OffsetDateTime,
     ) -> Result<TenantAdminOtpReissue, ProvisioningError> {
         let mut tx = pool.begin().await?;
-        let organization = fetch_org_tx(&mut tx, org_id)
-            .await
-            .map_err(|error| match error {
-                ProvisioningError::InvalidBootstrapCredential => {
-                    ProvisioningError::NotFound("tenant was not found".to_owned())
-                }
-                other => other,
-            })?;
+        let organization = fetch_org_tx(&mut tx, org_id).await?;
         if organization.status != "ACTIVE" {
             return Err(ProvisioningError::Conflict(
                 "tenant is not active".to_owned(),

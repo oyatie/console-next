@@ -36,10 +36,10 @@ test("pilot roles: no presets, a role made in setup, granted for go-live, enforc
   await admin.getByRole("checkbox", { name: "인사기본 조회" }).click();
   await admin.getByRole("checkbox", { name: "조직 조회" }).click();
   // 등록·수정 lights 조회 as included; pressing the included cell clears the row.
-  await admin.getByRole("checkbox", { name: "근태·휴가 등록·수정" }).click();
-  await expect(admin.getByRole("checkbox", { name: /^근태·휴가 조회 · 자동 포함/, checked: true })).toBeVisible();
-  await admin.getByRole("checkbox", { name: /^근태·휴가 조회 · 자동 포함/ }).click();
-  await expect(admin.getByRole("checkbox", { name: "근태·휴가 등록·수정", checked: true })).toHaveCount(0);
+  await admin.getByRole("checkbox", { name: "근태 등록·수정" }).click();
+  await expect(admin.getByRole("checkbox", { name: /^근태 조회 · 자동 포함/, checked: true })).toBeVisible();
+  await admin.getByRole("checkbox", { name: /^근태 조회 · 자동 포함/ }).click();
+  await expect(admin.getByRole("checkbox", { name: "근태 등록·수정", checked: true })).toHaveCount(0);
   const preview = admin.getByRole("complementary", { name: "이 역할을 가진 사람은" });
   await expect(preview).toContainText("범위 안 직원의 인사기본: 조회할 수 있습니다.");
   await expect(preview).toContainText("자기 자신의 인사 기록 변경");

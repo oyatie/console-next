@@ -29,6 +29,9 @@ test("multiple work intervals share a wage row only when its source and pay figu
   expect(parsed).toMatchObject({ rows: [{ reconciliation: { items: [
     { work: { work_date: "2026-06-02", evidence_id: evidence } }, { work: { work_date: "2026-06-03", entry_id: entry } },
   ] } }] });
+  const kind = (value: string) => parseWageSheet(sheet(first.map(cell => cell === "DECISION" ? value : cell)));
+  expect(kind("SCHEDULE")).toMatchObject({ rows: [{ reconciliation: { items: [{ work: { evidence_kind: "SCHEDULE" } }] } }] });
+  expect(kind("PLAN")).toEqual({ invalidRow: 2 });
   const revised = [...row];
   revised[3] = "OTHER-SOURCE";
   expect(parseWageSheet(sheet(first, item("2026-06-03", revised)))).toEqual({ invalidRow: 3 });

@@ -9,7 +9,9 @@ import { Field, TextInput } from "../../../ui/field/field";
  * The two things a entity needs before anything else (spec S4, OM §3.6): which certificate it holds, with nothing
  * preselected, and its name as printed. Shared by the quick sheet and the wizard's first step.
  */
-export function KindAndName({ kind, onKind, name, onName, clash, displayName, onDisplayName, englishName, onEnglishName, representatives = [] }: {
+export function KindAndName({ kind, onKind, name, onName, clash, displayName, onDisplayName, englishName, onEnglishName, representatives = [], kindRequired = true }: {
+  /** False where a save takes a company without its kind (the quick sheet, in setup). */
+  kindRequired?: boolean;
   representatives?: string[];
   kind: BizKind | null;
   onKind: (k: BizKind) => void;
@@ -28,7 +30,7 @@ export function KindAndName({ kind, onKind, name, onName, clash, displayName, on
     <>
       <ChoiceField
         label={t("entityCreate.kind.label")}
-        required
+        required={kindRequired}
         options={BIZ_KIND.values.map((v) => ({ value: v, label: label(BIZ_KIND, v) }))}
         value={kind}
         onChange={(v) => onKind(v as BizKind)}

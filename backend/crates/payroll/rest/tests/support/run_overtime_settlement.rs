@@ -193,6 +193,13 @@ async fn imported_and_approved_overtime_settle_once_and_arrears_link_to_paid_lin
         post(first, "wage-sources".into(), batch(stale)).await.0,
         StatusCode::CONFLICT
     );
+    // No schedule planned this hour, so none can stand for it.
+    let mut planned = input.clone();
+    planned["reconciliation"]["items"][0]["work"]["evidence_kind"] = json!("SCHEDULE");
+    assert_eq!(
+        post(first, "wage-sources".into(), batch(planned)).await.0,
+        StatusCode::CONFLICT
+    );
     let (status, detail) = post(first, "wage-sources".into(), batch(input.clone())).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     assert_eq!(detail["lines"][0]["gross_won"], 3000000);

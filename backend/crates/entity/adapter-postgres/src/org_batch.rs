@@ -138,10 +138,9 @@ impl Run<'_> {
         mut attributes: Value,
         action: &str,
     ) -> Result<Uuid, PgEntityError> {
-        let on = self.today.to_string();
-        crate::org_batch_date::stands(tx, &on, unit.as_ref().map(|(_, head)| head), &attributes)
+        crate::org_batch_date::stands(tx, self, unit.as_ref().map(|(_, head)| head), &attributes)
             .await?;
-        attributes["effective_from"] = json!(on);
+        attributes["effective_from"] = json!(self.today.to_string());
         let (id, before) = unit.map_or((None, None), |(id, head)| (Some(id), Some(head)));
         let reparented = before
             .as_ref()

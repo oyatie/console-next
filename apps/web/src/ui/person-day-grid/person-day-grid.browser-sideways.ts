@@ -10,7 +10,7 @@ export function sidewaysCases(view: () => MonthView, widths: readonly string[]) 
   let page: Page, month: MonthView["month"], dayCell: MonthView["dayCell"], active: MonthView["active"], editor: Locator;
   beforeAll(() => {
     ({ page, month, dayCell, active } = view());
-    editor = page.getByRole("textbox");
+    editor = page.locator("[data-editing] input");
   });
   const scrollLeft = (grid: Locator) => grid.locator("..").evaluate(el => el.scrollLeft);
 
@@ -42,8 +42,9 @@ export function sidewaysCases(view: () => MonthView, widths: readonly string[]) 
     await element(grid.locator('td[aria-selected="true"]')).toHaveCount(31);
     expect(await active()).toBe("1,30");
     expect(await scrollLeft(grid)).toBe(kept);
-    // A press on the part of a cell that shows brings the rest of it into view, and selects that cell alone. The box is
-    // first moved so that a day shows its left half beside the sticky total, whatever width the look draws a day at.
+    // A press on the part of a cell that shows selects that cell alone and leaves the box where it is, so that a second
+    // press is for the same cell; its editor brings the rest of it into view. The box is first moved so that a day shows
+    // its left half beside the sticky total, whatever width the look draws a day at.
     await dayCell(2, 1).locator("..").evaluate(tr => {
       const box = tr.closest("table")!.parentElement!, cells = [...tr.querySelectorAll("td")];
       const sticky = cells.filter(cell => getComputedStyle(cell).position === "sticky").map(cell => cell.getBoundingClientRect().left);
@@ -53,10 +54,13 @@ export function sidewaysCases(view: () => MonthView, widths: readonly string[]) 
     });
     const cut = await cutDay(dayCell(2, 1).locator(".."));
     expect(cut).toBeGreaterThan(0);
+    const before = await scrollLeft(grid);
     await dayCell(2, cut + 1).click({ position: { x: 6, y: 10 } });
     await expect.poll(active).toBe(`1,${cut}`);
-    await expect.poll(() => activeShows(grid)).toBe("in view");
     await element(grid.locator('td[aria-selected="true"]')).toHaveCount(1);
+    expect(await scrollLeft(grid)).toBe(before);
+    await page.keyboard.press("F2");
+    await expect.poll(() => activeShows(grid)).toBe("in view");
   });
 
   test("a key that keeps the active cell's column brings it back into view after the box was moved without it", async () => {

@@ -12,9 +12,8 @@ import s from "./entity-create.module.css";
 
 /**
  * unique number certificate: only the five items every certificate shares, because no verified source lists the unique number certificate's own
- * boxes (spec S4); the original is kept as the record. the server records a certificate only with sector and item,
- * taxpayer type and tax office, which a unique number certificate does not print, so its number, date and place are typed here but not sent
- * yet; the entity saves with its name and representative (CS-BE: a registration shape for unique number certificate).
+ * boxes (spec S4); the original is kept as the record. A complete certificate also has a sector and item, a taxpayer type and a tax
+ * office, which this one does not print: its number, date and place are kept as a certificate awaiting confirmation.
  */
 export function IdOrgForm({ c }: { c: CreateState }) {
   const { draft: d, put } = c;
@@ -34,7 +33,6 @@ export function IdOrgForm({ c }: { c: CreateState }) {
         <AddressField label={t("entityCreate.field.idAddress")} required={false} value={d.businessAddress} onChange={(v) => put("businessAddress", v && place.withCodes(v))} query={place.query} onQueryChange={place.setQuery} hits={place.hits} loading={place.loading} problem={place.problem} />
         <DistrictPick a={d.businessAddress} onChange={(a) => put("businessAddress", a)} />
       </div>
-      <p className={`muted ${s.span}`}>{t("entityCreate.idorg.notSent")}</p>
     </div>
   );
 }

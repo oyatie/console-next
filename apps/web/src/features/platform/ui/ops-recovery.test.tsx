@@ -23,6 +23,7 @@ const view = (over: Partial<OpsRecoveryRead> = {}) => renderToStaticMarkup(<OpsR
 test("a lost or expired recovery code is replaced in place by either of the two operators", () => {
   for (const id of ["op-1", "op-2"]) {
     me.id = id;
+    expect(view({ holder_name: "Synthetic Holder" })).toContain("Synthetic Holder");
     for (const press of ["opsRecovery.issueAgain", "opsRecovery.cancel"] as const) expect(view()).toContain(t(press));
   }
 });

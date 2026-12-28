@@ -156,9 +156,16 @@ async fn an_empty_console_takes_its_organisation_from_the_roster(pool: PgPool) {
     assert_eq!(again.setup_creates, None);
     assert_eq!(again.review.count, 0, "{:?}", again.review.items);
     // New people in the same teams land where the first file put theirs.
-    let (_, more) = dry(&i, "two-entities-more.xlsx", &roster(11)).await;
+    let (run, more) = dry(&i, "two-entities-more.xlsx", &roster(11)).await;
     assert_eq!(more.setup_creates, None);
     assert_eq!(placed(&more)[..3], at_now(&i).await[..3]);
+    // Their legal entity has no certificate yet: they work there all the same.
+    i.apply(run, &more.dry_run_digest).await.unwrap();
+    let companies = "SELECT count(DISTINCT company) FROM employees WHERE org_id = $1";
+    assert_eq!(
+        (count(&i, PLACED).await, count(&i, companies).await),
+        (8, 2)
+    );
 }
 
 /// The workplace and team of the first file's people, in file order.
@@ -270,6 +277,7 @@ async fn a_legal_entity_without_a_certificate_binds_by_its_name(pool: PgPool) {
         id,
         name: name.into(),
         opened: None,
+        opened_on: None,
     };
     let (entities, workplaces) = (
         vec![draft(entity, FIRST)],

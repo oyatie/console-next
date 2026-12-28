@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { components } from "@console/api";
-import { readRequirement, routeReads } from "../../apps/web/src/routes/route-reads";
+import type { Requirement } from "../../apps/web/src/reference/authz/domain/access";
+import { operationAccess } from "../../apps/web/src/reference/authz/domain/operation-access";
+import { alternativeRouteAccess, readRequirement, routeReads } from "../../apps/web/src/routes/route-reads";
 
 type S = components["schemas"];
 export const AT = "2026-10-26T09:00:00Z";
@@ -34,7 +36,10 @@ export function screenAccess(path: string, phase: S["AccessEffective"]["phase"] 
     return pattern.length === segments.length && pattern.every((part, i) => part.startsWith("$") ? Boolean(segments[i]) : part === segments[i]);
   });
   const need = route && readRequirement(route);
-  const requirements = need ? "allOf" in need ? need.allOf : "destinations" in need ? need.destinations.slice(0, 1) : [need] : [];
+  const either = Object.hasOwn(alternativeRouteAccess, pathname) ? alternativeRouteAccess[pathname as keyof typeof alternativeRouteAccess].destinations : [];
+  // Where any one of several rights opens a page the reader holds them all, and on attendance types hours as well.
+  const requirements: readonly Requirement[] = need ? "allOf" in need ? need.allOf : "destinations" in need ? need.destinations.slice(0, 1) : [need]
+    : pathname === "/attendance" ? [...either, operationAccess["POST /api/v1/attendance/entries"]] : either;
   const entries: S["AccessEffectiveEntry"][] = requirements.flatMap(need => "action" in need || need.scopes?.length === 0 ? [] : [{
     domain: need.domain, level: need.level, enforcement: "ENFORCED",
     scope: { kind: need.tenant ? "TENANT" : need.scopes?.[0] ?? "TENANT", include_descendants: true },

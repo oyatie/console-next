@@ -200,7 +200,7 @@ test("a 14-day two-shift cycle: the codes in one line, each shift once, then one
   await code.fill("");
   await page.keyboard.type("DDDDDOONNNNNOO");
   await page.keyboard.press("Tab");
-  await expect(page.getByText(t("attendancePatterns.slots.cycle", { days: 14 }))).toBeVisible();
+  await expect(page.getByText(t("attendancePatterns.slots.cycle", { days: 14 }), { exact: true })).toBeVisible();
   const copy = (n: number) => button(slot(n), t("attendancePatterns.slots.copy")).click();
   const shift = async (n: number, hours: string, rest: string) => {
     await kindOf(slot(n), "WORK");

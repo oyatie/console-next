@@ -59,6 +59,14 @@ properties:
   erase_notice_since:
     type: [string, 'null']
     format: date-time
+  audit_rows_late_days:
+    type: [integer, 'null']
+    format: int32
+    description: Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+  audit_rows_days_left:
+    type: [integer, 'null']
+    format: int32
+    description: Days the daily job still needs for this customer, with audit_rows_late_days.
   lifecycle:
     type: string
     enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]

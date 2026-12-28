@@ -87,7 +87,7 @@ test("마감된 달: read-only with the unlock path, editable while unlocked, cl
   await cellOf(admin, "윤하준", date).click();
   await admin.keyboard.type("9-18");
   await admin.keyboard.press("Enter");
-  await expect(admin.getByRole("status").filter({ hasText: "마감된 달은 저장할 수 없습니다" })).toBeVisible();
+  await expect(admin.getByRole("status").filter({ hasText: `${monthName} 마감 · 읽기만` })).toBeVisible();
   await expectDrafts(admin, 0);
   expect(await refusedCode("9-18")).toEqual([422, "cells_refused", "entry_month_closed"]);
   expect((await history()).history).toHaveLength(recorded);

@@ -135,9 +135,7 @@ On the tenant side, the Console shell also opens it on `/` (`shell.search` in `l
 - no dialog or alert dialog is open;
 - no input method is composing.
 
-Before opening the palette, `/` looks in `#main` for the first `input[type="search"]` or input inside a
-`[data-list-find]` element. If that first match is shown, `/` focuses and selects it instead. Only the first match is
-checked, so a hidden first match lets the palette open even when a later find box is shown.
+It always opens the palette, whose button it is drawn on. A list's own find box has no key.
 
 The top bar's search button names ⌘K, Ctrl+K and, while single keys are on, `/` in `aria-keyshortcuts`. It reads the
 setting when the top bar renders and does not follow a change until the next render. The visible `/` hint on the

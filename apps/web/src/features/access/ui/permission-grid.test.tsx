@@ -76,7 +76,7 @@ test("grouped matrix hides integrity by default and renders category sections, f
   });
   const html = renderToStaticMarkup(
     <PermissionGrid
-      domains={[make("hr_basic"), make("attendance"), make("pay"), make("audit"), make("integrity"), make("order_read"), make("equipment_register"), make("custom_future")]}
+      domains={[make("hr_basic"), make("attendance"), make("leave"), make("pay"), make("audit"), make("integrity"), make("order_read"), make("equipment_register"), make("custom_future")]}
       value={{ audit: ["view"] }}
       routed={undefined}
       onChange={() => {}}
@@ -91,8 +91,16 @@ test("grouped matrix hides integrity by default and renders category sections, f
   expect(html).toContain(t("accessCodes.domain.audit"));
   expect(html).not.toContain(t("accessCodes.domain.integrity"));
   expect(html).toContain("custom_future");
-  expect(html.match(/type="checkbox"/g)).toHaveLength(7);
+  expect(html.match(/type="checkbox"/g)).toHaveLength(8);
   expect(html).not.toContain("aria-pressed");
+});
+
+test("nothing promises leave while leave cannot be granted", () => {
+  const domains = [{ domain: "attendance", grantable: true, levels: ["view" as const, "approve" as const], operations: [{ operation: "attendance::approve", level: "approve" as const }] }];
+  const html = renderToStaticMarkup(<PermissionGrid domains={domains} value={{ attendance: ["approve"] }} routed={undefined} onChange={() => {}} />);
+  expect(html).toContain(`<strong>${t("accessCodes.domain.attendance")}</strong>`);
+  expect(html).not.toContain(t("accessGrants.grid.group.attendance_leave"));
+  for (const word of [t("accessCodes.domain.attendance"), t("accessCodes.domain.attendance.help")]) expect(word).not.toContain(t("attendance.tab.leave"));
 });
 
 test("grouped matrix exposes integrity domain once integrity-findings toggle is released", async () => {

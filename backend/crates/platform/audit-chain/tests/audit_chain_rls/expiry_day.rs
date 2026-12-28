@@ -197,6 +197,16 @@ async fn the_gauge_counts_the_days_the_oldest_row_waits(owner: PgPool) {
     assert_eq!(overdue().await, 0);
     let waiting = c.looked(TWO_YEARS).await;
     assert!((9..=11).contains(&overdue().await));
+    let ours = async || -> Option<(i32, i32)> {
+        sqlx::query_as("SELECT * FROM platform_audit_rows_late($1)")
+            .bind(c.id)
+            .fetch_optional(&c.rt)
+            .await
+            .unwrap()
+    };
+    let (late, left) = ours().await.expect("our own pages name the customer");
+    assert!((9..=11).contains(&late));
+    assert_eq!(left, 1);
     // A mark that passed over the row does not hide it.
     sqlx::query(
         "INSERT INTO audit_expiry_marks VALUES ($1, true, 'audit.access_log.retention', now())",
@@ -213,6 +223,7 @@ async fn the_gauge_counts_the_days_the_oldest_row_waits(owner: PgPool) {
         .unwrap();
     c.empty().await;
     assert_eq!(overdue().await, 0);
+    assert_eq!(ours().await, None);
     // The same row, left by a company that is gone.
     owner_tamper_uuid(
         &c.owner,

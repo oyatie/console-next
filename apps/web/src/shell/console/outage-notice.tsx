@@ -6,7 +6,7 @@ import { chunk } from "../../lib/chunk-guard";
 import { StatusPageLink } from "../../ui/live/status-page-link";
 
 // Its words are in the screen catalog, which sign-in does not wait for.
-const OutageBanner = lazy(() => chunk(Promise.all([import("../../ui/live/outage-banner"), loadCatalog()])).then(([m]) => ({ default: m.OutageBanner })));
+const OutageBanner = lazy(() => chunk(() => Promise.all([import("../../ui/live/outage-banner"), loadCatalog()])).then(([m]) => ({ default: m.OutageBanner })));
 
 /** The outage that the public status file reports, for as long as its reader is mounted. */
 export function OutageNotice() {

@@ -24,6 +24,7 @@ export const koOpsRecovery: Record<keyof typeof enOpsRecovery, string> = {
   "opsRecovery.clock.applied": "복구를 마쳤습니다. 급여 재계산 대상은 {count, number}건입니다.",
   "opsRecovery.title": "운영 계정(ops) 복구",
   "opsRecovery.open": "운영 계정(ops) 복구 요청",
+  "opsRecovery.openFor": "운영 계정(ops) 복구 요청 · {name}",
   "opsRecovery.approve": "복구 요청 승인",
   "opsRecovery.issue": "복구 코드 발급",
   "opsRecovery.issueAgain": "새 복구 코드 발급",
@@ -39,6 +40,7 @@ export const koOpsRecovery: Record<keyof typeof enOpsRecovery, string> = {
   "opsRecovery.issued": "코드는 한 번만 표시됩니다 · 유효 기간 {minutes}분. 이전 패스키와 세션은 만료되었습니다.",
   "opsRecovery.cancelled": "{actor} 취소 · {reason}",
   "opsRecovery.openedBy": "요청 운영자 {actor}",
+  "opsRecovery.openedFor": "복구 대상 {name} · 요청 운영자 {actor}",
   "opsRecovery.authoriserRole": "승인한 고객 담당자",
   "opsRecovery.representative": "대표자",
   "opsRecovery.securityContact": "등록된 보안 연락처",
@@ -64,5 +66,7 @@ export const koOpsRecovery: Record<keyof typeof enOpsRecovery, string> = {
   "opsRecovery.refusal.ops_recovery_evidence_identifier": "확인 기록에 주민등록번호를 넣지 마십시오.",
   "opsRecovery.ready": "대기 기간이 끝났습니다. 요청자나 승인자가 복구 코드를 발급할 수 있습니다.",
   "opsRecovery.inactive": "먼저 고객 계정을 활성화하십시오.",
+  "opsRecovery.codeTitle": "운영 계정(ops) 복구 코드",
+  "opsRecovery.codeFor": "{org} · {name} · {at}까지",
   "opsRecovery.codeLost": "코드를 잃거나 유효 기간이 지나면 같은 화면에서 새 코드를 발급하십시오. 새 코드를 발급하면 이전 코드는 쓸 수 없습니다.",
 };
