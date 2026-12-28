@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { focusFirst, focusOnce } from "../../../lib/react/focus-once";
+import { focusOnOpen, focusOnce } from "../../../lib/react/focus-once";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
@@ -12,7 +12,7 @@ import { bankFor, findBanks, type Bank } from "../domain/find";
 const OTHER = "other";
 const EXTRA = "extra:";
 const openFirst = (el: HTMLElement | null) => {
-  focusFirst(el);
+  focusOnOpen(el);
   el?.querySelector("button")?.click();
 };
 
@@ -42,7 +42,7 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   const banks = data?.items ?? [];
   const [asked, setAsked] = useState(false);
   const [unknown, setUnknown] = useState(false);
-  const first = focus === "open" ? openFirst : focus ? focusFirst : undefined;
+  const first = focus === "open" ? openFirst : focus ? focusOnOpen : undefined;
   const listed = value === null ? banks.length > 0 : banks.some((bank) => bank.code === value.bank_code);
 
   if (asked || (!isPending && !listed && extra == null)) {
