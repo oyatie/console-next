@@ -44,26 +44,31 @@ impl Daily {
         let waited = !self.waiting.is_empty();
         empty_next(pool, signer, &mut self.waiting, &mut self.left).await;
         if new_day || (waited && self.waiting.is_empty()) {
-            show_overdue(pool, &everyone(pool).await.unwrap_or_default()).await;
+            match overdue_days(pool).await {
+                Ok(days) => {
+                    metrics::gauge!("console_platform_audit_rows_overdue_days").set(f64::from(days))
+                }
+                Err(error) => tracing::error!(%error, "overdue audit rows could not be read"),
+            }
         }
     }
 }
 
 /// For how many days the oldest row has been waiting: more than two say that the job fails or falls behind.
-async fn show_overdue(pool: &PgPool, companies: &[Option<OrgId>]) {
+///
+/// # Errors
+/// Database failure at any company: a number without it would look better than it is.
+pub async fn overdue_days(pool: &PgPool) -> Result<i32, AuditChainError> {
     let mut oldest = 0;
-    for org in companies {
-        let days = sqlx::query_scalar::<_, i32>("SELECT audit_rows_overdue_days($1)")
+    for org in everyone(pool).await? {
+        let days: i32 = sqlx::query_scalar("SELECT audit_rows_overdue_days($1)")
             .bind(org.map(|org| *org.as_uuid()))
             // rls-arming: ok SECURITY DEFINER, one number of the company it is asked about
             .fetch_one(pool)
-            .await;
-        match days {
-            Ok(days) => oldest = oldest.max(days),
-            Err(error) => tracing::error!(?org, %error, "overdue audit rows could not be read"),
-        }
+            .await?;
+        oldest = oldest.max(days);
     }
-    metrics::gauge!("console_platform_audit_rows_overdue_days").set(f64::from(oldest));
+    Ok(oldest)
 }
 
 /// Every company, and `None` for the rows that removed companies left: what a new day has to go through.

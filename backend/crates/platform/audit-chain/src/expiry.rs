@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 mod daily;
 pub(super) use daily::Daily;
-pub use daily::{ROWS_A_DAY, empty_next, everyone};
+pub use daily::{ROWS_A_DAY, empty_next, everyone, overdue_days};
 
 use super::row::{AuditRow, format_ts, lp, row_hash};
 use super::{AuditChainError, SELECT_BATCH_COLUMNS, SealSignError, SealSigner, hash32, sha256};

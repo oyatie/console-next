@@ -38,8 +38,8 @@ fn acts(folder: &Path, found: &mut BTreeSet<String>) {
         {
             let text = std::fs::read_to_string(&path).unwrap();
             for quote in ['"', '\''] {
-                let named = text.split(&format!("{quote}auth.")).skip(1);
-                found.extend(named.filter_map(|rest| {
+                let prefix = format!("{quote}auth.");
+                found.extend(text.split(&prefix).skip(1).filter_map(|rest| {
                     let (act, _) = rest.split_once(quote)?;
                     let plain = |c: char| c.is_ascii_lowercase() || c == '_' || c == '.';
                     (!act.is_empty() && act.chars().all(plain)).then(|| format!("auth.{act}"))

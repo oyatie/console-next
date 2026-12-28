@@ -190,28 +190,19 @@ async fn a_panic_in_one_company_stops_no_other(owner: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_gauge_counts_the_days_the_oldest_row_waits(owner: PgPool) {
     let c = Company::new(owner).await;
-    let overdue = async || -> i32 {
-        let mut oldest = 0;
-        for org in everyone(&c.rt).await.unwrap() {
-            let days: i32 = sqlx::query_scalar("SELECT audit_rows_overdue_days($1)")
-                .bind(org.map(|org| *org.as_uuid()))
-                .fetch_one(&c.rt)
-                .await
-                .unwrap();
-            oldest = oldest.max(days);
-        }
-        oldest
-    };
+    let overdue = async || overdue_days(&c.rt).await.unwrap();
     c.looked(700).await;
     assert_eq!(overdue().await, 0);
     let waiting = c.looked(TWO_YEARS).await;
     assert!((9..=11).contains(&overdue().await));
     // A mark that passed over the row does not hide it.
-    sqlx::query("INSERT INTO audit_expiry_marks VALUES ($1, 'audit.access_log.retention', now())")
-        .bind(c.id)
-        .execute(&c.owner)
-        .await
-        .unwrap();
+    sqlx::query(
+        "INSERT INTO audit_expiry_marks VALUES ($1, true, 'audit.access_log.retention', now())",
+    )
+    .bind(c.id)
+    .execute(&c.owner)
+    .await
+    .unwrap();
     assert_eq!(c.empty().await, 0);
     assert!((9..=11).contains(&overdue().await));
     sqlx::query("DELETE FROM audit_expiry_marks")

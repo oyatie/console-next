@@ -75,7 +75,7 @@ use uuid::Uuid;
 
 mod expiry;
 mod external;
-pub use expiry::{ROWS_A_DAY, empty_expired_rows, empty_next, everyone};
+pub use expiry::{ROWS_A_DAY, empty_expired_rows, empty_next, everyone, overdue_days};
 pub use external::{ExternalSealSigner, SealSignTransport};
 
 // ===========================================================================

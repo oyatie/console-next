@@ -73,8 +73,6 @@ BEGIN
     INSERT INTO removed_companies (company_id, access_log_years, permission_change_years)
     VALUES (p_id, company_retention_years(p_id, 'audit.access_log.retention'),
         company_retention_years(p_id, 'audit.permission_change.retention'));
-    -- As a customer's, the marks passed over the acts without a rule; now every act has one.
-    DELETE FROM audit_expiry_marks WHERE company_id = p_id;
     EXECUTE 'WITH ' || deletes
         || $sql$, emptied AS (UPDATE users SET org_id = '00000000-0000-0000-0000-00000000face', display_name = '-',
                  phone = NULL, roles = '{}', team = NULL, is_active = false, is_org_lead = false, is_tenant_ops = false,
@@ -209,13 +207,16 @@ REVOKE ALL ON FUNCTION audit_row_rule(TEXT, JSONB) FROM PUBLIC;
 
 -- Up to when the rows of a company are done under one rule. Every row before it is emptied; the first one that
 -- someone still needs stops it. An index of the full rows would name emptied_at, see above.
+-- A customer's mark passes over the acts without a rule. With the removal every act gets one, so it starts anew.
 CREATE TABLE audit_expiry_marks (
     company_id UUID NOT NULL,
+    living BOOLEAN NOT NULL,
     rule TEXT NOT NULL CHECK (rule IN ('audit.access_log.retention', 'audit.permission_change.retention')),
     done_until TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (company_id, rule)
+    PRIMARY KEY (company_id, living, rule)
 );
 COMMENT ON COLUMN audit_expiry_marks.company_id IS 'pd:none — company of the rows, also after its removal';
+COMMENT ON COLUMN audit_expiry_marks.living IS 'pd:none — whether the company was a customer then';
 COMMENT ON COLUMN audit_expiry_marks.rule IS 'pd:none — setting that gives the retention';
 COMMENT ON COLUMN audit_expiry_marks.done_until IS 'pd:none — rows written before are emptied';
 REVOKE ALL ON audit_expiry_marks FROM PUBLIC, console_rt;
@@ -309,7 +310,7 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp SET plan_cache_mode = forc
           FROM audit_events a
          WHERE a.org_id = p_company AND a.emptied_at IS NULL
            AND a.created_at >= COALESCE((SELECT m.done_until FROM audit_expiry_marks m
-               WHERE p_marked AND m.company_id = p_company AND m.rule = p_rule), '-infinity')
+               WHERE p_marked AND m.company_id = p_company AND m.living = p_living AND m.rule = p_rule), '-infinity')
            AND a.created_at < p_until AND a.occurred_at < p_until
            AND COALESCE(audit_row_rule(a.action, a.after_snap),
                CASE WHEN NOT p_living THEN 'audit.permission_change.retention' END) = p_rule
@@ -335,15 +336,15 @@ $$;
 
 CREATE FUNCTION audit_move_mark(p_company UUID, p_living BOOLEAN, p_rule TEXT, p_until TIMESTAMPTZ) RETURNS VOID
 LANGUAGE sql SET search_path = public, pg_temp SET plan_cache_mode = force_custom_plan AS $$
-    INSERT INTO audit_expiry_marks AS m (company_id, rule, done_until)
-    VALUES (p_company, p_rule, COALESCE((SELECT a.created_at FROM audit_events a
+    INSERT INTO audit_expiry_marks AS m (company_id, living, rule, done_until)
+    VALUES (p_company, p_living, p_rule, COALESCE((SELECT a.created_at FROM audit_events a
         WHERE a.org_id = p_company AND a.emptied_at IS NULL AND a.created_at < p_until
           AND a.created_at >= COALESCE((SELECT done_until FROM audit_expiry_marks
-              WHERE company_id = p_company AND rule = p_rule), '-infinity')
+              WHERE company_id = p_company AND living = p_living AND rule = p_rule), '-infinity')
           AND COALESCE(audit_row_rule(a.action, a.after_snap),
               CASE WHEN NOT p_living THEN 'audit.permission_change.retention' END) = p_rule
         ORDER BY a.created_at, a.id LIMIT 1), p_until))
-    ON CONFLICT (company_id, rule) DO UPDATE SET done_until = EXCLUDED.done_until
+    ON CONFLICT (company_id, living, rule) DO UPDATE SET done_until = EXCLUDED.done_until
         WHERE m.done_until < EXCLUDED.done_until
 $$;
 

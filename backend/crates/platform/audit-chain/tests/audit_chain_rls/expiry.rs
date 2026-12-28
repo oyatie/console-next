@@ -2,7 +2,9 @@
 //! Rows past their retention are emptied by the daily job, and by nobody else unnoticed.
 use super::*;
 use console_kernel_core::{AuditClassification, AuditRequestContext};
-use console_platform_audit_chain::{ROWS_A_DAY, empty_expired_rows, empty_next, everyone};
+use console_platform_audit_chain::{
+    ROWS_A_DAY, empty_expired_rows, empty_next, everyone, overdue_days,
+};
 use serde_json::{Value, json};
 
 const TWO_YEARS: i32 = 365 * 2 + 10;
