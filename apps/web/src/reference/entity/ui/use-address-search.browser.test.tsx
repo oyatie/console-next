@@ -27,7 +27,7 @@ beforeAll(async () => {
       document.body.dataset.verified = String(value?.verified ?? false);
       return h(AddressField, { label: 'Address', required: true, value, onChange, query: search.query, onQueryChange: search.setQuery, hits: search.hits, loading: search.loading, problem: search.problem });
     }
-    createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(Form)));
+    createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } }) }, h(Form)));
   `);
   browser = await browserEngine().launch();
   page = await browser.newPage();
