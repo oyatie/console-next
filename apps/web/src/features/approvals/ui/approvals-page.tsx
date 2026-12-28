@@ -108,7 +108,7 @@ export function ApprovalsPage() {
   const changed = ticked.filter(item => item.revision !== ticks[item.id]);
 
   const bulkApproveCmd = useCommand({
-    run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
+    run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string; ticks: ApprovalTicks }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: ["/api/v1/approvals"],
     settle: true,
     onSuccess: (response, batch) => {
@@ -116,7 +116,8 @@ export function ApprovalsPage() {
       const decided = response.results.filter(r => r.status === "DECIDED").length;
       const refused = response.results.length - decided;
       announce(t("approvals.bulk.receipt", { decided, refused }));
-      setTicks({});
+      // What was ticked after the press was not sent, and stays ticked.
+      setTicks(now => Object.fromEntries(Object.entries(now).filter(([id, revision]) => batch.ticks[id] !== revision)));
     },
   });
 
@@ -131,6 +132,7 @@ export function ApprovalsPage() {
       items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
       names: Object.fromEntries(chosen.map(item => [item.id, documentName(item)])),
       view: baseFilterKey,
+      ticks,
     });
   };
 
