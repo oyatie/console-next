@@ -443,7 +443,10 @@ test.describe("cold-load layout stability", () => {
     });
     const receipt = page.getByRole("main").locator("header [data-phase-band]");
     try {
+      const asked = page.waitForRequest("**/api/v1/onboarding/checklist");
       await page.goto(entityPath);
+      // The page holds the record two seconds for this answer; the app's own start comes before that.
+      await asked;
       // The record is drawn (its readiness mark waits for every read, the held one too).
       const tabs = page.getByRole("main").getByRole("tablist", { name: ko["entityRecord.tabs"], exact: true });
       await expect(tabs).toBeVisible();
