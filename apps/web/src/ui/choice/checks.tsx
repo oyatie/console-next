@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Checkbox, FieldError, Label } from "react-aria-components";
 import { Check } from "lucide-react";
 import { Marker } from "../field/field";
-import { CheckboxGroup } from "./groups";
+import { CheckboxGroup } from "./checkbox-group";
 import s from "./checks.module.css";
 
 /**
