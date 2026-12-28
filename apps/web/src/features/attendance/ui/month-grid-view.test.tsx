@@ -29,7 +29,7 @@ test("a square of somebody at work is read out with when they came in", () => {
   const cells: GridRow["cells"] = [{ date: "2026-10-01", plan_kind: "REST_DAY", entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }], recognised: 0, unrecognised: 0, not_worked: 0 }];
   const row: GridRow = { employee_id: "00000000-0000-0000-0000-000000000001", name: "Person", own: false, month_state: { state: "OPEN" }, cells, totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 } };
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
-  const html = renderToStaticMarkup(<MonthGridView rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
+  const html = renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
   expect(html).toContain(`aria-label="${t("attendanceRecords.grid.cellLabel", { name: "Person", date: "2026-10-01", value: "8-", marks: "", blocking: 0 })}"`);
 });
 
