@@ -131,7 +131,10 @@ impl Fixture {
     async fn call(&self, by: &mut Manager, route: &str, login: Uuid) -> (StatusCode, Value) {
         let step_up = start_step_up_assertion(&self.service, &mut by.key, &by.credential).await;
         let uri = route.replace("{id}", &login.to_string());
-        let body = json!({ "user_id": login, "step_up": step_up });
+        let mut body = json!({ "step_up": step_up });
+        if uri == route {
+            body["user_id"] = json!(login);
+        }
         let response = post_raw(self.service.clone(), &uri, Some(&by.token), body).await;
         let status = response.status();
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
