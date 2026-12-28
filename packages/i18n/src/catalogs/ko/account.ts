@@ -5,6 +5,7 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.title": "내 계정",
   "account.profile": "프로필",
   "account.logout.here": "이 기기에서 로그아웃",
+  "account.logout.everywhere": "모든 기기에서 로그아웃",
   "account.field.name": "이름",
   "account.field.signInId": "아이디",
   "account.field.unit": "소속",
@@ -39,7 +40,7 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.passkey.neverUsed": "사용 기록 없음",
   "account.passkey.removeOne": "{name} 삭제",
   // No particle after {name}: it may end in a digit, where josa can only show both forms.
-  "account.passkey.removeConsequence": "삭제하면 이 패스키로는 더 이상 로그인할 수 없고, 되돌릴 수 없습니다.",
+  "account.passkey.removeConsequence": "삭제하면 이 패스키로는 더 이상 로그인할 수 없고, 되돌릴 수 없습니다. 다른 기기에서는 모두 로그아웃됩니다.",
   "account.passkey.removeRecent": "이 기기에서 방금 쓴 패스키일 수 있습니다. 삭제하면 이 기기에서 다른 패스키로 로그인해야 합니다.",
   "account.passkey.removeCommit": "패스키로 확인하고 {name} 삭제",
   "account.passkey.removed": "패스키를 삭제했습니다 · {name}",

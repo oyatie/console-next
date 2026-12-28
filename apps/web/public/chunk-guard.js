@@ -14,6 +14,7 @@
   var gaveUp = false;
   var started = false;
   var leaving = false;
+  var waiting = false;
   var statusOrigin = DEFAULT_STATUS_ORIGIN;
   function isLoopbackHost(hostname) {
     return hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "localhost";
@@ -159,13 +160,22 @@
     return asking;
   }
   window.addEventListener("online", function () { if (ask) ask(); });
-  // True: a reload is under way, or comes with the line. False: this build already reloaded once (or storage is
-  // unavailable): show an error.
+  // A page hidden behind its lock holds what somebody typed: what failed to load there waits until it is shown again.
+  function hidden() {
+    var state = document.documentElement && document.documentElement.dataset;
+    return Boolean(state && ("locked" in state || "asking" in state));
+  }
+  // True: a reload is under way, or comes once the server answers and the page is shown. False: this build already
+  // reloaded once (or storage is unavailable): show an error.
   function recover() {
     if (leaving) return true;
     if (reloading || recovering) return true;
+    if (hidden()) {
+      waiting = true;
+      return true;
+    }
+    var key = PREFIX + version();
     try {
-      var key = PREFIX + version();
       if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, "1");
       else gaveUp = true;
     } catch {
@@ -175,7 +185,11 @@
     recovering = true;
     line().then(function () {
       recovering = false;
-      if (!leaving) reload();
+      if (leaving) return;
+      if (!hidden()) return reload();
+      // The lock came down while the line was gone: the reload is still to come, so it does not count yet.
+      waiting = true;
+      sessionStorage.removeItem(key);
     });
     return true;
   }
@@ -291,6 +305,11 @@
     away: function () { return away; },
     line: line,
     recover: recover,
+    opened: function () {
+      if (!waiting) return;
+      waiting = false;
+      recover();
+    },
     reload: reload,
     loaded: loaded,
     fail: fail,

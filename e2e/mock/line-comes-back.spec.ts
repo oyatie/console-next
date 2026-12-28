@@ -4,7 +4,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { routeReady } from "../flows";
 import { openNav } from "../shell";
+import { mockEntityCreate } from "../states/entity";
+import { token } from "./fixtures";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -100,4 +103,35 @@ test("a page whose files a deployment took away reloads once, for the new ones",
   await expect(page.locator('[data-route-ready="/org"]')).toHaveCount(1);
   expect(documents).toHaveLength(1);
   expect(new URL(documents[0]!).searchParams.has("_r")).toBe(true);
+});
+
+test("a page behind its lock stays when the line is back, and loads the new files once its person has signed in again", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockEntityCreate(page);
+  const documents = reloads(page);
+  await page.route(url => /\/assets\/bell-drawer-[^/]+\.js$/.test(url.pathname), route => documents.length > 1 ? route.fallback() : route.fulfill({ status: 404, body: "" }));
+  await page.goto("/org/entities/new?kind=CORPORATION");
+  await routeReady(page);
+  const name = page.getByRole("main").getByRole("textbox").first();
+  await name.fill(TYPED);
+  await expect.poll(() => page.evaluate(typed => Object.values(sessionStorage).some(kept => kept.includes(typed)), TYPED)).toBe(true);
+  // The session ends in another window of the same person, and the sign-in there brings it back here.
+  const claims = JSON.parse(Buffer.from(token().access_token.split(".")[1]!, "base64url").toString()) as { org: string; sub: string };
+  const elsewhere = (what: "lost" | "resumed") => page.evaluate(message => new BroadcastChannel("console.session").postMessage(message), { [what]: JSON.stringify([claims.org, claims.sub]) });
+  await context.setOffline(true);
+  await page.getByRole("button", { name: t("notificationCenter.bellLabel"), exact: true }).click();
+  await expect(page.getByText(t("common.read.offline"), { exact: true })).toHaveCount(1);
+  await elsewhere("lost");
+  const lock = page.getByRole("dialog", { name: t("idle.reauth.title") });
+  await expect(lock).toBeVisible();
+  await context.setOffline(false);
+  await expect(page.getByText(t("common.read.offline"), { exact: true })).toHaveCount(0);
+  await expect(lock).toBeVisible();
+  expect(documents).toHaveLength(1);
+  await elsewhere("resumed");
+  await expect.poll(() => documents.length).toBe(2);
+  await routeReady(page);
+  await expect(lock).toHaveCount(0);
+  await expect(name).toHaveValue(TYPED);
+  expect(documents).toHaveLength(2);
 });

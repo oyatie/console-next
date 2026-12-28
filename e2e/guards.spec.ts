@@ -84,13 +84,13 @@ test("nobody acts on their own record, the ops account keeps its sign-in path, a
     await go(admin, "/people?view=accounts");
     await admin.getByRole("row").filter({ hasText: "운영 계정" }).first().click();
     const panel = admin.getByRole("complementary").filter({ has: admin.getByRole("heading", { name: /운영|ops/ }) }).last();
-    const reset = admin.getByRole("button", { name: "패스키 초기화" });
+    const reset = admin.getByRole("button", { name: "새 휴대전화 · 로그인 코드" });
     await expect(reset).toHaveAttribute("aria-disabled", "true");
     await expect(admin.getByText("내 계정의 패스키는 초기화할 수 없습니다 · 다른 기기에 새 패스키를 먼저 등록하십시오")).toBeVisible();
     await expect(admin.getByRole("link", { name: "내 계정에서 패스키 등록" })).toHaveAttribute("href", "/account");
     await reset.click({ force: true });
-    await expect(admin.getByRole("dialog", { name: "패스키 초기화" })).toHaveCount(0);
-    await expect(admin.getByText("운영 계정은 비활성화할 수 없습니다 · 고객 계정에 하나뿐인 운영 계정입니다")).toBeVisible();
+    await expect(admin.getByRole("dialog", { name: "새 휴대전화 · 로그인 코드" })).toHaveCount(0);
+    await expect(admin.getByText("운영 계정의 로그인은 차단할 수 없습니다 · 고객 계정에 하나뿐인 운영 계정입니다")).toBeVisible();
     await expect(panel).not.toContainText("인계");
     await shot(admin, "gov02-ops-panel-after");
     await expectAccessible(admin, "ops account panel: own reset refused with its fix");

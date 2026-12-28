@@ -1,6 +1,6 @@
 // The bundle's side of the chunk guard. public/chunk-guard.js (loaded before the entry) owns the decision: reload
 // once per build with a cache-busting navigation, then an error screen. This file routes lazy chunks through it.
-type ChunkGuard = { away?(): boolean; line?(): Promise<void>; handled?(error: unknown): void; recover(): boolean; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
+type ChunkGuard = { away?(): boolean; line?(): Promise<void>; handled?(error: unknown): void; recover(): boolean; opened?(): void; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
 const guard = (): ChunkGuard | undefined => (globalThis as { consoleChunkGuard?: ChunkGuard }).consoleChunkGuard;
 
 // Chromium, Firefox, Safari, and Vite's CSS preload. TanStack's lazyRouteComponent reloads on the first three itself.
@@ -45,8 +45,13 @@ export function localChunk<M>(load: Promise<M>): Promise<M> {
   return load.catch((error: unknown) => { guard()?.handled?.(error); throw error; });
 }
 
+/** Fetches a script before it is asked for. One that is gone is no reason to reload the page somebody works in: the press that asks for it sees to that. */
+export const ahead = (load: () => Promise<unknown>): Promise<void> => localChunk(load()).then(() => {}, () => {});
+
 /** The error screen's button: a reload that fetches index.html afresh (a plain reload may revalidate a stale one). */
 export const reloadPage = () => (guard() ? guard()!.reload() : location.reload());
+/** The page is shown again after its lock: a chunk that failed meanwhile may reload it now. */
+export const opened = () => guard()?.opened?.();
 /** The entry ran: its static imports are in, so failed scripts from here on are lazy chunks. */
 export const started = (statusOrigin?: string) => guard()?.start(statusOrigin);
 /** The first screen rendered with its catalog: a later deploy may reload once again. */

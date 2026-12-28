@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { session } from "../api";
 import { LEGACY_ATTENDANCE_PREFIX, draftKey, registerDraft } from "../../../lib/react/draft-owner";
+import { parseEntry } from "../domain/grammar";
 import { splitKey, type Draft, type Drafts } from "../domain/grid";
 
 type People = readonly { employee_id: string; name: string }[];
@@ -70,8 +71,11 @@ const key = (scope: string, principal: string) => draftKey(principal, "attendanc
 
 function registerGrid(scope: string, drafts: Drafts, principal: string, people: People = []) {
   const names = new Map(people.map(p => [p.employee_id, p.name]));
-  registerDraft(key(scope, principal), { principal, text: () => Object.entries(drafts).map(([cell, d]) => {
+  registerDraft(key(scope, principal), { principal, text: () => Object.entries(drafts).flatMap(([cell, d]) => {
     const { employee_id, work_date } = splitKey(cell);
+    // A closed account takes hours along, not a word about why somebody was away.
+    const read = parseEntry(d.value, undefined, false, { hours: true });
+    if (!read.ok || read.entry.kind === "LEAVE") return [];
     return [work_date, names.get(employee_id), d.value].filter(value => value !== undefined).join(" · ");
   }).join("\n") });
 }

@@ -66,12 +66,12 @@ test("URL filters and both selected panes reach the screen without changing the 
 });
 
 test("changing a filter closes both panes and keeps unrelated URL state", () => {
-  state.search = { sel: "person", sel2: "department", export: "register", sort: "hire_date" };
+  state.search = { sel: "person", sel2: "department", placement: "unplaced", sort: "hire_date" };
   const screen = render();
   screen.setFilter({ status: "current", review: [], unit: null });
   const navigation = state.navigate.mock.calls[0]![0];
   expect(navigation.replace).toBe(true);
-  expect(navigation.search(state.search)).toEqual({ sel: undefined, sel2: undefined, export: "register", sort: "hire_date", status: undefined, review: undefined, unit: undefined });
+  expect(navigation.search(state.search)).toEqual({ sel: undefined, sel2: undefined, placement: "unplaced", sort: "hire_date", status: undefined, review: undefined, unit: undefined });
 });
 
 test("a settings failure keeps the roster read enabled without a stale contract window", () => {

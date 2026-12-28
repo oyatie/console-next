@@ -24,6 +24,57 @@ test.each([["nothing answers", () => Promise.reject(new TypeError("Failed to fet
   expect(p.navigations).toHaveLength(1);
 });
 
+test.each(["locked", "asking"])("a page %s behind its lock is not loaded anew; one that failed there is when it shows again", async (state) => {
+  const tab = new Map<string, string>(), p = page(tab);
+  p.dataset[state] = "";
+  p.guard.opened(); // nothing failed yet
+  expect(p.guard.recover()).toBe(true);
+  p.guard.opened(); // still behind it
+  expect([p.navigations, tab.size]).toEqual([[], 0]);
+  delete p.dataset[state];
+  p.guard.opened();
+  await turn();
+  expect(p.navigations).toHaveLength(1);
+});
+
+test("a page locked while the line was gone stays as it is when the line is back, and reloads once after the sign-in", async () => {
+  let answer: () => Promise<{ status: number }> = () => Promise.reject(new TypeError("Failed to fetch"));
+  const tab = new Map<string, string>(), step = { step: 2 }, p = page(tab, undefined, "", step, () => answer());
+  p.guard.start();
+  expect(p.guard.recover()).toBe(true);
+  await turn();
+  p.dataset.locked = "";
+  answer = async () => ({ status: 200 });
+  p.listeners.online!({});
+  await turn();
+  expect(p.said).toEqual([true, false]);
+  expect(p.navigations).toEqual([]);
+  delete p.dataset.locked;
+  p.guard.opened();
+  p.guard.opened();
+  await turn();
+  expect(p.navigations).toHaveLength(1);
+  const next = page(tab, undefined, "?_r=1", null);
+  expect(next.history.state).toEqual(step);
+  expect(next.guard.recover()).toBe(false);
+});
+
+test("a page whose lock opens before the line is back reloads with the line", async () => {
+  let answer: () => Promise<{ status: number }> = () => Promise.reject(new TypeError("Failed to fetch"));
+  const p = page(new Map(), undefined, "", null, () => answer());
+  p.guard.start();
+  p.dataset.asking = "";
+  expect(p.guard.recover()).toBe(true);
+  delete p.dataset.asking;
+  p.guard.opened();
+  await turn();
+  expect(p.navigations).toEqual([]);
+  answer = async () => ({ status: 200 });
+  p.listeners.online!({});
+  await turn();
+  expect(p.navigations).toHaveLength(1);
+});
+
 test("a part asked for without a line opens when it is back, and the page is never reloaded", async () => {
   let answer: () => Promise<{ status: number }> = () => Promise.reject(new TypeError("Failed to fetch"));
   const p = page(new Map(), undefined, "", null, () => answer());

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 
 export const SRC = readFileSync(new URL("../../public/chunk-guard.js", import.meta.url), "utf8");
-export type Guard = { away(): boolean; line(): Promise<void>; handled(error: unknown): void; recover(): boolean; loaded(): void; fail(): void; start(statusOrigin?: string): void };
+export type Guard = { away(): boolean; line(): Promise<void>; handled(error: unknown): void; recover(): boolean; opened(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
 
 /** The guard asks for the line first, so what it does about a missing chunk shows one turn later. */
 export const turn = () => new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -32,7 +32,8 @@ export function page(storage: Map<string, string>, entry = "/assets/index-A.js",
     dispatchEvent: () => void said.push(guard().away()),
   } as Record<string, unknown>;
   const guard = () => window.consoleChunkGuard as Guard;
-  const document = { querySelectorAll: () => [{ src: `http://localhost${entry}` }] };
+  const dataset: Record<string, string> = {};
+  const document = { documentElement: { dataset }, querySelectorAll: () => [{ src: `http://localhost${entry}` }] };
   runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, Date, setTimeout, clearTimeout, AbortController, Event, fetch: answer });
-  return { navigations, listeners, loc, history, said, guard: guard() };
+  return { navigations, listeners, loc, history, said, dataset, guard: guard() };
 }
