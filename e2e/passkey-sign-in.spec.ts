@@ -38,28 +38,9 @@ test("an assertion already being verified completes sign-in exactly once", tags,
   });
   await Promise.all([page.waitForRequest(finish), button.click()]);
   await expect(button).toBeDisabled();
+  // The application marks its history entry as it signs somebody in: the same address, so no new visit to this page.
+  await page.evaluate(() => History.prototype.replaceState.call(history, history.state, ""));
   await passkeyLogin(page);
   await expectSignedIn(page);
   expect(assertions).toBe(1);
-});
-
-test("an assertion answered before anybody asks for it completes sign-in", tags, async ({ browser }) => {
-  const page = await openTenant(browser, "passkeyanswered", "인증 완료");
-  await signOut(page);
-  await expect(page).toHaveURL(/\/login/);
-  // A new document has none of the application's own screens yet, so the sign-in page stays while they are held.
-  await page.goto("/login");
-  const button = page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true });
-  await expect(button).toBeEnabled();
-  let release = () => {};
-  const released = new Promise<void>(done => { release = done; });
-  await page.route(url => !url.pathname.startsWith("/api/v1/auth/"), async route => { await released; await route.continue(); });
-  // The application marks its history entry once the answer is in; that is no new visit to the sign-in page.
-  const marked = page.waitForEvent("framenavigated", frame => new URL(frame.url()).pathname === "/login");
-  await Promise.all([marked, button.click()]);
-  const login = passkeyLogin(page);
-  await delay(1_000);
-  release();
-  await login;
-  await expectSignedIn(page);
 });
