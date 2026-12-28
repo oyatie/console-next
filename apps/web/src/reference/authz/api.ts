@@ -64,7 +64,7 @@ const covers = (scope: Reach, other: Reach) =>
  * everything the caller's own grants reach. An invite with roles takes the whole company, `granted(…)("user_manage", "tenant")`.
  */
 export const invites = (me: components["schemas"]["MeAuthzResponse"] | undefined, failed = false) =>
-  failed || !!me?.capabilities.some((c) => c.feature === "user_manage" && covers(c.branch_scope, me.branch_scope));
+  failed || !!me?.capabilities?.some((c) => c.feature === "user_manage" && covers(c.branch_scope, me.branch_scope));
 
 /** Platform tokens are refused by /me/authz; the vendor menu is fixed. */
 export const authzApplies = () => !session.claims?.platform;

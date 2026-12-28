@@ -105,7 +105,7 @@ function Slips({ issued }: { issued: Issued[] }) {
     <div className={s.slips} data-print-only="">
       {[...new Set(issued.map(teamOf))].sort((a, b) => Number(!a) - Number(!b) || a.localeCompare(b)).map((team) => [team, issued.filter((p) => teamOf(p) === team)] as const).map(([team, people]) => (
         <section key={team}>
-          <h2>{[team, t("common.headcount", { count: people.length })].filter(Boolean).join(" · ")}</h2>
+          <h2 className="t-lg">{[team, t("common.headcount", { count: people.length })].filter(Boolean).join(" · ")}</h2>
           {people.map((p) => (
             <Paper key={p.employee_id} label={personName(p.name)}>
               <div className={s.slip}>
