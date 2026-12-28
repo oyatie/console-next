@@ -996,6 +996,7 @@ mod tests {
             span_id: "0".repeat(16),
             occurred_at: OffsetDateTime::from_unix_timestamp(1_700_000_000).unwrap(),
             created_at: OffsetDateTime::from_unix_timestamp(1_700_000_001).unwrap(),
+            emptied_at: None,
         }
     }
 
