@@ -138,13 +138,16 @@ pub(super) async fn seen(
         let Some(person) = people.get(&person) else {
             continue;
         };
-        let part = part(p, person, branch);
+        // A case stays readable from the place that recorded it after the person's place changes.
+        let part = part(person, |feature| at_branch(p, feature, branch));
         let figures =
             part.reason && (person.settles || at_branch(p, Feature::ExitSettlementManage, branch));
         seen.insert(id, Seen { figures, part });
     }
     for person in listed.iter().filter_map(|id| people.get(id)) {
-        let part = part(p, person, person.home_branch_id);
+        let part = part(person, |feature| {
+            !scoped(p, feature) && at_branch(p, feature, person.home_branch_id)
+        });
         seen.insert(
             person.id,
             Seen {
@@ -156,11 +159,9 @@ pub(super) async fn seen(
     Ok(seen)
 }
 
-/// A granted right counts for the people at its scope, a branch role for the branch.
-fn part(p: &Principal, person: &Person, branch: Option<Uuid>) -> ExitPart {
-    let by_branch = ExitPart::decide(person.own, |feature| {
-        !scoped(p, feature) && at_branch(p, feature, branch)
-    });
+/// A granted right counts for the people at its scope, and `by_place` for the place of the record.
+fn part(person: &Person, by_place: impl Fn(Feature) -> bool) -> ExitPart {
+    let by_branch = ExitPart::decide(person.own, by_place);
     ExitPart {
         reason: by_branch.reason || (person.reason && !person.own),
         words: by_branch.words || (person.words && !person.own),

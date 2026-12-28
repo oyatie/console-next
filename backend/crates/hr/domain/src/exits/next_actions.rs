@@ -6,6 +6,9 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 pub struct ExitCaseNextAction {
     pub key: String,
+    /// Whether the reader the case is shown to may take it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub may: Option<bool>,
 }
 
 /// The actions a case's state admits, as keys; the client owns labels and
@@ -28,6 +31,7 @@ pub fn exit_case_next_actions(
         .filter(|key| !(follows_group_transfer && matches!(**key, "cancel_exit" | "reject_exit")))
         .map(|key| ExitCaseNextAction {
             key: (*key).to_owned(),
+            may: None,
         })
         .collect()
 }

@@ -27,6 +27,7 @@ pub mod rows;
 mod seen_figures;
 pub mod settlement;
 pub mod settlement_store;
+pub mod settling;
 pub mod store;
 pub mod types;
 pub mod weekly_hours;

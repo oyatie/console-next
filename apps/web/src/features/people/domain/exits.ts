@@ -15,7 +15,7 @@ export function exitUndoVerb(c: Pick<Case, "exit_event_state" | "hr_confirmed_at
   return applied ? "revoke" : c.exit_event_state === "SCHEDULED" || !reject ? "cancel" : "reject";
 }
 
-/** Which grant each server-offered next action needs (advisory: the server re-checks capability, state and actor). */
+/** Which grant each next action needs, for an answer without `may` (advisory: the server re-checks capability, state and actor). */
 const NEEDS: Record<Key, Grant[]> = {
   confirm_exit: ["exit_case_hr_confirm"],
   confirm_exit_hq: ["exit_case_hq_confirm"],
@@ -24,14 +24,16 @@ const NEEDS: Record<Key, Grant[]> = {
   reject_exit: ["exit_case_hr_confirm", "exit_case_hq_confirm"],
 };
 /**
- * The case's next actions (from the server's state machine) that this user holds a grant for. A
- * scheduled exit that failed to apply left the employee employed: confirming or settling it would
+ * The case's next actions (from the server's state machine) this user may take: the server says which, for the
+ * person the case is about. An answer kept from before it did falls back on the grants, and offers nothing on
+ * one's `own` record. A scheduled exit that failed to apply left the employee employed: confirming or settling it would
  * record an exit that never happened, so only rejecting (then reporting again) is offered.
  */
-export const usableActions = (c: Case, can: (f: Grant) => boolean) =>
+export const usableActions = (c: Case, can: (f: Grant) => boolean, own = false) =>
   c.next_actions
+    .filter((a) => a.may ?? (!own && NEEDS[a.key].some(can)))
     .map((a) => a.key)
-    .filter((k) => NEEDS[k].some(can) && (c.exit_event_state !== "APPLY_FAILED" || k === "reject_exit"));
+    .filter((k) => c.exit_event_state !== "APPLY_FAILED" || k === "reject_exit");
 
 /** Steps that move the case on; the rest (reject, cancel) close it. */
 export const FORWARD_KEYS = ["confirm_exit", "confirm_exit_hq", "prepare_settlement"] as const satisfies readonly Key[];

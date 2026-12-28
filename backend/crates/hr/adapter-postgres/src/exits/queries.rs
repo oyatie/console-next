@@ -18,8 +18,9 @@ pub enum ExitReach {
     /// A reader of the directory: the cases inside its branches.
     Branches(BranchScope),
     /// The holder of an exit line who reads no directory: the cases of the people at the scope of
-    /// that line, as Cedar decides it. Another line's wider scope adds none.
-    Line(EmployeeVisibility),
+    /// that line, as Cedar decides it, and for whoever handles exits those recorded there before the
+    /// person's place changed. Another line's wider scope adds none.
+    Line(EmployeeVisibility, Vec<Uuid>),
 }
 
 impl ExitReach {
@@ -40,21 +41,28 @@ impl ExitReach {
         if facts.permitted_nodes(&line).map_err(undecided)?.is_empty() {
             return Err(refused);
         }
-        facts
-            .visible_employees(&line)
-            .map(Self::Line)
-            .map_err(undecided)
+        let people = facts.visible_employees(&line).map_err(undecided)?;
+        let handled = principal.scopes_for(Feature::ExitCaseReport);
+        let handled = handled.map(|place| place.id).collect();
+        Ok(Self::Line(people, handled))
     }
 
     fn push(&self, builder: &mut QueryBuilder<Postgres>) {
         match self {
             Self::Branches(scope) => push_branch_scope_column(builder, scope, "c.branch_id"),
-            Self::Line(people) => {
-                builder.push("EXISTS (SELECT 1 FROM employees e");
+            Self::Line(people, handled) => {
+                builder.push(
+                    "(c.branch_id IN (SELECT w.default_branch_id FROM workplaces w \
+                     WHERE w.org_id = c.org_id AND w.voided_at IS NULL AND (w.id = ANY(",
+                );
+                builder.push_bind(handled.clone());
+                builder.push(") OR w.legal_entity_id = ANY(");
+                builder.push_bind(handled.clone());
+                builder.push("))) OR EXISTS (SELECT 1 FROM employees e");
                 builder.push(crate::assignment_lateral!());
                 builder.push(" WHERE e.org_id = c.org_id AND e.id = c.employee_id AND ");
                 people.push(builder);
-                builder.push(")");
+                builder.push("))");
             }
         }
     }

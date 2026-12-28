@@ -11,69 +11,89 @@ use sqlx::{Postgres, Transaction};
 use std::collections::HashMap;
 use uuid::Uuid;
 
+use super::settling::{below_workplace, offer};
 use super::types::EmployeeExitCaseResponse;
 use crate::HrError;
 use crate::authz::{
-    HrCaseFacts, HrReach, Tier, authorize_hr_scoped_write, hr_reach_in, people_in_reach,
+    HrCaseFacts, HrReach, Tier, authorize_hr_scoped_write, holds_scoped, hr_reach_in,
+    people_in_reach,
 };
 use crate::lifecycle::types::EmployeeLifecycleEventResponse;
+use crate::own_record::{OwnRecord, own_record_decisions_many};
 
 /// What a reader is shown of one person's exit.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Shown {
-    pub part: ExitPart,
+struct Shown {
+    part: ExitPart,
     /// What the settlement pays.
-    pub amounts: bool,
+    amounts: bool,
 }
 
-/// By person, in one question for a whole page.
-pub(crate) async fn shown_of(
+/// The rights that open something of an exit, by the people of a page each is held over.
+#[derive(Default)]
+struct Held {
+    by: HashMap<Feature, Vec<Uuid>>,
+    own: HrCaseFacts,
+}
+
+impl Held {
+    async fn load(
+        tx: &mut Transaction<'_, Postgres>,
+        principal: &Principal,
+        people: &[Uuid],
+    ) -> Result<Self, HrError> {
+        if people.is_empty() {
+            return Ok(Self::default());
+        }
+        let own = HrCaseFacts::load(tx, *principal.user_id.as_uuid(), people).await?;
+        let mut by = HashMap::new();
+        let mut asked: Vec<(HrReach, Vec<Uuid>)> = Vec::new();
+        for feature in REASON_READERS {
+            let Ok(reach) = hr_reach_in(principal, feature, Tier::Branch) else {
+                continue;
+            };
+            // The levels of one line are held at the same places: they are asked about once.
+            let at = match asked.iter().position(|(known, _)| *known == reach) {
+                Some(at) => at,
+                None => {
+                    let over = people_in_reach(tx, &reach, people).await?;
+                    asked.push((reach, over));
+                    asked.len() - 1
+                }
+            };
+            by.insert(feature, asked[at].1.clone());
+        }
+        let settles = Feature::ExitSettlementManage;
+        if let Some(over) = by.get_mut(&settles) {
+            // Amounts are read from a workplace upwards, never through a department.
+            let below = below_workplace(tx, principal, settles, people).await?;
+            over.retain(|person| !below.contains(person));
+        }
+        Ok(Self { by, own })
+    }
+
+    fn over(&self, feature: Feature, person: Uuid) -> bool {
+        let people = self.by.get(&feature);
+        people.is_some_and(|people| people.contains(&person))
+    }
+}
+
+/// On which of the reader's own records they are the only one who holds a right.
+async fn only_holder(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
-    people: &[Uuid],
-) -> Result<HashMap<Uuid, Shown>, HrError> {
-    if people.is_empty() {
-        return Ok(HashMap::new());
+    own: &[Uuid],
+) -> Result<Vec<(Feature, Uuid)>, HrError> {
+    let mut alone = Vec::new();
+    if !principal.is_tenant_ops {
+        return Ok(alone);
     }
-    let own = HrCaseFacts::load(tx, *principal.user_id.as_uuid(), people).await?;
-    let (mut held, mut settles) = (HashMap::new(), Vec::new());
-    let mut asked: Vec<(HrReach, Vec<Uuid>)> = Vec::new();
+    let (org, actor) = (principal.org_id, principal.user_id);
     for feature in REASON_READERS {
-        let Ok(mut reach) = hr_reach_in(principal, feature, Tier::Branch) else {
-            continue;
-        };
-        // The levels of one line are held at the same places: they are asked about once.
-        let at = match asked.iter().position(|(known, _)| *known == reach) {
-            Some(at) => at,
-            None => {
-                asked.push((reach.clone(), people_in_reach(tx, &reach, people).await?));
-                asked.len() - 1
-            }
-        };
-        held.insert(feature, asked[at].1.clone());
-        if feature == Feature::ExitSettlementManage {
-            // Amounts are read from a workplace upwards, never through a department.
-            if let HrReach::Within { scope, .. } = &mut reach {
-                scope.units.clear();
-            }
-            settles = people_in_reach(tx, &reach, people).await?;
-        }
+        let decided = own_record_decisions_many(tx, org, actor, own, feature).await?;
+        let sole = |(person, decision)| (decision == OwnRecord::SoleHolderOps).then_some(person);
+        alone.extend(decided.into_iter().filter_map(sole).map(|p| (feature, p)));
     }
-    let shown = |person: &Uuid| {
-        let holds = |feature| {
-            held.get(&feature)
-                .is_some_and(|people| people.contains(person))
-        };
-        let part = ExitPart::decide(own.is_own(*person), holds);
-        Shown {
-            part,
-            amounts: part.reason && settles.contains(person),
-        }
-    };
-    Ok(people
-        .iter()
-        .map(|person| (*person, shown(person)))
-        .collect())
+    Ok(alone)
 }
 
 /// The cases as `principal` reads them; every case that leaves the server passes here.
@@ -85,14 +105,31 @@ pub async fn shown(
     mut cases: Vec<EmployeeExitCaseResponse>,
 ) -> Result<Vec<EmployeeExitCaseResponse>, HrError> {
     let people: Vec<Uuid> = cases.iter().map(|case| case.employee_id).collect();
-    let readable = shown_of(tx, principal, &people).await?;
+    let held = Held::load(tx, principal, &people).await?;
+    let own = |id: &Uuid| held.own.is_own(*id);
+    let own: Vec<Uuid> = people.into_iter().filter(own).collect();
+    let alone = only_holder(tx, principal, &own).await?;
     for case in &mut cases {
-        let mut to = readable.get(&case.employee_id).copied().unwrap_or_default();
-        // A settlement stays with the place that recorded the exit after the person's place changes.
+        let person = case.employee_id;
+        let (own, branch) = (own.contains(&person), case.branch_id);
+        let alone = |feature| alone.contains(&(feature, person));
+        let there = |feature| authorize_hr_scoped_write(principal, feature, branch).is_ok();
+        let acts = |feature| {
+            if holds_scoped(principal, feature) {
+                held.over(feature, person)
+            } else {
+                there(feature)
+            }
+        };
+        offer(&mut case.next_actions, own, acts, alone);
+        // A case stays readable from the place that recorded it after the person's place changes.
+        let reads = |feature| held.over(feature, person) || there(feature);
         let settles = Feature::ExitSettlementManage;
-        to.amounts |=
-            to.part.reason && authorize_hr_scoped_write(principal, settles, case.branch_id).is_ok();
-        case.withhold(to);
+        case.withhold(Shown {
+            part: ExitPart::decide(own, reads),
+            // The only holder settles their own exit and has to see what they file.
+            amounts: reads(settles) && (!own || alone(settles)),
+        });
     }
     Ok(cases)
 }
@@ -122,10 +159,11 @@ pub(crate) async fn withhold_from_events(
     let mut people: Vec<Uuid> = exits.iter().map(|event| event.employee_id).collect();
     people.sort_unstable();
     people.dedup();
-    let readable = shown_of(tx, principal, &people).await?;
+    let held = Held::load(tx, principal, &people).await?;
     for event in &mut exits {
-        let to = readable.get(&event.employee_id).copied();
-        event.withhold_exit(to.unwrap_or_default().part);
+        let person = event.employee_id;
+        let holds = |feature| held.over(feature, person);
+        event.withhold_exit(ExitPart::decide(held.own.is_own(person), holds));
     }
     Ok(())
 }

@@ -26240,6 +26240,8 @@ export interface components {
         ExitCaseNextAction: {
             /** @enum {string} */
             key: "confirm_exit" | "confirm_exit_hq" | "prepare_settlement" | "cancel_exit" | "reject_exit";
+            /** @description Whether the reader of the case may take the step, by their rights over the person and the rule on one's own record. Absent in an answer kept from an earlier release. */
+            may?: boolean;
         };
         ExitGuards: {
             protected_periods: components["schemas"]["ProtectedExitPeriod"][];

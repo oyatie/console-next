@@ -10,11 +10,11 @@ use time::Date;
 use uuid::Uuid;
 
 use super::{
-    audit::exit_case_audit_event, store::load_exit_case_context, types::EmployeeExitCaseResponse,
+    audit::exit_case_audit_event, settling::authorize_settlement, store::load_exit_case_context,
+    types::EmployeeExitCaseResponse,
 };
 use crate::{
     HrError, HrService,
-    authz::authorize_hr_case,
     own_record::{OwnRecord, own_record_decision, own_record_guard},
 };
 
@@ -59,9 +59,7 @@ pub(crate) async fn expose_plans(
     case: &mut EmployeeExitCaseResponse,
 ) -> Result<(), HrError> {
     let feature = Feature::ExitSettlementManage;
-    if let Err(e) =
-        authorize_hr_case(tx, principal, feature, case.branch_id, case.employee_id).await
-    {
+    if let Err(e) = authorize_settlement(tx, principal, case.branch_id, case.employee_id).await {
         return if e.status.is_client_error() {
             Ok(())
         } else {
@@ -133,7 +131,7 @@ impl HrService {
         with_audits::<_,_,HrError>(&self.pool, org, move |tx| Box::pin(async move {
             let context = load_exit_case_context(tx, *org.as_uuid(), case, true).await?;
             let feature = Feature::ExitSettlementManage;
-            authorize_hr_case(tx, &principal, feature, context.branch_id, context.employee_id).await?;
+            authorize_settlement(tx, &principal, context.branch_id, context.employee_id).await?;
             own_record_guard(tx, org, principal.user_id, context.employee_id, feature).await?;
             super::payment_run::validate_active_window(tx, &context, due, key, date, org).await?;
             let last_day=parse_yyyy_mm_dd(&context.effective_exit_date)?;

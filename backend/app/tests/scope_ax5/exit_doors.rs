@@ -5,23 +5,23 @@
 use super::names::holding;
 use super::*;
 
-const NOTE: &str = "left after a quarrel with the shift lead";
-const CODE: &str = "WORKING_CONDITIONS";
+pub(super) const NOTE: &str = "left after a quarrel with the shift lead";
+pub(super) const CODE: &str = "WORKING_CONDITIONS";
 /// The step only a resignation has.
 const STEP: &str = "RS1";
 
 /// A confirmed exit that takes effect later, so that the leaver still has their account.
-struct Leaving {
-    w: World,
-    case: String,
+pub(super) struct Leaving {
+    pub(super) w: World,
+    pub(super) case: String,
     event: String,
-    keeper: Ctx,
+    pub(super) keeper: Ctx,
     handler: Ctx,
     viewer: Ctx,
-    leaver: Ctx,
+    pub(super) leaver: Ctx,
 }
 
-async fn leaving(pool: PgPool) -> Leaving {
+pub(super) async fn leaving(pool: PgPool) -> Leaving {
     let mut w = world::world(pool).await;
     let a1 = w.a1.clone();
     let last_day = (time::OffsetDateTime::now_utc() + time::Duration::days(20)).date();
@@ -63,7 +63,7 @@ async fn leaving(pool: PgPool) -> Leaving {
     }
 }
 
-async fn read(ctx: &Ctx, uri: &str) -> Value {
+pub(super) async fn read(ctx: &Ctx, uri: &str) -> Value {
     let (status, body) = ctx.call("GET", uri, None).await;
     assert_eq!(status, StatusCode::OK, "{uri}: {body}");
     body
@@ -94,7 +94,7 @@ impl Leaving {
     }
 
     /// As the owner of the database, past the guards of the tables: stages what no command writes.
-    async fn stage(&self, sql: sqlx::AssertSqlSafe<&'static str>) {
+    pub(super) async fn stage(&self, sql: sqlx::AssertSqlSafe<&'static str>) {
         let mut tx = self.w.pool.begin().await.unwrap();
         sqlx::query("SET LOCAL session_replication_role = replica")
             .execute(tx.as_mut())
@@ -106,7 +106,7 @@ impl Leaving {
     }
 
     /// The figures the settlement step writes.
-    async fn settled(&self) {
+    pub(super) async fn settled(&self) {
         self.stage(sqlx::AssertSqlSafe(
             "INSERT INTO employee_exit_settlement_packages (org_id, exit_case_id, employee_id, status, \
              service_days, severance_pay_won) \

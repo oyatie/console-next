@@ -34,6 +34,8 @@ mod entity_writes;
 mod exit_doors;
 #[path = "scope_ax5/exit_reason.rs"]
 mod exit_reason;
+#[path = "scope_ax5/exit_settling.rs"]
+mod exit_settling;
 #[path = "scope_ax5/exits.rs"]
 mod exits;
 #[path = "scope_ax5/export.rs"]

@@ -168,6 +168,11 @@ impl HrService {
                 .await?
             };
 
+            if body.settlement_input.is_some() {
+                let confirms = if body.hq_confirmation { Feature::ExitCaseHqConfirm } else { Feature::ExitCaseHrConfirm };
+                super::settling::refuse_below_workplace(tx, &principal, confirms, context.employee_id).await?;
+            }
+
             let next_status = if body.hq_confirmation {
                 "HQ_CONFIRMED"
             } else {
