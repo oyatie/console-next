@@ -158,7 +158,7 @@ function useColumns(
       { id: "role", card: "omit", header: t("enum.jobTitleKind.POSITION"), cell: (e) => <Label value={e.position_kind_label} />, width: 60, minWidth: 52 },
       { id: "grade", card: "omit", header: t("enum.jobTitleKind.GRADE"), cell: (e) => <Label value={e.grade_label} />, width: 52, minWidth: 48 },
       { id: "type", card: "fact", header: t("roster.col.type"), cell: (e) => (e.employment_type ? label(EMPLOYMENT_TYPE, e.employment_type) : <Empty text={t("roster.type.missing")} />), width: 60, minWidth: 52 },
-      { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => (e.hire_date ? <bdi className="num">{e.hire_date}</bdi> : <Empty />), filter: hiredFilter, width: hiredFilter ? 104 : 92, minWidth: hiredFilter ? 104 : 92 },
+      { id: "hired", card: "fact", header: t("people.col.hired"), cell: (e) => (e.hire_date ? <bdi className="num">{e.hire_date}</bdi> : <Empty />), filter: hiredFilter, width: 92, minWidth: 92 },
       {
         id: "status",
         card: "status",

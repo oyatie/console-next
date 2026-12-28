@@ -18,6 +18,7 @@
 .thLabel { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; min-width: 0; overflow: hidden; }
 /* The filter button stays inside the header's height; its press is its own, not a sort. */
 .thFilter { display: flex; margin-inline-start: auto; }
+.th:has(.thFilter) { padding-inline-end: var(--space-1); }
 .thFilter :global(.btn) { min-width: 0; min-height: 0; width: var(--space-5); height: var(--space-5); padding: 0; justify-content: center; }
 /* Keep rendered rows tappable during the virtualizer's scroll debounce. */
 .row { height: 100%; box-sizing: border-box; border-bottom: 1px solid var(--border-soft); background: var(--surface); outline: none; cursor: default; pointer-events: auto; }
