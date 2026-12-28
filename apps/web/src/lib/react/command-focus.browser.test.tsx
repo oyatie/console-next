@@ -98,18 +98,21 @@ test("a refusal takes it from where the press left it or from a place that takes
   }
 });
 
-test.each<[string, string, string, number, (page: Page) => Promise<unknown>]>([
+test.each<[string, string, string, number, (page: Page) => Promise<unknown>, boolean?]>([
   ["the button that was pressed", "send", "closed", 409, page => page.locator("#send").press("Enter")],
   ["the field it was sent from", "First", "closed", 409, page => page.getByLabel("First").press("ControlOrMeta+Enter")],
   ["the field the refusal marks", "Name", "taken", 409, page => page.locator("#send").press("Enter")],
+  ["the field a fast refusal marks", "Name", "taken", 409, page => page.locator("#send").press("Enter"), true],
   ["the way to ask for a lost answer", "check", "network", 0, page => page.locator("#send").press("Enter")],
-])("a refusal in a side form gives the cursor to %s", async (_, holds, code, status, send) => {
+])("a refusal in a side form gives the cursor to %s", async (_, holds, code, status, send, fast) => {
   const { page } = mounted;
   await page.evaluate(() => (window as unknown as { reopen: () => void }).reopen());
   await press(page, "Side");
   await element(page.getByRole("dialog", { name: "Side form" })).toBeVisible();
   await send(page);
   await element(page.locator("#send")).toBeDisabled();
+  // An answer takes long enough for the browser to let go of what takes no keys any more; a fast one comes before that.
+  if (!fast) await element.poll(() => page.evaluate(() => document.activeElement?.matches(":disabled, [inert] *") ?? true)).toBe(false);
   await page.evaluate(([sent, as]) => (window as unknown as { refuse: (code: string, status: number) => void }).refuse(sent as string, as as number), [code, status]);
   await element(holds === "send" ? page.locator("#send") : holds === "check" ? page.getByRole("button", { name: t("requestOutcome.check") }) : page.getByLabel(holds)).toBeFocused();
 });

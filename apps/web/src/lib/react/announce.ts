@@ -124,9 +124,10 @@ const MARKED = ["input", "select", "textarea", "button"].flatMap((control) => [`
 
 /**
  * A form takes no keys while it is sent, so a refusal finds the focus on nothing. It goes to the field the refusal marked,
- * else back to what was pressed, once the form takes keys again. A notice that takes the focus itself keeps it.
+ * else back to what was pressed, once the form takes keys again. A notice that takes the focus itself keeps it. A refusal
+ * can also come before the browser has let go of the pressed button.
  */
-export const focusRefused = (pressed: HTMLElement) => focusWhen(unfocused, false, () =>
+export const focusRefused = (pressed: HTMLElement) => focusWhen(() => unfocused() || document.activeElement === pressed, false, () =>
   (pressed.closest('[role="dialog"], [role="alertdialog"]') ?? (pressed as HTMLButtonElement).form)?.querySelector<HTMLElement>(MARKED) ?? pressed);
 
 /** The control that somebody went on to while a save was sent, for as long as that save's answer is handled. */

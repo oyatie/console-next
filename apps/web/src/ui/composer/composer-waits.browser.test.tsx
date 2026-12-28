@@ -16,6 +16,7 @@ beforeAll(async () => {
       import { createRoot } from 'react-dom/client';
       import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
       import { loadCatalog } from '@console/i18n';
+      import { Check } from '/apps/web/src/ui/button/button.tsx';
       import { Checks } from '/apps/web/src/ui/choice/checks.tsx';
       import { ChoiceField } from '/apps/web/src/ui/choice/choice-field.tsx';
       import { Composer } from '/apps/web/src/ui/composer/composer.tsx';
@@ -25,17 +26,18 @@ beforeAll(async () => {
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
       function Waits({ layout, pressed }) {
-        const [v, setV] = useState({ kind: null, items: [], person: null, date: '', memo: '' });
+        const [v, setV] = useState({ kind: null, items: [], person: null, date: '', memo: '', told: false });
         const [query, setQuery] = useState('');
         const set = patch => setV(x => ({ ...x, ...patch }));
-        const ready = v.kind && v.items.length && v.person && v.date && v.memo;
+        const ready = v.kind && v.items.length && v.person && v.date && v.memo && v.told;
         return h(Composer, { layout, headingLevel: 3, commitId: 'commit', title: 'Review', action: { kind: 'appointment', mode: 'schedule' }, onClose: () => {},
           onSubmit: () => false, ...(pressed ? { missing: ready ? 0 : 1 } : { incomplete: !ready }) },
           h(ChoiceField, { label: 'Kind', required: true, options: [{ value: 'a', label: 'First' }, { value: 'b', label: 'Second' }], value: v.kind, onChange: kind => set({ kind }) }),
           h(Checks, { label: 'Items', items: [{ id: 'x', label: 'Position held' }, { id: 'y', label: 'Pay' }], value: v.items, onChange: items => set({ items }) }),
-          h(ServerPicker, { label: 'Person', required: true, group: 'People', empty: 'No people', query, onQueryChange: setQuery, value: v.person, onChange: person => set({ person }), options: [{ id: 'k', name: 'Kim', display: 'Kim' }] }),
+          h(ServerPicker, { label: 'Person', isRequired: true, group: 'People', empty: 'No people', query, onQueryChange: setQuery, value: v.person, onChange: person => set({ person }), options: [{ id: 'k', name: 'Kim', display: 'Kim' }] }),
           h(DateField, { label: 'Date', required: true, value: v.date, onChange: date => set({ date }), today: '2026-11-15', presets: [{ label: 'Today', date: '2026-11-15' }] }),
           h(Field, { label: 'Memo', required: true }, p => h(TextInput, { ...p, value: v.memo, onChange: e => set({ memo: e.target.value }) })),
+          h(Field, { label: 'Told', required: true }, p => h(Check, { ...p, checked: v.told, onChange: told => set({ told }), children: 'The person knows' })),
           h(Field, { label: 'Extra', required: false }, p => h(TextInput, p)),
           h(Field, { label: 'Closed', required: true }, p => h(TextInput, { ...p, disabled: true })));
       }
@@ -49,6 +51,7 @@ beforeAll(async () => {
     `,
   });
   page = mounted.page;
+  page.setDefaultTimeout(4_000);
 }, 60_000);
 afterAll(async () => { await mounted?.close(); });
 
@@ -67,19 +70,21 @@ test.each([["drawer", 1440], ["drawer", 390], ["page", 1440], ["inline", 1440]] 
   await show(layout);
   const commit = page.locator("#commit");
   const waits = (fields: string) => element(commit).toHaveAccessibleDescription(fields && t("composer.missing", { fields }));
-  await waits("Kind, Items, Person, Date, Memo");
+  await waits("Kind, Items, Person, Date, Memo, Told");
   await element(page.getByRole("status").filter({ hasText: "Memo" })).toHaveCount(0);
   await page.getByText("Second", { exact: true }).click();
-  await waits("Items, Person, Date, Memo");
+  await waits("Items, Person, Date, Memo, Told");
   await page.getByText("Pay", { exact: true }).click();
   await page.getByRole("combobox", { name: /^Person/ }).fill("Kim");
   await page.getByRole("option", { name: "Kim" }).click();
-  await waits("Date, Memo");
-  await page.getByRole("button", { name: "Today", exact: true }).click();
-  await waits("Memo");
+  await waits("Date, Memo, Told");
+  await page.getByRole("button", { name: /^Today/ }).click();
+  await waits("Memo, Told");
   await page.evaluate(() => document.fonts.ready);
   const before = await commit.boundingBox();
   await page.getByRole("textbox", { name: /^Memo/ }).fill("Done");
+  await waits("Told");
+  await page.getByText("The person knows", { exact: true }).click();
   await waits("");
   await element(commit).not.toHaveAttribute("aria-disabled", "true");
   expect(await commit.boundingBox()).toEqual(before);
@@ -87,5 +92,5 @@ test.each([["drawer", 1440], ["drawer", 390], ["page", 1440], ["inline", 1440]] 
 
 test("what a press found missing is announced", async () => {
   await show("drawer", true);
-  await element(page.getByRole("status").filter({ hasText: t("composer.missing", { fields: "Kind, Items, Person, Date, Memo" }) })).toBeVisible();
+  await element(page.getByRole("status").filter({ hasText: t("composer.missing", { fields: "Kind, Items, Person, Date, Memo, Told" }) })).toBeVisible();
 });
