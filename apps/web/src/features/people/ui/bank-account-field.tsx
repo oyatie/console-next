@@ -6,7 +6,7 @@ import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { isBank, type Bank } from "../../../reference/bank/domain/find";
 import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
-import { BankPick } from "../../../reference/bank/ui/bank-pick";
+import { BankField } from "../../../reference/bank/ui/bank-field";
 import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
@@ -173,7 +173,7 @@ function BankAccountSheet({ employeeId, who, account, onClose }: { employeeId: s
       incomplete={!ready}
       onSubmit={() => { if (ready) command.mutate(undefined, { onError: opened.refused }); }}
     >
-      <BankPick label={t("identifiers.bank.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); command.reset(); }} />
+      <BankField focus label={t("identifiers.bank.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); command.reset(); }} />
       <Field label={t("identifiers.bank.number")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); command.reset(); }} />}</Field>
       <Field label={t("identifiers.bank.holder")} required>{(p) => <TextInput {...p} maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); command.reset(); }} />}</Field>
     </Composer>

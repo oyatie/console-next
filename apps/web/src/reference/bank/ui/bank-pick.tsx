@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
-import { focusOnce } from "../../../lib/react/focus-once";
+import { focusFirst, focusOnce } from "../../../lib/react/focus-once";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
@@ -16,7 +16,7 @@ const EXTRA = "extra:";
  * The bank of a salary account, chosen from the official list by any name it is known by; its code comes with it. A name that
  * several banks carry stays a question. A bank not on the list, or a list that cannot be read, is written by hand.
  */
-export function BankPick({ label, required, value, onChange, extras = [], extra, onExtra, error, dense, stored }: {
+export function BankPick({ label, required, value, onChange, extras = [], extra, onExtra, error, dense, stored, focus }: {
   label: string;
   required: boolean;
   value: Bank | null;
@@ -31,16 +31,19 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   dense?: boolean;
   /** The code of the account being corrected: that of a bank merged away offers the one to ask for. */
   stored?: string;
+  /** The first field of the form it opens with. */
+  focus?: boolean;
 }) {
   const { data, isPending } = useQuery({ ...bankListQuery, retry: false });
   const banks = data?.items ?? [];
   const [asked, setAsked] = useState(false);
   const [unknown, setUnknown] = useState(false);
+  const first = focus ? focusFirst : undefined;
   const listed = value === null ? banks.length > 0 : banks.some((bank) => bank.code === value.bank_code);
 
   if (asked || (!isPending && !listed && extra == null)) {
     const write = (part: Partial<Bank>) => onChange({ bank_code: "", bank_name: "", ...value, ...part });
-    const names = { ref: asked ? focusOnce : undefined, maxLength: 40, value: value?.bank_name ?? "", onChange: (e: { target: { value: string } }) => write({ bank_name: e.target.value }) };
+    const names = { ref: asked ? focusOnce : first, maxLength: 40, value: value?.bank_name ?? "", onChange: (e: { target: { value: string } }) => write({ bank_name: e.target.value }) };
     const code = { className: "code", inputMode: "numeric" as const, maxLength: 3, value: value?.bank_code ?? "", onChange: (e: { target: { value: string } }) => write({ bank_code: e.target.value.trim() }) };
     const codeLabel = t("identifiers.bank.bankCode");
     return <>
@@ -82,7 +85,7 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
     invalid={error != null}
   />;
   const offered = value === null && extra == null ? bankFor(banks, stored) : undefined;
-  return dense ? picker() : <Field label={label} required={required} error={error ?? (unknown ? t("identifiers.bank.which") : undefined)}>{(p) => <div>
+  return dense ? picker() : <Field label={label} required={required} error={error ?? (unknown ? t("identifiers.bank.which") : undefined)}>{(p) => <div ref={first}>
     {picker(p.id)}
     {offered && <Button variant="ghost" size="sm" onClick={() => { onChange({ bank_code: offered.code, bank_name: offered.label }); document.getElementById(p.id)?.focus(); }}>{t("identifiers.bank.take", { bank: offered.label })}</Button>}
   </div>}</Field>;
