@@ -290,3 +290,5 @@ mod kept_record;
 
 #[path = "erase_waits.rs"]
 mod erase_waits;
+#[path = "every_table_update.rs"]
+mod every_table_update;
