@@ -85,7 +85,7 @@ pub fn validate_registration(
 }
 
 /// As [`validate_registration`] for a certificate typed in part: what is sent is checked as
-/// always, what is still missing may be left out (all but one value).
+/// always, what is still missing may be left out, as long as anything is typed.
 ///
 /// # Errors
 /// Every field issue at once.
@@ -217,17 +217,24 @@ fn validate(
         !draft,
         NtsTaxType::parse,
     );
-    // A certificate with nothing on it is none at all.
-    if draft
-        && brn.is_none()
-        && pending.is_none()
-        && opened_on.is_none()
-        && business_address.is_none()
-        && business_types.is_empty()
-        && input.unit_taxation.is_none()
-        && tax_office_label.is_none()
-        && tax_type.is_none()
-    {
+    // A certificate with nothing on it is none at all; any one value makes it one.
+    let typed = brn.is_some()
+        || pending.is_some()
+        || classification_reason.as_ref().is_some_and(Option::is_some)
+        || opened_on.is_some()
+        || business_address.is_some()
+        || !business_types.is_empty()
+        || production_factor.is_some()
+        || reason_kind.is_some()
+        || !co_owners.is_empty()
+        || liquor_license_no.is_some()
+        || input.unit_taxation.is_some()
+        || e_invoice_email.is_some()
+        || cert_issued_on.is_some()
+        || tax_office_code.is_some()
+        || tax_office_label.is_some()
+        || tax_type.is_some();
+    if draft && !typed && is.is_empty() {
         is.push("brn", REQUIRED);
     }
     if let (Some(opened), Some(issued)) = (opened_on, cert_issued_on)

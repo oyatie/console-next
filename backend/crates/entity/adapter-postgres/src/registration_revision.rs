@@ -192,7 +192,23 @@ pub(crate) async fn revise_registration_in_tx(
         }
         Err(refusal) => return Err(refusal.into()),
     };
-    crate::name_evidence::revise_classification(tx, entity, id, facts.biz_kind, &draft).await?;
+    let new_brn = draft.brn.as_ref().map(|b| b.as_str().to_owned());
+    // The rest of the certificate confirms the legal entity as a whole one does when it is entered.
+    let kind = if complete {
+        crate::setup_confirm::confirm_entity(
+            tx,
+            (entity, facts.biz_kind),
+            admitted.mode,
+            new_brn.as_deref(),
+        )
+        .await?
+    } else {
+        facts.biz_kind
+    };
+    // As on create: in setup a kind the number leaves open is set later, never a reason asked now.
+    if kind.is_some() || admitted.mode != console_kernel_core::ChangeMode::Setup {
+        crate::name_evidence::revise_classification(tx, entity, id, kind, &draft).await?;
+    }
     let mut is = console_entity_domain::Issues::default();
     let RegistrationStatusInput {
         status,
@@ -214,7 +230,6 @@ pub(crate) async fn revise_registration_in_tx(
     );
     let (status, since) = is.finish_opt(|| Some((status?, since)))?;
     let old_brn: Option<String> = head.try_get("brn")?;
-    let new_brn = draft.brn.as_ref().map(|b| b.as_str().to_owned());
     if old_brn.is_some() && old_brn != new_brn {
         return Err(Refusal::field("brn", "use_identifier_correction")
             .with_remedy("request_identifier_correction")

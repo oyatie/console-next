@@ -108,6 +108,34 @@ fn a_certificate_typed_in_part_keeps_what_was_typed() {
 }
 
 #[test]
+fn any_one_value_makes_a_certificate_typed_in_part() {
+    let only = |set: fn(&mut RegistrationInput)| {
+        let mut input = RegistrationInput::default();
+        set(&mut input);
+        validate_registration_draft(&input, CTX, date!(2026 - 10 - 02)).map(|_| ())
+    };
+    let kept: [fn(&mut RegistrationInput); 7] = [
+        |c| c.cert_issued_on = Some("2020-03-02".into()),
+        |c| c.e_invoice_email = Some("tax@example.com".into()),
+        |c| c.liquor_license_no = Some("100-1".into()),
+        |c| c.production_factor = Some("none".into()),
+        |c| c.issue_reason_kind = Some("NEW".into()),
+        |c| c.tax_office_code = Some("120".into()),
+        |c| c.classification_reason = Some(Some("Printed so".into())),
+    ];
+    for (i, set) in kept.into_iter().enumerate() {
+        assert!(only(set).is_ok(), "value {i}");
+    }
+    // The one value being wrong is what is said, not that the number is missing.
+    let wrong = only(|c| c.cert_issued_on = Some("2026-10-03".into())).unwrap_err();
+    assert_eq!(wrong.fields.len(), 1);
+    assert_eq!(wrong.fields[0].field, "cert_issued_on");
+    // A cleared reason is no value.
+    let cleared = only(|c| c.classification_reason = Some(None)).unwrap_err();
+    assert_eq!(cleared.fields[0].field, "brn");
+}
+
+#[test]
 fn valid_certificate_has_no_warnings() {
     let (draft, warnings) = validate_registration(&input(), CTX, date!(2026 - 10 - 02)).unwrap();
     assert_eq!(draft.brn.unwrap().display(), "000-81-00009");

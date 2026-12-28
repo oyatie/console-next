@@ -121,6 +121,41 @@ async fn a_certificate_typed_in_part_is_kept_and_completed_one_fact_at_a_time(ow
     assert!(fields.contains(&("tax_office_label".to_owned(), "required")));
 }
 
+/// A company known by its name alone awaits its kind: the certificate's number names it once the
+/// certificate is whole, whether it was typed in one go or one fact at a time.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_certificate_completed_later_confirms_its_company(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG_A, "A").await;
+    let named = console_entity_domain::legal_entity::LegalEntityInput {
+        name: Some("Named Co.".into()),
+        ..Default::default()
+    };
+    let entity = store.create_entity(&cmd(&actor), named).await.unwrap();
+    let entity = entity.record.id;
+    let state = async || -> (bool, Option<String>) {
+        sqlx::query_as("SELECT needs_confirmation, biz_kind FROM legal_entities WHERE id = $1")
+            .bind(entity)
+            .fetch_one(&owner)
+            .await
+            .unwrap()
+    };
+    let kept = store
+        .create_registration(&cmd(&actor), entity, typed())
+        .await
+        .unwrap()
+        .record;
+    let more = RegistrationInput {
+        tax_office_label: Some("Samseong".into()),
+        ..typed()
+    };
+    let more = revise(&store, &actor, &kept, more).await.unwrap();
+    assert_eq!(state().await, (true, None), "still typed in part");
+    revise(&store, &actor, &more, certificate("000-81-00009"))
+        .await
+        .unwrap();
+    assert_eq!(state().await, (false, Some("CORPORATION".into())));
+}
+
 /// After go-live a legal entity may have no certificate, so one typed in part is kept there too;
 /// the company closes with it as with any other.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
