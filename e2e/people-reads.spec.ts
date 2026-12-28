@@ -77,7 +77,8 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   await expect(dialog).toContainText("접속기록에 남습니다");
   await dialog.getByRole("button", { name: "2명 내려받기" }).click();
   await expect(dialog).toContainText("용도를 선택하십시오");
-  await dialog.getByText("내부 검토", { exact: true }).click();
+  const purpose = dialog.getByRole("combobox", { name: ko["roster.export.purpose"] });
+  await purpose.selectOption("INTERNAL_REVIEW");
   await expectAccessible(admin, "roster download dialog");
   const download = admin.waitForEvent("download");
   await dialog.getByRole("button", { name: "2명 내려받기" }).click();
@@ -101,10 +102,20 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   // What an import used to leave blank: the legal entity and the workplace in force.
   for (const key of ["company", "workplace"] as const) expect(column(ko[`import.target.${key}`]).every(Boolean)).toBe(true);
   await expect(dialog).toBeHidden();
-  // The next download starts from the last purpose.
-  await exportButton.click();
-  await expect(dialog.getByRole("radio", { name: ko["roster.export.purpose.INTERNAL_REVIEW"], exact: true })).toBeChecked();
-  await admin.keyboard.press("Escape");
+  // The next download starts from the last purpose and takes the ticked person alone; a phone number in it takes the passkey.
+  await filtered.getByRole("row", { name: /RD-0002/ }).locator("label", { has: admin.getByRole("checkbox") }).click();
+  const takeOne = ko["roster.export.ticked"].replace("{count, number}", "1");
+  await admin.getByRole("button", { name: takeOne, exact: true }).click();
+  await expect(purpose).toHaveValue("INTERNAL_REVIEW");
+  await dialog.getByText(ko["roster.columns.title"], { exact: true }).click();
+  await dialog.getByText(ko["import.target.phone"], { exact: true }).click();
+  const asked = admin.waitForRequest((request) => request.url().includes("/employees/export.csv"));
+  const second = admin.waitForEvent("download");
+  await dialog.getByRole("button", { name: takeOne, exact: true }).click();
+  expect((await asked).headers()["x-passkey-assertion"]).toContain("PII_REVEAL");
+  const picked = new ExcelJS.Workbook();
+  await picked.xlsx.readFile(await (await second).path());
+  expect(picked.worksheets[0]!.getColumn(2).values.slice(2)).toEqual(["RD-0002"]);
   await expect(dialog).toBeHidden();
 
   // Taken back in, the file asks nothing and changes nobody.

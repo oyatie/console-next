@@ -76,6 +76,7 @@ test.each([200, 403, 404, 405, 503])("saved views reserve a disabled slot until 
       await open.press("Enter");
       const dialog = page.getByRole("dialog", { name: t("directoryViews.open"), exact: true });
       await browserExpect(dialog).toBeVisible();
+      await browserExpect(dialog).toContainText(t("directoryViews.noHired"));
       expect(editorReads).toBe(1);
       await page.keyboard.press("Escape");
       await browserExpect(dialog).toBeHidden();

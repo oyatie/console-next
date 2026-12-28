@@ -162,7 +162,7 @@ export function RosterConsole({
     />
   );
   // In the head it stays outside the list's read: kept in place when the list fails, offered only with the list it filters.
-  const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} onApply={applyView} />;
+  const savedViews = <RosterSavedViews unavailable={!!r.list.error && r.list.data === undefined} filters={viewFilters} hired={!!(hired.from || hired.to)} onApply={applyView} />;
   const asOfControl = asOfEnabled && setAsOf ? <RosterAsOfControl value={asOf} onChange={setAsOf} /> : null;
 
   return (

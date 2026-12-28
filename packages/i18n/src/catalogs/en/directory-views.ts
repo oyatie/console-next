@@ -7,5 +7,6 @@ export const enDirectoryViews = {
   "directoryViews.required": "Enter a view name.",
   "directoryViews.empty": "No saved views yet.",
   "directoryViews.hint": "Save the current scope, status, review filters and sort order. Search text is not saved.",
+  "directoryViews.noHired": "The hire date filter is not saved.",
   "directoryViews.saved": "View saved.",
 } as const;
