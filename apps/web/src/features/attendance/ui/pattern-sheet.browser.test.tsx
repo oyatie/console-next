@@ -271,7 +271,7 @@ test("a cycle copied from two rows of a spreadsheet keeps every day, and each da
   await code(1).fill("");
   await code(1).focus();
   await paste(code(1), "D\tN\tE\r\nO\tO\tE\r\n");
-  await expect(page.getByText(t("attendancePatterns.slots.cycle", { days: 6 }))).toBeVisible();
+  await expect(page.getByText(t("attendancePatterns.slots.cycle", { days: 6 }), { exact: true })).toBeVisible();
   const read = (n: number) => slot(n).evaluate((el) => [...el.querySelectorAll<HTMLInputElement>("input:not([type=radio]), input:checked")].slice(0, 3).map((x) => x.value).join(" "));
   assert(await Promise.all([1, 2, 3, 4, 5, 6].map(read))).toEqual(["D WORK 06:00", "N WORK 22:00", "E WORK 14:00", "O REST_DAY", "O REST_DAY", "E WORK 14:00"]);
   // Two different days under one code: a slot that gets it is left to be filled, and the code is named until it is.
