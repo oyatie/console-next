@@ -44,3 +44,27 @@ test("an assertion already being verified completes sign-in exactly once", tags,
   await expectSignedIn(page);
   expect(assertions).toBe(1);
 });
+
+test("a sign-in whose request went unseen is done once the shell is there", tags, async ({ browser }) => {
+  const page = await openTenant(browser, "passkeyunseen", "놓친 인증");
+  await signOut(page);
+  const button = page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true });
+  const finish = "**/api/v1/auth/passkey/login/finish";
+  let assertions = 0;
+  await page.route(finish, async route => {
+    assertions++;
+    await delay(6_000); // the helper must look before the shell is there, on a loaded host too
+    await route.continue();
+  });
+  page.removeAllListeners("request"); // passkeyLogin's own ear: it arrives knowing nothing of the assertion on its way
+  await Promise.all([page.waitForRequest(finish), button.click()]);
+  await passkeyLogin(page);
+  await expectSignedIn(page);
+  expect(assertions).toBe(1);
+});
+
+test("a refused sign-in fails with the words the page shows", tags, async ({ page }) => {
+  await page.route("**/api/v1/auth/passkey/login/start", route => route.abort());
+  await page.goto("/login");
+  await expect(passkeyLogin(page)).rejects.toThrow(/^Passkey sign-in refused: \S/);
+});

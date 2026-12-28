@@ -10,6 +10,7 @@ import { clearShifts, recordShifts } from "./stability";
 import { guardConsole } from "./console-guard";
 import { guardRawIds } from "./raw-id-guard";
 import { fillRegister, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
+import { pressPasskey } from "./helpers/passkey-press";
 import { expectSuccess } from "./helpers/setup-response";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { ko } from "../packages/i18n/src/catalogs/ko";
@@ -170,7 +171,7 @@ async function signedInScreen(page: Page, from: string) {
   else await expectSignedIn(page);
 }
 
-/** Either autofill or the explicit button submits one assertion. Only a verified assertion completes setup. */
+/** Either autofill or the explicit button submits one assertion. Only a verified one, or the screen behind it, completes setup. */
 export async function passkeyLogin(page: Page) {
   const button = page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true });
   const shell = accountControl(page);
@@ -182,20 +183,14 @@ export async function passkeyLogin(page: Page) {
   let request = verifying.get(page);
   if (!request) {
     if (signedIn) return;
-    const controller = new AbortController();
-    const options = { signal: controller.signal };
-    const submitted = page.waitForRequest(loginFinish, options);
-    try {
-      await Promise.race([submitted, button.click(options)]);
-      request = await submitted;
-    } finally {
-      controller.abort();
-    }
+    request = await pressPasskey(page, button, shell, loginFinish);
   }
   verifying.delete(page);
-  const response = await request.response();
-  if (!response) throw new Error("Passkey verification did not receive a response");
-  await expectSuccess(Promise.resolve(response), "passkey sign-in");
+  if (request) {
+    const response = await request.response();
+    if (!response) throw new Error("Passkey verification did not receive a response");
+    await expectSuccess(Promise.resolve(response), "passkey sign-in");
+  }
   await signedInScreen(page, "/login");
 }
 
