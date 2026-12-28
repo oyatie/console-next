@@ -2,7 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { api, lastReported, lastTouch, refresh, session, touch } from "@console/api";
 import { foreignEntry, ownDocument, recoveryDraftText, stampEntry, syncDraftPrincipal } from "../lib/react/draft-owner";
-import { clearRecentDestinations } from "../shell/recent-destinations";
+import { clearRecentDestinations } from "../shell/recent-destinations-list";
 import { opened } from "../lib/chunk-guard";
 import { mayCopy, shutOut } from "./session-recovery";
 

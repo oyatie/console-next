@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test } from "vitest";
-import { clearRecentDestinations, readRecentDestinations, recordRecentDestination } from "./recent-destinations";
+import { readRecentDestinations, recordRecentDestination } from "./recent-destinations";
+import { clearRecentDestinations } from "./recent-destinations-list";
 
 afterEach(() => clearRecentDestinations());
 

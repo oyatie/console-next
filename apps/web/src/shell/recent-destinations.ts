@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { canonicalViewTarget, splitHref } from "./console/tab-href";
-
-type RecentDestination = { path: string; label: string };
+import { destinations, type RecentDestination } from "./recent-destinations-list";
 
 /** The page and which of its views: /people and /people?view=accounts are two places. Filters and records are left out. */
 const cleanPath = (raw: string) => {
@@ -9,8 +8,6 @@ const cleanPath = (raw: string) => {
   if (!href.startsWith("/") || /^\/(?:login|setup-passkey|platform|_gallery|_review)(?:\/|$)/.test(splitHref(href).path)) return null;
   return canonicalViewTarget(href);
 };
-
-let destinations: RecentDestination[] = [];
 
 /** Reads in-memory recent destinations (never written to browser storage). */
 export function readRecentDestinations(): RecentDestination[] {
@@ -22,10 +19,5 @@ export function recordRecentDestination(rawPath: string, rawLabel: string): void
   const path = cleanPath(rawPath);
   const label = rawLabel.trim().slice(0, 60);
   if (!path || !label) return;
-  destinations = [{ path, label }, ...destinations.filter(x => x.path !== path)].slice(0, 5);
-}
-
-/** Clears in-memory recent destinations: on sign-out, when another account signs in, and in tests. */
-export function clearRecentDestinations(): void {
-  destinations = [];
+  destinations.splice(0, destinations.length, ...[{ path, label }, ...destinations.filter(x => x.path !== path)].slice(0, 5));
 }
