@@ -55,6 +55,8 @@ export async function approveErase(second: Page, org: Customer, id: string) {
 /** From a customer in use to no customer: archived, asked for, approved by a colleague, waited out, erased by the worker. */
 export async function eraseCustomer(browser: Browser, request: APIRequestContext, name: string, slug: string) {
   const vendor = await vendorPage(browser);
+  // Without a second operator the button stays off, and the page asks only when the customer is opened.
+  const second = await secondOperator(browser, request);
   await go(vendor, "/platform?view=all");
   const row = vendor.getByRole("row").filter({ hasText: slug });
   await row.click();
@@ -62,7 +64,6 @@ export async function eraseCustomer(browser: Browser, request: APIRequestContext
   const org = { id: new URL(vendor.url()).searchParams.get("sel")!, name, slug };
   await archive(vendor, org);
   const { id } = await requestErase(vendor, org);
-  const second = await secondOperator(browser, request);
   await approveErase(second, org, id);
   expect((await fixture(request, "tenant-erase/elapse", { id })).status()).toBe(204);
   // The worker looks once a minute.

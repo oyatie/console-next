@@ -206,7 +206,9 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   await go(admin, `/people/${ids[ARA.name]}`);
   await admin.getByRole("button", { name: t("identifiers.bank.record"), exact: true }).click();
   const account = admin.getByRole("dialog", { name: t("identifiers.bank.title") });
-  for (const [label, value] of [["bankName", "Synthetic Bank"], ["bankCode", "004"], ["number", "12345678901234"], ["holder", ARA.name]] as const)
+  await account.getByRole("combobox", { name: t("identifiers.bank.bankName"), exact: true }).fill("국민");
+  await admin.getByRole("option", { name: "국민은행", exact: true }).click();
+  for (const [label, value] of [["number", "12345678901234"], ["holder", ARA.name]] as const)
     await account.getByRole("textbox", { name: new RegExp(`^${t(`identifiers.bank.${label}`)}\\s`) }).fill(value);
   await account.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save", count: 1 }), exact: true }).click();
   await expect(admin.getByText(t("identifiers.bank.unconfirmed"), { exact: true })).toBeVisible();
