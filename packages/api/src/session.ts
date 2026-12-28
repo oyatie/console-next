@@ -320,6 +320,8 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
       headers,
       credentials: p.refresh.kind === "cookie" ? "same-origin" : "omit",
       signal: requestDeadline(),
+      // Whoever signs out and closes the window at once is signed out all the same.
+      keepalive: path.startsWith("/api/v1/auth/logout"),
       body: JSON.stringify(body ?? {}),
     });
   };
