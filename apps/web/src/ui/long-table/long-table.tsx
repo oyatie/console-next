@@ -188,7 +188,6 @@ export function LongTable<R>(p: {
     <SearchField className={css.find} value={find.value} onChange={value => setFind({ source: p.find?.defaultValue, value })} onSubmit={p.find.onFind} onClear={() => p.find?.onFind("")}>
       <Label className="sr-only">{p.find.label}</Label>
       <Input className="field__input" placeholder={p.find.label} onKeyDownCapture={leaveImeKey} />
-      <kbd className={css.kbd} aria-hidden="true">/</kbd>
     </SearchField>
   );
   return (
