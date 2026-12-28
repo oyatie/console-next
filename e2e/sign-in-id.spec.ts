@@ -236,7 +236,7 @@ test("sign-in ID leads, first-time codes open on demand, and cancelled enrollmen
   await expect(page).toHaveURL(/\/setup-passkey$/);
   await page.getByRole("button", { name: "로그인 취소", exact: true }).click();
   await expect(page).toHaveURL(/\/login\?cancelled=1$/);
-  await expect(page.getByRole("status").filter({ hasText: "등록을 취소했습니다" })).toHaveText("등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 관리자에게 새 코드를 요청하십시오");
+  await expect(page.getByRole("status").filter({ hasText: "등록을 취소했습니다" })).toHaveText("등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 계정을 발급해 준 사람에게 새 코드를 요청하십시오");
   const replacement = await vendorStepUp(async () => {
     await vendor.getByRole("complementary").getByRole("button", { name: "패스키로 확인하고 관리자 코드 재발급", exact: true }).click();
     return takeCode(vendor);

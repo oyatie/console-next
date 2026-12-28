@@ -41,7 +41,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     await cancelled.getByRole("button", { name: "코드로 로그인" }).click();
     await cancelled.getByRole("button", { name: "로그인 취소" }).click();
     await expect(cancelled).toHaveURL(/cancelled=1/);
-    await expect(cancelled.getByRole("status").filter({ hasText: "등록을 취소했습니다" })).toHaveText("등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 관리자에게 새 코드를 요청하십시오");
+    await expect(cancelled.getByRole("status").filter({ hasText: "등록을 취소했습니다" })).toHaveText("등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 계정을 발급해 준 사람에게 새 코드를 요청하십시오");
     await cancelled.context().close();
     const replacement = await vendorStepUp(async () => {
       await c.click(v.getByRole("complementary", { name: "가나솔루션", exact: true }).getByRole("button", { name: "패스키로 확인하고 관리자 코드 재발급", exact: true }));
