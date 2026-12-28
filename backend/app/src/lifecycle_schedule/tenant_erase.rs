@@ -2,7 +2,7 @@
 //! The erasure step of the tick: one due company, what is overdue, and the unsent proofs.
 use console_platform_provisioning::PlatformProvisioner;
 
-/// A dev or test build is one process, so its API erases. A release API holds the connection for removals, but never does.
+/// A dev or test build is one process, so its API erases. A release API holds the connection too, but never erases.
 pub(super) const fn should_erase(worker: bool, dev_single_process: bool, connected: bool) -> bool {
     worker || (dev_single_process && connected)
 }
