@@ -6,7 +6,7 @@ use crate::audit;
 pub(crate) mod access;
 #[path = "records_query.rs"]
 mod query;
-use query::{DaysQuery, MonthQuery, PersonMonthQuery};
+use query::{DaysQuery, MonthQuery, PersonMonthQuery, Rows};
 
 use axum::Json;
 use axum::extract::{Path, State};
