@@ -15,11 +15,13 @@ const steps = (syllable: string) => {
   return [LETTERS.find(letter => letter.normalize("NFKC") === lead)!, (lead! + vowel!).normalize("NFC"), ...(tail ? [syllable] : [])];
 };
 let harness: Awaited<ReturnType<typeof startFixtureServer>>;
-let page: Page, ime: CDPSession;
+let page: Page, touch: Page, ime: CDPSession;
 beforeAll(async () => {
   harness = await startFixtureServer("cell-input");
   page = harness.page;
   ime = await page.context().newCDPSession(page);
+  const phone = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  touch = await phone.newPage();
 }, 60_000);
 afterAll(async () => { await harness?.close(); });
 
@@ -89,8 +91,6 @@ test.each([1, 2])("an Enter that ends the last syllable commits it and moves dow
 });
 
 test("a square a finger chooses brings up no keyboard until it is opened", async () => {
-  const phone = await page.context().browser()!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  const touch = await phone.newPage();
   await open(touch);
   const grid = touch.getByRole("grid").first();
   await square(touch, 1, 2).tap();
@@ -102,7 +102,6 @@ test("a square a finger chooses brings up no keyboard until it is opened", async
   await touch.keyboard.press("Enter");
   await element(touch.locator("#drafts")).toHaveText('{"0001|2026-10-02":"9-18"}');
   await element(grid).toBeFocused();
-  await phone.close();
 });
 
 test("Tab reaches the chosen square in one step, and Shift+Tab leads out past the names above it", async () => {

@@ -12,6 +12,8 @@ import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../.
 let server: ViteDevServer;
 let browser: Browser;
 let pages: [Page, Page];
+/** Still empty: each test takes its own and closes it. */
+let windows: Page[];
 let decisionPage: Page;
 let closedPage: Page;
 beforeAll(async () => {
@@ -62,6 +64,7 @@ beforeAll(async () => {
   browser = await chromium.launch();
   decisionPage = await browser.newPage();
   closedPage = await browser.newPage();
+  windows = await Promise.all(Array.from({ length: 4 }, () => browser.newPage()));
   pages = await Promise.all([browser.newPage({ viewport: { width: 1440, height: 900 } }), browser.newPage({ viewport: { width: 390, height: 900 } })]);
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
@@ -161,7 +164,7 @@ test("an approver records an overnight interval through the decision composer wi
 
 // Sunday, 9:00 to 17:00: the break nobody typed leaves two stretches, and the day is one question.
 test("a day split by its break is approved with one press, and one refused in advance is not offered", async () => {
-  const page = await browser.newPage();
+  const page = windows.pop()!;
   const stretch = (from_minutes: number, to_minutes: number, settlement_state: string) => ({
     employee_id: "00000000-0000-4000-8000-000000000001", work_date: "2026-10-06", from_minutes, to_minutes, settlement_state,
     entry_id: "00000000-0000-4000-8000-000000000003", evidence_kind: null, evidence_id: null, pay_components: ["HOLIDAY"], recognised: true,
@@ -214,7 +217,7 @@ test("a decision is held back by the close of its own day's workplace, not by th
 });
 
 test.each([["may manage period locks", ""], ["may not", "&approver"]])("a closed month is named once in the sheet, with the way out for whoever may use it: %s", async (_, reader) => {
-  const page = await browser.newPage();
+  const page = windows.pop()!;
   await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: { state: "CLOSED", lock_id: "lock" } } }));
   try {
     await page.goto(`${server.resolvedUrls!.local[0]}overtime-test?decisions${reader}`);
@@ -233,7 +236,7 @@ test.each([["may manage period locks", ""], ["may not", "&approver"]])("a closed
 });
 
 test("the way out of a closed month asks before it leaves something typed, and leaves at once when nothing was", async () => {
-  const page = await browser.newPage();
+  const page = windows.pop()!;
   await page.route("**/api/v1/attendance/people/*/overtime-decisions**", route => route.fulfill({ json: { decisions: [], sources: [], minutes_approvals: [], month_state: { state: "CLOSED", lock_id: "lock" } } }));
   const sheet = page.getByRole("dialog"), way = sheet.getByRole("link", { name: t("attendanceRecords.month.requestUnlock") });
   const from = sheet.getByLabel(t("attendance.overtime.decision.from")), unsaved = sheet.getByText(t("composer.unsaved"), { exact: true });

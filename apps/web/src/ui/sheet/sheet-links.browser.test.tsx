@@ -7,6 +7,8 @@ import { pickerTestServer } from "../server-picker/browser-test";
 let server: Awaited<ReturnType<typeof pickerTestServer>>;
 let browser: Browser;
 let page: Page;
+/** One for each test, still empty. */
+let windows: Page[];
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await pickerTestServer("sheet-links", `
@@ -39,8 +41,9 @@ beforeAll(async () => {
     createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
   `);
   browser = await chromium.launch();
+  windows = await Promise.all(Array.from({ length: 4 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
 }, 60_000);
-beforeEach(async () => { page = await browser.newPage({ viewport: { width: 1280, height: 900 } }); });
+beforeEach(() => { page = windows.pop()!; });
 afterEach(async () => { await page.close(); });
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
