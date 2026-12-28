@@ -66,7 +66,7 @@ test("another phone gets a code, and the dialog closes once that phone has regis
 
 test("a phone that already holds a passkey says so and offers the code for the other one", async () => {
   const { page } = h;
-  await furtherPhone(page, [{ ...key }]);
+  const proofs = await furtherPhone(page, [{ ...key }]);
   await page.goto("about:blank");
   await page.goto(`${h.url}#known`);
   await page.getByRole("table").waitFor();
@@ -76,4 +76,5 @@ test("a phone that already holds a passkey says so and offers the code for the o
   await naming.getByText(t("auth.passkey.exists")).waitFor();
   await naming.getByRole("button", { name: t("accounts.phone.add"), exact: true }).click();
   await page.getByText("ABCD2345", { exact: true }).waitFor();
+  expect(proofs).toHaveLength(1);
 }, 30_000);

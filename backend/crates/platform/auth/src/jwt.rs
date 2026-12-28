@@ -564,7 +564,6 @@ impl JwtIssuer {
     }
 }
 
-#[path = "jwt/verify.rs"]
 mod session;
 mod verify;
 pub(crate) use verify::{verify_access_token, verify_support_token};
