@@ -89,6 +89,7 @@ pub fn spawn(
         // LC-B3: the day the case clock tick last finished in every tenant.
         let mut case_clock_day: Option<Date> = None;
         let mut staged_ttl_day: Option<Date> = None;
+        let mut erasure: Option<tokio::task::JoinHandle<()>> = None;
         let mut ticker = tokio::time::interval(period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -164,7 +165,13 @@ pub fn spawn(
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
                     if worker {
-                        run_tenant_erase_tick(&pool, force_pool.as_ref()).await;
+                        // A large company takes minutes, and the other customers' steps do not wait for it.
+                        if erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                            let (pool, force_pool) = (pool.clone(), force_pool.clone());
+                            erasure = Some(tokio::spawn(async move {
+                                run_tenant_erase_tick(&pool, force_pool.as_ref()).await;
+                            }));
+                        }
                         if let Some(targets) = &s3_purge_targets {
                             match console_platform_provisioning::PlatformProvisioner::drain_erased_tenant_objects(
                                 &pool,

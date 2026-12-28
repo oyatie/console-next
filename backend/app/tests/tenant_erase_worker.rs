@@ -160,10 +160,11 @@ async fn an_erasure_keeps_the_platform_chain_whole_and_our_operators_acts_in_it(
         ))
         .await
         .unwrap();
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&force)
-        .await
-        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&force)
+            .await
+            .unwrap();
     assert_eq!(erased, 1);
 
     let resealed = seal_org_once(&rt, platform, &signer, later, &config)

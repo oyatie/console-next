@@ -109,10 +109,11 @@ async fn tenant_with_support_session_can_be_archived_and_erased(owner: PgPool) {
     governed_erase::due(&owner, h.org, *h.b.id.as_uuid()).await;
 
     let force_pool = command_role_pool(&owner).await;
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&force_pool)
-        .await
-        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&force_pool)
+            .await
+            .unwrap();
     assert_eq!(erased, 1);
 
     // Organization and direct support-session child rows are removed; what our operators did stays on the platform's record.

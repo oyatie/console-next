@@ -49,6 +49,26 @@ BEGIN
   LOOP
     EXECUTE format('INSERT INTO %s (%s) VALUES (%s) ON CONFLICT DO NOTHING', t.name, t.cols, t.vals);
   END LOOP;
+END $$;
+-- An administrator of the group did everything in the company that an account of another company can do.
+CREATE FUNCTION sign_company(p_org uuid, p_account uuid) RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE c record; signed bigint := 0;
+BEGIN
+  FOR c IN
+    SELECT f.conrelid::regclass AS name, a.attname FROM pg_constraint f
+      JOIN pg_attribute a ON a.attrelid = f.conrelid AND a.attnum = f.conkey[1]
+     WHERE f.contype = 'f' AND f.confrelid = 'users'::regclass AND cardinality(f.conkey) = 1 AND f.confdeltype <> 'c'
+       AND f.conparentid = 0 AND f.conrelid IN (SELECT ('public.' || quote_ident(t))::regclass FROM unnest(platform_company_tables()) t)
+       AND NOT EXISTS (SELECT 1 FROM pg_constraint pair WHERE pair.conrelid = f.conrelid AND pair.contype = 'f'
+         AND pair.confrelid = f.confrelid AND cardinality(pair.conkey) = 2 AND a.attnum = ANY (pair.conkey))
+  LOOP
+    BEGIN
+      EXECUTE format('UPDATE %s SET %I = $1 WHERE org_id = $2', c.name, c.attname) USING p_account, p_org;
+      signed := signed + 1;
+    EXCEPTION WHEN unique_violation THEN NULL; -- one row per account, and its own company has it
+    END;
+  END LOOP;
+  RETURN signed;
 END $$;";
 
 pub(super) async fn admin_of(owner: &PgPool, org: Uuid) -> Uuid {
@@ -112,6 +132,13 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
             .await
             .unwrap();
     }
+    let signed: i64 = sqlx::query_scalar("SELECT sign_company($1, $2)")
+        .bind(staying)
+        .bind(a)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert!(signed > 50, "{signed} columns");
     tx.commit().await.unwrap();
     // What an administrator of the leaving company did in the other one stays on the other's record.
     sqlx::query("INSERT INTO audit_events (org_id, actor, action, target_type, target_id, trace_id, span_id, occurred_at)
@@ -147,6 +174,27 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
         .collect();
     assert_eq!(left, [], "no row of the erased company is left");
     assert_eq!(rows_of(&owner, staying).await, other);
+
+    // The account they name is still there, and nothing of the person is.
+    let account: Value = sqlx::query_scalar(
+        "SELECT to_jsonb(u) - 'created_at' - 'erased_at' || jsonb_build_object(
+                'erased', erased_at IS NOT NULL AND audit_actor_erased(id),
+                'state', (SELECT status FROM auth_security.account_state WHERE account_id = u.id),
+                'credentials', (SELECT count(*) FROM auth_webauthn_credentials WHERE user_id = u.id))
+           FROM users u WHERE id = $1",
+    )
+    .bind(a)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(
+        account,
+        serde_json::json!({
+            "id": a, "org_id": OrgId::platform().to_string(), "display_name": "-", "phone": null, "roles": [], "team": null,
+            "is_active": false, "is_org_lead": false, "is_tenant_ops": false, "employee_id": null, "person_id": null,
+            "principal_kind": "VENDOR", "erased": true, "state": "retired", "credentials": 0,
+        })
+    );
 }
 
 /// The sweep reaches tables with an org_id only, so nothing else may hold on to a company's rows.
@@ -206,6 +254,9 @@ async fn every_guard_against_a_delete_steps_aside_for_an_erasure(owner: PgPool) 
     assert_eq!(misplaced, Vec::<String>::new());
 }
 
+const STORED_FILE_NAMES: &str =
+    "(s3|object|storage|original|token|thumbnail|preview|file|blob|media)_key$|storage_object_id$";
+
 /// The erasure lists the stored files it deletes by table; a table added later must join that list,
 /// or its files stay in storage with nothing left that names them.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -216,10 +267,11 @@ async fn every_column_that_names_a_stored_file_is_on_the_erasures_list(owner: Pg
                  (SELECT substring(prosrc FROM 'WITH candidates AS(.*?)INSERT INTO tenant_erase_s3_outbox') AS sql
                     FROM pg_proc WHERE proname = 'platform_force_remove_organization_command') list
            WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND NOT c.relispartition
-             AND a.attname ~ '(s3|object|storage|original|token|thumbnail|preview|file|blob|media)_key$|storage_object_id$'
+             AND a.attname ~ $1
              AND EXISTS (SELECT FROM pg_attribute o WHERE o.attrelid = c.oid AND o.attname = 'org_id' AND NOT o.attisdropped)
            ORDER BY 1",
     )
+    .bind(STORED_FILE_NAMES)
     .fetch_all(&owner)
     .await
     .unwrap();
@@ -236,6 +288,7 @@ async fn every_column_that_names_a_stored_file_is_on_the_erasures_list(owner: Pg
             "docs_retained_originals.original_key",
             "docs_retained_originals.token_key",
             "tenant_erase_s3_outbox.object_key",
-        ]
+        ],
+        "only columns named like {STORED_FILE_NAMES} are found; add any other file column to the erasure's list by hand"
     );
 }

@@ -107,10 +107,11 @@ async fn erasing_the_company_takes_its_people_and_their_records(pool: PgPool) {
         .unwrap();
     console_platform_test_support::governed_erase::due(&f.owner, f.org, *approver.as_uuid()).await;
     // rls-arming: ok owner-pool platform maintenance
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&f.owner)
-        .await
-        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&f.owner)
+            .await
+            .unwrap();
     assert_eq!(erased, 1);
     for table in [
         "person_record_entries",

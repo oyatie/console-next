@@ -3180,7 +3180,7 @@ paths:
       parameters:
       - name: actor
         in: query
-        description: Exact actor ID from filter_options. All structured filters combine with AND and affect items and totals, preserving full-month flag classification.
+        description: Exact actor ID from filter_options; the all-zero ID stands for every account of an erased customer. All structured filters combine with AND and affect items and totals, preserving full-month flag classification.
         schema:
           type: string
           format: uuid
@@ -41765,7 +41765,7 @@ components:
           type: [string, 'null']
         filter_options:
           type: object
-          description: Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs.
+          description: Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs.
           required: [actors, actions, target_types]
           properties:
             actors:
@@ -77470,6 +77470,13 @@ components:
           type: boolean
         legal_hold:
           type: boolean
+        hold_reason:
+          type: [string, 'null']
+          description: What the active evidence hold says; null for a kept support record.
+        hold_until:
+          type: [string, 'null']
+          format: date
+          description: Last day a support record is kept, when no hold without an end keeps it.
         cooling_hours:
           type: integer
           format: int64

@@ -262,19 +262,21 @@ async fn delete_org_with(
 /// Archive a tenant through the platform API (PATCH status=ARCHIVED), the
 /// reversible step that must precede a force-removal.
 async fn archive_org(service: &Router, token: &str, org_id: Uuid) {
+    set_org_status(service, token, org_id, "ARCHIVED").await;
+}
+
+async fn set_org_status(service: &Router, token: &str, org_id: Uuid, status: &str) {
     let request = Request::builder()
         .method("PATCH")
         .uri(format!("/api/platform/orgs/{org_id}"))
         .header(header::AUTHORIZATION, format!("Bearer {token}"))
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(r#"{"status":"ARCHIVED"}"#))
+        .body(Body::from(
+            serde_json::json!({ "status": status }).to_string(),
+        ))
         .unwrap();
     let response = service.clone().oneshot(request).await.unwrap();
-    assert_eq!(
-        response.status(),
-        StatusCode::OK,
-        "archiving a tenant must succeed"
-    );
+    assert_eq!(response.status(), StatusCode::OK, "{status} must succeed");
 }
 
 /// Insert the platform-admin user under the sentinel org so the audit-event actor
@@ -951,10 +953,12 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
     let kept_before = erase::audits_without_company(&owner_pool).await;
 
     erase::due(&owner_pool, org_a, *admin.as_uuid()).await;
-    let erased = sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&harness.force_pool)
-        .await
-        .unwrap();
+    let erased = sqlx::query_scalar::<_, i64>(
+        "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())",
+    )
+    .fetch_one(&harness.force_pool)
+    .await
+    .unwrap();
     assert_eq!(erased, 1);
 
     // Org A is GONE: the org row and every touched table.

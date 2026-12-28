@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { ApiError, type Group, type OperatorSummary, type Org, type SupportSessionMetadata } from "../api";
 import { DomainDialog } from "./domain-dialog";
 import { AssignOrgDialog, CreateGroupAccountDialog } from "./group-dialogs";
@@ -230,5 +231,11 @@ test("a scheduled erasure says when it runs, and a failed one what stopped it", 
   expect(failed).toContain("23503 later_module");
   expect(failed).not.toContain(t("tenants.erase.scheduled"));
   // A hold placed after the approval is the reason, whatever the last attempt said.
-  expect(shown({}, { legal_hold: true })).toContain(t("tenants.erase.blocked_legal_hold"));
+  const refused = { failed_at: "2026-10-24T01:00:00Z", failure: "23514" };
+  const held = shown(refused, { legal_hold: true, hold_reason: "Court order 7" });
+  expect(held).toContain(t("tenants.erase.held", { why: "Court order 7" }));
+  expect(held).not.toContain(t("tenants.erase.failed"));
+  expect(held).not.toContain("23514");
+  const kept = shown(refused, { legal_hold: true, hold_until: "2027-03-02" });
+  expect(kept).toContain(t("tenants.erase.held", { why: t("tenants.erase.heldUntil", { at: fmtDate("2027-03-02") }) }));
 });

@@ -287,4 +287,14 @@ async fn access_log_keeps_a_reader_whose_company_was_erased(pool: PgPool) {
         assert_eq!(item["actor_erased"], gone, "{item}");
         assert_eq!(item["actor_name"] == "", gone);
     }
+    let nobody = uuid::Uuid::nil().to_string();
+    let actors = page["filter_options"]["actors"].as_array().unwrap();
+    assert_eq!(actors.len(), 2, "{page}");
+    assert_eq!(actors[1], json!({ "id": nobody, "label": "" }));
+    let (status, page) = w
+        .call(Method::GET, &format!("{PATH}&actor={nobody}"), w.ops, None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["totals"]["events"], 1, "{page}");
+    assert_eq!(page["items"][0]["actor_id"], erased.to_string());
 }

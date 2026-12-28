@@ -72,8 +72,9 @@ export function AccessLogPage() {
   // Show the rows together on the initial read so the actor name cannot push the other filters down.
   const actorLabelPending = Boolean(actor) && !source && q.isPending;
   // A recovery alert may contain a copy button. Reserve the actor row above it while choices resolve.
+  const actorChoice = source?.filter_options?.actors.find(choice => choice.id === actor);
   const actorLabel = actor && (source?.filter_options
-    ? source.filter_options.actors.find(choice => choice.id === actor)?.label ?? t("accessLog.actorUnavailable")
+    ? actorChoice ? actorChoice.label || t("audit.actorErased") : t("accessLog.actorUnavailable")
     : filterInvalid ? t("accessLog.actorNameUnconfirmed") : undefined);
   const appliedFilters = actorLabelPending ? [] : [
     { key: "actor", label: t("accessLog.actor"), value: actorLabel },

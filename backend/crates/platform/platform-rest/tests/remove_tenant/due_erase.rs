@@ -155,10 +155,11 @@ async fn a_failed_erasure_is_told_and_never_stops_the_next_company(owner: PgPool
         .execute(&mut *command)
         .await
         .unwrap();
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&mut *command)
-        .await
-        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&mut *command)
+            .await
+            .unwrap();
     sqlx::query("RESET statement_timeout")
         .execute(&mut *command)
         .await
@@ -177,7 +178,7 @@ async fn a_failed_erasure_is_told_and_never_stops_the_next_company(owner: PgPool
 }
 
 pub(super) async fn an_hour_later(owner: &PgPool, org: Uuid) {
-    sqlx::query("UPDATE tenant_erase_requests SET failed_at = failed_at - interval '1 hour' WHERE target_org_id = $1")
+    sqlx::query("UPDATE tenant_erase_requests SET attempted_at = attempted_at - interval '1 hour' WHERE target_org_id = $1")
         .bind(org)
         .execute(owner)
         .await

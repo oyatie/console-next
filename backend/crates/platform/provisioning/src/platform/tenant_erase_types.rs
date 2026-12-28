@@ -2,8 +2,10 @@
 //! The erasure receipt retains the target identity after the tenant is gone.
 use aws_lc_rs::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
+
+time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +64,10 @@ pub struct TenantEraseRead {
     pub second_operator_available: bool,
     pub archived: bool,
     pub legal_hold: bool,
+    /// What the evidence hold says; a kept support record has no words of its own.
+    pub hold_reason: Option<String>,
+    #[serde(with = "iso_date::option")]
+    pub hold_until: Option<Date>,
     pub cooling_hours: i64,
 }
 

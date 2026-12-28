@@ -9,15 +9,28 @@ use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_platform_db::{insert_audit_event, settings_read::resolve_in_tx};
 use console_settings_domain::{SettingKey, SettingValue};
 use sqlx::{PgPool, Postgres, Transaction};
-use time::{Duration, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-const ACTIVE_PRESERVATION: &str = "SELECT EXISTS(
-    SELECT 1 FROM docs_evidence_legal_holds WHERE org_id=$1 AND status='ACTIVE'
-) OR EXISTS(
-    SELECT 1 FROM object_lifecycles WHERE org_id=$1 AND object_type='support_ticket'
-        AND (legal_hold OR retention_until>(statement_timestamp() AT TIME ZONE 'Asia/Seoul')::date)
-)";
+/// The limits of the command role fit a request; a company's years of records take minutes. A timer
+/// that already runs keeps its end, so the transaction's is switched off before it is set anew.
+const ERASURE_LIMITS: &str = "SET LOCAL transaction_timeout = 0;
+    SET LOCAL transaction_timeout = '31min';
+    SET LOCAL statement_timeout = '30min';
+    SET LOCAL lock_timeout = '2s'";
+
+/// The reason and the end of what keeps the company's records, if anything does.
+async fn preservation(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<Option<(Option<String>, Option<Date>)>, ProvisioningError> {
+    Ok(
+        sqlx::query_as("SELECT hold_reason,hold_until FROM platform_tenant_preservation($1)")
+            .bind(org)
+            .fetch_optional(tx.as_mut())
+            .await?,
+    )
+}
 
 async fn cooling(
     tx: &mut Transaction<'_, Postgres>,
@@ -62,17 +75,15 @@ impl PlatformProvisioner {
         }
         let mut tx = pool.begin().await?;
         let organization = crate::fetch_org_tx(&mut tx, org).await?;
-        arm(&mut tx, OrgId::from_uuid(org)).await?;
-        let legal_hold: bool = sqlx::query_scalar(ACTIVE_PRESERVATION)
-            .bind(org)
-            .fetch_one(tx.as_mut())
-            .await?;
+        let preserved = preservation(&mut tx, org).await?;
         arm(&mut tx, OrgId::platform()).await?;
         let read = TenantEraseRead {
             request: request(&mut tx, org).await?,
             second_operator_available: operators(&mut tx).await? >= 2,
             archived: organization.status == "ARCHIVED",
-            legal_hold,
+            legal_hold: preserved.is_some(),
+            hold_reason: preserved.as_ref().and_then(|(reason, _)| reason.clone()),
+            hold_until: preserved.and_then(|(_, until)| until),
             cooling_hours: cooling(&mut tx, now).await?,
         };
         tx.commit().await?;
@@ -104,12 +115,7 @@ impl PlatformProvisioner {
             .fetch_optional(tx.as_mut())
             .await?;
         let organization = crate::fetch_org_tx(tx, org).await?;
-        arm(tx, OrgId::from_uuid(org)).await?;
-        let held: bool = sqlx::query_scalar(ACTIVE_PRESERVATION)
-            .bind(org)
-            .fetch_one(tx.as_mut())
-            .await?;
-        arm(tx, OrgId::platform()).await?;
+        let held = preservation(tx, org).await?.is_some();
         let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(tx.as_mut())
             .await?;
@@ -220,13 +226,22 @@ impl PlatformProvisioner {
         tx.commit().await?;
         Ok(overdue)
     }
-    /// The command-role worker claims and executes one due request atomically in the database.
+    /// The command-role worker claims one due company, then erases it in a transaction with its own limits.
     pub async fn run_due_tenant_erases(pool: &PgPool) -> Result<i64, ProvisioningError> {
-        Ok(
-            sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-                // rls-arming: ok isolated SECURITY DEFINER erase worker; pool grants only this control-plane command.
-                .fetch_one(pool)
-                .await?,
-        )
+        let claimed: Option<Uuid> = sqlx::query_scalar("SELECT platform_claim_due_tenant_erase()")
+            // rls-arming: ok isolated SECURITY DEFINER erase worker; pool grants only this control-plane command.
+            .fetch_one(pool)
+            .await?;
+        let Some(request) = claimed else {
+            return Ok(0);
+        };
+        let mut tx = pool.begin().await?;
+        sqlx::raw_sql(ERASURE_LIMITS).execute(tx.as_mut()).await?;
+        let erased = sqlx::query_scalar("SELECT platform_run_tenant_erase($1)")
+            .bind(request)
+            .fetch_one(tx.as_mut())
+            .await?;
+        tx.commit().await?;
+        Ok(erased)
     }
 }
