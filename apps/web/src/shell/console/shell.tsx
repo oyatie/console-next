@@ -5,7 +5,7 @@ import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { session } from "@console/api";
 import { t } from "@console/i18n";
 import { meQuery } from "../../features/account/api";
-import { chunk } from "../../lib/chunk-guard";
+import { ahead, chunk } from "../../lib/chunk-guard";
 import { codeText } from "../../lib/code-text";
 import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
@@ -47,7 +47,7 @@ const phoneChrome = () => import("./console-phone-chrome");
 const ConsolePhoneTop = lazy(() => chunk(phoneChrome()).then(m => ({ default: m.ConsolePhoneTop })));
 const ConsolePhoneBottom = lazy(() => chunk(phoneChrome()).then(m => ({ default: m.ConsolePhoneBottom })));
 // A phone draws its bars once the session is back: asked for with the frame, they do not wait for a further answer.
-if (getPhoneSnapshot()) phoneChrome().catch(() => {});
+if (getPhoneSnapshot()) void ahead(phoneChrome);
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
