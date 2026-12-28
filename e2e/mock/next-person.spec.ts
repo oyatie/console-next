@@ -31,6 +31,7 @@ async function lockedWhileTyping(page: Page) {
     class Credential {
       static isConditionalMediationAvailable = async () => false;
       static parseRequestOptionsFromJSON = (options: unknown) => options;
+      static parseCreationOptionsFromJSON = (options: unknown) => options;
       toJSON() { return { id: "credential" }; }
     }
     Object.defineProperty(window, "PublicKeyCredential", { configurable: true, value: Credential });
