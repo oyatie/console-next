@@ -8,6 +8,7 @@ pub mod cedar;
 mod cedar_schema;
 mod dept;
 pub mod exit;
+mod give_back;
 pub mod leaver;
 pub mod load;
 mod load_attach;
@@ -27,6 +28,7 @@ pub use catalog::{
 };
 pub use cedar::{AccessEngineError, AccessSlice};
 pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
+pub use give_back::give_back_access;
 pub use leaver::{
     LeavingHolder, end_holding_tx, has_left_tx, last_shift_open_tx, leaving_last_holder_tx,
     other_holder_stays_tx, work_day,

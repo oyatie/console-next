@@ -16,7 +16,7 @@ fn db(err: sqlx::Error) -> KernelError {
     KernelError::internal(format!("access revocation failed: {err}"))
 }
 
-fn user_event(
+pub(super) fn user_event(
     action: &str,
     actor: Option<UserId>,
     user: UserId,

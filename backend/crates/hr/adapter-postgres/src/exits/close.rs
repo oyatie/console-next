@@ -3,9 +3,11 @@
 
 use console_hr_domain::text::normalize_limited_text;
 use console_kernel_core::KernelError;
+use console_platform_authz::access::give_back_access;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use serde_json::json;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::authz::HrCaseFacts;
@@ -107,7 +109,7 @@ impl HrService {
 
             let reversal =
                 reverse_exit_lifecycle_event(tx, org_uuid, actor, &context, &reason).await?;
-            sqlx::query(
+            let confirmed_at: Option<OffsetDateTime> = sqlx::query_scalar(
                 r#"
                 UPDATE employee_exit_cases
                 SET status = $3,
@@ -116,6 +118,7 @@ impl HrService {
                     closed_reason = $5,
                     updated_at = now()
                 WHERE org_id = $1 AND id = $2
+                RETURNING hr_confirmed_at
                 "#,
             )
             .bind(org_uuid)
@@ -123,8 +126,16 @@ impl HrService {
             .bind(to_status)
             .bind(*actor.as_uuid())
             .bind(&reason)
-            .execute(tx.as_mut())
+            .fetch_one(tx.as_mut())
             .await?;
+            let mut events = match confirmed_at {
+                Some(confirmed) => give_back_access(
+                    tx, org, context.employee_id, confirmed, actor, OffsetDateTime::now_utc(),
+                )
+                .await
+                .map_err(HrError::from_kernel)?,
+                None => Vec::new(),
+            };
             sqlx::query(
                 r#"
                 UPDATE employee_absence_alerts
@@ -166,7 +177,8 @@ impl HrService {
                     "restored_employment_status": reversal.as_ref().map(|(_, status)| status),
                 }),
             )?;
-            Ok((exit_case, vec![event]))
+            events.push(event);
+            Ok((exit_case, events))
         })
     })
     .await?;
