@@ -59,6 +59,11 @@ afterAll(async () => { await browser?.close(); await server?.close(); });
 
 const open = (kind: string) => page.goto(`${server.resolvedUrls!.local[0]}sheet-links?kind=${kind}`);
 const at = () => page.locator("#at");
+/** Escape once the sheet may close: a receipt can stand a moment before the sending has ended. */
+const escape = async () => {
+  await element(page.getByRole("button", { name: t("uiSheet.close"), exact: true }).first()).toBeEnabled();
+  await page.keyboard.press("Escape");
+};
 const said = (id: "composer.unsaved" | "composer.held") => page.getByText(t(id), { exact: true });
 
 test("what became of an assignment with an unknown outcome opens at once", async () => {
@@ -101,8 +106,7 @@ test.each(["sheet", "dock"])("a sheet that stays open after a save hears Escape 
   // The browser lets go of what the form no longer lets it reach.
   await page.waitForFunction(() => document.activeElement === document.body);
   await send(false);
-  await element(page.getByRole("button", { name: t("uiSheet.close"), exact: true })).toBeEnabled();
-  await page.keyboard.press("Escape");
+  await escape();
   await element(field).toHaveCount(0);
 });
 
@@ -125,7 +129,7 @@ test("a new tab, a download and a press with Alt keep the form, so none of them 
 
 // The request is in, so what is typed there is no longer only in the form.
 const closes = async (sheet: Locator) => {
-  await page.keyboard.press("Escape");
+  await escape();
   await element(sheet).toHaveCount(0);
   await element(said("composer.unsaved")).toHaveCount(0);
 };
@@ -145,7 +149,7 @@ test("the receipt of an accepted request opens what it names at once, and Escape
   await page.reload();
   await send();
   await element(track).toBeVisible();
-  await page.keyboard.press("Escape");
+  await escape();
   await element(sheet).toHaveCount(0);
 });
 
