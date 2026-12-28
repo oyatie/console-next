@@ -55,7 +55,8 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/hr/adapter-postgres/src/authz_reach.rs | reference | 7 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/authz.rs | reference | 4 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/bulk_corrections/select.rs | reference | 2 |
-| BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_export.rs | reference | 3 |
+| BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_export_log.rs | reference | 2 |
+| BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_export.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_facets.rs | reference | 1 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_filters.rs | reference | 2 |
 | BranchScope | backend/crates/hr/adapter-postgres/src/directory/read_list.rs | reference | 1 |
