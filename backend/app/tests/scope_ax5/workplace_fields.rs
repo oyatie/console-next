@@ -9,7 +9,7 @@ const FIELDS: [&str; 3] = ["representative_name", "mobile", "email"];
 /// What each of the three workplaces holds: the text a read shows of it.
 fn held(n: usize) -> [String; 3] {
     [
-        format!("대표자 {n}"),
+        format!("Representative {n}"),
         format!("010-1234-000{n}"),
         format!("place{n}@example.com"),
     ]

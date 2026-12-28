@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { tenantNameField, tenantOnboardSubmit, acceptConsent, firstSignIn, newContext, openCodeSignIn, takeCode, tenantSlugField, unique, vendorPage, go, reloadAndWait, gotoAndWait } from "./flows";
 import { virtualAuthenticator } from "./auth";
 import { expectSignedIn } from "./shell";
+import { bootKo } from "../packages/i18n/src/catalogs/boot";
 
 // PV1: Privacy notice and consent before the first personal-data field (P0)
 // On first sign-in the privacy notice is shown and acknowledged before any personal-data field renders.
@@ -152,7 +153,7 @@ test("fresh sign-in shows no false error on first visit (issue #44 regression)",
   await page.goto("/login");
   await refused;
   await page.waitForLoadState("domcontentloaded");
-  await expect(page.getByRole("textbox", { name: "아이디", exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: bootKo["auth.login.id"], exact: true })).toBeVisible();
 
   // Must not display any error banner
   await expect(page.getByRole("alert")).toHaveCount(0);
