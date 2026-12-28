@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use console_kernel_core::{BranchScope, OrgId, UserId};
+use std::str::FromStr as _;
+
 use console_platform_authz::access::{
     AccessSlice, load_access_ceiling_subject, load_access_subject, lock_access_subject,
 };
-use console_platform_authz::{account_reach_tx, hold_person_tx, holds_custom_role_tx};
+use console_platform_authz::{
+    Action, Feature, Principal, account_reach_tx, account_scope, authorize_org_wide,
+    custom_role_features_tx, hold_person_tx,
+};
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -11,18 +15,17 @@ use uuid::Uuid;
 use crate::error::RestError;
 use crate::util::ensure_managed;
 
-/// Whether `actor` may hand out a code for, or reset, the login `target`: asked behind the locks, before either is done.
+/// Whether the caller may hand out a code for, or reset, the login `target`: asked behind the locks, before either is done.
 pub(crate) async fn require_credential_authority_tx(
     tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
-    scope: &BranchScope,
+    principal: &Principal,
     target: Uuid,
 ) -> Result<OffsetDateTime, RestError> {
-    hold_person_tx(tx, org, scope, target)
+    let (org, scope) = (principal.org_id, account_scope(principal));
+    hold_person_tx(tx, org, &scope, target)
         .await
         .map_err(RestError::from_kernel)?;
-    let actor_id = *actor.as_uuid();
+    let actor_id = *principal.user_id.as_uuid();
     let mut accounts = [actor_id, target];
     accounts.sort_unstable();
     for account in accounts {
@@ -34,18 +37,21 @@ pub(crate) async fn require_credential_authority_tx(
         }
     }
     ensure_managed(
-        account_reach_tx(tx, org, scope, target)
+        account_reach_tx(tx, org, &scope, target)
             .await
             .map_err(RestError::from_kernel)?,
     )?;
-    // The comparison below does not see a custom role of the older kind.
-    if !scope.is_all()
-        && holds_custom_role_tx(tx, org, target)
-            .await
-            .map_err(RestError::from_kernel)?
-    {
+    // The comparison of grants below does not see a custom role of the older kind.
+    let older = custom_role_features_tx(tx, org, target)
+        .await
+        .map_err(RestError::from_kernel)?;
+    if !older.is_empty() && !scope.is_all() {
         return Err(RestError::older_role_kind());
     }
+    let holds = |key: &String| {
+        Feature::from_str(key)
+            .is_ok_and(|feature| authorize_org_wide(principal, Action::new(feature)).is_ok())
+    };
     for account in accounts {
         if !lock_access_subject(tx, org, account)
             .await
@@ -70,7 +76,7 @@ pub(crate) async fn require_credential_authority_tx(
             error
         })
         .unwrap_or(false);
-    if !authorized {
+    if !authorized || !(actor_access.is_ops || older.iter().all(holds)) {
         return Err(RestError::credential_reset_authority_required());
     }
     Ok(now)

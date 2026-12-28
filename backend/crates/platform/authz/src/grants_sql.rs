@@ -27,24 +27,27 @@ struct RuntimePolicyConditionRow {
     condition_values: Vec<String>,
 }
 
-/// Whether the account holds a custom role in force. Its rights join every request
-/// ([`resolve_effective_feature_grants_in_tx`]) but stand in no comparison of access grants.
+/// The features that an account's active custom roles name. They open pages at every request
+/// ([`resolve_effective_feature_grants_in_tx`]) but stand in no comparison of access grants. A role's conditions are not
+/// asked: they can come true later.
 ///
 /// # Errors
 /// [`console_kernel_core::ErrorKind::Internal`] when the store cannot answer.
-pub async fn holds_custom_role_tx(
+pub async fn custom_role_features_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     account: uuid::Uuid,
-) -> Result<bool, KernelError> {
+) -> Result<Vec<String>, KernelError> {
     sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM user_role_assignments ura
+        "SELECT DISTINCT prp.feature_key FROM user_role_assignments ura
            JOIN policy_roles pr ON pr.org_id = ura.org_id AND pr.id = ura.role_id
-          WHERE ura.org_id = $1 AND ura.user_id = $2 AND pr.status = 'ACTIVE' AND NOT pr.is_system)",
+           JOIN policy_role_permissions prp ON prp.org_id = pr.org_id AND prp.role_id = pr.id
+          WHERE ura.org_id = $1 AND ura.user_id = $2 AND pr.status = 'ACTIVE' AND NOT pr.is_system
+            AND prp.permission_level <> 'deny'",
     )
     .bind(*org.as_uuid())
     .bind(account)
-    .fetch_one(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await
     .map_err(map_effective_policy_error)
 }
