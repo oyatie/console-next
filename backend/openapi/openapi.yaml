@@ -75661,7 +75661,6 @@ components:
         worker_consent:
           description: Confirms the workers' consent. Required on a write when the plan's requires.worker_consent is true.
           type: boolean
-          default: false
     SettingDirection:
       type: string
       enum: [tighten, loosen, neutral]
