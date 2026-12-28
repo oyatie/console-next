@@ -100,13 +100,16 @@ test.each([4, 1])("in the last row of %d, where the sheet ends, the option stand
   expect(await places()).toEqual(before);
 });
 
-test("an option longer than a phone is wide goes on in a second line", async () => {
+test("an option longer than a phone is wide goes on in the next line", async () => {
   const { page } = mounted;
   await size(390);
   await cell(1, 1).click();
   await page.keyboard.type("Man");
   await expect(cell(1, 1).getByRole("option")).toHaveText(long);
-  expect(await read(1, 1)).toEqual({ lines: 2, covered: 0, inside: true, side: "below" });
+  // How many lines it takes depends on the system's fonts.
+  const { lines, ...place } = await read(1, 1);
+  expect(lines).toBeGreaterThan(1);
+  expect(place).toEqual({ covered: 0, inside: true, side: "below" });
 });
 
 test.each([390, 820])("a press anywhere on the option picks it, and a press beside it is for the cell there, at %d px", async (width) => {
