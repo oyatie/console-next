@@ -1,5 +1,6 @@
 -- SPDX-License-Identifier: LicenseRef-Proprietary
--- migration-class: expand
+-- migration-class: contract — loosens one check: an issued recovery may be cancelled; every row the release before writes still passes.
+-- contract-of: 20261021002934225
 -- An approved recovery now gives fresh codes for a day, so it can also be cancelled after its first code.
 SET LOCAL lock_timeout = '2s';
 

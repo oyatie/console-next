@@ -201,9 +201,26 @@ async fn a_full_list_says_that_there_may_be_more(owner: PgPool) {
     }
     let items = waiting(&service, &boss.token).await;
     assert_eq!(items.len(), MOST_OPEN + 1);
-    let more = items.iter().find(|i| i["id"] == "lost_phone:more").unwrap();
+    let more = items.iter().find(|i| i["links"] == json!([])).unwrap();
     assert_eq!(more["context"]["review_count"], MOST_OPEN);
-    assert_eq!(more["links"], json!([]));
+
+    // regression: a page that ended on that line could not be followed by the next.
+    let (mut listed, mut next) = (0, String::new());
+    loop {
+        let (status, page) = read(
+            &service,
+            &format!("/api/v1/me/action-inbox?limit=1{next}"),
+            &boss.token,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        listed += page["items"].as_array().unwrap().len();
+        let Some(cursor) = page["next_cursor"].as_str() else {
+            break;
+        };
+        next = format!("&cursor={cursor}");
+    }
+    assert!(listed > MOST_OPEN, "{listed}");
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

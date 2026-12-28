@@ -79,7 +79,8 @@ pub(crate) async fn page(
     // Further reports are dropped, so whoever hands out logins is told that these are not all.
     if let Some(last) = full.filter(|last| *last <= query.as_of) {
         items.push(ActionInboxSourceItem {
-            id: "lost_phone:more".into(),
+            // No account has the nil id; the inbox pages only over ids of this shape.
+            id: format!("lost_phone:{}", uuid::Uuid::nil()),
             kind: "lost_phone".into(),
             ref_code: String::new(),
             title: format!("{MOST_OPEN}+"),
