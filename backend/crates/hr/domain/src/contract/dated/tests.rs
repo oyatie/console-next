@@ -292,3 +292,5 @@ fn ordinary_day_reads_the_recorded_schedule_and_refuses_a_partial_one() {
         Some("contract_schedule_invalid")
     );
 }
+
+mod handed_on;

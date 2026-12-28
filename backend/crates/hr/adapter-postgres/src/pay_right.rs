@@ -8,14 +8,15 @@ use std::collections::HashSet;
 
 use console_platform_authz::cedar_pbac::visible::load_facts;
 use console_platform_authz::{Feature, Principal};
+use console_platform_db::with_org_conn;
 use http::StatusCode;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use crate::HrError;
 use crate::authz::{hr_reach, people_in_reach};
 use crate::corrections::refusal;
 use crate::directory::access_log::actor_employee_id;
+use crate::{HrError, HrService};
 
 /// Whether a correction field says what a person is paid.
 #[must_use]
@@ -41,7 +42,8 @@ pub(crate) fn pay_right_required() -> HrError {
 }
 
 /// Of `people`, those whose pay the holder of `feature` reaches. Someone in a sensitive pay group is
-/// reached only with the sensitive right as well, as payroll itself decides.
+/// reached only with the sensitive right as well, as payroll itself decides; so is someone whom a
+/// company with such a group has in none yet, until they are placed in one.
 async fn reached(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -60,11 +62,11 @@ async fn reached(
         crate::assignment_lateral!(),
         " JOIN pay_groups g ON g.org_id = e.org_id AND g.legal_entity_id = ea.legal_entity_id \
           WHERE e.org_id = $1 AND e.id = ANY($2) AND COALESCE(g.sensitive, TRUE) \
-            AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id \
-                              AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id) \
-                 OR EXISTS (SELECT 1 FROM employee_pay_group_assignments m WHERE m.org_id = g.org_id \
-                             AND m.employee_id = e.id AND m.pay_group_id = g.id AND m.superseded_at IS NULL \
-                             AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > $3)))"
+            AND COALESCE((SELECT bool_or(m.pay_group_id = g.id) FROM employee_pay_group_assignments m \
+                           JOIN pay_groups own ON own.org_id = m.org_id AND own.id = m.pay_group_id \
+                          WHERE m.org_id = g.org_id AND m.employee_id = e.id AND m.superseded_at IS NULL \
+                            AND own.legal_entity_id = g.legal_entity_id \
+                            AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > $3)), TRUE)"
     ))
     .bind(principal.org_id.as_uuid())
     .bind(people)
@@ -111,6 +113,24 @@ pub(crate) async fn may_read_pay(
     person: Uuid,
 ) -> Result<bool, HrError> {
     Ok(!pay_readable(tx, principal, &[person]).await?.is_empty())
+}
+
+impl HrService {
+    /// Whether `principal` may read the pay of every one of `people` now.
+    pub async fn may_read_pay_of(
+        &self,
+        principal: Principal,
+        mut people: Vec<Uuid>,
+    ) -> Result<bool, HrError> {
+        people.sort_unstable();
+        people.dedup();
+        with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
+            Box::pin(async move {
+                Ok(pay_readable(tx, &principal, &people).await?.len() == people.len())
+            })
+        })
+        .await
+    }
 }
 
 /// Of `people`, those whose recorded pay `principal` may change.

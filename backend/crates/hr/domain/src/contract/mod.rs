@@ -102,6 +102,25 @@ const WEEK_MINUTES: i32 = 7 * 24 * 60;
 /// # Errors
 /// Validation naming the first broken term.
 pub fn validate_terms(terms: &ContractTerms) -> Result<(), KernelError> {
+    validate_unpaid_terms(terms)?;
+    if pay_undetermined(terms) {
+        return Err(KernelError::validation(
+            "wage_won is required for a labour contract",
+        ));
+    }
+    Ok(())
+}
+
+/// A labour contract recorded without a wage: whoever holds the payroll right has yet to set it.
+#[must_use]
+pub const fn pay_undetermined(terms: &ContractTerms) -> bool {
+    terms.kind.is_labour_contract() && terms.wage_won == 0
+}
+
+/// [`validate_terms`] for a record that may be left without a wage.
+/// # Errors
+/// Validation naming the first broken term.
+pub fn validate_unpaid_terms(terms: &ContractTerms) -> Result<(), KernelError> {
     let refuse = |message: &str| Err(KernelError::validation(message.to_owned()));
     match (terms.kind, terms.end_date) {
         (kind, None) if kind.requires_end_date() => {
@@ -119,9 +138,6 @@ pub fn validate_terms(terms: &ContractTerms) -> Result<(), KernelError> {
         return refuse("wage_won must be a whole number of won, 0 or more");
     }
     if terms.kind.is_labour_contract() {
-        if terms.wage_won == 0 {
-            return refuse("wage_won is required for a labour contract");
-        }
         match terms.weekly_minutes {
             None => return refuse("weekly_minutes is required for a labour contract"),
             Some(minutes) if minutes <= 0 || minutes > WEEK_MINUTES => {
@@ -233,8 +249,8 @@ pub fn in_force(rows: &[ContractRow], day: Date) -> Option<&ContractRow> {
 
 mod dated;
 pub use dated::{
-    CONVENTION_209, MonthlyStandardHours, OrdinaryDay, correction_terms, monthly_standard_hours,
-    ordinary_day, terms_on,
+    CONVENTION_209, MonthlyStandardHours, OrdinaryDay, correction_terms, handed_on,
+    monthly_standard_hours, ordinary_day, terms_on,
 };
 
 #[cfg(test)]
@@ -290,10 +306,13 @@ mod tests {
         let mut unpaid = terms(ContractKind::PartTime, None);
         unpaid.wage_won = 0;
         assert!(validate_terms(&unpaid).is_err());
+        assert!(pay_undetermined(&unpaid));
+        assert!(validate_unpaid_terms(&unpaid).is_ok());
         let mut mandate = terms(ContractKind::ExecutiveMandate, None);
         mandate.weekly_minutes = None;
         mandate.wage_won = 0;
         assert!(validate_terms(&mandate).is_ok());
+        assert!(!pay_undetermined(&mandate));
         mandate.wage_won = -1;
         assert!(validate_terms(&mandate).is_err());
     }

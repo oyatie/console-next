@@ -5,6 +5,7 @@
 
 use console_hr_domain::contract::{
     ContractKind, ContractRow, ContractTerms, correction_terms, in_force, overlapping,
+    pay_undetermined,
 };
 use console_hr_domain::profile::enums::PayUnit;
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
@@ -21,11 +22,13 @@ use crate::clock::today_kst;
 use crate::directory::access_log::lookup_event;
 use crate::metrics::record_hr_read;
 use crate::own_record::own_record_guard;
-use crate::pay_right::may_read_pay;
+use crate::pay_right::{may_read_pay, pay_closed};
 use crate::profile::date_text;
 use crate::{HrError, HrService};
+mod pay_open;
 mod refusal;
 mod terms;
+pub use pay_open::ContractWithoutWage;
 pub use terms::{ContractRows, contract_standard_hours_in_tx};
 
 const MANAGE: Feature = Feature::EmployeeDirectoryManage;
@@ -57,11 +60,17 @@ pub struct ContractView {
     pub kind: ContractKind,
     pub start_date: String,
     pub end_date: Option<String>,
+    /// Left out, never null: a page of the release before formats a null amount as 0.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub wage_won: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pay_unit: Option<PayUnit>,
-    /// The reader does not hold the payroll right: wage and unit are null.
+    /// The reader does not hold the payroll right: wage and unit are left out.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub pay_withheld: bool,
+    /// Recorded without a wage: a holder of the payroll right has yet to set it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pay_undetermined: bool,
     pub weekly_minutes: Option<i32>,
     pub daily_minutes: Option<i32>,
     pub scheduled_days_per_week: Option<i32>,
@@ -78,24 +87,14 @@ pub struct ContractView {
 #[derive(Debug, Clone, Serialize)]
 pub struct ContractList {
     pub items: Vec<ContractView>,
+    /// Whether the reader may state a pay here: none is recorded yet, or they hold the payroll right.
+    pub pay_editable: bool,
 }
 
 struct Stored {
     row: ContractRow,
     command_id: Uuid,
     created_at: OffsetDateTime,
-}
-
-pub(crate) async fn load_rows(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    org_id: Uuid,
-    employee_id: Uuid,
-) -> Result<Vec<ContractRow>, HrError> {
-    Ok(load_stored(tx, org_id, employee_id)
-        .await?
-        .into_iter()
-        .map(|s| s.row)
-        .collect())
 }
 
 async fn load_stored(
@@ -144,14 +143,17 @@ async fn load_stored(
 fn view(all: &[Stored], stored: &Stored, today: Date, pay_open: bool) -> ContractView {
     let rows: Vec<ContractRow> = all.iter().map(|s| s.row.clone()).collect();
     let row = &stored.row;
+    let undetermined = pay_undetermined(&row.terms);
+    let shown = pay_open && !undetermined;
     ContractView {
         id: row.id,
         kind: row.terms.kind,
         start_date: row.terms.start_date.to_string(),
         end_date: date_text(row.terms.end_date),
-        wage_won: pay_open.then_some(row.terms.wage_won),
-        pay_unit: pay_open.then_some(row.terms.pay_unit),
-        pay_withheld: !pay_open,
+        wage_won: shown.then_some(row.terms.wage_won),
+        pay_unit: shown.then_some(row.terms.pay_unit),
+        pay_withheld: !pay_open && !undetermined,
+        pay_undetermined: undetermined,
         weekly_minutes: row.terms.weekly_minutes,
         daily_minutes: row.terms.daily_minutes,
         scheduled_days_per_week: row.terms.scheduled_days_per_week,
@@ -193,8 +195,8 @@ pub(crate) async fn require_employee(
         })
 }
 
-pub(crate) use terms::insert_row;
-use terms::{pay_of, terms_of};
+use terms::terms_of;
+pub(crate) use terms::{insert_row, load_rows};
 
 impl HrService {
     /// The manager tier reads the contracts, their pay only with the payroll right
@@ -218,6 +220,7 @@ impl HrService {
                     items: (all.iter())
                         .map(|s| view(&all, s, today, pay_open))
                         .collect(),
+                    pay_editable: pay_closed(tx, &principal, &[employee_id]).await?.is_empty(),
                 };
                 let event = lookup_event(tx, &principal, employee_id, "contracts").await?;
                 Ok((list, vec![event]))
@@ -247,9 +250,9 @@ impl HrService {
                 own_record_guard(tx, org, actor, employee_id, manage).await?;
                 let all = load_stored(tx, org_uuid, employee_id).await?;
                 let today = today_kst();
-                let pay = pay_of(tx, &principal, employee_id, command_id, &request, &all).await?;
+                let terms =
+                    terms_of(tx, &principal, employee_id, command_id, &request, &all).await?;
                 let pay_open = may_read_pay(tx, &principal, employee_id).await?;
-                let terms = terms_of(&request, pay)?;
                 let terms = if let Some(original) =
                     all.iter().find(|s| Some(s.row.id) == request.supersedes_id)
                 {
