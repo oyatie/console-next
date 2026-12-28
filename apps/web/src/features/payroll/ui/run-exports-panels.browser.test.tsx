@@ -5,11 +5,12 @@ import { afterAll, beforeAll, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
-import { browserEngine, browserTestOptimizeDeps, type Browser } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, type Browser, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("./run-exports-panels.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 let server: ViteDevServer;
 let browser: Browser;
+let page: Page;
 beforeAll(async () => {
   await loadCatalog("ko");
   server = await createServer({ configFile: false, cacheDir: ".cache/run-exports-panels-test", logLevel: "error",
@@ -18,11 +19,11 @@ beforeAll(async () => {
   });
   await server.listen();
   browser = await browserEngine().launch();
+  page = await browser.newPage();
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 test("the figure of doubtful banks shows those people alone, and everybody again", async () => {
-  const page = await browser.newPage();
   await page.route("**/run-exports-test", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Preview</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.goto(`${server.resolvedUrls!.local[0]}run-exports-test`);
   const names = page.locator("tbody td:first-child");

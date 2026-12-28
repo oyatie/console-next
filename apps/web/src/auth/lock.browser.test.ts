@@ -7,7 +7,13 @@ import { serveReAuth } from "./reauth-browser-fixture";
 
 let served: Awaited<ReturnType<typeof serveReAuth>>;
 let page: Page;
-beforeAll(async () => { served = await serveReAuth("lock-test"); page = served.page; }, 60_000);
+/** More windows of the same browser, still empty: each test takes its own and closes it. */
+let windows: Page[];
+beforeAll(async () => {
+  served = await serveReAuth("lock-test");
+  page = served.page;
+  windows = await Promise.all(Array.from({ length: 6 }, () => page.context().newPage()));
+}, 60_000);
 afterAll(() => served?.close());
 
 /** What the amount on the screen and the sheet over it show: the own opacity times that of everything around. */
@@ -62,7 +68,7 @@ test("no key of the page behind answers while it is locked, and the dialog's own
 });
 
 test("an ended session closes the person's other window too, and one sign-in opens both", async () => {
-  const other = await page.context().newPage();
+  const other = windows.pop()!;
   const pair = { access_token: `h.${btoa(JSON.stringify({ sub: "user", org: "tenant" }))}.s`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false };
   await other.route("**/api/v1/auth/token/refresh", route => route.fulfill({ json: pair }));
   for (const each of [page, other]) {
@@ -77,7 +83,7 @@ test("an ended session closes the person's other window too, and one sign-in ope
 });
 
 test("another person signing in from the lock finds the page empty before anything loads, and the first one's other window says so", async () => {
-  const [mine, other] = [await page.context().newPage(), await page.context().newPage()];
+  const [mine, other] = [windows.pop()!, windows.pop()!];
   let answer = () => undefined as void;
   const held = new Promise<void>(done => { answer = done; });
   await mine.route(url => url.pathname === "/", async route => { await held; await route.fulfill({ contentType: "text/html", body: "<title>Mine</title>" }); });
@@ -108,7 +114,7 @@ test("another person signing in from the lock finds the page empty before anythi
 
 /** A page whose machine slept past the idle time, with `half a note` typed before. */
 async function slept(offline: boolean) {
-  const asleep = await page.context().newPage();
+  const asleep = windows.pop()!;
   await asleep.clock.install();
   await asleep.route("**/api/v1/settings", route => route.fulfill({ json: { items: [{ key: "auth.idle_timeout_minutes", value: 30 }] } }));
   await asleep.route("**/api/v1/users/me", route => route.abort());
@@ -182,7 +188,7 @@ test("a server that says no after a sleep locks the page, and only then", async 
 });
 
 test("a lock whose dialog cannot be loaded says so, lets nothing reach the page, and brings the dialog once it can", async () => {
-  const cut = await page.context().newPage();
+  const cut = windows.pop()!;
   await cut.route("**/auth/ReAuth.tsx*", route => route.abort());
   await cut.goto(`${served.url}?screen&watch`);
   const note = cut.getByRole("textbox", { name: "Note" });
