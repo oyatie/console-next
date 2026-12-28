@@ -267,6 +267,9 @@ export function PolicyEditSheet({
               onChange={(next) => {
                 setDay(next);
                 setPlan(null);
+                // A refusal of the day before this one says nothing about it.
+                save.reset();
+                preview.reset();
               }}
             />
           )}
