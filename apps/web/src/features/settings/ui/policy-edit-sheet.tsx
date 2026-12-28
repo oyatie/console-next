@@ -193,7 +193,7 @@ export function PolicyEditSheet({
         save.mutate(undefined);
       }}
     >
-      {entry.kind.unit === "hour_of_day" ? (
+      {entry.kind.hour_of_day ? (
         <SelectField
           label={t("settingsHub.policy.valueLabel")}
           placeholder={t("settingsHub.policy.valueLabel")}

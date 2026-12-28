@@ -311,7 +311,8 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
     assert_eq!(status, StatusCode::OK, "{done}");
 
     // After go-live the same acts behave as before: routed, stepped up, reason and evidence asked.
-    let mut loosen = json!({ "value": 60, "reason_code": "POLICY_REVIEW" });
+    // The number of a signing, which is all a page of the release before sends, stands for none.
+    let mut loosen = json!({ "value": 60, "reason_code": "POLICY_REVIEW", "step_up_assertion_id": Uuid::new_v4() });
     let (status, refused) = owner.call("POST", IDLE_TIMEOUT, Some(loosen.clone())).await;
     assert_eq!(
         (status, code(&refused)),

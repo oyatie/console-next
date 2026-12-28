@@ -14,7 +14,7 @@ properties:
         enum: [int, bool, code]
       unit:
         type: string
-        enum: [business_days, days, hours, hour_of_day, minutes, months, years, percent, mebibytes, count]
+        enum: [business_days, days, hours, minutes, months, years, percent, mebibytes, count]
       min:
         type: integer
         format: int64
@@ -23,6 +23,9 @@ properties:
         type: integer
         format: int64
         nullable: true
+      hour_of_day:
+        type: boolean
+        description: The value is an hour on the clock, 0 to 23, not a duration. Present only when true.
       allowed:
         type: array
         description: Allowed codes, strictest first.

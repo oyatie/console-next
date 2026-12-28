@@ -209,6 +209,10 @@ struct ChangeRequest {
     /// The signed step-up of a loosening after go-live, bound to this key, value and scope.
     #[serde(default)]
     step_up: Option<MobilePasskeyStepUpEnvelope>,
+    /// Pages of the release before sign and send only this number, which proves nothing. Accepted, so that they are told
+    /// that a signature is missing.
+    #[serde(default, rename = "step_up_assertion_id")]
+    _step_up_assertion_id: serde::de::IgnoredAny,
     #[serde(default)]
     expected_version: Option<SettingVersionId>,
     /// Confirms the workers' consent the plan asks for with `requires.worker_consent`.

@@ -62,6 +62,21 @@ fn review_settings_follow_plan_section_eight_without_inventing_owner_thresholds(
 }
 
 #[test]
+fn an_hour_on_the_clock_is_marked_beside_its_unit() {
+    let kind = |key: SettingKey| serde_json::to_value(key.def().kind).unwrap();
+    for key in [
+        SettingKey::AccessLogReviewOffHoursStartHour,
+        SettingKey::AccessLogReviewOffHoursEndHour,
+    ] {
+        assert_eq!(kind(key)["unit"], "hours");
+        assert_eq!(kind(key)["hour_of_day"], true);
+    }
+    let duration = kind(SettingKey::AuthzSecondPersonResponseDue);
+    assert_eq!(duration["unit"], "hours");
+    assert!(duration.get("hour_of_day").is_none());
+}
+
+#[test]
 fn review_policy_rejects_values_outside_each_registered_range() {
     for (suffix, min, max) in [
         ("cadence_months", 1, Some(3)),

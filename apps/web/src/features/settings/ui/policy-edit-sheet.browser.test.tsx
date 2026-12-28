@@ -24,7 +24,7 @@ const hour = query.has('hour');
 const entry = query.has('overtime') ? { key: 'attendance.overtime_recognition', value: 'recorded', until_confirmed: 'recorded', version: 'code_default', scheduled: [],
   kind: { type: 'code', allowed: ['approval', 'recorded'] } } : { key: hour ? 'access_log_review.off_hours.start_hour' : 'auth.idle_timeout_minutes', value: hour ? 20 : 30, version: 'code_default',
   scheduled: query.has('planned') || query.has('later') ? [{ id: 'planned', scope_entity_id: null, value: 60, effective_from: query.has('later') ? '${LATER}' : '2026-12-29T03:00:00Z', set_by_name: 'Colleague' }] : [],
-  kind: { type: 'int', unit: hour ? 'hour_of_day' : 'minutes', min: hour ? 0 : 5, max: hour ? 23 : 60 } };
+  kind: { type: 'int', unit: hour ? 'hours' : 'minutes', hour_of_day: hour || undefined, min: hour ? 0 : 5, max: hour ? 23 : 60 } };
 const root = createRootRoute({ component: () => e(PolicyEditSheet, { entry, onSaved: saved => { document.title = 'closed ' + saved.id; }, onClose: () => {} }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client }, e(RouterProvider, { router: createRouter({ routeTree: root }) })));

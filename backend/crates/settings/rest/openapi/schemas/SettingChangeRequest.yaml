@@ -5,8 +5,7 @@ properties:
   value:
     $ref: '#/components/schemas/SettingValue'
   effective_from:
-    description: Left out, the change takes effect as early as the rules allow. That is now, or 24 hours later for a loosening after go-live. Midnight in Korea of that day means the same.
-    allOf: [{$ref: '#/components/schemas/Timestamp'}]
+    $ref: '#/components/schemas/Timestamp'
   scope_entity_id:
     $ref: '#/components/schemas/Uuid'
   reason_code:
@@ -15,6 +14,11 @@ properties:
   reason_note:
     type: string
     maxLength: 1000
+  step_up_assertion_id:
+    deprecated: true
+    description: Ignored; send step_up.
+    type: string
+    format: uuid
   step_up:
     description: Required for a loosening after go-live. A signed SETTINGS_CHANGE step-up over the hash of {"key", "value"}, whose object is scope_entity_id, or the nil UUID for the whole company. It is verified and recorded with the change; any other change ignores it.
     allOf: [{$ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'}]

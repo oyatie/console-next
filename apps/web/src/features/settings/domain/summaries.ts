@@ -27,7 +27,7 @@ export function settingLabel(key: string, t: SummaryCopy) {
 }
 export function settingValue(entry: Entry, value: Entry["value"], t: SummaryCopy) {
   if (entry.kind.type === "bool" && typeof value === "boolean") return t(value ? "settingsHub.on" : "settingsHub.off");
-  if (entry.kind.unit === "hour_of_day") return `${String(value).padStart(2, "0")}:00`;
+  if (entry.kind.hour_of_day) return `${String(value).padStart(2, "0")}:00`;
   if (entry.kind.type === "int" && typeof value === "number") return entry.kind.unit
     ? t(`settingsHub.unit.${entry.kind.unit}`, { value }) : t("settingsHub.number", { value });
   const id = `settingsHub.code.${value}`;
