@@ -159,10 +159,10 @@ async fn end_grants(
     .map_err(db)
 }
 
-/// What an exit did to the leaver's account.
+/// What an exit did to the leaver's accounts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ExitRevocation {
-    /// The account linked to the employee, if any.
+    /// An account linked to a job of the person, if any.
     pub account: Option<Uuid>,
     /// Grants whose end moved.
     pub grants_ended: usize,
@@ -172,7 +172,8 @@ pub struct ExitRevocation {
     pub over: bool,
 }
 
-/// End the access of the account linked to `employee` at `ends_at`: every
+/// End the access of the person behind `employee` at `ends_at`, also when
+/// another job of theirs carries the link: every
 /// active or pending grant ends by then, and
 /// when `ends_at` is not in the future the account is suspended with its
 /// passkeys and sessions. A holder of the tenant's ops account loses that too,
@@ -189,24 +190,46 @@ pub async fn revoke_privileged_access(
     actor: Option<UserId>,
     now: Timestamp,
 ) -> Result<(ExitRevocation, Vec<AuditEvent>), KernelError> {
-    let account: Option<(Uuid, bool, bool)> = sqlx::query_as(
+    let accounts: Vec<(Uuid, bool, bool)> = sqlx::query_as(
         "SELECT id, is_tenant_ops, is_active FROM users
-          WHERE org_id = $1 AND employee_id = $2 FOR NO KEY UPDATE",
+          WHERE org_id = $1 AND (employee_id = $2 OR employee_id IN (SELECT job FROM person_jobs($1, $2)))
+          ORDER BY id FOR NO KEY UPDATE",
     )
     .bind(org.as_uuid())
     .bind(employee)
-    .fetch_optional(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;
-    let Some((account, is_ops, is_active)) = account else {
-        let none = ExitRevocation {
-            account: None,
-            grants_ended: 0,
-            suspended: false,
-            over: true,
-        };
-        return Ok((none, Vec::new()));
+    let mut done = ExitRevocation {
+        account: None,
+        grants_ended: 0,
+        suspended: false,
+        over: true,
     };
+    let mut events = Vec::new();
+    for account in accounts {
+        let (one, written) =
+            end_account_access(tx, org, employee, account, ends_at, actor, now).await?;
+        done = ExitRevocation {
+            account: one.account,
+            grants_ended: done.grants_ended + one.grants_ended,
+            suspended: done.suspended || one.suspended,
+            over: done.over && one.over,
+        };
+        events.extend(written);
+    }
+    Ok((done, events))
+}
+
+async fn end_account_access(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    employee: Uuid,
+    (account, is_ops, is_active): (Uuid, bool, bool),
+    ends_at: Timestamp,
+    actor: Option<UserId>,
+    now: Timestamp,
+) -> Result<(ExitRevocation, Vec<AuditEvent>), KernelError> {
     let last_holder = is_ops
         && is_active
         && !other_holder_stays_tx(tx, *org.as_uuid(), account, work_day(now)).await?;
@@ -263,7 +286,7 @@ pub async fn revoke_privileged_access(
                 "grants": &grants,
                 "suspended": suspended,
                 "ops_holding_ended": due && is_ops && !last_holder,
-                "ops_handover_required": last_holder,
+                "ops_handover_required": due && last_holder,
             })),
         ),
     );

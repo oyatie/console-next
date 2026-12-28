@@ -295,7 +295,7 @@ async fn end_leaver_access(
         .await
         .map_err(HrError::from_kernel)?;
     if done.account.is_none() {
-        events.push(observe::access_checked(org, actor, context.id)?);
+        events.push(observe::access_checked(org, Some(actor), context.id)?);
     }
     if let Some(event) = events.last().filter(|_| done.over) {
         observe::access_ended(tx, org_id, employee, *event.id.as_uuid()).await?;

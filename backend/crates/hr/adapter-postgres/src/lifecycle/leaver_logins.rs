@@ -4,7 +4,8 @@
 
 use console_kernel_core::{AuditSource, OrgId};
 use console_platform_authz::access::{
-    has_left_tx, last_shift_open_tx, other_holder_stays_tx, revoke_privileged_access,
+    has_left_tx, last_shift_open_tx, only_hands_over_tx, other_holder_stays_tx,
+    revoke_privileged_access,
 };
 use console_platform_db::{with_audits, with_org_conn};
 use sqlx::{Postgres, Transaction};
@@ -16,15 +17,25 @@ use crate::cases::observe;
 use crate::{HrError, HrService};
 
 /// Once an exit: a login somebody opened again afterwards stays open. The last holder of the ops account had the
-/// sessions ended and keeps the login until another holder is there, so that receipt alone does not count.
+/// sessions ended and keeps the login until another holder is there, perhaps before the last day.
 const STILL_OPEN: &str = "SELECT e.id, u.id, u.is_tenant_ops, EXISTS (SELECT 1 FROM audit_events a \
             WHERE a.org_id = u.org_id AND a.target_type = 'user' AND a.target_id = u.id::text \
               AND a.action = 'user.access.end_on_exit' \
-              AND a.occurred_at >= COALESCE((e.exit_on + 1)::timestamp AT TIME ZONE 'Asia/Seoul', '-infinity')) \
+              AND a.occurred_at >= (person_last_day(u.org_id, u.employee_id) + 1)::timestamp AT TIME ZONE 'Asia/Seoul') \
      FROM users u JOIN employees e ON e.org_id = u.org_id AND e.id = u.employee_id \
      WHERE u.org_id = $1 AND ($3::uuid IS NULL OR e.id = $3) AND u.is_active \
-       AND e.employment_status = 'EXITED' AND (e.exit_on IS NULL OR e.exit_on < $2) \
+       AND (u.is_tenant_ops OR e.employment_status = 'EXITED' AND (e.exit_on IS NULL OR e.exit_on < $2)) \
      ORDER BY e.id";
+
+/// Exits whose step "access ended" waits though the person has left and has no open login any more: closed by hand, or
+/// taken off the record.
+const NOTHING_LEFT_OPEN: &str = "SELECT c.employee_id, c.id FROM lifecycle_cases c \
+     JOIN lifecycle_case_items i ON i.org_id = c.org_id AND i.case_id = c.id \
+     WHERE c.org_id = $1 AND c.kind = 'EXIT' AND c.state <> 'CANCELLED' AND i.item_key = 'X16' \
+       AND i.status IN ('OPEN', 'PENDING_TRIGGER', 'BLOCKED') AND person_last_day(c.org_id, c.employee_id) < $2 \
+       AND NOT EXISTS (SELECT 1 FROM person_jobs(c.org_id, c.employee_id) mine \
+             JOIN users u ON u.org_id = c.org_id AND u.employee_id = mine.job AND u.is_active) \
+     ORDER BY c.id FOR UPDATE OF i SKIP LOCKED";
 
 /// Whose login the run ends now.
 async fn due(
@@ -41,17 +52,21 @@ async fn due(
         .await?;
     let mut due = Vec::new();
     for (employee, account, holder, ended_once) in open {
-        let again = holder
+        let handed_over = holder
+            && only_hands_over_tx(tx, org, account, today)
+                .await
+                .map_err(HrError::from_kernel)?
             && other_holder_stays_tx(tx, org, account, today)
                 .await
                 .map_err(HrError::from_kernel)?;
-        if (!ended_once || again)
-            && has_left_tx(tx, org, employee, today)
-                .await
-                .map_err(HrError::from_kernel)?
-            && !last_shift_open_tx(tx, org, employee)
-                .await
-                .map_err(HrError::from_kernel)?
+        if handed_over
+            || !ended_once
+                && has_left_tx(tx, org, employee, today)
+                    .await
+                    .map_err(HrError::from_kernel)?
+                && !last_shift_open_tx(tx, org, employee)
+                    .await
+                    .map_err(HrError::from_kernel)?
         {
             due.push(employee);
         }
@@ -108,6 +123,27 @@ impl HrService {
                     tracing::warn!(org = %org, error = %error.message, "login of a person who left could not be closed; retrying next run")
                 }
             }
+        }
+        let settled = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
+            Box::pin(async move {
+                let exits: Vec<(Uuid, Uuid)> = sqlx::query_as(NOTHING_LEFT_OPEN)
+                    .bind(org.as_uuid())
+                    .bind(today)
+                    .fetch_all(tx.as_mut())
+                    .await?;
+                let mut events = Vec::new();
+                for (employee, case) in exits {
+                    let seen = observe::access_checked(org, None, case)?
+                        .with_source(AuditSource::Scheduler);
+                    observe::access_ended(tx, *org.as_uuid(), employee, *seen.id.as_uuid()).await?;
+                    events.push(seen);
+                }
+                Ok(((), events))
+            })
+        })
+        .await;
+        if let Err(error) = settled {
+            tracing::warn!(org = %org, error = %error.message, "ended access could not be written into the exits; retrying next run");
         }
     }
 }

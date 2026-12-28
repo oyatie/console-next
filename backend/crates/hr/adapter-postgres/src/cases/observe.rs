@@ -81,7 +81,8 @@ pub(super) async fn ask_again(
     Ok(())
 }
 
-/// The step "access ended" of the person's exit is done by the event that ended it, never by the plan to.
+/// The step "access ended" of the person's exit, from whichever job, is done by the event that ended it, never by the
+/// plan to.
 pub(crate) async fn access_ended(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -90,7 +91,8 @@ pub(crate) async fn access_ended(
 ) -> Result<(), HrError> {
     sqlx::query("UPDATE lifecycle_case_items i SET status='DONE_OBSERVED',observed_ref=jsonb_build_object('table','audit_events','id',$3::uuid),\
       done_at=now(),version=i.version+1 FROM lifecycle_cases c WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id \
-      AND c.employee_id=$2 AND c.kind='EXIT' AND c.state<>'CANCELLED' AND i.item_key='X16' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
+      AND (c.employee_id=$2 OR c.employee_id IN (SELECT job FROM person_jobs($1,$2))) \
+      AND c.kind='EXIT' AND c.state<>'CANCELLED' AND i.item_key='X16' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
         .bind(org).bind(employee).bind(event).execute(tx.as_mut()).await?;
     Ok(())
 }
@@ -108,9 +110,13 @@ pub(crate) async fn access_stays(
 }
 
 /// The receipt when the leaver has no account to end.
-pub(crate) fn access_checked(org: OrgId, actor: UserId, case: Uuid) -> Result<AuditEvent, HrError> {
+pub(crate) fn access_checked(
+    org: OrgId,
+    actor: Option<UserId>,
+    case: Uuid,
+) -> Result<AuditEvent, HrError> {
     Ok(AuditEvent::new(
-        Some(actor),
+        actor,
         AuditAction::new("lifecycle_case.access_checked")?,
         "lifecycle_case",
         case.to_string(),
