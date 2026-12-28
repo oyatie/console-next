@@ -18,7 +18,7 @@ use console_platform_db::{
 };
 use http::{HeaderMap, HeaderValue, Method, StatusCode};
 pub use request::fingerprint;
-use request::target;
+use request::{name, target};
 use response::{audited_refusal, refusal, with_operation};
 use serde_json::json;
 use sqlx::PgPool;
@@ -130,21 +130,7 @@ pub(crate) async fn run(
             .await;
         }
     };
-    let representation = if request
-        .headers()
-        .get("prefer")
-        .is_some_and(|v| v.as_bytes() == b"respond-async")
-    {
-        " [respond-async]"
-    } else {
-        ""
-    };
-    let command = format!(
-        "{} {}{}",
-        request.method(),
-        request.uri().path(),
-        representation
-    );
+    let command = name(&request);
     let query = request.uri().query().map(str::to_owned);
     let fallback = target(request.uri().path());
     let max_body_bytes = request
