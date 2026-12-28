@@ -3,7 +3,8 @@
 use super::*;
 
 fn next(start: &str, end: Option<&str>, weekly_minutes: i64) -> Value {
-    json!({ "kind": "FIXED_TERM", "start_date": start, "end_date": end, "weekly_minutes": weekly_minutes })
+    let kind = end.map_or("OPEN_ENDED", |_| "FIXED_TERM");
+    json!({ "kind": kind, "start_date": start, "end_date": end, "weekly_minutes": weekly_minutes })
 }
 
 impl Paid {
@@ -191,7 +192,6 @@ async fn whoever_sees_the_pay_without_changing_it_corrects_the_rest_of_the_contr
         if let Some(won) = won {
             (body["wage_won"], body["pay_unit"]) = (json!(won), json!("MONTHLY"));
         }
-        body["kind"] = json!("OPEN_ENDED");
         Some(body)
     };
     let recorded = json!(p.contract);
@@ -241,7 +241,9 @@ async fn the_pay_of_an_ended_employment_is_not_taken_up_again(pool: PgPool) {
         let person = if untyped { &p.w.a2 } else { &p.w.a1 };
         sqlx::query(
             "WITH gone AS (UPDATE employees SET employment_status = 'EXITED', exit_date = hire_date \
-                            WHERE id = $1::uuid) \
+                            WHERE id = $1::uuid), \
+                  left_place AS (UPDATE employment_assignments SET valid_to = valid_from + 1 \
+                            WHERE employee_id = $1::uuid AND valid_to IS NULL) \
              UPDATE employee_employment_profiles SET base_pay = 2750000, base_pay_won = 2750000, pay_unit = 'MONTHLY', \
                     employment_type = CASE WHEN $2 THEN NULL ELSE employment_type END \
               WHERE employee_id = $1::uuid",

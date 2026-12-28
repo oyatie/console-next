@@ -159,6 +159,16 @@ async fn a_sensitive_pay_waits_only_for_somebody_who_may_decide_it(pool: PgPool)
         assert!(done.unwrap().rows_affected() > 0, "{sql}");
         tx.commit().await.unwrap();
     }
+    // rls-arming: ok owner lets the company have corrections approved.
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides (org_id, key, value, set_by, reason_code) \
+         VALUES ($1, 'approval.policy.people_correction', '\"route\"', $2, 'TEST')",
+    )
+    .bind(p.w.org)
+    .bind(first.user.as_uuid())
+    .execute(&p.w.pool)
+    .await
+    .unwrap();
     let path = async || {
         let body = json!({ "reason_code": "DATA_ENTRY_ERROR",
                            "rows": [{ "employee_id": p.w.a1, "changes": { "base_pay": 3_300_000 } }] });

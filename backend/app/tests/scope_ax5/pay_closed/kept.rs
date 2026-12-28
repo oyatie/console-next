@@ -99,34 +99,36 @@ async fn an_answer_kept_from_before_names_the_pay_only_to_whoever_may_read_it_no
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_guess_under_the_key_of_the_recorded_contract_is_not_answered(pool: PgPool) {
     let p = paid(pool).await;
-    // The first account records a contract without seeing its wage; its key is known to it, and may be to others.
-    let body = |won: Option<i64>| {
-        let mut body = json!({ "kind": "OPEN_ENDED", "start_date": "2026-01-02", "weekly_minutes": 2400,
-                               "supersedes_id": p.contract });
-        if let Some(won) = won {
-            (body["wage_won"], body["pay_unit"]) = (json!(won), json!("MONTHLY"));
-        }
-        body
-    };
     let uri = p.a1("/contracts");
-    let (status, out) = p.hr.call("POST", &uri, Some(body(None))).await;
-    assert_eq!(status, StatusCode::CREATED, "{out}");
-    let key = p.hr.key.get();
-    for spelling in [
-        key.to_string(),
-        key.to_string().to_uppercase(),
-        key.simple().to_string(),
-        key.braced().to_string(),
-        key.urn().to_string(),
-    ] {
+    // The first account records two contracts without seeing their wage. The keys are known to it, and may
+    // be to others: one is tried with the right amount, the other with a wrong one.
+    let (mut before, mut tried) = (p.contract.clone(), Vec::new());
+    for guess in [WON, 2_900_000] {
+        let mut body = json!({ "kind": "OPEN_ENDED", "start_date": "2026-01-02", "weekly_minutes": 2400,
+                               "supersedes_id": before });
+        let (status, out) = p.hr.call("POST", &uri, Some(body.clone())).await;
+        assert_eq!(status, StatusCode::CREATED, "{out}");
+        out["id"].as_str().unwrap().clone_into(&mut before);
+        (body["wage_won"], body["pay_unit"]) = (json!(guess), json!("MONTHLY"));
+        tried.push((p.hr.key.get(), body));
+    }
+    let spellings: [fn(Uuid) -> String; 5] = [
+        |key| key.to_string(),
+        |key| key.to_string().to_uppercase(),
+        |key| key.simple().to_string(),
+        |key| key.braced().to_string(),
+        |key| key.urn().to_string(),
+    ];
+    for spelt in spellings {
         for reader in [&p.hr, &p.elsewhere] {
             let mut answers = Vec::new();
-            for won in [WON, 2_900_000] {
+            for (key, body) in &tried {
+                let spelling = spelt(*key);
                 let request = Request::post(&uri)
                     .header(header::AUTHORIZATION, format!("Bearer {}", reader.token))
                     .header(header::CONTENT_TYPE, "application/json")
                     .header("Idempotency-Key", &spelling)
-                    .body(Body::from(body(Some(won)).to_string()));
+                    .body(Body::from(body.to_string()));
                 let response = reader
                     .service
                     .clone()
@@ -139,7 +141,7 @@ async fn a_guess_under_the_key_of_the_recorded_contract_is_not_answered(pool: Pg
                 let out: Value = serde_json::from_slice(&bytes).unwrap();
                 answers.push((status, code(&out).to_owned()));
             }
-            assert_eq!(answers[0], answers[1], "{spelling}: right and wrong alike");
+            assert_eq!(answers[0], answers[1], "right and wrong alike");
         }
     }
 }
@@ -170,8 +172,9 @@ async fn returned_run(p: &Paid, group: Uuid) -> Uuid {
     .unwrap()
 }
 
+/// A repeated command of a payroll run says that it was applied and answers with no figures, whoever asks.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_repeated_payroll_command_names_the_base_pay_while_every_line_is_open(pool: PgPool) {
+async fn a_repeated_payroll_command_names_no_pay(pool: PgPool) {
     let p = paid(pool).await;
     let group = requests::pay_group(&p.w, "Everyone", Some(false)).await;
     let uri = format!(
@@ -181,16 +184,10 @@ async fn a_repeated_payroll_command_names_the_base_pay_while_every_line_is_open(
     let (status, first) = p.payroll.call("POST", &uri, None).await;
     assert_eq!(status, StatusCode::OK, "{first}");
     assert_eq!(first["lines"][0]["base_pay_won"], WON, "{first}");
-    let (_, again) = p.payroll.retry("POST", &uri, None).await;
-    assert_eq!(again["lines"][0]["base_pay_won"], WON, "{again}");
-    // rls-arming: ok owner makes the synthetic pay group a sensitive one.
-    sqlx::query("UPDATE pay_groups SET sensitive = true WHERE id = $1")
-        .bind(group)
-        .execute(&p.w.pool)
-        .await
-        .unwrap();
-    let (_, closed) = p.payroll.retry("POST", &uri, None).await;
-    let line = &closed["lines"][0];
-    assert_eq!(line.get("base_pay_won"), None, "{closed}");
-    assert_eq!(line["pay_withheld"], true, "{closed}");
+    let (status, again) = p.payroll.retry("POST", &uri, None).await;
+    assert_eq!(
+        (status, code(&again)),
+        (StatusCode::CONFLICT, "command_applied")
+    );
+    assert!(!again.to_string().contains("3100000"), "{again}");
 }
