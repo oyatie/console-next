@@ -2,7 +2,7 @@ x-console-authz: {"permissions": ["attendance:view", "EmployeeDirectoryRead"], "
 tags: [attendance]
 operationId: readAttendanceDayBoard
 summary: One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-description: Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
+description: Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
 security: [{ bearerAuth: [] }]
 parameters:
   - { name: date, in: query, required: true, schema: { type: string, format: date } }

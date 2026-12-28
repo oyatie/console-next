@@ -2199,7 +2199,7 @@ export interface paths {
         };
         /**
          * One day's board (daily · compact) — the partition ledger, then workplace › department groups with issue rows first
-         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
+         * @description Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant is bound to its workplace. The board, issue dates and totals use the permitted days in the same snapshot.
          */
         get: operations["readAttendanceDayBoard"];
         put?: never;
@@ -2462,7 +2462,7 @@ export interface paths {
         };
         /**
          * The monthly roster — people × days, 100 people a page by keyset, with the four totals per row
-         * @description Cedar EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
+         * @description Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and the owner on each date. A department grant requires dated membership in the matching workplace. People, days and totals are restricted before pagination.
          */
         get: operations["readAttendanceMonthGrid"];
         put?: never;
@@ -2554,7 +2554,7 @@ export interface paths {
         };
         /**
          * One person's month (personal attendance card) — every day with its plan, entry, recognition and marks, and the entry history (provisional until closed)
-         * @description Cedar EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
+         * @description Cedar attendance:view or EmployeeDirectoryRead must cover the current assignment and all dated assignments for the month. A partial month returns 403. The monthly grid can still show the permitted days.
          */
         get: operations["readAttendancePersonMonth"];
         put?: never;
