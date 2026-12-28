@@ -8,7 +8,7 @@ import {
   subscribeCancelledRecovery,
 } from "./recovery-notice";
 import type { components } from "./schema";
-import { authPost, session } from "./session";
+import { authPost, finishSignOut, signedInWith } from "./session";
 
 setRecoveryNotifier(noteCancelledRecovery);
 export { cancelledRecoveryNotice, dismissCancelledRecoveryNotice, subscribeCancelledRecovery };
@@ -56,10 +56,11 @@ export const startRecoveryChallenge = (identifier: string) =>
   authPost<components["schemas"]["RecoveryChallengeResponse"]>("/api/v1/auth/recovery/challenge", { identifier });
 
 export async function redeemRecoveryCode(recoveryCode: string, contactCode: string) {
+  await finishSignOut();
   const tokens = await authPost<components["schemas"]["RecoveryRedeemResponse"]>("/api/v1/auth/recovery/redeem", {
     recovery_code: recoveryCode,
     contact_code: contactCode,
   });
   noteCancelledRecovery(Boolean(tokens.cancelled_recovery_request));
-  session.set(tokens);
+  signedInWith(tokens);
 }

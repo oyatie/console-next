@@ -1,6 +1,6 @@
 import { api, unwrap } from "./client";
 import type { components } from "./schema";
-import { authPost, clearStoredRefresh, serverDelay, session, storedRefresh, type TokenPair } from "./session";
+import { authPost, finishSignOut, serverDelay, session, signedInWith, type TokenPair } from "./session";
 import { platform, type PasskeyGet } from "./platform";
 
 let notifyRecovery: ((next: boolean) => void) | undefined;
@@ -23,12 +23,13 @@ export const bootstrapCodeExpiresAt = () => otpExpiry;
 
 /** `birthDate` (YYMMDD): what a code made for a week asks beside itself (`birth_date_required`). */
 export async function redeemOtp(otp: string, birthDate?: string) {
+  await finishSignOut();
   const tokens = await authPost<TokenPair & { otp_expires_at?: string; otp_reusable?: boolean; company_name?: string }>("/api/v1/auth/otp/redeem", { otp, ...(birthDate ? { birth_date: birthDate } : {}) });
   signedInAs = undefined;
   signInProfile = undefined;
   company = tokens.company_name;
   otpExpiry = tokens.otp_reusable === true ? tokens.otp_expires_at : undefined;
-  session.set(tokens);
+  signedInWith(tokens);
 }
 
 /** Says, signed out and from any device, that the phone of a login is gone: the same answer for every name. */
@@ -56,6 +57,7 @@ export const assertPasskey = async (): Promise<Assertion> => assertWith(await au
  */
 export async function loginWithPasskey(opts: { identifier?: string; onStart?: (renewIn: number | null) => void; onAsserted?: () => void } & PasskeyGet = {}) {
   const { identifier, onStart, onAsserted, ...how } = opts;
+  await finishSignOut();
   const start = await authPost<Ceremony>(START, identifier ? { identifier } : {});
   // A manual sign-in can take over while either the challenge or the credential is pending.
   how.signal?.throwIfAborted();
@@ -68,7 +70,7 @@ export async function loginWithPasskey(opts: { identifier?: string; onStart?: (r
   company = undefined;
   signInProfile = done.passkey_profile;
   notifyRecovery?.(Boolean(done.cancelled_recovery_request));
-  session.set(done);
+  signedInWith(done);
   const rpId = (start.challenge as WebauthnJson<"publicKey", PublicKeyCredentialRequestOptionsJSON>).publicKey.rpId;
   if (rpId && signInProfile) {
     const bytes = signInProfile.user_id.replaceAll("-", "").match(/../g)!.map((b) => Number.parseInt(b, 16));
@@ -118,9 +120,28 @@ export async function registerPasskey(opts: { stepUp?: boolean; label?: string }
   return done.sign_in_id ?? null;
 }
 
+/** Native transport: the stored refresh token, so logout can revoke its family server-side. */
+async function storedRefresh(): Promise<string | undefined> {
+  const t = platform().refresh;
+  return t.kind === "body" ? ((await t.load()) ?? undefined) : undefined;
+}
+
+/** Sign-out clears the native keystore copy too. */
+async function clearStoredRefresh() {
+  const t = platform().refresh;
+  if (t.kind === "body") await t.save(null);
+}
+
 export async function logout() {
-  // Native: the server revokes the refresh family only when the token is in the body (web: the cookie).
-  await authPost("/api/v1/auth/logout", { refresh_token: await storedRefresh() }).catch(() => undefined);
+  const debt = platform().owedSignOut;
+  if (debt) {
+    // Before the request, and nobody waits for its answer: the window may close on it, or the line hang.
+    debt.set(true);
+    void finishSignOut();
+  } else {
+    // Native: the server revokes the refresh family only when the token is in the body (web: the cookie).
+    await authPost("/api/v1/auth/logout", { refresh_token: await storedRefresh() }).catch(() => undefined);
+  }
   await forgetSession();
 }
 

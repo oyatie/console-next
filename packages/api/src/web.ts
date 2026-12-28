@@ -24,10 +24,26 @@ const requirePasskeys = () => {
 /** How long a tab waits for another tab's refresh (OD-BR-2: one same-origin request; the value is an estimate). */
 const REFRESH_LOCK_WAIT_MS = 10_000;
 
+const OWED_SIGN_OUT = "console.signOut.owed";
+/** For a browser that keeps nothing: the debt then lasts as long as the page. */
+let owedHere = false;
+
 /** Browser platform: same-origin API, cookie refresh transport, native WebAuthn JSON APIs. */
 export const webPlatform: Platform = {
   baseUrl: "",
   refresh: { kind: "cookie" },
+  owedSignOut: {
+    get() {
+      try { return owedHere || localStorage.getItem(OWED_SIGN_OUT) !== null; } catch { return owedHere; }
+    },
+    set(owed) {
+      owedHere = false;
+      try {
+        if (owed) localStorage.setItem(OWED_SIGN_OUT, "1");
+        else localStorage.removeItem(OWED_SIGN_OUT);
+      } catch { owedHere = owed; }
+    },
+  },
   passkeys: {
     async get(options, how = {}) {
       requirePasskeys();

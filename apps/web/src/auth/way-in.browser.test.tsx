@@ -45,6 +45,7 @@ async function mount({ search = "", hash = "", before = "", status, login = 200,
           '/auth/logout': {},
         };
         if (pathname.endsWith('/lost-phone')) { window.reported = await new Request(input, init).json(); return new Response(null, { status: 204 }); }
+        if (pathname.endsWith('/auth/logout')) { window.signOuts = (window.signOuts ?? 0) + 1; if (window.logoutDown) return Response.json({}, { status: 500 }); }
         const answer = answers[pathname.replace('/api/v1', '')];
         if (pathname.endsWith('/login/start') && ${login} !== 200) return Response.json({ error: { code: 'service_unavailable', message: 'down' } }, { status: ${login} });
         if (pathname.endsWith('/otp/redeem') && ${JSON.stringify(code)}) return Response.json({ error: { code: ${JSON.stringify(code)}, message: 'refused' } }, { status: 401 });
@@ -52,7 +53,7 @@ async function mount({ search = "", hash = "", before = "", status, login = 200,
       };
       i18n.set('en');
       await loadCatalog();
-      configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => window.noPasskey ? null : { id: 'credential' }, create: async () => ({ id: 'credential' }), autofill: async () => false } });
+      configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, owedSignOut: { get: () => !!window.owed, set: on => { window.owed = on; } }, passkeys: { get: async () => window.noPasskey ? null : { id: 'credential' }, create: async () => ({ id: 'credential' }), autofill: async () => false } });
       history.replaceState(null, '', '/login' + ${JSON.stringify(search + hash)});
       const root = createRootRoute();
       const page = path => createRoute({ getParentRoute: () => root, path, component: () => h('main', null, 'page ' + location.pathname + location.search + location.hash) });
@@ -233,4 +234,30 @@ test("an expired code and a mistyped one are told apart, and the new link opened
   const other = await mount({ hash: "#otp=ABCDE-00001", code: "unauthorized" });
   await other.getByRole("button", { name: "Sign in with code" }).click();
   await expect(other.getByRole("alert")).toContainText("Check for a typing error.");
+});
+
+test("a sign-out that did not reach the server says so, with one button that sends it again", async () => {
+  const page = await mount({ before: "window.owed = window.logoutDown = true;" });
+  const line = page.getByRole("status").filter({ hasText: "Sign-out did not finish" });
+  await expect(line).toBeVisible();
+  const again = line.getByRole("button", { name: "Try again" });
+  await again.click();
+  await expect(again).toBeEnabled();
+  await expect(line).toBeVisible();
+
+  await page.evaluate("window.logoutDown = false");
+  await again.click();
+  await expect(line).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeEnabled();
+  expect(await page.evaluate("[window.owed, window.signOuts]")).toEqual([false, 3]);
+});
+
+test("a sign-in that sends the owed sign-out takes its line away, also when it goes no further", async () => {
+  const page = await mount({ before: "window.owed = window.logoutDown = window.noPasskey = true;" });
+  const line = page.getByRole("status").filter({ hasText: "Sign-out did not finish" });
+  await expect(line).toBeVisible();
+  await page.evaluate("window.logoutDown = false");
+  await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "no passkey you can use on this device" })).toBeVisible();
+  await expect(line).toHaveCount(0);
 });

@@ -8,7 +8,7 @@ const OWNER = "console.draft.principal";
 export const DEVICE_KEYS: ReadonlySet<string> = new Set([
   "console.theme", "console.locale", "console.experience", "console.experience.source", "console.singleKeys", "console.hidePay",
   "console.roster.columns", "console.roster.density", "console.signIn.domains", "console.signIn.autofillPaused",
-  "console.lastInteraction", "console.clock.server-ahead",
+  "console.lastInteraction", "console.clock.server-ahead", "console.signOut.owed",
 ]);
 /** That this build was already loaded anew (public/chunk-guard.js), not the form's step beside it: forgotten, a missing part would load the page once more. */
 const RELOADED = /^console\.chunk-reload:(?!state$)/;
