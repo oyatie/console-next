@@ -26,6 +26,7 @@
 .days [aria-selected]:is(th, td) {
   min-width: 22px;
   width: auto;
+  max-width: none;
   padding-inline: 0;
 }
 

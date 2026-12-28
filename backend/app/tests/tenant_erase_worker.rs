@@ -39,6 +39,11 @@ async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
         .await
         .unwrap();
     governed_erase::due(&owner, *target.as_uuid(), *approver.as_uuid()).await;
+    // The worker keeps clear of the nightly release; this test may run at any hour.
+    sqlx::query("CREATE OR REPLACE FUNCTION platform_erasure_start(p_at TIMESTAMPTZ) RETURNS TIMESTAMPTZ LANGUAGE sql IMMUTABLE AS 'SELECT p_at'")
+        .execute(&owner)
+        .await
+        .unwrap();
 
     let config = AppConfig::from_pairs([
         ("CONSOLE_APP_ROLE", "worker".to_owned()),

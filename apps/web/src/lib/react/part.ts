@@ -46,7 +46,7 @@ export function part<P extends object>(load: () => Promise<ComponentType<P>>) {
     useEffect(() => {
       if (Ready) return;
       let gone = false;
-      chunk(get()).then(() => gone || setArrived(true), (e: unknown) => gone || setArrived(() => { throw e; }));
+      chunk(get).then(() => gone || setArrived(true), (e: unknown) => gone || setArrived(() => { throw e; }));
       return () => { gone = true; };
     }, [Ready]);
     return Ready ? createElement(Ready, props as unknown as P) : frame;

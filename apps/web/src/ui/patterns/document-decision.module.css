@@ -31,7 +31,6 @@
   top: 0;
   max-height: calc(100dvh - var(--frame-top) - var(--frame-bottom));
   overflow-y: auto;
-  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   flex: 0 0 var(--decision-w, var(--queue-w));

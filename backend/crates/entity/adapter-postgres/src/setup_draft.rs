@@ -14,13 +14,14 @@ use uuid::Uuid;
 use crate::org_units::OrgUnitSetupWritePort;
 use crate::{Admitted, PgEntityError, Tx, admit, audit, today_kst};
 
-/// A draft to create under a chosen id. `opened`: the day its first record starts (today
-/// when `None`).
+/// A draft to create under a chosen id. `opened_on`: a workplace's opening date, as a person
+/// typed it. `opened`: the day its first record starts when none was (today when `None`).
 #[derive(Debug, Clone)]
 pub struct Draft {
     pub id: Uuid,
     pub name: String,
     pub opened: Option<time::Date>,
+    pub opened_on: Option<time::Date>,
 }
 
 /// The setup admission, or `phase_not_setup`: after go-live a legal entity or workplace is
@@ -124,18 +125,19 @@ pub async fn create_drafts_in_tx(
         .await?;
         sqlx::query(
             "INSERT INTO workplace_revisions (org_id, workplace_id, version, command_id, effective_from, name, status, \
-               change_mode, reason_code, actor_id, payload_digest, settings_snapshot) \
+               change_mode, reason_code, actor_id, payload_digest, settings_snapshot, opened_on) \
              VALUES (NULLIF(current_setting('app.current_org', true), '')::uuid, $1, 1, $2, $3, $4, 'CONTINUING', \
-               'MIGRATION', $5, $6, sha256(convert_to($7::jsonb::text, 'UTF8')), $8)",
+               'MIGRATION', $5, $6, sha256(convert_to($7::jsonb::text, 'UTF8')), $8, $9)",
         )
         .bind(draft.id)
         .bind(Uuid::new_v4())
-        .bind(draft.opened.unwrap_or(today).min(today))
+        .bind(draft.opened_on.or(draft.opened).unwrap_or(today).min(today))
         .bind(&draft.name)
         .bind(&reason)
         .bind(*actor.user.as_uuid())
         .bind(&payload)
         .bind(&snapshot)
+        .bind(draft.opened_on)
         .execute(tx.as_mut())
         .await?;
         sqlx::query(

@@ -5,7 +5,7 @@ import { useIsFetching, useQuery } from "@tanstack/react-query";
 import { session } from "@console/api";
 import { t } from "@console/i18n";
 import { meQuery } from "../../features/account/api";
-import { chunk } from "../../lib/chunk-guard";
+import { ahead, chunk } from "../../lib/chunk-guard";
 import { codeText } from "../../lib/code-text";
 import { streamReady } from "../../lib/live/session-stream";
 import { useKeys } from "../../lib/react/use-keys";
@@ -43,8 +43,11 @@ function getPhoneSnapshot() {
   return window.matchMedia(PHONE_QUERY).matches;
 }
 
-const ConsolePhoneTop = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneTop })));
-const ConsolePhoneBottom = lazy(() => chunk(import("./console-phone-chrome")).then(m => ({ default: m.ConsolePhoneBottom })));
+const phoneChrome = () => import("./console-phone-chrome");
+const ConsolePhoneTop = lazy(() => chunk(phoneChrome()).then(m => ({ default: m.ConsolePhoneTop })));
+const ConsolePhoneBottom = lazy(() => chunk(phoneChrome()).then(m => ({ default: m.ConsolePhoneBottom })));
+// A phone draws its bars once the session is back: asked for with the frame, they do not wait for a further answer.
+if (getPhoneSnapshot()) void ahead(phoneChrome);
 
 export function ConsoleShell(props: { children?: ReactNode; pending?: boolean }) {
   return <ShellFrame layout={ConsoleLayout} {...props} />;
@@ -169,22 +172,7 @@ function ConsoleLayout({
     }));
   }, [labeledTabs, workspaceTabs.activeId, platform, titlePending, currentTitle]);
 
-  useKeys(
-    platform
-      ? {}
-      : {
-          "shell.search": () => {
-            const mainEl = document.getElementById("main");
-            const inPageFind = mainEl?.querySelector<HTMLInputElement>('[data-list-find] input, input[type="search"]');
-            if (inPageFind && inPageFind.offsetParent !== null) {
-              inPageFind.focus();
-              inPageFind.select();
-              return;
-            }
-            onSearch();
-          },
-        },
-  );
+  useKeys(platform ? {} : { "shell.search": onSearch });
 
   const rawName = (effectiveProfile?.display_name?.trim() || claims?.name?.trim()) ?? "";
   const shortName = personName(
@@ -294,9 +282,7 @@ function ConsoleLayout({
           </>
         )}
 
-        <ConsoleLiveNotices active={noticesActive} />
-
-        {children}
+        <ConsoleLiveNotices active={noticesActive} opening={routing}>{children}</ConsoleLiveNotices>
 
         {!isPhone ? (
           <div className={s.statusArea}>

@@ -6,7 +6,9 @@ import { Skeleton } from "../skeleton/skeleton";
 import { useLiveHold } from "../../lib/live/hold";
 import { useCurrentSheetDraft } from "./sheet-draft";
 import { useSheetDismiss } from "./sheet-dismiss";
+import { FocusBack } from "./focus-back";
 import { SheetReadContext } from "./read-context";
+import { LineStripContext } from "../../lib/react/line-strip-context";
 import { QueryState } from "../../lib/react/query-state";
 import { readGroup } from "../../lib/react/query-view";
 import s from "./sheet.module.css";
@@ -27,7 +29,7 @@ type Props = {
   subtitle?: ReactNode;
   onClose: () => void;
   pending?: boolean;
-  /** An authoritative dirty state; without it, committed form values are compared with this opening. */
+  /** An authoritative dirty state; without it, committed form values are compared with this opening. False once what a sheet that stays open sent is in. */
   dirty?: boolean;
   /** The body is read-only (a lost response is being checked); the foot still acts. */
   locked?: boolean;
@@ -52,12 +54,14 @@ export function Sheet(p: Props) {
 function OpenSheet(p: Props) {
   const draft = useCurrentSheetDraft();
   const reads = useContext(SheetReadContext);
-  const { ref, dirty, armed, requestClose, edits, onBackdrop } = useSheetDismiss<HTMLDivElement>({ ...p, dirty: draft?.dirty ?? p.dirty });
+  const { ref, dirty, armed, held, requestClose, edits, onBackdrop } = useSheetDismiss<HTMLDivElement>({ ...p, dirty: draft?.dirty ?? p.dirty });
   return (
-    <SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
+    // The page's own strip lies behind the sheet, so what is read in here says itself that the line is gone.
+    <LineStripContext value={false}><SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
       isDismissable={false} isKeyboardDismissDisabled={Boolean(p.pending || (dirty && !armed))}
       onPointerDown={(event) => event.target === event.currentTarget && onBackdrop()}>
       <Modal ref={ref} className={s.sheet} data-size={p.size ?? "md"} data-sheet-layer>
+        <FocusBack />
         <Dialog className={s.dialog}>
           <div className={s.head}>
             <div className={s.titles}>
@@ -68,7 +72,7 @@ function OpenSheet(p: Props) {
             <button type="button" className="btn btn--ghost" aria-label={t("uiSheet.close")} disabled={p.pending} onClick={requestClose}><X size={16} aria-hidden /></button>
           </div>
           <div className={s.body} inert={p.pending || p.locked || undefined} {...edits}>{p.loading ? <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} /> : p.children}</div>
-          {armed && dirty && <div className={s.unsaved} role="status">{t("composer.unsaved")}</div>}
+          {(held || (armed && dirty)) && <div className={s.unsaved} role="status">{t(held ? "composer.held" : "composer.unsaved")}</div>}
           <div className={s.foot}>
             {reads.length > 0 && <QueryState q={readGroup(reads)}>{() => null}</QueryState>}
             {p.notice}
@@ -78,6 +82,6 @@ function OpenSheet(p: Props) {
           </div>
         </Dialog>
       </Modal>
-    </ModalOverlay></SheetReadContext>
+    </ModalOverlay></SheetReadContext></LineStripContext>
   );
 }

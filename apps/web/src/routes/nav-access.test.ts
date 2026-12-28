@@ -215,10 +215,14 @@ test("an account manager or audit reader reaches settings without a directory gr
   expect(links(access("audit", "view"))).toEqual(["/", "/settings"]);
 });
 
-test("an attendance writer gets no link to the directory; an exit writer gets the names their work is about", () => {
+test("an exit writer gets the names their work is about", () => {
   const signedIn = links({ is_ops: false, entries: [] } as unknown as AccessEffective);
-  expect(links(access("attendance", "edit"))).toEqual([...signedIn, "/settings"]);
   expect(links(access("exit", "edit"))).toEqual([...signedIn, "/people"]);
+});
+
+test.each(["TENANT", "DEPARTMENT"])("attendance rights at %s open attendance and no staff card", kind => {
+  expect(links(access("attendance", "view", kind))).toEqual(["/", "/attendance", "/settings"]);
+  expect(links(access("attendance", "approve", kind), false, "/people")).not.toContain("/people");
 });
 
 test.each(["org", "hr_basic", "access", "exceptions", "attendance", "exit", "audit"])("navigation agrees with every destination's requirement for %s", domain => {

@@ -8,7 +8,7 @@ import { chunk, localChunk } from "../chunk-guard";
  */
 export function fetched<P extends object>(load: () => Promise<ComponentType<P>>) {
   let ready: ComponentType<P> | undefined;
-  const Later = lazy(() => chunk(load()).then(component => ({ default: component })));
+  const Later = lazy(() => chunk(load).then(component => ({ default: component })));
   const Fetched = (props: P) => {
     const [Content] = useState<ComponentType<P>>(() => ready ?? Later);
     return createElement(Content, props);

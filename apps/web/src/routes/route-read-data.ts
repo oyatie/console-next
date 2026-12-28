@@ -32,7 +32,6 @@ export const routeReads = {
   "/access/check": { reads: [roles], command: "POST /api/v1/policy/authorize" },
   "/audit": { reads: ["GET /api/audit"] },
   "/audit/access-log": { reads: ["GET /api/v1/access/access-log"] },
-  "/attendance": { reads: ["GET /api/v1/attendance/month", "GET /api/v1/attendance/days"] },
   "/org": { reads: [structure] },
   "/org/entities": { reads: [entities] },
   "/org/entities/new": { reads: [entities], command: "POST /api/v1/legal-entities" },
@@ -79,5 +78,6 @@ export const routeReads = {
 } as const satisfies Record<string, Reads>;
 
 export const alternativeRouteReads = {
+  "/attendance": "GET /api/v1/attendance/month",
   "/settings/overtime": "GET /api/v1/settings/overtime-attestations",
 } as const;

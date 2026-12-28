@@ -20,8 +20,6 @@ import { TextInput } from "../../../ui/field/text-input";
 import { NumberField } from "../../../ui/number-field/number-field";
 import { formatEntryLabel, formatEntryValue, parseSettingInput, type SettingEntry } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
-import { PolicyConsentCheck } from "./overtime-attestation-panel";
-import s from "./settings-hub.module.css";
 
 const DOMAIN = "settings_change";
 const NOTE_MAX = 1000;
@@ -58,10 +56,8 @@ export function PolicyEditSheet({
   const [note, setNote] = useState("");
   const [effectiveInput, setEffectiveInput] = useState("");
   const setup = useQuery(myAccessQuery).data?.phase === "SETUP";
-  const [workerConsent, setWorkerConsent] = useState<string[]>([]);
   const [plan, setPlan] = useState<components["schemas"]["SettingChangePlan"] | null>(null);
   const needsNote = useNeedsNote(DOMAIN, reason);
-  const needsConsent = Boolean(plan?.requires.worker_consent);
 
   const parsed = parseSettingInput(entry, rawValue);
   const unchanged = parsed.ok && entry.value !== null && parsed.value === entry.value;
@@ -73,9 +69,7 @@ export function PolicyEditSheet({
         ? t("settingsHub.experience.problem.reason")
         : needsNote && !note.trim()
           ? t("settingsHub.experience.problem.note")
-          : needsConsent && !workerConsent.includes("consent")
-            ? t("settingsHub.policy.problem.consent")
-            : null;
+          : null;
 
   const buildRequest = (effectiveOverride?: string): components["schemas"]["SettingChangeRequest"] => ({
     value: parsed.ok ? parsed.value : rawValue,
@@ -261,29 +255,30 @@ export function PolicyEditSheet({
         </Field>
       )}
 
-      {plan && (
-        <div className={s.stack}>
-          <Banner tone={plan.direction === "loosen" ? "warn" : "info"} title={t(`settingsHub.policy.direction.${plan.direction}`)}>
-            <div>{t(`settingsHub.policy.path.${plan.path}`, { date: fmtDate(plan.earliest_effective_from) })}</div>
-            {plan.requires.step_up && <div>{t("settingsHub.policy.stepUpRequired")}</div>}
-            {plan.reaches.keeps_own_value.length > 0 && (
-              <div>{t("settingsHub.policy.keepsOwnValue", { count: plan.reaches.keeps_own_value.length })}</div>
-            )}
-            {plan.reaches.affected_people_count !== undefined && (
-              <div>
-                {t("settingsHub.policy.impactSummary", {
-                  affected: plan.reaches.affected_people_count,
-                  outOfScope: plan.reaches.out_of_scope_people_count ?? 0,
-                  disfavored: plan.reaches.disfavored_people_count ?? 0,
-                })}
-              </div>
-            )}
-          </Banner>
-          {plan.requires.worker_consent && (
-            <PolicyConsentCheck value={workerConsent} onChange={setWorkerConsent} />
-          )}
+      {plan && <PlanBanner plan={plan} />}
+    </Composer>
+  );
+}
+
+/** What the change would do, before it is saved. */
+export function PlanBanner({ plan }: { plan: components["schemas"]["SettingChangePlan"] }) {
+  return (
+    <Banner tone={plan.direction === "loosen" ? "warn" : "info"} title={t(`settingsHub.policy.direction.${plan.direction}`)}>
+      <div>{t(`settingsHub.policy.path.${plan.path}`, { date: fmtDate(plan.earliest_effective_from) })}</div>
+      {plan.requires.step_up && <div>{t("settingsHub.policy.stepUpRequired")}</div>}
+      {plan.reaches.keeps_own_value.length > 0 && (
+        <div>{t("settingsHub.policy.keepsOwnValue", { count: plan.reaches.keeps_own_value.length })}</div>
+      )}
+      {plan.reaches.affected_people_count !== undefined && (
+        <div>
+          {t("settingsHub.policy.impactSummary", {
+            affected: plan.reaches.affected_people_count,
+            outOfScope: plan.reaches.out_of_scope_people_count ?? 0,
+            disfavored: plan.reaches.disfavored_people_count ?? 0,
+          })}
         </div>
       )}
-    </Composer>
+      {(plan.reaches.disfavored_people_count ?? 0) > 0 && <div>{t("settingsHub.policy.majorityConsent")}</div>}
+    </Banner>
   );
 }

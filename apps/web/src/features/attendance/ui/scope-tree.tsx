@@ -9,18 +9,18 @@ import type { ScheduleTree } from "../api";
 import { buildTree, pathTo, type TreeNode } from "../domain/tree";
 import { peopleText } from "../present";
 import { PersonScope } from "./person-scope";
-import { inField, useKeys } from "./use-keys";
 import s from "./attendance.module.css";
 
-/** The server resolves inheritance on the tree's date, including an absent winner. */
+/** The server resolves inheritance on the tree's date, including an absent winner. A scope none of whose people lack a
+ *  schedule has theirs, one by one. */
 const holds = (n: TreeNode) =>
   n.layer?.pattern_name ?? (n.effective
     ? t("attendanceSchedule.tree.inherited", { pattern: n.effective.pattern_name, from: t(`attendance.level.${n.effective.from}`) })
-    : n.unscheduled ? null : t("attendanceSchedule.tree.noSchedule"));
+    : n.people || n.unscheduled ? null : t("attendanceSchedule.tree.noSchedule"));
 
 /**
  * The scope tree of A2 calendar (legal entity › workplace › department, crew under their workplace): each row says what decides its work schedule.
- * `/` jumps to the find box; a search keeps the matches and the way to them, and an empty result offers a filter reset.
+ * A search keeps the matches and the way to them, and an empty result offers a filter reset.
  */
 export function ScopeTree({ tree, selected, onSelect, onPerson }: { tree: ScheduleTree; selected?: string; onSelect: (n: TreeNode) => void; onPerson: (id: string) => void }) {
   const [query, setQuery] = useState("");
@@ -29,14 +29,8 @@ export function ScopeTree({ tree, selected, onSelect, onPerson }: { tree: Schedu
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(selected ? pathTo(all.byId, selected) : all.roots.map((r) => r.id)));
   // A search opens every kept node, so a match is never folded away.
   const shown = query ? new Set(found.byId.keys()) : expanded;
-  // `/` jumps to the find box while focus is in the tree column.
-  const keys = useKeys<HTMLDivElement>((e) => {
-    if (e.key !== "/" || inField(e)) return false;
-    (e.currentTarget as HTMLElement).querySelector<HTMLInputElement>("input[type=search]")?.focus();
-    return true;
-  });
   return (
-    <div ref={keys} className={s.treeCol}>
+    <div className={s.treeCol}>
       <SearchField label={t("attendanceSchedule.tree.find")} value={query} onChange={setQuery} />
       <PersonScope onPerson={onPerson} />
       {found.roots.length === 0 ? (

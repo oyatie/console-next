@@ -7,6 +7,7 @@ mod break_floor;
 mod break_floor_tests;
 mod pattern;
 mod resolve;
+mod standing;
 
 pub use assign::{AssignRules, LayerReason, check_assign, check_cancel, month_of};
 pub use break_floor::{BreakFloorRow, break_to_add};
@@ -14,6 +15,7 @@ pub use pattern::{DaySpec, Derived, HolidayRule, PatternSpec, Shift, Slot, Windo
 pub use resolve::{
     DayKind, DayPlan, HolidayFact, HolidayKind, LayerRef, Level, plan_day, week_start, winner,
 };
+pub use standing::{Planned, Standing, standing};
 
 /// Why a schedule command is refused. Each code is stable on the wire and has
 /// a ko/en catalog entry in the console.

@@ -14,7 +14,7 @@ function fixture() {
     order: [parent, node, next], cursor: node.id, focus: parent, expanded: new Set([parent.id]),
     setByKeys: vi.fn(), setCursor: vi.fn(), select: vi.fn(), setSel: vi.fn(), toggle: vi.fn(), clear: vi.fn(),
   };
-  const g = { add: vi.fn(), rename: vi.fn(), move: vi.fn(), remove: vi.fn(), focusOn: vi.fn(), open: vi.fn(), menu: vi.fn(), find: vi.fn(), order: vi.fn(() => vi.fn()) };
+  const g = { add: vi.fn(), rename: vi.fn(), move: vi.fn(), remove: vi.fn(), focusOn: vi.fn(), open: vi.fn(), menu: vi.fn(), order: vi.fn(() => vi.fn()) };
   const press = (key: string, code = "", modifiers = {}) => {
     const event = { key, code, target: { closest: () => null }, preventDefault: vi.fn(), ...modifiers } as unknown as KeyboardEvent;
     useChartKeys(c as unknown as ChartState, g)(event);
@@ -30,7 +30,7 @@ test.each(CHART_KEYS.flatMap(([command, keys]) => keys.map(key => [command, key]
   const event = press(key === "Space" ? " " : key, /^[AMF]$/.test(key) ? `Key${key}` : key, { ctrlKey: parts.includes("Ctrl"), altKey: parts.includes("Alt"), shiftKey: parts.includes("Shift") });
   if (command === "clear") expect(c.clear).toHaveBeenCalledOnce();
   else expect(event.preventDefault).toHaveBeenCalledOnce();
-  if (["add", "rename", "move", "open", "menu", "find"].includes(command)) expect(g[command as "add"]).toHaveBeenCalledOnce();
+  if (["add", "rename", "move", "open", "menu"].includes(command)) expect(g[command as "add"]).toHaveBeenCalledOnce();
 });
 
 test("Home and End reach the first and last drawn nodes; context keys open the current unit menu", () => {
@@ -96,7 +96,6 @@ test.each([
   ["Delete", "Delete", { shiftKey: true }, "end"],
   ["ArrowDown", "ArrowDown", { ctrlKey: true }, "down"],
   ["ArrowRight", "ArrowRight", { metaKey: true }, "right"],
-  ["/", "Digit7", { shiftKey: true }, "find"],
 ] as const)("modified %s keeps its %s action", (key, code, modifiers, command) => {
   const { c, g, node, next, press } = fixture();
   const event = press(key, code, modifiers);
@@ -106,7 +105,6 @@ test.each([
   if (command === "end") expect(g.remove).toHaveBeenCalledExactlyOnceWith(node);
   if (command === "down") expect(c.setCursor).toHaveBeenLastCalledWith(next.id);
   if (command === "right") expect(c.toggle).toHaveBeenLastCalledWith(node.id, true);
-  if (command === "find") expect(g.find).toHaveBeenCalledOnce();
 });
 
 test.each(["A", "M", "F"])("Shift+%s retains its physical letter action", (key) => {
@@ -116,8 +114,8 @@ test.each(["A", "M", "F"])("Shift+%s retains its physical letter action", (key) 
   expect(action).toHaveBeenCalledExactlyOnceWith(node);
 });
 
-test.each(["Digit7", "KeyQ"])("slash uses the produced character from %s", (code) => {
+test.each(["Digit7", "KeyA"])("a slash made on %s is left to the page's search", (code) => {
   const { g, press } = fixture();
-  press("/", code, { shiftKey: true });
-  expect(g.find).toHaveBeenCalledOnce();
+  expect(press("/", code, { shiftKey: true }).preventDefault).not.toHaveBeenCalled();
+  expect(g.add).not.toHaveBeenCalled();
 });

@@ -30,7 +30,7 @@ test("empty composers explain their blocks, keep focus and reveal access field e
   const bulk = admin.getByRole("dialog", { name: "일괄 발령", exact: true });
   await expect(bulk.getByRole("region", { name: t("composer.section.effects") })).toContainText(t("bulk.consequence.none", { count: 0 }));
   // Setup supplies today and asks no reason. The pasted targets and action are missing.
-  await blocked(bulk.getByRole("button", { name: t("composer.commit", { action: t("composer.action.appointment"), verb: t("composer.verb.apply") }), exact: true }), t("bulk.missing", { count: 2 }));
+  await blocked(bulk.getByRole("button", { name: t("composer.commit", { action: t("composer.action.appointment"), verb: t("composer.verb.apply") }), exact: true }), t("composer.missing", { fields: `${t("bulk.paste.label")}, ${t("bulk.kind")}` }));
   await bulk.getByRole("button", { name: t("composer.dismiss"), exact: true }).click();
 
   await go(admin, "/people?view=accounts");

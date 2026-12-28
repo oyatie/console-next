@@ -93,7 +93,6 @@ test("import an org sheet: columns, exact-only values, preview with an error row
   const addr = card.getByRole("group", { name: "주소", exact: true });
   await addr.getByLabel("도로명주소").fill("경기도 평택시 포승읍 평택항로 100");
   await addr.getByLabel("우편번호 (5자리)").fill("17962");
-  await c.click(addr.getByRole("button", { name: "이 주소로 저장" }));
   await fillDate(card, "2026-11-01", "개설일");
   await expect(page.getByRole("button", { name: "8건 적용" })).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByText("오류 1건을 수정하거나, 오류 행만 제외하고 적용할 수 있습니다.")).toBeVisible();
@@ -144,5 +143,5 @@ test("a legal entity added by its name alone takes the sheet's rows by that name
   await admin.getByRole("button", { name: t("orgBulk.import.next.preview") }).click();
   await admin.getByRole("button", { name: t("orgBulk.import.apply", { count: 3 }) }).click();
   const receipt = admin.getByRole("status").filter({ hasText: t("uiReceipt.recorded") });
-  await expect(receipt).toContainText(t("orgBulk.import.done", { sites: 1, depts: 2 }));
+  await expect(receipt).toContainText(t("orgBulk.import.done", { sites: 1, depts: 2, changes: 0 }));
 });

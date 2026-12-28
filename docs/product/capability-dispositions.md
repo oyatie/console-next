@@ -151,7 +151,8 @@ Partially exposed operations keep their current route and component; their refus
 | --- | --- | --- | --- |
 | `POST /api/v1/attendance/closes` | exposed | expose | `/attendance?tab=close` · `CloseConsoleView` executes monthly attendance close. |
 | `POST /api/v1/attendance/closes/preflight` | exposed | expose | `/attendance?tab=close` · `CloseConsoleView` evaluates preflight checks before closing. |
-| `POST /api/v1/attendance/closes/{close_id}/amendments` | exposed | expose | `/attendance?tab=close` · `CloseConsoleView` files post-close amendments. |
+| `POST /api/v1/attendance/closes/{close_id}/amendments` | hidden | internal | Deprecated: it only stored a note, and a closed month changes through a period unlock. Saved amendments stay readable on `/attendance?tab=close`. |
+| `POST /api/v1/attendance/people/{employee_id}/declared-overtime-decisions` | hidden | internal | Deprecated: `POST /api/v1/attendance/overtime-decisions` approves days typed as hours and by the clock alike. Pages opened before it still send this one. |
 | `POST /api/v1/attendance/exceptions` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` opens attendance exceptions from the board. |
 | `GET /api/v1/attendance/exceptions/{exception_id}` | exposed | expose | `/attendance` · `IssuesConsoleView` loads attendance exception details and evidence in the side record pane. |
 | `POST /api/v1/attendance/exceptions/{exception_id}/resolve` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` resolves open attendance exceptions. |

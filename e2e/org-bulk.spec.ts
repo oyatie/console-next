@@ -21,7 +21,6 @@ async function typeAddress(scope: Locator, c: ReturnType<typeof clickCounter>) {
   await c.click(scope.getByRole("button", { name: "주소를 직접 입력" }));
   await g.getByLabel("도로명주소").fill("충청북도 청주시 흥덕구 오송읍 오송생명로 200");
   await g.getByLabel("우편번호 (5자리)").fill("28160");
-  await c.click(g.getByRole("button", { name: "이 주소로 저장" }));
 }
 
 const paste = (page: Page) => page.getByLabel("붙여넣은 내용");
@@ -51,9 +50,9 @@ test("paste a list under a 법인, undo it whole, and undo the rest from the his
   await page.getByLabel("9번째 줄 새 이름").fill("품질관리팀");
   await expect(page.getByRole("alert").filter({ hasText: "두 번 있습니다" })).toHaveCount(0);
 
-  // The new 사업장 answers its questions; the commit waits for every one.
+  // In setup the new 사업장 goes with what is answered here; nothing of it has to be.
   const card = page.getByRole("region", { name: "새 사업장 · 오송공장" });
-  await expect(card).toContainText("선택할 항목 4");
+  await expect(card).not.toContainText("선택할 항목");
   await expectAccessible(page, "paste list (questions open)");
   await c.click(radio(card, "원천징수 신고", "본점에서 함께 신고"));
   await c.click(radio(card, "4대보험", "모두 성립 · 번호는 나중에"));
@@ -78,7 +77,7 @@ test("paste a list under a 법인, undo it whole, and undo the rest from the his
   expect(c.done("paste 15 부서 across 2 사업장")).toBeLessThanOrEqual(2);
   // One 되돌리기 removes the whole commit.
   await page.getByRole("button", { name: "되돌리기" }).click();
-  await expect(receipt(page)).toContainText("되돌렸습니다 · 이번에 추가한 것을 모두 삭제했습니다");
+  await expect(receipt(page)).toContainText(t("orgBulk.undone"));
   // A 부서 under one the first list made: that list can no longer be undone before this one.
   await page.getByRole("button", { name: "다른 목록 붙여넣기" }).click();
   await paste(page).fill("오송 본사\n\t경영지원팀\n\t\t총무파트");

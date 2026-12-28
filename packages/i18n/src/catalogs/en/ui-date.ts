@@ -4,6 +4,7 @@ export const enUiDate = {
   "uiDate.calendar.open": "Open calendar",
   "uiDate.calendar.label": "Choose date",
   "uiDate.calendar.failed": "The calendar could not load. Enter the date directly.",
+  "uiDate.period.failed": "The periods could not load. Reload the page.",
   "uiDate.calendar.previous": "Previous month",
   "uiDate.calendar.next": "Next month",
   "uiDate.disabled": "This date is unavailable.",

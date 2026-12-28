@@ -88,10 +88,11 @@ test("an erasure that waits for a person says so in its customer's row", () => {
     const { id } = org as Org;
     if (id === "delta") return { ...(org as Org), erase_notice: "RECONFIRM", erase_notice_since: "2026-10-25T00:00:00Z" };
     if (id === "gamma") return { ...(org as Org), erase_notice: "OVERDUE", erase_notice_since: new Date().toISOString() };
-    return org;
+    return { ...(org as Org), audit_rows_late_days: 5, audit_rows_days_left: 2 };
   });
   const html = render("ko", {});
   state.tenants = rows;
   expect(html).toContain(t("tenants.erase.reconfirm"));
   expect(html).toContain(t("tenants.erase.overdue", { days: 0 }));
+  expect(html).toContain(t("tenants.auditRows.late"));
 });

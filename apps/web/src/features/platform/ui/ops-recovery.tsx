@@ -34,28 +34,31 @@ export function OpsRecovery({ org, data, embedded = false, onIssued }: { org: Or
   const party = Boolean(user && (requester || request?.approved_by === user));
   const primary = recoveryAction(data.state, data.recovery_available, data.second_operator_available, data.state === "WAITING_APPROVAL" ? requester : party, org.status === "ACTIVE", holdUntil, clock);
   const write = useCommand({
-    run: (command: RecoveryCommand, key: string) => recoveryWrite(org, request!.id, command, key),
+    // The name read before the code was issued: afterwards the answer names the next request's holder.
+    run: async (command: RecoveryCommand, key: string) => ({ ...await recoveryWrite(org, request!.id, command, key), holder: data.holder_name }),
     invalidates: ["/api/platform"],
     forget: true,
     onSuccess: (result) => {
       setCancelling(false);
       setReason("");
-      if (result.otp && result.expires_at) onIssued({ org: org.name, otp: result.otp, expiresAt: result.expires_at, recoveryMinutes: data.code_ttl_minutes });
+      if (result.otp && result.expires_at) onIssued({ org: org.name, otp: result.otp, expiresAt: result.expires_at, recoveryMinutes: data.code_ttl_minutes, holder: result.holder });
     },
   });
   const refusal = (code: string) => {
     const id = `opsRecovery.refusal.${code}`;
     return isMessageId(id) ? t(id) : undefined;
   };
-  const canCancel = party && request && data.state !== "CANCELLED" && data.state !== "ISSUED";
+  const running = request && data.state !== "CANCELLED" && data.state !== "ISSUED";
+  const canCancel = party && running;
   const reasonText = primary === "inactive" ? t("opsRecovery.inactive") : primary === "notEnrolled" ? t("opsRecovery.notEnrolled")
     : primary === "noSecondOperator" ? t("opsRecovery.noSecondOperator")
       : primary === "otherOperator" ? t("opsRecovery.otherOperator")
         : primary === "notParty" ? t("opsRecovery.notParty") : undefined;
   const btnSize = embedded ? "sm" : undefined;
+  const actor = request?.requested_by_name ?? t("opsRecovery.operator");
   const content = <>
     {request && <p className={s.note}>
-      {t("opsRecovery.openedBy", { actor: request.requested_by_name ?? t("opsRecovery.operator") })} {data.state === "WAITING_APPROVAL" && t("opsRecovery.waiting")}
+      {running && data.holder_name ? t("opsRecovery.openedFor", { name: data.holder_name, actor }) : t("opsRecovery.openedBy", { actor })} {data.state === "WAITING_APPROVAL" && t("opsRecovery.waiting")}
       {request.hold_until && (data.state === "HOLD" || data.state === "READY") && <>{t("opsRecovery.holdUntil", { at: fmtDateTime(request.hold_until) })} {t("opsRecovery.cancellable")}</>}
       {primary === "issued" && t("opsRecovery.issued", { minutes: data.code_ttl_minutes })}
       {primary === "cancelled" && t("opsRecovery.cancelled", { actor: request.cancelled_by_name ?? t("opsRecovery.operator"), reason: request.cancel_reason ?? "—" })}

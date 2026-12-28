@@ -52,6 +52,8 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
         let uri = format!("/api/v1/settings/overtime-attestations?scope_entity_id={node}");
         door("attendance:view", "GET", uri, json!(null))
     };
+    // The person is hired today: a department has them from that day on.
+    let today = support::today_kst();
     let preflight = json!({ "month": "2026-10", "branch_scope": w.branch_a });
     vec![
         door("org:view", "GET", "/api/v1/org-changes", json!(null)),
@@ -123,6 +125,20 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
         confirmed(&w.wp_a),
         confirmed(&w.dept_x),
         door(
+            "attendance:view",
+            "GET",
+            format!("/api/v1/attendance/days?date={today}&rows=all"),
+            json!(null),
+        ),
+        door(
+            "attendance:edit",
+            "POST",
+            "/api/v1/attendance/entries",
+            json!({
+            "cells": [{ "employee_id": a1, "work_date": today, "value": "9-20" }],
+            "source": "MANUAL", "evidence": { "kind": "PAPER_SHEET" } }),
+        ),
+        door(
             "attendance:edit",
             "GET",
             format!(
@@ -137,7 +153,7 @@ pub fn doors(w: &World, r: &Rows) -> Vec<Door> {
             "POST",
             format!("/api/v1/attendance/people/{a1}/overtime-decisions"),
             json!({
-            "reason": "Late delivery", "work_date": "2026-10-02", "from_minutes": 1080, "to_minutes": 1140,
+            "reason": "Late delivery", "work_date": today, "from_minutes": 1080, "to_minutes": 1140,
             "action": "POST_APPROVED" }),
         ),
         // The holder here is linked to nobody, which a leave decision refuses after the permission.

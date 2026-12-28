@@ -22,6 +22,7 @@ import { OvertimeAckBar } from "./overtime-ack-bar";
 import { PeriodStepper } from "./period-stepper";
 import { useAttendanceBranch } from "./use-attendance-branch";
 import { ScopePicker } from "./scope-picker";
+import { useShownDate } from "./use-shown-period";
 import s from "./attendance-console.module.css";
 
 const route = getRouteApi("/app/attendance");
@@ -51,7 +52,7 @@ function WeekLine({ row }: { row: Week52Row }) {
 export function OvertimeConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = search.date ?? todayKst();
+  const date = useShownDate(todayKst());
   const scope = useAttendanceBranch(search.wp);
   const board = useQuery({ ...week52Query(date, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
@@ -88,7 +89,7 @@ export function OvertimeConsoleView() {
       }}
       filters={
         <div className={s.filterPair}>
-          <PeriodStepper unit="week" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate })} />
+          <PeriodStepper unit="week" variant="boxed" value={date} onChange={nextDate => go({ date: nextDate, month: undefined })} />
           <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }

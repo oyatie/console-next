@@ -177,6 +177,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
       title={t("accounts.invite")}
       onClose={onClose}
       pending={pending}
+      dirty={created ? false : undefined}
       consequence={<span>{consequence}</span>}
       notice={<><CommandError error={create.error} own={own} /><PasskeyError error={issue.error} own={own} /></>}
       action={{ kind: "account", mode: created ? "reissueCode" : "invite" }}

@@ -11,7 +11,8 @@ import { expect, type Page } from "@playwright/test";
  *    the input's own result (Event Timing; for typing, the first frame after it): a read after a click (a page,
  *    a panel's detail) is a load too. Against the local backend it lands in ~50 ms, inside the window: without this
  *    rule the unit card's since line (4262ca4, 53-71 ms after the click) went unseen. A read drawn in the input's own
- *    frame goes unseen: a known ceiling, one jump for the person who pressed or typed.
+ *    frame goes unseen: a known ceiling, one jump for the person who pressed or typed. So does what moves under a held
+ *    mouse: the browser reports it only at the release, as of the release.
  * 3. Not a command's result: from the press that sent a write until a second after its last refresh, the page shows
  *    what it made or why it refused, what the user is waiting on, not a screen they take as ready and aim at.
  * 4. A shift that moves a control 8 px or more off where it was (growing over its old place keeps the press), or
@@ -66,6 +67,11 @@ export function recordShifts() {
     requestAnimationFrame(() => requestAnimationFrame(() => (own.to = performance.now())));
   };
   for (const type of ["pointerdown", "mousedown", "keydown"]) addEventListener(type, () => (lastInput = performance.now()), true);
+  // A drag draws and sends its result as it is let go, which can be long after the press. Kept apart from the press: what
+  // a read that answered during the hold moves is still a load.
+  let released = -Infinity;
+  addEventListener("pointerup", () => (released = performance.now()), true);
+  const recent = (at: number) => at - Math.max(lastInput, released) < 500;
   addEventListener("input", (e) => {
     typed();
     typedIn = e.target;
@@ -94,7 +100,7 @@ export function recordShifts() {
     // Background POSTs (session restore, consent status) are reads, not a result the user asked to move.
     const now = performance.now();
     const read = /^(GET|HEAD)$/i.test(method);
-    const command = !read && (now - lastInput < 500 || now - writeLanded < 500);
+    const command = !read && (recent(now) || now - writeLanded < 500);
     // A chained write or refresh dispatched with the command's answer is still work it awaits.
     const continuation = read && commandInput === lastInput && now - writeLanded < 500;
     if (command) commandInput = lastInput;
@@ -135,7 +141,7 @@ export function recordShifts() {
       // A command's own result (the record it made, its refusal) is what the user pressed for and is waiting on:
       // from the press that sent it until a second after its last refresh (a slow machine renders it past 500 ms).
       if (commandInput === lastInput && (commandPending > 0 || e.startTime - commandLanded < 1000)) continue;
-      const attended = e.hadRecentInput || e.startTime - lastInput < 500;
+      const attended = e.hadRecentInput || recent(e.startTime);
       if (attended && !landed.some((t) => t > lastInput && t <= e.startTime)) continue;
       // An element that was not in view before (a recycled virtual row, a block scrolled in) appeared; it did not move.
       const scrolling = [...scrolled].filter(([, t]) => e.startTime - t < 500).map(([el]) => el);

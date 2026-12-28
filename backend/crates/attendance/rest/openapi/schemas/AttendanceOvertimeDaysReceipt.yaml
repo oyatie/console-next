@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [days, minutes, left_out]
+properties:
+  days: { type: integer, minimum: 0 }
+  minutes: { type: integer, minimum: 0 }
+  left_out:
+    type: array
+    items:
+      type: object
+      required: [employee_id, work_date, reason]
+      properties:
+        employee_id: { type: string, format: uuid }
+        work_date: { type: string, format: date }
+        reason: { type: string, x-extensible-enum: [OWN, NOT_ALLOWED, MONTH_CLOSED, NOT_OVER, REFUSED, CORRECTED, CHANGED] }

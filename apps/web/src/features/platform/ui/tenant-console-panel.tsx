@@ -67,6 +67,9 @@ export function TenantConsolePanel({
   const overviewItems: KeyValueItem[] = [
     ...(org.pending_domain ? [{ key: "pending", label: t("account.domain.requested"), value: <code>{org.pending_domain}</code> }] : []),
     ...(org.group_name ? [{ key: "group", label: t("tenants.col.group"), value: org.group_name }] : []),
+    ...(org.audit_rows_late_days
+      ? [{ key: "auditRows", label: t("tenants.auditRows.title"), value: <strong className="t-danger">{t("tenants.auditRows.waits", { days: org.audit_rows_late_days, left: org.audit_rows_days_left ?? 1 })}</strong> }]
+      : []),
     { key: "created", label: t("tenants.panel.created"), value: <bdi className="num">{fmtDateTime(org.created_at)}</bdi> },
     { key: "updated", label: t("tenants.panel.updated"), value: <bdi className="num">{fmtDateTime(org.updated_at)}</bdi> },
     ...(org.passkey_registered_count !== undefined

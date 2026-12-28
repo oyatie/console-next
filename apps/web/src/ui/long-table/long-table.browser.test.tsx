@@ -280,6 +280,7 @@ for (const state of [{ isComposing: true }, { isComposing: false, keyCode: 229 }
   await page.goto(`${server.resolvedUrls!.local[0]}long-table-test?find`);
   const box = page.getByRole("searchbox", { name: "Find a row" });
   await box.fill("ab");
+  await dom(page.locator("kbd")).toHaveCount(0); // "/" opens the search at the top of the page, so none is drawn here.
   await box.evaluate((el, init) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init })), state);
   await dom(box).toHaveValue("ab");
   await box.press("Escape");

@@ -7,7 +7,7 @@ import { I18nProvider } from "react-aria-components";
 import { ApiError, configure, session } from "@console/api";
 import { webPlatform } from "@console/api/web";
 import { i18n, loadCatalog } from "@console/i18n";
-import { crashed, loaded, started } from "./lib/chunk-guard";
+import { crashed, followMoves, loaded, started } from "./lib/chunk-guard";
 import { STATUS_PAGE_URL } from "./lib/live/status-origin";
 import { CrashScreen } from "./lib/react/crash-screen";
 import { STALE_TIME_MS } from "./lib/freshness";
@@ -122,6 +122,8 @@ function Root() {
   );
 }
 i18n.subscribe(() => void queryClient.invalidateQueries());
+
+followMoves(router);
 
 // The first route resolved and the screen catalog is in: this build loads, so a later deploy may reload once again.
 const resolved = new Promise<void>((done) => {

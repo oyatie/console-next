@@ -68,6 +68,12 @@ test("a lazy screen chunk that stays missing reloads once, then shows the error 
     expect(busted(docs[1]!)).toBe(true);
     expect([...requestedOn]).toEqual([1, 2]);
 
+    // Asked for again from the menu, the page is still missing: its error screen and the reference stay.
+    await page.getByRole("navigation", { name: "주 메뉴" }).getByRole("link", { name: "고객 계정" }).click();
+    await settled(docs, 2);
+    await expect(page.getByRole("heading", { name: CRASHED })).toBeVisible();
+    await expect(page.locator("[data-support-reference]")).toBeVisible();
+
     // The button reloads afresh; still missing, the screen comes back without a reload of its own.
     await page.getByRole("button", { name: RELOAD }).click();
     await expect(page.getByRole("heading", { name: CRASHED })).toBeVisible();

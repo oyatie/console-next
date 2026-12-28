@@ -131,6 +131,8 @@ test("the compact as-of picker keeps exact knowledge links and rejects invalid d
   await expectElement(input).toHaveAttribute("aria-invalid", "true");
   await expectElement(trigger).toContainText("2026. 11. 15.");
   await input.fill("20261101");
+  // A view goes to the date once it is entered, not while it is typed.
+  await expectElement(trigger).toContainText("2026. 11. 15.");
   await input.press("Enter");
   await expectElement(picker).toHaveCount(0);
   await expectElement(trigger).toBeFocused();

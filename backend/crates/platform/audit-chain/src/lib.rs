@@ -378,7 +378,7 @@ const SELECT_HEAD: &str = "SELECT seq, to_created_at, to_event_id, seal_hash \
      FROM audit_chain_seals ORDER BY seq DESC LIMIT 1";
 
 const SELECT_BATCH_COLUMNS: &str = "id, actor, action, target_type, target_id, branch_id, \
-     org_id, before_snap, after_snap, trace_id, span_id, occurred_at, created_at, emptied_at, row_hash_version, source, change_mode, reason_code, decision_snapshot, command_id, scope_ids, actor_kind, principal_type, session_id, outcome, actor_display, actor_employer, ip, user_agent, auth_method, device, classification_badges, anomaly, reason";
+     org_id, before_snap, after_snap, trace_id, span_id, occurred_at, created_at, emptied_at, row_hash_version, source, change_mode, reason_code, audit_decision(setting_set, decision_snapshot) AS decision_snapshot, command_id, scope_ids, actor_kind, principal_type, session_id, outcome, actor_display, actor_employer, ip, user_agent, auth_method, device, classification_badges, anomaly, reason";
 
 /// Seal at most `config.batch_max` not-yet-sealed rows for one org, in a single
 /// tenant-scoped transaction as `console_rt`. Returns `Ok(None)` when there is

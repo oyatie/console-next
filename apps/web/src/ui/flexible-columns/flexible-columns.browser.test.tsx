@@ -21,7 +21,6 @@ const columnTest = columnsFixture(`
     const [sel2, setSel2] = useState(null);
     const [opened, setOpened] = useState(null);
     const [dialog, setDialog] = useState(false);
-    const findRef = useRef(null);
     const rowA = useRef(null), rowB = useRef(null);
     const unitBtn = useRef(null);
     useLayoutEffect(() => { if (sel === 'b' && new URLSearchParams(location.search).has('enterOnCommit')) rowB.current.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }, [sel]);
@@ -31,9 +30,8 @@ const columnTest = columnsFixture(`
         full, onFull: new URLSearchParams(location.search).has("fixed") ? undefined : setFull,
         onSelect: selectRow,
         onOpen: id => setOpened(id),
-        onFind: () => findRef.current?.focus(),
         list: React.createElement('section', { 'aria-label': '목록 영역' },
-          React.createElement('input', { ref: findRef, type: 'search', 'aria-label': '목록 검색' }),
+          React.createElement('input', { type: 'search', 'aria-label': '목록 검색' }),
           React.createElement(Button, { ref: rowA, 'data-row-id': 'a', onClick: () => selectRow('a') }, '직원 A'),
           React.createElement(Button, { ref: rowB, 'data-row-id': 'b', onClick: () => selectRow('b') }, '직원 B'),
           React.createElement('div', { role: 'tree', 'aria-label': '부서' },
@@ -192,10 +190,6 @@ columnTest("Escape closes only the rightmost column, respects nested overlays/in
   await element(related).toBeVisible();
   await record.getByRole("textbox", { name: "내부 입력", exact: true }).press("Escape");
   await element(related).toBeVisible();
-
-  await related.getByRole("link", { name: "전체 화면으로 열기", exact: true }).focus();
-  await page.keyboard.press("/");
-  await element(page.getByRole("searchbox", { name: "목록 검색", exact: true })).toBeFocused();
 
   await related.getByRole("link", { name: "전체 화면으로 열기", exact: true }).focus();
   await page.keyboard.press("Escape");

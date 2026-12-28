@@ -7,7 +7,7 @@ import type { RosterConsole } from "./roster-console";
 type ScreenProps = ComponentProps<typeof RosterConsole>;
 function layout(load: () => Promise<typeof RosterConsole>) {
   let screen: typeof RosterConsole | undefined;
-  const preload = () => chunk(load()).then(value => { screen = value; });
+  const preload = () => chunk(load).then(value => { screen = value; });
   const render = (props: ScreenProps) => screen && createElement(screen, props);
   return { preload, render, isLoaded: () => !!screen };
 }

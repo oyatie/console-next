@@ -44,9 +44,9 @@ pub const fn enforced_at(domain: Domain, level: Level) -> &'static [NodeKind] {
         // Reading appointments is part of reading the person.
         D::Appointment => [NONE, EVERY, NONE, NONE],
         D::Exit => [EVERY, EVERY, EVERY, NONE],
-        // View reads the overtime rule confirmations at a department, the records at a workplace.
-        // Deciding for a department belongs in the approve cell, in the door that comes to allow it.
-        D::Attendance => [EVERY, PLACES, PLACES, NONE],
+        // Hours and overtime are decided per person and day; giving out schedules asks for a place,
+        // which the caveats say.
+        D::Attendance => [EVERY, EVERY, EVERY, NONE],
         D::Leave => [NONE, NONE, EVERY, NONE],
         // Approve only lets an approval step name its deciders, who also need edit.
         D::Pay => [EVERY, ENTITIES, NONE, COMPANY],

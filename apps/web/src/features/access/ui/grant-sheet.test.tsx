@@ -8,14 +8,14 @@ import { exitOpens, managingOpens, recordsOpen } from "../present";
 import { GrantReach } from "./grant-reach";
 import { GrantSheet } from "./grant-sheet";
 
-const state = vi.hoisted(() => ({ saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
+const state = vi.hoisted(() => ({ scope: { kind: "TENANT", include_descendants: true } as { kind: string; node_id?: string; include_descendants: boolean }, saved: undefined as ((out: { items: AccessGrant[]; operation_id: string }) => void) | undefined }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { entities: [], items: [] } }) }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (opts: { invalidates?: unknown; onSuccess: typeof state.saved }) => {
   if (opts.invalidates) state.saved = opts.onSuccess;
   return { isPending: false, error: null };
 } }));
 vi.mock("../domain/grants", async (original) => ({ ...await original<typeof import("../domain/grants")>(),
-  blankLine: (key: string) => ({ key, role_id: "r", scope: { kind: "TENANT", include_descendants: true }, end: "2099-12-31" }),
+  blankLine: (key: string) => ({ key, role_id: "r", scope: state.scope, end: "2099-12-31" }),
 }));
 vi.mock("./use-reasons", () => ({ useReasons: () => ({ codes: [] }) }));
 vi.mock("../../../ui/sheet/sheet", () => ({ Sheet: ({ consequence, children }: { consequence: ReactNode; children: ReactNode }) => <>{consequence}{children}</> }));
@@ -73,4 +73,15 @@ test("an exit line names what each level opens, and the amounts only from a work
     expect(exitOpens(["view", "edit"], kind)).toBe(kind === "DEPARTMENT" ? says(view, reason, notice) : says(view, reason, notice, amounts));
   }
   expect(exitOpens(["edit"])).toBe(says(view, reason, notice, above));
+});
+
+test("a department grant says that it assigns no schedule, a workplace grant and one that only decides do not", () => {
+  const shown = (kind: string, level: "edit" | "approve") => {
+    const roles = [{ id: "r", name_ko: "team", lines: [{ domain: "attendance", levels: ["view", level] }] }] as unknown as AccessRole[];
+    state.scope = { kind, node_id: "n", include_descendants: true };
+    return renderToStaticMarkup(<GrantSheet account={{ id: "a", display_name: "Kim", has_passkey: true } as Account} me="actor" ops="ops" cat={{ domains: [], levels: [], scope_kinds: [], reason_domain: "role_change" }} roles={roles} setup onClose={() => {}} onGranted={() => {}} />);
+  };
+  expect(shown("DEPARTMENT", "edit")).toContain(t("accessCodes.caveat.workplace_records"));
+  expect(shown("DEPARTMENT", "approve")).not.toContain(t("accessCodes.caveat.workplace_records"));
+  expect(shown("WORKPLACE", "edit")).not.toContain(t("accessCodes.caveat.workplace_records"));
 });

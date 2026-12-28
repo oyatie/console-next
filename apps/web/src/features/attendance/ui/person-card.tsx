@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { todayKst } from "../../../lib/pure/today";
 import { Chip } from "../../../ui/chip";
 import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
@@ -17,6 +16,7 @@ import { dateText, entryText, monthStateText, monthText, shiftText } from "../pr
 import { AttendanceTabNav } from "./attendance-head";
 import { DayBar, DayBars } from "./day-bar";
 import { MarkChip } from "./mark-chip";
+import { useMayLock } from "./use-may-lock";
 import s from "./records.module.css";
 
 const route = getRouteApi("/app/attendance");
@@ -25,9 +25,8 @@ const route = getRouteApi("/app/attendance");
  * person card (A7-card): one person's month exactly as the close will take it (provisional until closed). Not a tab: it
  * opens from a name and its crumb goes back to the grid or board with the scope, month and selection as they were.
  */
-export function PersonCard({ id, month }: { id: string; month?: string }) {
-  const m = month ?? todayKst().slice(0, 7);
-  const q = useQuery(personMonthQuery(id, m));
+export function PersonCard({ id, month }: { id: string; month: string }) {
+  const q = useQuery(personMonthQuery(id, month));
   const search = route.useSearch();
   const back = { ...search, person: undefined };
   const p = q.data;
@@ -60,11 +59,11 @@ export function PersonCard({ id, month }: { id: string; month?: string }) {
           p.month_state.state === "OPEN" ? (
             p.provisional ? (
               <Chip tone={ATTENDANCE_MONTH_STATE.tone?.OPEN}>
-                {t("attendanceRecords.card.provisional", { month: monthText(m) })}
+                {t("attendanceRecords.card.provisional", { month: monthText(month) })}
               </Chip>
             ) : undefined
           ) : (
-            <MonthStateChip state={pageState([p.month_state])} month={m} />
+            <MonthStateChip state={pageState([p.month_state])} month={month} />
           )
         ) : undefined,
       }}
@@ -113,7 +112,7 @@ export function PersonCard({ id, month }: { id: string; month?: string }) {
                 tone: "strong",
                 content: t("attendance.personConsole.status", {
                   name: p.name,
-                  month: monthText(m),
+                  month: monthText(month),
                   recognised: duration(p.totals.recognised),
                 }),
               },
@@ -148,6 +147,7 @@ function DayLine({ day }: { day: Day }) {
 /** A closed or reopened month on the card: its state, and the way to the lock behind it (the card itself never edits). */
 function MonthStateChip({ state, month }: { state: PageState; month: string }) {
   const { link, unlock } = monthStateText(state, month);
+  const mayLock = useMayLock();
   const label =
     state.state === "CLOSED"
       ? t("attendanceRecords.card.closed", { month: monthText(month) })
@@ -157,9 +157,7 @@ function MonthStateChip({ state, month }: { state: PageState; month: string }) {
   return (
     <>
       <Chip tone={ATTENDANCE_MONTH_STATE.tone?.[state.state]}>{label}</Chip>
-      <Link to="/people/period-locks" search={unlock ? { unlock } : {}}>
-        {link}
-      </Link>
+      {mayLock ? <Link to="/people/period-locks" search={unlock ? { unlock } : {}}>{link}</Link> : mayLock === false && state.state === "CLOSED" && t("attendanceClose.askLocks")}
     </>
   );
 }

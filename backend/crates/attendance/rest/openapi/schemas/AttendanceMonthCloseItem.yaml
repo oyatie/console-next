@@ -6,6 +6,9 @@ properties:
     description: 'org denotes organization-wide scope; otherwise the branch UUID. Matches the stored close scope, or the requested scope for an open row.'
   closed: { type: boolean }
   close: { $ref: '#/components/schemas/AttendanceMonthClose', nullable: true }
+  no_period_lock:
+    type: boolean
+    description: 'Sent, as true, only to somebody who may manage period locks: a workplace''s close alone holds the month, it takes no writes, and no payroll period lock is in force over any day of it, so the month can be locked.'
   open_exceptions:
     type: integer
     format: int64

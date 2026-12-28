@@ -17,12 +17,20 @@ test("zero-hour totals render as dashes", () => {
     totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
   };
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
-  const html = renderToStaticMarkup(<MonthGridView rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
+  const html = renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
   expect(html).not.toContain(">0:00<");
   expect(html.match(/<td[^>]*>–<\/td>/g)).toHaveLength(4);
-  const nonzero = renderToStaticMarkup(<MonthGridView rows={[{ ...row, totals: { ...row.totals, recognised: 480 } }]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
+  const nonzero = renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={[{ ...row, totals: { ...row.totals, recognised: 480 } }]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
   expect(nonzero).toContain(">8:00<");
   expect(nonzero.match(/<td[^>]*>–<\/td>/g)).toHaveLength(3);
+});
+
+test("a square of somebody at work is read out with when they came in", () => {
+  const cells: GridRow["cells"] = [{ date: "2026-10-01", plan_kind: "REST_DAY", entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }], recognised: 0, unrecognised: 0, not_worked: 0 }];
+  const row: GridRow = { employee_id: "00000000-0000-0000-0000-000000000001", name: "Person", own: false, month_state: { state: "OPEN" }, cells, totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 } };
+  const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
+  const html = renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
+  expect(html).toContain(`aria-label="${t("attendanceRecords.grid.cellLabel", { name: "Person", date: "2026-10-01", value: "8-", marks: "", blocking: 0 })}"`);
 });
 
 test("the schedule column offers assignment only for days the marks say are short of a schedule", () => {
@@ -34,7 +42,7 @@ test("the schedule column offers assignment only for days the marks say are shor
   // A day of a leave of absence with nothing recorded owes no schedule, so the server sends it without the missing-schedule mark.
   const away = row("00000000-0000-0000-0000-000000000001", [{ ...day, marks: [], off_work: "LEAVE_OF_ABSENCE" }]);
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
-  const view = (rows: GridRow[]) => renderToStaticMarkup(<MonthGridView rows={rows} total={rows.length} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
+  const view = (rows: GridRow[]) => renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={rows} total={rows.length} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} />);
   expect(view([away])).not.toContain(t("attendanceRecords.unscheduled.assign"));
   // Nor does the sheet draw the schedule column at all when no day is short of one.
   expect(view([away])).not.toContain(`>${t("attendanceRecords.day.plan")}<`);
@@ -50,7 +58,7 @@ test("consoleOrder renders name before employee number and includes unit_name as
     totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
   };
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
-  const html = renderToStaticMarkup(<MonthGridView rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} consoleOrder />);
+  const html = renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} consoleOrder />);
   expect(html).toContain(t("attendance.monthConsole.grid.unit"));
   expect(html.indexOf(">Alice<")).toBeLessThan(html.indexOf(">10587<"));
   expect(html.indexOf(">10587<")).toBeLessThan(html.indexOf(">Team-A<"));
@@ -79,7 +87,7 @@ test("consoleOrder renders compact cell badges, active row marker, tail group he
   };
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
   const html = renderToStaticMarkup(
-    <MonthGridView
+    <MonthGridView tableRef={{ current: null }}
       rows={[row]}
       total={1}
       days={["2026-10-01", "2026-10-02", "2026-10-03", "2026-10-04", "2026-10-05", "2026-10-06", "2026-10-07", "2026-10-08"]}
@@ -120,7 +128,7 @@ test("consoleOrder prefers position over unit_name as 3rd lead column when prese
     totals: { recognised: 0, approved: 0, unrecognised: 0, not_worked: 0, blocking: 0, decision: 0 },
   };
   const store = { scope: "2026-10", drafts: {}, set: vi.fn(), put: vi.fn(), keep: vi.fn(), undo: vi.fn(), redo: vi.fn() } as unknown as ReturnType<typeof useDrafts>;
-  const html = renderToStaticMarkup(<MonthGridView rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} consoleOrder />);
+  const html = renderToStaticMarkup(<MonthGridView tableRef={{ current: null }} rows={[row]} total={1} days={["2026-10-01"]} store={store} range={null} onRange={() => {}} act={() => {}} consoleOrder />);
   expect(html).toContain(t("attendance.monthConsole.grid.position"));
   expect(html).toContain(">Senior Staff · Crew Lead<");
   expect(html).not.toContain(t("attendance.monthConsole.grid.unit"));

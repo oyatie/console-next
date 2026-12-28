@@ -75,5 +75,12 @@ export function payslipYearSteps(items: readonly InboxDocSummary[], year: string
   return {
     earlier: newest(rows.filter(row => row.year < year)),
     later: later ? newest(rows.filter(row => row.year === later)) : null,
+    oldestYear: rows.map(row => row.year).sort()[0],
+    newestYear: rows.map(row => row.year).sort().at(-1),
   };
+}
+
+/** The payslip a move from one year to any other lands on: that year's newest, or the next one in the same direction. */
+export function payslipOfYear(items: readonly InboxDocSummary[], from: string, to: string): InboxDocSummary | null {
+  return to < from ? payslipYearSteps(items, String(Number(to) + 1)).earlier : payslipYearSteps(items, String(Number(to) - 1)).later;
 }

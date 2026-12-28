@@ -80,3 +80,16 @@ test("query filters modules and quick actions, hides recents, and respects canOp
   accessActions[0]!.onAction();
   expect(view.navigate).toHaveBeenCalledWith({ href: "/access/check" });
 });
+
+test("the schedules are found by what people call them, and only where attendance is open", () => {
+  const found = (canOpen?: (to: string) => boolean) => {
+    renderToStaticMarkup(<JumpPalette onClose={() => {}} canOpen={canOpen} />);
+    return view.sections.find(section => section.id === "modules")!.items.map(item => item.detail);
+  };
+  for (const word of t("shellRoutes.jump.words.schedule").split(" ")) {
+    view.query = word;
+    expect(found(), word).toEqual(["/attendance", "/attendance?tab=schedule"]);
+  }
+  expect(found(to => to === "/attendance")).toHaveLength(2);
+  expect(found(() => false)).toEqual([]);
+});

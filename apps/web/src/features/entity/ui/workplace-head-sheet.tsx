@@ -21,8 +21,8 @@ import css from "../../../reference/org/ui/structure.module.css";
 
 const LIVE: ("ACTIVE" | "ON_LEAVE")[] = ["ACTIVE", "ON_LEAVE"];
 
-/** Appoint or clear a workplace's head (`PUT /api/v1/workplaces/{workplaceId}/head`). */
-export function WorkplaceHeadSheet({ w, onClose }: { w: Workplace; onClose: () => void }) {
+/** Appoint or clear a workplace's head (`PUT /api/v1/workplaces/{workplaceId}/head`). In setup the server dates it, as a department's. */
+export function WorkplaceHeadSheet({ w, setup, onClose }: { w: Workplace; setup: boolean; onClose: () => void }) {
   const [opened] = useState(w);
   const [head, setHead] = useState<string | null>(opened.head?.employee_id ?? null);
   const [query, setQuery] = useState("");
@@ -75,7 +75,7 @@ export function WorkplaceHeadSheet({ w, onClose }: { w: Workplace; onClose: () =
       onClose={onClose}
       blocked={same ? { reason: t("orgChange.edit.nothing") } : undefined}
       consequence={
-        head ? t("workplace.head.effective", { date: fmtDate(todayKst()) }) : undefined
+        head && !setup ? t("workplace.head.effective", { date: fmtDate(todayKst()) }) : undefined
       }
       onSubmit={() => {
         if (!same) save.mutate(undefined);

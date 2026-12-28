@@ -31,6 +31,9 @@ responses:
               - $ref: '#/components/schemas/OpsRecoveryState'
             recovery_available:
               type: boolean
+            holder_name:
+              type: string
+              description: Whom the code of the running request, or of the next one, is for. Absent when nobody ever registered a passkey.
             ops_has_passkey:
               type: boolean
             ops_enrolled:

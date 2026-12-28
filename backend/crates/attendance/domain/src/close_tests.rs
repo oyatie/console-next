@@ -48,7 +48,10 @@ type Case = (
 
 #[test]
 fn the_month_state_table() {
-    let closed = |lock_id| MonthState::Closed { lock_id };
+    let closed = |lock_id| MonthState::Closed {
+        lock_id,
+        no_period_lock: false,
+    };
     let reopened = MonthState::Reopened {
         lock_id: L1,
         relock_at: Some(AT),
@@ -199,12 +202,18 @@ fn strictest_is_closed_anywhere_then_reopened_then_open() {
     let closes = [branch(B1)];
     assert_eq!(
         strictest(SEP, &[Some(B2), Some(B1)], &closes, &[]),
-        MonthState::Closed { lock_id: None }
+        MonthState::Closed {
+            lock_id: None,
+            no_period_lock: false
+        }
     );
     assert_eq!(strictest(SEP, &[Some(B2)], &closes, &[]), MonthState::Open);
     assert_eq!(
         strictest(SEP, &[], &[org()], &[sep(true)]),
-        MonthState::Closed { lock_id: Some(L1) },
+        MonthState::Closed {
+            lock_id: Some(L1),
+            no_period_lock: false
+        },
         "no branch: only the org close reaches it"
     );
     assert_eq!(strictest(SEP, &[], &closes, &[]), MonthState::Open);
@@ -219,7 +228,11 @@ fn only_closed_refuses_writes() {
     assert_eq!(
         [
             MonthState::Open.as_str(),
-            MonthState::Closed { lock_id: None }.as_str(),
+            MonthState::Closed {
+                lock_id: None,
+                no_period_lock: false
+            }
+            .as_str(),
             MonthState::Reopened {
                 lock_id: L1,
                 relock_at: None
@@ -230,7 +243,13 @@ fn only_closed_refuses_writes() {
         "the metric label of each state"
     );
     assert!(MonthState::Open.takes_writes());
-    assert!(!MonthState::Closed { lock_id: None }.takes_writes());
+    assert!(
+        !MonthState::Closed {
+            lock_id: None,
+            no_period_lock: false
+        }
+        .takes_writes()
+    );
     assert!(
         MonthState::Reopened {
             lock_id: L1,

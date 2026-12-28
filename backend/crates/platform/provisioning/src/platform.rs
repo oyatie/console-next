@@ -51,6 +51,8 @@ pub struct OrganizationSummary {
     pub removal_refusal: Option<String>,
     pub erase_notice: Option<String>,
     pub erase_notice_since: Option<OffsetDateTime>,
+    pub audit_rows_late_days: Option<i32>,
+    pub audit_rows_days_left: Option<i32>,
     pub lifecycle: String,
     pub code_issued_count: i64,
     pub passkey_registered_count: i64,

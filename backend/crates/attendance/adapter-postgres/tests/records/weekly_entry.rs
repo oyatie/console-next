@@ -254,9 +254,9 @@ async fn time_found_not_worked_before_a_close_gives_its_first_week_again(owner: 
     assert_eq!(superseded(&w).await, [false]);
 
     let proof = NonWorkEvidence {
-        reason_code: "PERSONAL_PRESENCE".into(),
-        evidence_ref: "Gate log 12".into(),
-        written_notice_on: LAST_OF_AUGUST,
+        reason_code: Some("PERSONAL_PRESENCE".into()),
+        evidence_ref: Some("Gate log 12".into()),
+        written_notice_on: Some(LAST_OF_AUGUST),
         entry_id: entry(&w, LAST_OF_AUGUST).await,
     };
     decide(OvertimeAction::NotWork, Some(proof), None).await;

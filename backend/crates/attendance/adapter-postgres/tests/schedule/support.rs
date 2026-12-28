@@ -19,6 +19,11 @@ use sqlx::{PgPool, Postgres, Transaction};
 use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
+#[path = "data.rs"]
+mod data;
+#[allow(unused_imports)] // each test program uses some of them
+pub use data::{add_people, name_everybody, rows};
+
 pub struct World {
     pub owner: PgPool,
     pub store: PgAttendanceStore,
@@ -157,6 +162,10 @@ pub async fn world(owner: PgPool) -> World {
              VALUES ('{org}', '{id}', '{entity}', '{w}', '2020-01-02', 'HIRE', '{admin}', gen_random_uuid());"
         ));
     }
+    // It worked here before a start was kept, so every day of its people counts.
+    sql.push_str(&format!(
+        "UPDATE tenant_phase SET phase = 'OPERATING' WHERE org_id = '{org}';"
+    ));
     seed(&owner, sql).await;
     let store = PgAttendanceStore::new(runtime_role_pool(&owner).await);
     World {
@@ -201,7 +210,9 @@ fn read_access(
                 Ok(caller.org_wide
                     || match target {
                         BoardReadTarget::Scope(_, id) => workplaces.contains(&id),
-                        BoardReadTarget::Department { .. } => false,
+                        BoardReadTarget::Department { .. }
+                        | BoardReadTarget::Position(..)
+                        | BoardReadTarget::PeriodLocks => false,
                         BoardReadTarget::Person {
                             workplace: Some(id),
                         } => workplaces.contains(&id),
@@ -317,11 +328,4 @@ pub fn refused(e: ScheduleStoreError) -> &'static str {
         ScheduleStoreError::Forbidden => "forbidden",
         other => panic!("unexpected {other:?}"),
     }
-}
-
-pub async fn rows(w: &World, table: &str) -> i64 {
-    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
-        .fetch_one(&w.owner)
-        .await
-        .unwrap()
 }

@@ -46,6 +46,9 @@ export function PermissionGrid({
     releases,
   });
   const filtering = Boolean(query.trim()) || grantedOnly;
+  // Leave has a line of its own; until it can be granted, the group must not promise it.
+  const groupText = (id: DomainGroupId) =>
+    id === "attendance_leave" && !sellableDomains.some((d) => d.domain === "leave") ? domainText("attendance") : t(`accessGrants.grid.group.${id}`);
   const allCollapsed = groups.length > 0 && groups.every((g) => collapsed.has(g.id));
 
   const toggleGroup = (id: DomainGroupId) => {
@@ -157,7 +160,7 @@ export function PermissionGrid({
                   onClick={() => toggleGroup(g.id)}
                 >
                   {isCollapsed ? <ChevronRight size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
-                  <strong>{t(`accessGrants.grid.group.${g.id}`)}</strong>
+                  <strong>{groupText(g.id)}</strong>
                   <bdi className={`muted num ${s.gridGroupCount}`}>{t("accessGrants.grid.groupCount", { granted: groupGranted, total: g.domains.length })}</bdi>
                 </Button>
               ),

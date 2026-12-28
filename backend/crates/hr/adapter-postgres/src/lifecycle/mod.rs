@@ -16,6 +16,7 @@ mod apply_due;
 mod audit;
 mod bulk;
 mod cancel;
+mod company_names;
 mod events;
 pub mod normalize;
 pub mod requests;

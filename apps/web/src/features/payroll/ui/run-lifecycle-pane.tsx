@@ -94,8 +94,9 @@ export function RunLifecyclePane({
   const tick = (label: string, ids: readonly string[]) => setTicks({ at: kinds.some(kind => kind.selected.length) ? ticks.at : shown,
     about: Object.fromEntries(kinds.flatMap(kind => kind.rows.flatMap(exc => ((kind.label === label ? ids : kind.selected).includes(exc.id) ? [[exc.id, about(exc)]]
       : kind.changed.includes(exc) ? [[exc.id, ticks.about[exc.id]!]] : [])))) });
-  // Rows move when one leaves the list, and when a form above them that answers several appears, grows or goes away.
-  const forms = kinds.map(kind => `${kind.label}:${kind.selected.length > 0}:${kind.changed.length}`);
+  // Rows move when one leaves the list, and when a card above them that answers several appears, grows or goes away. One that
+  // offers last year's reasons takes another form with the first tick.
+  const forms = kinds.map(kind => `${kind.label}:${kind.again && kind.selected.length > 0}:${kind.changed.length}`);
   const still = useSettled(exceptions.data && `${questions.gone}:${forms.join()}:${ticks.at}`);
   const moving = !settled || !still;
 

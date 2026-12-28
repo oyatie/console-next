@@ -28,7 +28,7 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
       cell: (o) => (
         <div className={s.cellGroup}>
           <strong title={o.name}>{o.name}</strong>
-          {o.group_name ? <bdi className="muted t-xs">{o.group_name}</bdi> : null}
+          {o.group_name ? <bdi className="muted t-xs" title={o.group_name}>{o.group_name}</bdi> : null}
         </div>
       ),
     },
@@ -46,7 +46,8 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
                 ? t("tenants.erase.reconfirm")
                 : t("tenants.erase.overdue", { days: daysBetween(todayKst(new Date(o.erase_notice_since!)), todayKst()) })}
             </strong>
-          ) : o.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={o.lifecycle} /> : null}
+          ) : o.audit_rows_late_days ? <strong className="t-danger">{t("tenants.auditRows.late")}</strong>
+          : o.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={o.lifecycle} /> : null}
         </div>
       ),
     },

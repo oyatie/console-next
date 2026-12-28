@@ -138,12 +138,15 @@ for (const view of VIEWS) test(`org ${view}: one toolbar carries the date, the f
   await find(page).press("Escape");
   await expect(find(page)).toHaveValue("");
 
-  // `/` from the view goes to the one find field.
-  if (view === "chart") await box(page, workplace.id).focus();
-  else if (view === "outline") await outlineRow(page, workplace.name).focus();
-  else await grid(page).locator(`[data-row-id="${workplace.id}"]`).getByRole("checkbox").focus();
+  const place = view === "chart" ? box(page, workplace.id) : view === "outline" ? outlineRow(page, workplace.name)
+    : grid(page).locator(`[data-row-id="${workplace.id}"]`).getByRole("checkbox");
+  await place.focus();
+  // `/` opens the search it is drawn on, from the list too; Escape gives the cursor back.
   await page.keyboard.press("/");
-  await expect(find(page)).toBeFocused();
+  await expect(page.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  // The list gives it back to the row, not to the box in it.
+  await expect(view === "list" ? grid(page).locator(`[data-row-id="${workplace.id}"]:focus-within`) : place.and(page.locator(":focus"))).toHaveCount(1);
 
   // + 추가 with nothing selected opens the inline editor under the first workplace: no dialog.
   await bar.getByRole("button", { name: t("structure.tools.addDept"), exact: true }).click();

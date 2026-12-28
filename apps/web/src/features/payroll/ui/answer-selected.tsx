@@ -31,21 +31,25 @@ export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, 
     <Card label={label}>
       <div className={s.sectionStack}>
         <Check checked={count === open.length} onChange={on => onSelect(on ? open : [])}>{label}</Check>
-        {onKeep && keep > 0 && !count && <div className={s.headActions}>
-          <Button size="sm" variant="primary" disabled={pending} onClick={onKeep}>{t("payrollRun.exceptions.keepReasons", { count: keep })}</Button>
-        </div>}
         {changed.length > 0 && <div role="status">{t("payrollRun.exceptions.changedSelected", { names: changed.join(", ") })}</div>}
-        {own ? <div className={s.headActions}>{own}</div> : count > 0 && (uninsured ? <div className={s.headActions}><UninsuredAnswer count={count} blocked={pending} onAnswer={why => onAnswer("CONFIRM", why)} /></div> : (
+        {/* Drawn before anybody is ticked, or the questions under this card would move away from the next press. */}
+        {own ? <div className={s.headActions}>{own}</div> : uninsured ? (
+          <div className={s.headActions}>
+            {onKeep && keep > 0 && !count
+              ? <Button size="sm" variant="primary" disabled={pending} onClick={onKeep}>{t("payrollRun.exceptions.keepReasons", { count: keep })}</Button>
+              : <UninsuredAnswer count={count} blocked={pending || !count} onAnswer={why => onAnswer("CONFIRM", why)} />}
+          </div>
+        ) : (
           <>
             <Field label={t("payrollRun.exceptions.reason")} required={null}>
               {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}
             </Field>
             <div className={s.headActions}>
-              <Button size="sm" variant="primary" disabled={pending} onClick={() => onAnswer("CONFIRM", reason.trim() || undefined)}>{t("payrollRun.exceptions.confirmSelected", { count })}</Button>
-              <Button size="sm" disabled={pending || !reason.trim()} onClick={() => onAnswer("HOLD", reason.trim())}>{t("payrollRun.exceptions.holdSelected", { count })}</Button>
+              <Button size="sm" variant="primary" disabled={pending || !count} onClick={() => onAnswer("CONFIRM", reason.trim() || undefined)}>{t("payrollRun.exceptions.confirmSelected", { count })}</Button>
+              <Button size="sm" disabled={pending || !count || !reason.trim()} onClick={() => onAnswer("HOLD", reason.trim())}>{t("payrollRun.exceptions.holdSelected", { count })}</Button>
             </div>
           </>
-        ))}
+        )}
       </div>
     </Card>
   );

@@ -88,6 +88,17 @@ POST /api/v1/leave/refusal-notices added the new required request property `trac
 # covers the new field. Remove when no supported released baseline declares the closed list.
 POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `field` response property for the response status `200`
 
+# Reviewed OpenAPI drift correction: the reason of a substitute assignment was declared as free text,
+# but the released server has only ever stored these five codes: the check on
+# attendance_substitutions.reason_kind (migration 0188) refused every other value with a server
+# error, which is now a validation error. One request that worked is refused now: a code with blanks
+# around it, which that server trimmed. Released web clients trim it themselves, and preset a value
+# that was never stored.
+# backend/app/tests/attendance_records/substitution_reasons.rs covers the five and another value.
+# Keep this exact line; other properties and endpoints remain errors. Remove when no supported
+# released baseline declares the property as free text.
+POST /api/v1/attendance/substitutions request property `reason_kind` was restricted to a list of enum values
+
 # Reviewed response change: a contract row leaves out the wage and its unit and says `pay_withheld`,
 # for a reader without the payroll right over the person, or `pay_undetermined` while none is set; until
 # now it handed them the amount. A page opened before the release prints "NaN" in that place until it is
@@ -101,3 +112,11 @@ POST /api/v1/employees/{id}/contracts the response property `pay_unit` became op
 POST /api/v1/employees/{id}/contracts the response property `pay_unit` became optional for the status `201`
 POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `200`
 POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `201`
+
+# Reviewed response change: days a pay run asks about can now carry 0 planned minutes: days before a company's
+# attendance began have no schedule. Until now such days were left out of the question and paid nothing without a word.
+# Released web clients print the number as hours ("0 h") and calculate nothing with it.
+# backend/crates/payroll/rest/tests/support/unrecorded_days_start.rs covers it. Keep these two exact lines together;
+# other properties and endpoints remain errors. Remove when no supported released baseline declares minimum 1.
+GET /api/v1/payroll/runs/{id}/exceptions the `items/items/detail/uncounted_days/items/scheduled_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+POST /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve the `detail/uncounted_days/items/scheduled_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`

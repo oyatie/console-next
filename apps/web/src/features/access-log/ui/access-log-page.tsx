@@ -5,6 +5,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { auditActor } from "../../../lib/audit-actor";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { readFailureText } from "../../../lib/refusal";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { codeText } from "../../../lib/labels";
@@ -27,10 +28,10 @@ import { ApiError, accessLogPages, type AccessLogEvent, type AccessLogFlag } fro
 import { AccessLogFilterSheet } from "./access-log-filter-sheet";
 
 const AccessLogReviewSheet = lazy(() =>
-  import("./access-log-review-sheet").then(m => ({ default: m.AccessLogReviewSheet })),
+  chunk(() => import("./access-log-review-sheet")).then(m => ({ default: m.AccessLogReviewSheet })),
 );
 const AccessLogInspector = lazy(() =>
-  import("./access-log-inspector").then(m => ({ default: m.AccessLogInspector })),
+  chunk(() => import("./access-log-inspector")).then(m => ({ default: m.AccessLogInspector })),
 );
 
 const route = getRouteApi("/app/audit/access-log");

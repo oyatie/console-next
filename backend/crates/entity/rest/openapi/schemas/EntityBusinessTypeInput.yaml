@@ -9,11 +9,11 @@ properties:
   sector:
     type: string
     maxLength: 100
-    description: Business type as printed
+    description: Business type as printed; blank only while the certificate is incomplete
   item:
     type: string
     maxLength: 200
-    description: Business item as printed
+    description: Business item as printed; blank only while the certificate is incomplete
   nts_code:
     type:
     - string

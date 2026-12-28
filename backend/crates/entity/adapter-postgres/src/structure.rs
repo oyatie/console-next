@@ -106,7 +106,12 @@ async fn build(
         for w in e
             .workplaces
             .iter()
-            .filter(|w| !w.current.as_ref().is_some_and(|c| c.before_first_record))
+            // Its opening may lie before the day it was first saved.
+            .filter(|w| {
+                !w.current.as_ref().is_some_and(|c| c.before_first_record)
+                    || w.placement_opens_on
+                        .is_some_and(|opened| opened <= point.as_of)
+            })
         {
             let site = represented
                 .get(&w.id)

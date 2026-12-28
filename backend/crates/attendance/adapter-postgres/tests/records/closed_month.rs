@@ -131,6 +131,7 @@ async fn an_approved_unlock_reopens_a_closed_month_until_it_relocks(owner: sqlx:
     // Closed: every write path refuses, and every read says so with the lock to unlock.
     let closed = MonthState::Closed {
         lock_id: Some(lock),
+        no_period_lock: false,
     };
     assert_eq!(state(&w).await, (closed, closed, closed, false));
     assert_eq!(
@@ -178,6 +179,7 @@ async fn an_approved_unlock_reopens_a_closed_month_until_it_relocks(owner: sqlx:
     let relocked = lock_september(&w).await;
     let closed = MonthState::Closed {
         lock_id: Some(relocked),
+        no_period_lock: false,
     };
     assert_eq!(state(&w).await, (closed, closed, closed, false));
     assert_eq!(
@@ -207,7 +209,8 @@ async fn an_unlock_window_that_has_passed_closes_the_month_without_the_scheduler
     assert_eq!(
         state(&w).await.0,
         MonthState::Closed {
-            lock_id: Some(lock)
+            lock_id: Some(lock),
+            no_period_lock: false
         },
         "the expired window is in force before the re-lock row exists"
     );
@@ -228,7 +231,13 @@ async fn a_branch_close_is_reopened_by_the_month_unlock_and_without_a_lock_has_n
     let w = scheduled(owner).await;
     sqlx::query("INSERT INTO attendance_month_closes (org_id, month, branch_id, checks, attested_by) VALUES ($1, '2026-09-01', $2, '{}', $3)")
         .bind(w.org).bind(w.branches[0]).bind(w.admin).execute(&w.owner).await.unwrap();
-    assert_eq!(state(&w).await.0, MonthState::Closed { lock_id: None });
+    assert_eq!(
+        state(&w).await.0,
+        MonthState::Closed {
+            lock_id: None,
+            no_period_lock: true
+        }
+    );
     let (pattern, _) = w
         .store
         .create_pattern(&w.hr(), &key(), office("야간"))

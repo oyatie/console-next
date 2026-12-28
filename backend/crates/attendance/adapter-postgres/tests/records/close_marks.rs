@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A month closes only when the grid holds no blocking mark in the close's scope, and the refusal names them.
 
-use console_attendance_adapter_postgres::AttendanceStoreError;
-use console_attendance_application::CloseMonth;
+use console_attendance_adapter_postgres::{AttendanceStoreError, BoardQuery, GridQuery};
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
+use console_attendance_application::{CloseCheckRead, CloseMonth};
 use console_attendance_domain::records::Mark;
 use sqlx::PgPool;
-use time::OffsetDateTime;
 use time::macros::date;
+use time::{Duration, OffsetDateTime};
 
 use super::declared::{allow, day};
 use super::declared_holds::payroll_holds_of;
+use super::open_shift::approve_night;
+use super::own_month::record;
 use super::save::{cell, save, scheduled};
-use super::support::{World, future, key, rows, world};
+use super::support::{TestReads, World, future, key, rows, seed, today, world};
 
-pub(super) fn marks(
-    checks: &[console_attendance_application::CloseCheckRead],
-) -> Vec<(Option<Mark>, bool, Option<String>)> {
+pub(super) fn marks(checks: &[CloseCheckRead]) -> Vec<(Option<Mark>, bool, Option<String>)> {
     checks
         .iter()
         .filter(|c| c.key == "blocking_marks")
@@ -219,4 +219,85 @@ async fn a_typed_day_without_a_schedule_lets_the_month_close_and_its_overtime_be
     assert_eq!(marks(&preflight.checks), [(None, true, Some("0".into()))]);
     let closed = w.store.close_month(&w.hr(), seoul).await.unwrap();
     assert_eq!(marks(&closed.checks), [(None, true, Some("0".into()))]);
+}
+
+/// Who is still at work is short of nothing on the sheet or the board, but their hours hold the close.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_clock_in_of_today_is_no_gap_yet_and_holds_the_close(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let (now, month) = (today(), today().to_string()[..7].to_owned());
+    // Planned until the end of tomorrow, so that they are at work whenever this runs.
+    approve_night(&w, now).await;
+    let entry = save(vec![cell(&w, 0, now, "0:01-")]);
+    let saved = w.store.save_entries(&w.hr(), &key(), entry).await;
+    saved.unwrap();
+
+    let query = BoardQuery {
+        date: Some(now),
+        ..Default::default()
+    };
+    let board = w.store.day_board(&w.hr(), query).await.unwrap();
+    assert_eq!((board.ledger.clocked_in, board.ledger.missing_out), (1, 0));
+    let query = GridQuery {
+        month: month.clone(),
+        limit: 100,
+        ..Default::default()
+    };
+    let grid = w.store.month_grid(&w.hr(), query).await.unwrap();
+    let mut rows = grid.rows.iter().filter(|r| r.employee_id == w.people[0]);
+    let cells = &rows.next().unwrap().cells;
+    let cell = cells.iter().find(|c| c.date == now).unwrap();
+    assert!(cell.entry_id.is_some() && cell.marks.is_empty());
+
+    let close = CloseMonth {
+        month,
+        branch_scope: None,
+        attest: true,
+    };
+    let checks = w.store.close_checks(&w.hr(), &close).await.unwrap().checks;
+    let still = checks.iter().find(|c| c.key == "still_working").unwrap();
+    assert_eq!((still.ok, still.note.as_deref()), (false, Some("1")));
+    let missing = marks(&checks)
+        .into_iter()
+        .filter(|(mark, ..)| *mark == Some(Mark::MissingOut));
+    assert_eq!(missing.count(), 0);
+}
+
+/// On the first of a month this is the last night of the month before, whose shift ends in the new one: no mark names
+/// it, and its hours would never be paid if the month closed without them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_night_shift_still_under_way_is_all_that_holds_the_month_it_began_in(owner: PgPool) {
+    let w = scheduled(owner).await;
+    let night = today() - Duration::days(1);
+    // Nobody else is employed yet, and the first record is the company's first day.
+    let alone = format!(
+        "UPDATE employees SET hire_on = '{}' WHERE id <> '{}'; \
+         UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = now(), go_live_by = '{}', \
+           go_live_preview_digest = repeat('a', 64)",
+        night + Duration::days(60),
+        w.people[0],
+        w.admin
+    );
+    seed(&w.owner, alone).await;
+    approve_night(&w, night).await;
+    record(&w, vec![cell(&w, 0, night, "22-")]).await;
+
+    let close = CloseMonth {
+        month: night.to_string()[..7].into(),
+        branch_scope: None,
+        attest: true,
+    };
+    let held = [("still_working".to_owned(), None, Some("1".to_owned()))];
+    let only = |checks: Vec<CloseCheckRead>| {
+        let open = checks.into_iter().filter(|c| !c.ok);
+        assert_eq!(
+            open.map(|c| (c.key, c.mark, c.note)).collect::<Vec<_>>(),
+            held
+        );
+    };
+    only(w.store.close_checks(&w.hr(), &close).await.unwrap().checks);
+    match w.store.close_month(&w.hr(), close).await {
+        Err(AttendanceStoreError::CloseBlocked(checks)) => only(checks),
+        other => panic!("{other:?}"),
+    }
 }
