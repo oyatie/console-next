@@ -1019,14 +1019,14 @@ test("CI gives state and web checks their full run budget after measured setup",
     "python3 scripts/pull_measured_evidence_test.py",
   ]);
   const gridTests = web.steps.find(s => s.name === "Grid table browser tests");
-  assert.ok(gridTests && gridTests.if === "matrix.shard == 'static'" && !gridTests["continue-on-error"]);
+  assert.ok(gridTests && gridTests.if === "${{ !cancelled() && matrix.shard == 'static' }}" && !gridTests["continue-on-error"]);
   assert.equal(gridTests["timeout-minutes"], 10);
   assert.equal(
     gridTests.run.trim(),
     "CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts grid-page-list.spec.ts grid-page-check.spec.ts",
   );
   const opsTests = web.steps.find(s => s.name === "Ops cockpit browser tests");
-  assert.ok(opsTests && opsTests.if === "matrix.shard == 'static'");
+  assert.ok(opsTests && opsTests.if === "${{ !cancelled() && matrix.shard == 'static' }}");
   assert.equal(opsTests["timeout-minutes"], 5);
   // What needs no unit test runs apart from them; both together are `npm run check`.
   assert.equal(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).scripts.check, "npm run check:static && npm test");

@@ -13,7 +13,7 @@ const backendJobs = ["backend", "backend-gates", "backend-tests", "backend-relea
 
 test("spreadsheet paste starts its own server, apart from the unit tests", () => {
   const steps = ci.jobs.web.steps, step = steps.find(s => s.run?.includes("grid-table-paste.spec.ts"));
-  assert.ok(step && step.if === "matrix.shard == 'static'" && !step["continue-on-error"]);
+  assert.ok(step && step.if === "${{ !cancelled() && matrix.shard == 'static' }}" && !step["continue-on-error"]);
   assert.equal(steps.find(s => s.run === "npm test").if, "matrix.shard != 'static'");
   const port = Number(step.run.match(/CONSOLE_WEB_PORT=(\d+)/)?.[1]);
   assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
