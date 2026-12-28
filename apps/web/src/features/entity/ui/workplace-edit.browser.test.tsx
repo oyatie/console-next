@@ -6,6 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
+import { INSURANCE_STATUS, INSURER, label } from "../../../lib/labels";
 import { INFO_LABEL } from "../present";
 
 let server: ViteDevServer;
@@ -72,7 +73,7 @@ beforeAll(async () => {
           export const isStale = () => false;
           export const fieldIssues = () => [];
           export const codesQuery = () => read('/api/v1/branches', async () => ({ items: [] }));
-          export const reviseInsurance = async () => { window.insuranceWrites = (window.insuranceWrites ?? 0) + 1; return {}; };
+          export const reviseInsurance = async (_key, _id, body) => { window.insuranceWrites = (window.insuranceWrites ?? 0) + 1; window.savedInsurance = body; return {}; };
           export const reviseWorkplace = async (_key, workplaceId, body) => {
             window.savedBody = { workplaceId, body };
             return {};
@@ -87,7 +88,7 @@ beforeAll(async () => {
           import '/apps/web/src/app.css';
           await loadCatalog('ko');
           const mode = new URLSearchParams(location.search).get('mode') ?? 'first';
-          const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' || mode === 'draft' ? 'name' : 'openedOn';
+          const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' || mode === 'draft' ? 'name' : mode === 'insurance' ? 'insurance' : 'openedOn';
           const current = {
             version: 2,
             effective_from: '2026-01-01',
@@ -105,7 +106,10 @@ beforeAll(async () => {
             registration_id: null,
             not_registered_reason: null,
             is_abstract: false,
-            insurance: [],
+            insurance: mode !== 'insurance' ? [] : ['NPS', 'EI', 'IACI'].map((insurer) => ({
+              insurer, version: 1, effective_from: '2026-01-01', before_first_record: false, status: insurer === 'IACI' ? 'ENDED' : 'ESTABLISHED',
+              mgmt_no: { value: '12345678901', display: '12345678901' }, established_on: '2020-03-02', unit_mode: 'PART_OF', main_workplace_id: 'wp-0',
+            })),
             opened_on_basis: mode === 'unentered' ? 'NOT_ENTERED' : 'ENTERED',
             current,
             scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
@@ -302,4 +306,32 @@ test("a change dated on a scheduled one builds on it and names the newest versio
     workplaceId: "wp-1",
     body: expect.objectContaining({ name: "Seoul HQ", phone: "+8225550178", effective_from: "2026-04-01", expected_version: 3 }),
   });
+});
+
+// The server keeps what a row leaves out, and an insurer nobody touched (here one that ended) no longer holds the save back.
+test("a corrected insurance number sends that insurer's row alone", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=insurance&setup=0`);
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
+  await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
+  await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.INSURANCE_NUMBER"), { exact: true }).click();
+  expect(await saveButton.getAttribute("aria-disabled")).toBe("true");
+  const row = (insurer: string) => dialog.getByRole("group", { name: label(INSURER, insurer), exact: true });
+  await row("EI").getByRole("textbox", { name: new RegExp(`^${t("workplace.field.mgmtNo")}`) }).fill("12345678909");
+  await saveButton.click();
+  await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
+  expect(await page.evaluate(() => (window as unknown as { savedInsurance?: unknown }).savedInsurance)).toEqual({
+    effective_from: "2026-04-01", reason_code: "INSURANCE_NUMBER", expected_version: 1,
+    insurers: [{ insurer: "EI", status: "ESTABLISHED", mgmt_no: "12345678909", established_on: "2020-03-02" }],
+  });
+});
+
+test("an insurance that ended starts again without the number and date of the one that ended", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=insurance&setup=0`);
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  const row = dialog.getByRole("group", { name: label(INSURER, "IACI"), exact: true });
+  await row.getByText(label(INSURANCE_STATUS, "ESTABLISHED"), { exact: true }).click();
+  expect(await row.getByRole("textbox").evaluateAll((all) => all.map((x) => (x as HTMLInputElement).value))).toEqual(["", ""]);
 });

@@ -122,6 +122,23 @@ export const insurers = (d: Pick<WorkplaceDraft, "insurance" | "rows">): Insurer
         ...rowCode(r),
       }));
 
+/** An edit's row as the server takes it: what a row leaves out stays on record, so only what the form asks is named. */
+export const insurerChange = (r: InsuranceRow): InsurerInput => ({
+  insurer: r.insurer,
+  status: r.status ?? undefined,
+  ...(r.status === "ESTABLISHED" ? { mgmt_no: r.mgmtNo, established_on: r.establishedOn } : {}),
+  ...rowCode(r),
+});
+
+/** The rows an edit changed. "All established, numbers later" leaves alone an insurer that has its number. */
+export const changedRows = (before: readonly InsuranceRow[], d: Pick<WorkplaceDraft, "insurance" | "rows">): InsuranceRow[] =>
+  rowsFor(d).filter((r, i) => {
+    const was = before[i];
+    if (!was) return true;
+    if (d.insurance === "ALL_ESTABLISHED_NUMBERS_LATER" && was.status === "ESTABLISHED") return false;
+    return JSON.stringify(insurerChange(r)) !== JSON.stringify(insurerChange(was));
+  });
+
 const rowCode = (r: InsuranceRow): Partial<InsurerInput> => (r.code && r.insurer === "NHIS" ? { nhis_branch_office_code: r.code.code } : {});
 
 /**

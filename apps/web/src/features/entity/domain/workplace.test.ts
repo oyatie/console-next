@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { emptyWorkplace, INSURANCE_CHOICES, insurers, planWorkplace, rowsFor, workplaceProblems, type WorkplaceDraft } from "./workplace";
+import { changedRows, emptyWorkplace, INSURANCE_CHOICES, insurerChange, insurers, planWorkplace, rowsFor, workplaceProblems, type InsuranceRow, type WorkplaceDraft } from "./workplace";
 
 const base = (over: Partial<WorkplaceDraft> = {}): WorkplaceDraft => ({
   ...emptyWorkplace(),
@@ -149,4 +149,18 @@ test("a typed address names its district (Hangul or romanized) or is refused in 
   expect(workplaceProblems(typed("Busan Noksan-ro 100"), facts)).toEqual({ address: "district" });
   expect(workplaceProblems(typed("Busan Noksan-ro 100"), { ...facts, showRequired: false })).toEqual({ address: "district" });
   expect(workplaceProblems(typed("Busan Noksan-ro 100", { code: "2644010100", label: "Busan Gangseo-gu Noksan-dong", version: "1" }), facts)).toEqual({});
+});
+
+test("changedRows: an edit names the insurers it changed, and an established one is not set back to numbers later", () => {
+  const before = emptyWorkplace().rows.map((r) => (r.insurer === "NPS" ? { ...r, status: "ESTABLISHED" as const, mgmtNo: "12345678901", establishedOn: "2020-03-02" } : { ...r, status: "NOT_ESTABLISHED" as const }));
+  const sent = (rows: InsuranceRow[], insurance: WorkplaceDraft["insurance"] = "PER_INSURER") => changedRows(before, { insurance, rows }).map(insurerChange);
+  expect(sent(before)).toEqual([]);
+  const number = before.map((r) => (r.insurer === "NPS" ? { ...r, mgmtNo: "12345678909" } : r));
+  expect(sent(number)).toEqual([{ insurer: "NPS", status: "ESTABLISHED", mgmt_no: "12345678909", established_on: "2020-03-02" }]);
+  // A number typed and then left behind by another status is no change.
+  expect(sent(before.map((r) => (r.insurer === "EI" ? { ...r, mgmtNo: "12345678909" } : r)))).toEqual([]);
+  expect(sent(before, "ALL_ESTABLISHED_NUMBERS_LATER").map((r) => r.insurer)).toEqual(["NHIS", "EI", "IACI"]);
+  // Every choice of the edit names the status, so the server never keeps the old one beside a new number.
+  expect(sent(number, "ALL_ESTABLISHED_NOW").every((r) => r.status === "ESTABLISHED")).toBe(true);
+  expect(sent(before, "NONE_YET")).toEqual([{ insurer: "NPS", status: "NOT_ESTABLISHED" }]);
 });

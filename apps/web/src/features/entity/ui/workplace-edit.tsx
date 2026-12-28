@@ -17,7 +17,7 @@ import { toAddr, toKr } from "../domain/record-values";
 import { InfoField, type InfoDraft, type InfoKey } from "./workplace-edit-fields";
 import { INFO_LABEL } from "../present";
 import { PathNote } from "../../../ui/record-actions/record-actions";
-import { emptyWorkplace, insuranceProblems, insurers, type WorkplaceDraft } from "../domain/workplace";
+import { changedRows, emptyWorkplace, insuranceProblems, insurerChange, type InsuranceRow, type WorkplaceDraft } from "../domain/workplace";
 import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
 
@@ -64,16 +64,19 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const asEntered = firstEntry || (props.setup && field !== "insurance");
   // Once recorded, the opening date is when the place opened: a different one is a correction, never a change.
   const openedFixed = Boolean(base?.opened_on && d.openedOn !== base.opened_on);
-  const before = w.insurance.map((r) => ({ insurer: r.insurer, status: r.status === "ENDED" ? null : r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
-  const [ins, setIns] = useState<Pick<WorkplaceDraft, "insurance" | "rows">>(() => ({ insurance: "PER_INSURER", rows: before.length ? before : emptyWorkplace().rows }));
+  // An insurance that ended starts again from blank: its number and date belong to the one that ended.
+  const recorded = w.insurance.map((r): InsuranceRow => (r.status === "ENDED" ? { insurer: r.insurer, status: null, mgmtNo: "", establishedOn: "" } : { insurer: r.insurer, status: r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
+  const before = recorded.length ? recorded : emptyWorkplace().rows;
+  const [ins, setIns] = useState<Pick<WorkplaceDraft, "insurance" | "rows">>({ insurance: "PER_INSURER", rows: before });
   const [from, setFrom] = useState("");
   const [reason, setReason] = useState<string | null>(null);
-  const problems = insuranceProblems(ins, true);
+  const changed = changedRows(before, ins);
+  const problems = insuranceProblems({ ...ins, rows: changed }, true);
   const contact = Boolean(base && info && JSON.stringify({ ...info, mail_address: info.mail_address ?? null }) !== JSON.stringify({ ...base, mail_address: base.mail_address ?? null }));
   // The insurance revision is a requested path: where the server does not serve it, the numbers are not offered as
   // an edit (they would not be recorded), and the other fields still save on their own.
   const [insuranceUnserved, setInsuranceUnserved] = useState(false);
-  const insured = field === "insurance" && !insuranceUnserved && JSON.stringify(ins.rows) !== JSON.stringify(before);
+  const insured = field === "insurance" && !insuranceUnserved && changed.length > 0;
   const save = useCommand({
     run: async (_: undefined, key: string) => {
       const dated = {
@@ -84,7 +87,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
       };
       // Insurance first: when it cannot be recorded, nothing else is half-saved.
       if (insured)
-        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: Math.max(0, ...w.insurance.map((r) => r.version)), insurers: insurers(ins) }).catch((x: unknown) => {
+        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: Math.max(0, ...w.insurance.map((r) => r.version)), insurers: changed.map(insurerChange) }).catch((x: unknown) => {
           if (unserved(x)) setInsuranceUnserved(true);
           throw x;
         });
