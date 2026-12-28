@@ -52,14 +52,14 @@ const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'nam
 const current = {
   version: 2,
   effective_from: '2026-01-01',
-  name: '본사',
+  name: 'Head Office',
   opened_on: mode === 'first' || mode === 'draft' ? null : mode === 'unentered' ? '2026-01-01' : '2020-01-01',
   status: 'CONTINUING',
   is_construction_site: false,
-  representative_name: '대표자 가',
+  representative_name: 'Representative A',
   mobile: { value: '+821012340000', display: '010-1234-0000' },
   email: 'place@example.com',
-  address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '서울특별시 종로구 세종대로 209' },
+  address: mode === 'draft' ? null : { source: 'MANUAL_UNVERIFIED', road_addr_part1: '209 Sejong-daero, Seoul' },
 };
 const insured = (insurer) => ({
   insurer, version: 1, effective_from: '2026-01-01', before_first_record: false, status: insurer === 'IACI' ? 'ENDED' : 'ESTABLISHED',

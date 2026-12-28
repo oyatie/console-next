@@ -100,7 +100,7 @@ test("workplace first entry saves openedOn without asking effective date or reas
   expect(saved).toEqual({
     workplaceId: "wp-1",
     body: expect.objectContaining({
-      name: "본사",
+      name: "Head Office",
       opened_on: "2020-03-02",
       effective_from: "2026-01-01",
       reason_code: "ENTRY_CORRECTION",
@@ -184,7 +184,7 @@ test("in setup a rename saves at once, as an entry correction of the record, wit
     body: expect.objectContaining({
       name: "Second Site", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 2,
       // The save replaces the whole workplace, so the contacts the read gave go back with the new name.
-      representative_name: "대표자 가", mobile: "+821012340000", email: "place@example.com",
+      representative_name: "Representative A", mobile: "+821012340000", email: "place@example.com",
     }),
   });
 });
