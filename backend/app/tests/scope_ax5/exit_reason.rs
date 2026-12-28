@@ -180,13 +180,16 @@ async fn a_reason_nobody_was_shown_is_not_replaced(pool: PgPool) {
     let acks = json!({ "privacy_notice_ack": true, "korean_labor_law_ack": true,
                        "payroll_cutoff_ack": true, "retirement_settlement_ack": true });
 
-    let other = json!({ "signoffs": &acks, "exit_reason_code": "PERSONAL" });
-    let (status, body) = head.call("POST", &confirm, Some(other)).await;
-    assert_eq!(
-        (status, body["error"]["code"].as_str()),
-        (StatusCode::CONFLICT, Some("exit_reason_reported")),
-        "{body}"
-    );
+    // Not the reported one either: whoever may not read it does not find it by trying.
+    for reason in ["PERSONAL", CODE] {
+        let named = json!({ "signoffs": &acks, "exit_reason_code": reason });
+        let (status, body) = head.call("POST", &confirm, Some(named)).await;
+        assert_eq!(
+            (status, body["error"]["code"].as_str()),
+            (StatusCode::CONFLICT, Some("exit_reason_reported")),
+            "{body}"
+        );
+    }
     let (status, body) = head
         .call("POST", &confirm, Some(json!({ "signoffs": acks })))
         .await;
@@ -194,5 +197,39 @@ async fn a_reason_nobody_was_shown_is_not_replaced(pool: PgPool) {
     assert_eq!(body["reason_withheld"], true);
     let kept = confirm.replace("/confirm", "");
     let (_, kept) = w.ops.call("GET", &kept, None).await;
+    assert_eq!(kept["exit_reason_code"], CODE);
+}
+
+/// Nobody has recorded a reason: whoever confirms is told so, shown reasons or not, and brings one.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_exit_reported_without_a_reason_asks_whoever_confirms(pool: PgPool) {
+    let lines = json!([{ "domain": "hr_basic", "levels": ["view"] }, { "domain": "exit", "levels": ["edit"] }]);
+    let mut w = world::world_with_lines(pool, lines).await;
+    let (a1, dept) = (w.a1.clone(), w.dept_x.clone());
+    let exit = json!({ "employee_id": a1, "effective_exit_date": support::today_kst(), "site_manager_note": NOTE });
+    let case = w.ok("POST", "/api/v1/hr/exit-cases", exit).await;
+    let uri = format!("/api/v1/hr/exit-cases/{}", case["id"].as_str().unwrap());
+    let confirm = format!("{uri}/confirm");
+    let head = w.holder("DEPARTMENT", Some(&dept)).await;
+
+    let (_, read) = head.call("GET", &uri, None).await;
+    assert!(read["exit_reason_code"].is_null(), "{read}");
+    assert_eq!(read["reason_withheld"], read["reason_missing"], "{read}");
+
+    let mut body = json!({ "signoffs": { "privacy_notice_ack": true, "korean_labor_law_ack": true,
+                           "payroll_cutoff_ack": true, "retirement_settlement_ack": true } });
+    let (status, refused) = head.call("POST", &confirm, Some(body.clone())).await;
+    assert_eq!(
+        (status, refused["error"]["code"].as_str()),
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Some("exit_reason_required")
+        ),
+        "{refused}"
+    );
+    body["exit_reason_code"] = json!(CODE);
+    let (status, confirmed) = head.call("POST", &confirm, Some(body)).await;
+    assert_eq!(status, StatusCode::OK, "{confirmed}");
+    let (_, kept) = w.ops.call("GET", &uri, None).await;
     assert_eq!(kept["exit_reason_code"], CODE);
 }

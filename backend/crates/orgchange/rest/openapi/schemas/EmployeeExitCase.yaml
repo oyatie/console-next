@@ -149,6 +149,10 @@ properties:
     description: Present and true when the reader has no part in the exit (keeps neither the person's HR record nor
       reports, confirms or settles exits). site_manager_note is then empty, exit_reason_code and closed_reason are omitted,
       dismissal_notice is null, and involuntary and notice_required read false whatever the reason is.
+  reason_missing:
+    type: boolean
+    description: Present and true with reason_withheld when nobody has recorded a reason yet, so an HR confirmation
+      has to bring one.
   settlement_package:
     $ref: '#/components/schemas/EmployeeExitSettlementPackage'
   exit_lifecycle_event_id:

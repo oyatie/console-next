@@ -162,6 +162,9 @@ pub struct EmployeeExitCaseResponse {
     /// flags derived from the reason read false. Omitted when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub reason_withheld: bool,
+    /// With `reason_withheld`: nobody has recorded a reason yet, so whoever confirms is asked for one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reason_missing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settlement_package: Option<EmployeeExitSettlementPackageResponse>,
     /// The TERMINATE lifecycle event HR confirmation recorded, and its state:

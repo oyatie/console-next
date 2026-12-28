@@ -32,6 +32,7 @@ pub(super) fn mask_for_reader(case: &mut EmployeeExitCaseResponse, principal: &P
         return;
     }
     case.site_manager_note.clear();
+    case.reason_missing = case.exit_reason_code.is_none();
     case.exit_reason_code = None;
     case.involuntary = false;
     case.notice_required = false;

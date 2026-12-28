@@ -2,7 +2,7 @@
 //! EXIT's apply-time checks run inside LIFE's transaction, including scheduled exits.
 use super::guards::{check_exit_guards, open_reason_may_apply, record_refusal};
 use super::notice::DismissalNotice;
-use crate::lifecycle::title_reason::validate_reason_code;
+use crate::lifecycle::title_reason::recorded_reason;
 use console_hr_application::lifecycle::hooks::{
     LifecycleApplyEvent, LifecycleApplyHooks, terminate_may_apply,
 };
@@ -41,7 +41,7 @@ impl LifecycleApplyHooks<PgConnection> for ExitLifecycleHooks {
                 .map_err(kernel);
         };
         let note: String = row.get("site_manager_note");
-        let class = validate_reason_code(
+        let class = recorded_reason(
             tx,
             event.org_id,
             ReasonDomain::ExitReason,

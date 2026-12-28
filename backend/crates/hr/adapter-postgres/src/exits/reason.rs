@@ -27,20 +27,17 @@ pub(super) async fn checked_exit_reason(
         .map(Some)
 }
 
-/// Whoever confirms without being shown the reported reason cannot replace it: they would not know that they do.
+/// Whoever confirms without being shown the reported reason names none: they would not know that they replace it,
+/// nor learn it by trying.
 ///
 /// # Errors
 /// 409 `exit_reason_reported`.
 pub(super) fn keeps_unread_reason(
     case: EmployeeExitCaseResponse,
-    supplied: Option<&str>,
     reader: &Principal,
 ) -> Result<(), HrError> {
-    let stored = case.exit_reason_code.clone();
-    if stored.is_none()
-        || stored.as_deref() == supplied.map(str::trim)
-        || !case.for_reader(reader).reason_withheld
-    {
+    let shown = case.for_reader(reader);
+    if !shown.reason_withheld || shown.reason_missing {
         return Ok(());
     }
     Err(crate::lifecycle::title_reason::coded(

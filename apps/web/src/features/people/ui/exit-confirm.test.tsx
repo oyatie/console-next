@@ -38,6 +38,11 @@ test("a reason the reader is not shown is named as reported and never asked for 
   expect(withheld).toContain(t("exit.reason.withheld"));
   expect(withheld).not.toContain("<i>asks</i>");
   expect(withheld).not.toContain(t("exit.error.exit_reason_required"));
+  // Withheld as well, but nobody reported one: whoever confirms has to say it.
+  const missing = show({ reason_withheld: true, reason_missing: true });
+  expect(missing).toContain("<i>asks</i>");
+  expect(missing).toContain(t("exit.error.exit_reason_required"));
+  expect(missing).not.toContain(t("exit.reason.withheld"));
   const open = show({});
   expect(open).toContain("<i>asks</i>");
   expect(open).toContain(t("exit.error.exit_reason_required"));

@@ -11,7 +11,7 @@ import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { confirmExit, eventsQuery, exitGuardsQuery } from "../api";
-import { blockingSchedules, EMPTY_NOTICE, noticeMissing, protectedLines, EXIT_ACKS, type NoticeDraft, type Effect } from "../domain/exits";
+import { blockingSchedules, EMPTY_NOTICE, noticeMissing, protectedLines, reasonUnread, EXIT_ACKS, type NoticeDraft, type Effect } from "../domain/exits";
 import { OpsExitNote } from "./ops-exit-note";
 import { CaseFacts } from "./exit-facts";
 import { CancelLink, StepFrame, type SheetSpec } from "./exit-foot";
@@ -48,8 +48,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
     setDraftState(next);
   };
   const { note, acks, reason, notice } = draft;
-  // Reported with a reason this reader is not shown: it stands, and nobody is asked for another one.
-  const unread = Boolean(c.reason_withheld);
+  const unread = reasonUnread(c);
   const selectedClass = useExitClass(reason);
   const involuntary = selectedClass?.involuntary ?? c.involuntary;
   const noticeRequired = selectedClass?.notice_required ?? c.notice_required;

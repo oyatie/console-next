@@ -112,5 +112,7 @@ export function noticeMissing(draft: NoticeDraft, lastWorkingDay: string): (keyo
   return (["reason_text", "served_on", "method", "evidence_ref"] as const).filter((key) =>
     !draft[key].trim() || (key === "served_on" && (!isDate(draft.served_on) || draft.served_on > addDays(lastWorkingDay, 1))));
 }
+/** A reason was reported and this reader is not shown it: it stands, and nobody asks them for another one. */
+export const reasonUnread = (c: Pick<Case, "reason_withheld" | "reason_missing">): boolean => Boolean(c.reason_withheld && !c.reason_missing);
 /** Dates and citations belong to the server; this view never calculates protected periods. */
 export const protectedLines = (c: Pick<Case, "protected_periods">): readonly ProtectedPeriod[] => c.protected_periods ?? [];
