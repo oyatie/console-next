@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { configure } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
@@ -13,6 +14,8 @@ import { PersonAccess } from "./person-access";
 const state = vi.hoisted(() => ({ me: "actor" as string | undefined,
   accounts: [] as { id: string; display_name: string; has_passkey: boolean; is_active: boolean; login_closed_at?: string; employee_id?: string; employee_name?: string; employee_number?: string }[],
   isOps: false,
+  formerJob: undefined as { company: string; last_day: string } | undefined,
+  command: undefined as { run: (id: string) => Promise<unknown>; invalidates?: readonly string[] } | undefined,
   opsUsageStatus: 200 as 200 | 403 | 503,
   opsUsageRows: [{ at: "2026-11-10T01:23:00Z", account_id: "a", method: "GET", path: "/api/v1/employees" }],
 }));
@@ -24,17 +27,18 @@ vi.mock("@tanstack/react-query", () => ({
       if (state.opsUsageStatus === 503) return { data: undefined, error: new ApiError(503, "service_unavailable", "unavailable"), isPending: false, isError: true, refetch: vi.fn() };
       return { data: state.opsUsageRows, error: null, isPending: false, isSuccess: true, isError: false, refetch: vi.fn() };
     }
-    return { data: { entries: [], items: [], phase: "SETUP", is_ops: state.isOps }, isPending: false };
+    return { data: { entries: [], items: [], phase: "SETUP", is_ops: state.isOps, former_job: state.formerJob }, isPending: false };
   },
 }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a> }));
 vi.mock("./use-access-context", () => ({ useAccessContext: () => ({ accounts: state.accounts, cat: { data: { domains: [] } }, roles: [], rolesLoaded: true, me: state.me, meQ: { isPending: false, data: true, error: null, refetch: vi.fn() } }) }));
+vi.mock("../../../lib/react/command", () => ({ useCommand: (command: typeof state.command) => { state.command = command; return { mutate: vi.fn(), isPending: false, error: null }; } }));
 vi.mock("./use-reasons", () => ({ useReasons: () => ({ codes: [] }) }));
 vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./grant-change", () => ({ GrantChange: () => null }));
 vi.mock("./grant-sheet", () => ({ GrantSheet: () => <div data-grant-sheet /> }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.me = "actor"; state.isOps = false; state.opsUsageStatus = 200; });
+beforeEach(() => { state.me = "actor"; state.isOps = false; state.formerJob = undefined; state.command = undefined; state.opsUsageStatus = 200; });
 
 test("an unknown account uses the generic card title without an empty name interpolation", () => {
   state.accounts = [];
@@ -97,4 +101,26 @@ test("the grant sheet waits for who I am before it opens", () => {
   state.accounts = [{ id: "a", display_name: "Account", has_passkey: true, is_active: true }];
   state.me = undefined;
   expect(renderToStaticMarkup(<PersonAccess accountId="a" grant onGrant={() => undefined} />)).not.toContain("data-grant-sheet");
+});
+
+test("somebody who left one job and works on in another: the page asks once about the roles from before", async () => {
+  state.accounts = [{ id: "a", display_name: "Account", has_passkey: true, is_active: true }];
+  const page = () => renderToStaticMarkup(<PersonAccess accountId="a" onGrant={() => undefined} />);
+  expect(page()).not.toContain(t("access.former.keep"));
+
+  state.formerJob = { company: "First Co", last_day: "2026-11-30" };
+  const asked = page();
+  expect(asked).toContain(t("access.former.check", { company: "First Co", date: fmtDate("2026-11-30") }));
+  expect(asked).toContain(t("access.former.keep"));
+
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (request: Request) => {
+    sent.push(`${request.method} ${new URL(request.url).pathname}`);
+    return Response.json({ account_id: "a", as_of: "2026-12-28T00:00:00Z" });
+  });
+  configure({ baseUrl: "https://console.test", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  await state.command!.run("a");
+  vi.unstubAllGlobals();
+  expect(sent).toEqual(["POST /api/v1/access/accounts/a/keep-roles"]);
+  expect(state.command!.invalidates).toContain("/api/v1/me/action-inbox");
 });

@@ -22,6 +22,7 @@ import { LEVELS } from "../domain/grid";
 import type { OrgNode } from "../domain/scope";
 import { domainText, levelText, periodText, scopeText, untilText } from "../present";
 import { AccessNavTabs } from "./access-head";
+import { FormerJob } from "./former-job";
 import { GrantChange, type ChangeMode } from "./grant-change";
 import { GrantSheet } from "./grant-sheet";
 import { EnforcementChip, PersonHead } from "./holder";
@@ -135,7 +136,10 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
           </div>
         ) : undefined
       }
-      notes={done && <Banner live="polite">{done}{operationId && <p><Link to="/requests/$id" params={{ id: operationId }}>{t("requestOutcome.open")}</Link></p>}</Banner>}
+      notes={<>
+        {done && <Banner live="polite">{done}{operationId && <p><Link to="/requests/$id" params={{ id: operationId }}>{t("requestOutcome.open")}</Link></p>}</Banner>}
+        {e?.former_job && <FormerJob accountId={accountId} job={e.former_job} onKept={(m) => (setDone(m), setOperationId(undefined))} />}
+      </>}
       sections={
         e ? (
           <Card

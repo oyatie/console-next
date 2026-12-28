@@ -65,6 +65,7 @@ properties:
     - grant_notice
     - account_security
     - ops_handover
+    - former_job_roles
     - account_binding_review
     - lost_phone
     - login_code_failed

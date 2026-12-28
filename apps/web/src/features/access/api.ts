@@ -143,6 +143,9 @@ export const removeRole = (r: AccessRole, reason: RoleReason) =>
         body: { expected_version: r.version, status: "RETIRED", ...reason },
       }));
 
+/** The roles somebody had before they left one of their jobs stay. */
+export const keepRoles = (accountId: string) =>
+  unwrap(api.POST("/api/v1/access/accounts/{accountId}/keep-roles", { params: { path: { accountId } } }));
 export const previewGrants = (b: Batch) =>
   unwrap(api.POST("/api/v1/access/grants/preview", { body: b as components["schemas"]["AccessGrantBatchRequest"] }));
 export type ApplyGrantsOutcome = components["schemas"]["ApplyGrantsOutcome"];

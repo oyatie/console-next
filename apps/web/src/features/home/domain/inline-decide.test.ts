@@ -182,6 +182,12 @@ test("a code used up by wrong birth dates opens the account that needs a new one
   expect(hasDistinctTaskLead(failed)).toBe(false);
 });
 
+test("roles from before a job ended open where they are kept or ended, named by the person", () => {
+  const asked = sample({ kind: "former_job_roles", title: "Cook One", site: "First Co", links: [{ kind: "account_access", id: "1" }] });
+  expect(worklistItemHref(asked)).toBe("/access/people/1");
+  expect(hasDistinctTaskLead(asked)).toBe(false);
+});
+
 test("a payroll run waiting for approval is opened from its row, not approved there", () => {
   const run = sample({ kind: "payroll", links: [{ kind: "pay_run", id: "run-1" }] });
   expect(inlineDecisionClass(run)).toBeNull();

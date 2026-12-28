@@ -17,6 +17,7 @@ mod dto;
 pub mod effective;
 pub mod employee_logins;
 mod error;
+pub mod former_job;
 mod grant_ops;
 mod grant_types;
 pub mod grants;

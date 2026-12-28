@@ -6650,6 +6650,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/access/accounts/{accountId}/keep-roles",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__access__accounts__accountId__keep-roles.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/access/catalog",
         operations: &[Operation {
             method: "get",

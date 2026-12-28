@@ -1,5 +1,6 @@
 export const enHome = {
   "home.inbox.privacyRequest": "Rights request",
+  "home.inbox.formerJobRoles": "Check roles after leaving a company",
   "home.inbox.lostPhone": "Lost phone reported",
   "home.inbox.loginCodeFailed": "Wrong date of birth, 3 times",
   "home.inbox.correction.decide": "Review correction request",

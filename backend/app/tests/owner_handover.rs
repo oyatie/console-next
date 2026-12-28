@@ -5,6 +5,8 @@
 
 #[path = "platform_second_operator_api/helpers.rs"]
 mod enrolment;
+#[path = "owner_handover/former_job.rs"]
+mod former_job;
 #[path = "authz_middleware_invariant/openapi_ops.rs"]
 mod openapi_ops;
 #[path = "owner_handover/recovered.rs"]

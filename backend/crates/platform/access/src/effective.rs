@@ -159,7 +159,10 @@ async fn effective_of(
 pub async fn account(s: &AccessService, p: Principal, account: Uuid) -> AccessResult<Value> {
     read_actor(s, &p).await?.require_access(Level::View)?;
     let out = with_org_conn::<_, _, AccessError>(&s.pool, p.org_id, move |tx| {
-        Box::pin(async move { effective_of(tx, p.org_id, account, false).await })
+        Box::pin(async move {
+            let read = effective_of(tx, p.org_id, account, false).await?;
+            crate::former_job::ask_tx(tx, &p, account, read).await
+        })
     })
     .await?;
     Ok(out)

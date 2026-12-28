@@ -1,0 +1,35 @@
+tags:
+- access
+operationId: keepAccountRoles
+summary: Keep the roles somebody had before they left one of their jobs
+description: >-
+  Somebody who leaves one job here and works on in another keeps every role. This records that they were looked at and
+  stay; a role that should end is revoked like any other. Needs access management edit over the whole tenant, or ops,
+  and never one's own account (`self_grant_forbidden`). Given twice, or without an open question, it changes nothing.
+security:
+- bearerAuth: []
+parameters:
+- name: accountId
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+responses:
+  '200':
+    description: The roles stay.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [account_id, as_of]
+          properties:
+            account_id:
+              $ref: '#/components/schemas/Uuid'
+            as_of:
+              $ref: '#/components/schemas/Timestamp'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'

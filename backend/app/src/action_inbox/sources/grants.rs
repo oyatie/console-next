@@ -118,6 +118,7 @@ pub(crate) async fn page(
         });
     }
     items.extend(super::ops_handover::item(pool, principal, &access, query.as_of).await?);
+    items.extend(super::former_job::items(pool, principal, query.as_of).await?);
     let total = items.len();
     let (items, has_more) = console_action_inbox_application::page_source_items(items, &query);
     Ok(ActionInboxSourcePage {

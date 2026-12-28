@@ -45,6 +45,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   grant_notice: "home.worklist.strip.grant",
   account_security: "home.worklist.strip.security",
   ops_handover: "account.opsSecurity.holders",
+  former_job_roles: "home.worklist.strip.grant",
   account_binding_review: "home.worklist.strip.binding",
   lost_phone: "home.worklist.strip.binding",
   login_code_failed: "home.worklist.strip.binding",

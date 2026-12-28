@@ -2,6 +2,7 @@
 import type { enHome } from "../en/home";
 export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.privacyRequest": "권리 요구",
+  "home.inbox.formerJobRoles": "퇴직한 법인의 권한 확인",
   "home.inbox.lostPhone": "휴대전화 분실 신고",
   "home.inbox.loginCodeFailed": "생년월일 3회 오류",
   "home.inbox.correction.decide": "정정 요청 검토",
