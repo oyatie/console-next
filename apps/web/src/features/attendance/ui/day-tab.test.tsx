@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => "2026-10-06",
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => <span data-href={to} className={className}>{children}</span>,
 }));
-vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueries: () => [], useQuery: (options: unknown) => { stateQuery(options); return ({
+vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useIsFetching: () => 0, useQueries: () => [], useQuery: (options: unknown) => { stateQuery(options); return ({
   isPending: state.load === "loading", isSuccess: state.load === "ready", error: state.load === "error" ? new Error("unavailable") : null,
   data: state.load === "ready" ? {
     date: "2026-10-06", judged: true, marks: { blocking: state.blocking, decision: 0 },

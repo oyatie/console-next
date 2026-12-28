@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, type ReactNode } from "react";
+import { lazy, type ReactNode } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { chunk } from "../../../lib/chunk-guard";
 import type { ScopeKind } from "../api";
-import { DayTab } from "./day-tab";
-import { MonthTab } from "./month-tab";
-import { IssuesTab } from "./issues-tab";
-import { CloseTab } from "./close-tab";
-import { OvertimeTab } from "./overtime-tab";
 import styles from "./records.module.css";
 
+// A tab is a script of its own: the route asks for the one in the address while this page is still on its way.
 const ScheduleConsoleView = lazy(() => chunk(import("./schedule-console-view")).then((m) => ({ default: m.ScheduleConsoleView })));
-const ImportConsoleView = lazy(() => chunk(import("./import-console-view")).then((m) => ({ default: m.ImportConsoleView })));
+const DayTab = lazy(() => chunk(import("./day-tab")).then((m) => ({ default: m.DayTab })));
+const MonthTab = lazy(() => chunk(import("./month-tab")).then((m) => ({ default: m.MonthTab })));
 const PersonCard = lazy(() => chunk(import("./person-card")).then((m) => ({ default: m.PersonCard })));
+const IssuesTab = lazy(() => chunk(import("./issues-tab")).then((m) => ({ default: m.IssuesTab })));
+const CloseTab = lazy(() => chunk(import("./close-tab")).then((m) => ({ default: m.CloseTab })));
+const OvertimeTab = lazy(() => chunk(import("./overtime-tab")).then((m) => ({ default: m.OvertimeTab })));
+const ImportConsoleView = lazy(() => chunk(import("./import-console-view")).then((m) => ({ default: m.ImportConsoleView })));
 const LeaveConsoleView = lazy(() => chunk(import("./leave-console-view")).then((m) => ({ default: m.LeaveConsoleView })));
 
 export type View = "calendar" | "types" | "crews" | "holidays" | "public";
@@ -23,11 +24,7 @@ const route = getRouteApi("/app/attendance");
 
 // Each URL-selected screen keeps its own lazy export and standing-text budget.
 export function AttendancePage() {
-  return (
-    <Suspense fallback={null}>
-      <ScheduleConsoleView />
-    </Suspense>
-  );
+  return <AttendanceLayout>{() => <ScheduleConsoleView />}</AttendanceLayout>;
 }
 
 export function MonthPage() {
@@ -55,24 +52,16 @@ export function OvertimePage() {
 }
 
 export function ImportPage() {
-  return (
-    <Suspense fallback={null}>
-      <ImportConsoleView />
-    </Suspense>
-  );
+  return <ImportConsoleView />;
 }
 
 export function LeavePage() {
-  return (
-    <Suspense fallback={null}>
-      <LeaveConsoleView />
-    </Suspense>
-  );
+  return <LeaveConsoleView />;
 }
 
 export function PersonPage() {
   const search = route.useSearch();
-  return <AttendanceLayout>{() => <Suspense fallback={null}><PersonCard id={search.person!} month={search.month} /></Suspense>}</AttendanceLayout>;
+  return <AttendanceLayout>{() => <PersonCard id={search.person!} month={search.month} />}</AttendanceLayout>;
 }
 
 function AttendanceLayout({ children }: { children: () => ReactNode }) {

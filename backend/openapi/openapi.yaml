@@ -6375,6 +6375,22 @@ paths:
           description: Refresh-token family revoked.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/logout-everywhere:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - auth
+      operationId: logoutEverywhere
+      summary: End every session of the caller
+      description: Ends every session of the caller on every device, this one too, and an open code for a further device.
+        The passkeys stay, so the caller signs in again with one.
+      security:
+      - bearerAuth: []
+      responses:
+        '204':
+          description: Every session has ended.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/v1/auth/otp/redeem:
     post:
       tags:
@@ -6657,7 +6673,8 @@ paths:
         own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This
         route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of
         the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's
-        passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+        passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost
+        device stays signed in. This is the only passkey-removal route.
       security:
       - bearerAuth: []
       parameters:
@@ -9797,7 +9814,7 @@ paths:
         required: false
         schema:
           type: string
-          enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+          enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
       responses:
         '200':
@@ -10650,7 +10667,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+          enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
       - name: layout
         in: query
@@ -10660,6 +10677,8 @@ paths:
           enum: [standard, register]
           default: standard
         description: >-
+          register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same
+          register for one workplace on any date; the web client no longer asks for it.
           register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as
           employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일
           (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일
@@ -29745,7 +29764,7 @@ paths:
       tags:
       - payroll
       operationId: listMyPayrollLines
-      summary: List the signed-in employee's own payroll draft-line readiness rows (Cedar employee_self_read; no tenant pay grant)
+      summary: List the time on the signed-in employee's own issued payslips, never a run before its payslip is issued (Cedar employee_self_read; no tenant pay grant)
       security:
       - bearerAuth: []
       parameters:
@@ -29766,7 +29785,7 @@ paths:
           minimum: 0
       responses:
         '200':
-          description: Page of the caller's own payroll draft-line rows, newest run period first.
+          description: Page of the caller's own payroll lines with an issued payslip, newest run period first.
           content:
             application/json:
               schema:
@@ -35161,6 +35180,7 @@ paths:
     get:
       operationId: readWorkerRegister
       tags: [HR]
+      description: One workplace's worker register on a date, by employee number; after is the last row's employee_id.
       parameters:
       - in: query
         name: workplace_id
@@ -79936,6 +79956,7 @@ components:
         as_of: { type: string, format: date }
         workplace_id: { type: string, format: uuid }
         workplace_name: { type: string }
+        departments: { type: array, items: { type: string }, description: The departments the caller's range ends at within this workplace; absent when it covers the whole workplace }
         headers: { type: array, items: { type: string } }
         total: { type: integer, format: int64 }
         next: { type: string, format: uuid, nullable: true }

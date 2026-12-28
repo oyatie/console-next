@@ -36,7 +36,7 @@ parameters:
   required: false
   schema:
     type: string
-    enum: [AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
+    enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
   description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
 responses:
   '200':

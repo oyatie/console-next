@@ -2,6 +2,8 @@ import { alternativeRouteAccess } from "./route-reads";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import type { AttendanceSearch } from "../features/attendance/ui/attendance-page";
 import { app, gridDays, screen, str } from "./app";
+import { firstPicture } from "./attendance-tabs";
+import { ahead } from "../lib/chunk-guard";
 
 const VIEWS = ["calendar", "types", "crews", "holidays", "public"] as const;
 const KINDS = ["LEGAL_ENTITY", "WORKPLACE", "DEPARTMENT", "CREW", "PERSON"] as const;
@@ -31,6 +33,8 @@ const attendance = createRoute({
     ...gridDays(s),
     unscheduled: s.unscheduled === true || s.unscheduled === "1" ? true : undefined,
   }),
+  // The tab's script comes beside the page's and not after it, and already when a tab is pointed at.
+  beforeLoad: ({ search }) => void ahead(() => firstPicture(search)),
   component: lazyRouteComponent(screen(() => import("./attendance-screen")), "AttendanceScreen"),
 });
 

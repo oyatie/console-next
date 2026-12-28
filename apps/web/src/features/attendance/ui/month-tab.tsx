@@ -16,7 +16,8 @@ import { cellFacts, cellKey, cellOn, dayState, draftState, fillSchedule, splitKe
 import { suggestFix } from "../domain/grammar";
 import { closed, pageState } from "../domain/month-state";
 import { adjustedText, dayPaneHead, fillText, monthText, refusalText, useDeclaredHours, type DayDockMode } from "../present";
-import { DayDock } from "./day-dock";
+import { DayDock, Frame, parts, SaveDock } from "./attendance-parts";
+import { Ahead, part } from "../../../lib/react/part";
 import { FirstSchedule } from "./first-schedule";
 import { BarLine, ClosedDaysLine } from "./month-bar";
 import { MonthConsoleView } from "./month-console-view";
@@ -24,10 +25,8 @@ import { extractOpenIssues, filterMonthRows, summarizeMonth, type MonthFilter, t
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
 import { OvertimePress } from "./overtime-press";
-import { SaveDock } from "./save-dock";
 import { useShownMonth } from "./use-shown-period";
 import type { AssignTarget } from "./assign-sheet";
-import { UndoBatchSheet } from "./undo-batch-sheet";
 import { useDrafts } from "./use-drafts";
 import { useOnline } from "../../../lib/react/use-online";
 import { queryView } from "../../../lib/react/query-view";
@@ -35,6 +34,8 @@ import { useAttendanceRights } from "./use-attendance-rights";
 import { useOvertimePress } from "./use-overtime-press";
 import { usePlanKinds } from "./use-plan-kinds";
 
+const UndoBatchSheet = part(() => import("./undo-batch-sheet").then((m) => m.UndoBatchSheet));
+const ahead = [...parts, UndoBatchSheet.ahead];
 const PersonScheduleSheet = lazy(() => chunk(import("./person-schedule-sheet")).then((m) => ({ default: m.PersonScheduleSheet })));
 const route = getRouteApi("/app/attendance");
 const CAP = 10_000;
@@ -254,10 +255,11 @@ export function MonthTab() {
   ) : null;
   const overlays = (
     <>
+      <Ahead of={ahead} />
       {narrow && saving && (
         <SaveDock drafts={store.drafts} rows={rows} kindOf={kindOf} month={shown} onClose={closeDock} onFocusCell={focusCell} onSaved={(r, keys) => (store.saved(keys), closeDock(), setReceipt(r))} />
       )}
-      {undo && receipt && <UndoBatchSheet batchId={receipt.batch_id} saved={receipt.saved} month={month} onClose={() => setUndo(false)} onDone={(m) => (setUndo(false), setReceipt(null), setNote(m))} />}
+      {undo && receipt && <UndoBatchSheet frame={<Frame variant="sheet" title={t("attendanceRecords.undo.title")} foot={t("attendanceRecords.undo.consequence", { count: receipt.saved, month: monthText(month) })} onClose={() => setUndo(false)} />} batchId={receipt.batch_id} saved={receipt.saved} month={month} onClose={() => setUndo(false)} onDone={(m) => (setUndo(false), setReceipt(null), setNote(m))} />}
       {assign && <Suspense fallback={null}><PersonScheduleSheet target={assign} onClose={() => setAssign(null)} onAssigned={(message) => (setAssign(null), setNote(message))} /></Suspense>}
     </>
   );

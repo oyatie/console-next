@@ -3042,6 +3042,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/logout-everywhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End every session of the caller
+         * @description Ends every session of the caller on every device, this one too, and an open code for a further device. The passkeys stay, so the caller signs in again with one.
+         */
+        post: operations["logoutEverywhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/otp/redeem": {
         parameters: {
             query?: never;
@@ -3427,7 +3447,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke one of the authenticated user's own passkey credentials
-         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost device stays signed in. This is the only passkey-removal route.
          */
         delete: operations["deleteAuthPasskey"];
         options?: never;
@@ -12920,7 +12940,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the signed-in employee's own payroll draft-line readiness rows (Cedar employee_self_read; no tenant pay grant) */
+        /** List the time on the signed-in employee's own issued payslips, never a run before its payslip is issued (Cedar employee_self_read; no tenant pay grant) */
         get: operations["listMyPayrollLines"];
         put?: never;
         post?: never;
@@ -15325,6 +15345,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description One workplace's worker register on a date, by employee number; after is the last row's employee_id. */
         get: operations["readWorkerRegister"];
         put?: never;
         post?: never;
@@ -37188,6 +37209,8 @@ export interface components {
             /** Format: uuid */
             workplace_id: string;
             workplace_name: string;
+            /** @description The departments the caller's range ends at within this workplace; absent when it covers the whole workplace */
+            departments?: string[];
             headers: string[];
             /** Format: int64 */
             total: number;
@@ -44271,6 +44294,25 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    logoutEverywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every session has ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     startMobilePasskeyStepUp: {
         parameters: {
             query?: never;
@@ -47619,7 +47661,7 @@ export interface operations {
                 after?: components["schemas"]["Uuid"];
                 limit?: number;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose?: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                export_purpose?: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
             };
             header?: never;
             path: {
@@ -48123,8 +48165,8 @@ export interface operations {
                 /** @description true lists only employees with a failed_event (a scheduled action that could not apply on its date and was not redone); false only those without. `total` counts the filtered set. */
                 lifecycle_apply_failed?: boolean;
                 /** @description The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required. */
-                export_purpose: "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
-                /** @description register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
+                export_purpose: "AUTHORITY_SUBMISSION" | "AUDIT_RESPONSE" | "INTERNAL_REVIEW" | "DISPUTE_RESPONSE" | "DATA_SUBJECT_REQUEST" | "OTHER";
+                /** @description register is kept for clients released before GET /api/v1/statutory/worker-register/export, which writes the same register for one workplace on any date; the web client no longer asks for it. register writes the worker register (Labor Standards Act §41, Enforcement Decree §20) in the order of Enforcement Rule Form No. 16 as employees-register.csv with the headers 사번, 성명, 성별, 생년월일, 주소, 전화번호, 사업장, 소속, 종사 업무, 고용일, 갱신일 (latest applied CONTRACT_RENEWAL), 계약기간 (start~end of the current contract), 마지막 근무일, 퇴직일 (last working day + 1), 퇴직(해고) 사유, 이력, 그 밖에 필요한 사항. Items not held yet (sex, address, history, other, exit reason) are empty cells. Labels only: no codes or internal ids. The workplace column is the assigned workplace's current name (else the imported worksite text); pass workplace_id for one workplace's register (§41①, for each workplace). register needs employee_directory_manage (it carries the date of birth and the personal phone); a reader gets 403. */
                 layout?: "standard" | "register";
             };
             header?: never;
@@ -66206,7 +66248,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Page of the caller's own payroll draft-line rows, newest run period first. */
+            /** @description Page of the caller's own payroll lines with an issued payslip, newest run period first. */
             200: {
                 headers: {
                     [name: string]: unknown;

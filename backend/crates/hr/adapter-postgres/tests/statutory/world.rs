@@ -89,3 +89,18 @@ pub fn inbox_position(
         task.inbox_id(),
     )
 }
+
+/// Runs `sql` with the org, `id` and `values` bound, past the writers' own triggers.
+pub async fn plant(pool: &PgPool, w: &World, sql: &'static str, id: Uuid, values: &[&str]) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let mut q = sqlx::query(sql).bind(w.tenant.org).bind(id);
+    for value in values {
+        q = q.bind(*value);
+    }
+    q.execute(tx.as_mut()).await.unwrap();
+    tx.commit().await.unwrap();
+}

@@ -80,7 +80,7 @@ async fn register_masks_screen_but_exports_clear_personal_fields_and_logs_subjec
         (
             format!("{REGISTER}/export?{query}&format=pdf&export_purpose=AUDIT_RESPONSE"),
             "1990-01-01",
-            "+821012345821".into(),
+            "010-1234-5821".into(),
         ),
     ] {
         let (status, bytes) = get(&app, &path).await;

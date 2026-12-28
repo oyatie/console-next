@@ -17,6 +17,12 @@ import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
 
+/** The account screens' words for their typed refusals (governance-01/22): `accounts.code.<code>`, else none. */
+export const accountRefusal = (code: string) => {
+  const id = `accounts.code.${code}`;
+  return isMessageId(id) ? t(id) : undefined;
+};
+
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;
 type Case = components["schemas"]["EmployeeExitCase"];
 

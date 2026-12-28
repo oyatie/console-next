@@ -32,7 +32,7 @@ export const baseOf = (drafts: Drafts, key: string, current: string | null) => (
 export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
-export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
+const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
 /** A person whose month needs a schedule: a day is marked short of one, or none of it has any, which before the company's first schedule no day is marked for. */
 export const needsSchedule = (cells: components["schemas"]["AttendanceGridRow"]["cells"]) =>

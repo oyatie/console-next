@@ -5,8 +5,8 @@ import type { components } from "@console/api/schema";
 type S = components["schemas"];
 type Board = { groups: readonly { workplace_id?: string | null; name: string; rows: readonly { employee_id: string; name: string; day: S["AttendanceDay"] }[] }[] };
 /** `unit`: the department, where the workplace has more than one. `days`: one a board, `undefined` where the person was not at the workplace that day. */
-export type WeekRow = { id: string; name: string; unit: string; days: (S["AttendanceDay"] | undefined)[] };
-export type WeekSheet = { id: string; name: string; rows: WeekRow[] };
+type WeekRow = { id: string; name: string; unit: string; days: (S["AttendanceDay"] | undefined)[] };
+type WeekSheet = { id: string; name: string; rows: WeekRow[] };
 
 /** Everybody on any of the boards, once for each workplace they are at, in the order the boards list them. */
 export function weekSheets(boards: readonly Board[]): WeekSheet[] {

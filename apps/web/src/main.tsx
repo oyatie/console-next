@@ -1,5 +1,5 @@
 import { lazy, StrictMode, Suspense, type ReactNode } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root as DocumentRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRouter, lazyRouteComponent, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
@@ -16,6 +16,7 @@ import { sessionStream } from "./lib/live/session-stream";
 import { ReadSkeleton } from "./ui/skeleton/skeleton";
 import { initLocale } from "./shell/locale";
 import { IDLE_EXPIRED, watchSession } from "./auth/idle";
+import { emptyDocument } from "./auth/taken-over";
 import { pauseAutofill } from "./auth/sign-in-id";
 import { login } from "./routes/app";
 import { routeTree } from "./routes/tree";
@@ -70,9 +71,10 @@ declare module "@tanstack/react-router" {
 
 // Cached data belongs to one principal: a sign-out or another person's sign-in drops it, menu grants
 // included. A session that ends in use keeps screens and drafts for re-auth in place (auth/idle.ts).
+let root: DocumentRoot | undefined;
 watchSession(queryClient, () => {
   if (router.state.location.pathname !== "/login") void router.navigate({ to: "/login" });
-});
+}, (elsewhere) => root && emptyDocument(root, elsewhere));
 
 // The shell's one event stream follows the principal (registered after watchSession, so a new principal's
 // cache is already dropped when it opens). Full tenant and platform sessions use their own readers.
@@ -132,13 +134,16 @@ void Promise.all([resolved, loadCatalog()]).then(loaded, () => undefined);
 
 // An error no boundary caught unmounts the whole tree (e.g. the re-auth dialog's chunk, beside the router): the
 // static error screen instead of a blank page.
-void prepareFonts().then(() => createRoot(document.getElementById("root")!, {
-  onUncaughtError: (error) => {
-    reportError(error);
-    crashed();
-  },
-}).render(
-  <StrictMode>
-    <Root />
-  </StrictMode>,
-));
+void prepareFonts().then(() => {
+  root = createRoot(document.getElementById("root")!, {
+    onUncaughtError: (error) => {
+      reportError(error);
+      crashed();
+    },
+  });
+  root.render(
+    <StrictMode>
+      <Root />
+    </StrictMode>,
+  );
+});
