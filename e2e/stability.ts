@@ -11,7 +11,8 @@ import { expect, type Page } from "@playwright/test";
  *    the input's own result (Event Timing; for typing, the first frame after it): a read after a click (a page,
  *    a panel's detail) is a load too. Against the local backend it lands in ~50 ms, inside the window: without this
  *    rule the unit card's since line (4262ca4, 53-71 ms after the click) went unseen. A read drawn in the input's own
- *    frame goes unseen: a known ceiling, one jump for the person who pressed or typed.
+ *    frame goes unseen: a known ceiling, one jump for the person who pressed or typed. So does what moves under a held
+ *    mouse: the browser reports it only at the release, as of the release.
  * 3. Not a command's result: from the press that sent a write until a second after its last refresh, the page shows
  *    what it made or why it refused, what the user is waiting on, not a screen they take as ready and aim at.
  * 4. A shift that moves a control 8 px or more off where it was (growing over its old place keeps the press), or
