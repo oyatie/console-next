@@ -34,6 +34,41 @@ async fn a_row_that_someone_still_needs_stays_whole(owner: PgPool) {
     assert_eq!(c.empty().await, 1);
 }
 
+/// Every company shares the database: a batch costs the same whether 500 rows are due or a million.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_long_backlog_makes_no_batch_dearer(owner: PgPool) {
+    let c = Company::new(owner).await;
+    let due = c.looked(TWO_YEARS).await;
+    let mut tx = c.owner.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO audit_events (org_id, action, target_type, target_id, after_snap, trace_id, span_id, occurred_at, created_at)
+         SELECT org_id, action, target_type, n::text, after_snap, trace_id, span_id, occurred_at, created_at
+           FROM audit_events, generate_series(1, 1500) n WHERE id = $1",
+    )
+    .bind(due)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true), set_config('track_functions', 'all', true)")
+        .bind(c.id.to_string())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let batch: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM audit_rows_due('audit.access_log.retention', 500)",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    let asked: i64 = sqlx::query_scalar(
+        "SELECT calls FROM pg_stat_xact_user_functions WHERE funcname = 'audit_row_held'",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!((batch, asked), (500, 500));
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_sealed_chain_without_its_signer_is_left_whole(owner: PgPool) {
     let c = Company::new(owner).await;

@@ -172,6 +172,10 @@ LANGUAGE sql IMMUTABLE PARALLEL SAFE SET search_path = pg_catalog AS $$
             THEN 'audit.permission_change.retention'
     END
 $$;
+-- Whoever writes an audit row runs audit_row_rule for this index, so everybody may; a later version of the
+-- function needs the index built anew.
+CREATE INDEX audit_events_to_empty_idx ON audit_events (org_id, audit_row_rule(action, after_snap), created_at, id)
+    WHERE emptied_at IS NULL;
 
 -- Ids, times, numbers and the values of code fields stay; every other text can hold a name and goes.
 CREATE FUNCTION audit_without_text(p JSONB) RETURNS JSONB
@@ -248,21 +252,23 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
                         AND c.action = 'access_log_review.complete' AND c.target_id = s.target_id))
 $$;
 
--- shortcut: reads every row of the company past its retention once a night; index the rows not yet
--- emptied when that takes minutes.
+-- p_ids asks about these rows alone. OFFSET 0: who still needs a row is asked for no more rows than the limit,
+-- however many are due.
 CREATE FUNCTION audit_rows_due(p_rule TEXT, p_limit INTEGER, p_ids UUID[] DEFAULT NULL)
 RETURNS TABLE (id UUID, years INTEGER)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp SET plan_cache_mode = force_custom_plan AS $$
     WITH company AS MATERIALIZED (
-        SELECT o.id, company_retention_years(o.id, p_rule) AS years FROM organizations o
+        SELECT o.id, c.years, now() - make_interval(years => c.years) AS until
+          FROM organizations o CROSS JOIN LATERAL (SELECT company_retention_years(o.id, p_rule) AS years) c
          WHERE o.id = NULLIF(current_setting('app.current_org', true), '')::uuid
            AND NOT EXISTS (SELECT 1 FROM docs_evidence_legal_holds h WHERE h.org_id = o.id AND h.status = 'ACTIVE'))
-    SELECT a.id, c.years FROM company c JOIN audit_events a ON a.org_id = c.id
-     WHERE a.emptied_at IS NULL AND (p_ids IS NULL OR a.id = ANY(p_ids))
-       AND greatest(a.created_at, a.occurred_at) < now() - make_interval(years => c.years)
-       AND audit_row_rule(a.action, a.after_snap) = p_rule
-       AND NOT audit_row_held(c.id, a.id, a.created_at)
-     ORDER BY a.created_at, a.id LIMIT p_limit
+    SELECT due.id, c.years
+      FROM company c CROSS JOIN LATERAL (
+        SELECT a.id, a.created_at FROM audit_events a
+         WHERE a.org_id = c.id AND a.emptied_at IS NULL AND audit_row_rule(a.action, a.after_snap) = p_rule
+           AND a.created_at < c.until AND a.occurred_at < c.until AND (p_ids IS NULL OR a.id = ANY(p_ids))
+         ORDER BY a.created_at, a.id OFFSET 0) due
+     WHERE NOT audit_row_held(c.id, due.id, due.created_at) LIMIT p_limit
 $$;
 
 CREATE FUNCTION audit_empty_rows(p_rule TEXT, p_ids UUID[]) RETURNS TIMESTAMPTZ
@@ -308,7 +314,7 @@ BEGIN
     END IF;
     RETURN emptied;
 END $$;
-REVOKE ALL ON FUNCTION audit_row_rule(TEXT, JSONB), audit_without_text(JSONB), audit_row_emptied(audit_events, TIMESTAMPTZ),
+REVOKE ALL ON FUNCTION audit_without_text(JSONB), audit_row_emptied(audit_events, TIMESTAMPTZ),
     audit_row_held(UUID, UUID, TIMESTAMPTZ), audit_rows_due(TEXT, INTEGER, UUID[]), audit_empty_rows(TEXT, UUID[]),
     audit_empty_erased_rows(INTEGER) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION audit_rows_due(TEXT, INTEGER, UUID[]), audit_empty_rows(TEXT, UUID[]),
