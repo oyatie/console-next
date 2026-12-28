@@ -1408,7 +1408,7 @@ export interface paths {
         put?: never;
         /**
          * Make first sign-in codes for many employees at once
-         * @description Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+         * @description Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. For somebody who starts within the next 7 days the code opens nothing before the first working day (`starts_at`) and its life counts from then. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
          */
         post: operations["createEmployeeLogins"];
         delete?: never;
@@ -2883,7 +2883,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a one-time sign-in code (admin)
-         * @description Issues a single-use, high-entropy 8-character one-time code for a pre-provisioned zero-credential user so they can perform their first sign-in. Authz-gated to ADMIN / SUPER_ADMIN within branch scope. The code is returned once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted.
+         * @description Issues a single-use, high-entropy 8-character one-time code for a pre-provisioned zero-credential user so they can perform their first sign-in. Authz-gated to ADMIN / SUPER_ADMIN within branch scope. The code is returned once; only its hash is stored. `ttl_seconds` is optional and defaults to 24 hours. Requires an enrolled passkey; an OTP-only session (`requires_passkey_setup` true) is refused with 403 and error code `passkey_required`. Each caller may issue 10 codes per minute (429 too_many_requests). The caller also sends a fresh `step_up` assertion of one of their own passkeys; without one, or when it fails, it returns 401 and no code is minted. A code never outlives the person's last working day; after that day it is refused with 409 `employment_ended`.
          */
         post: {
             parameters: {
@@ -3050,7 +3050,7 @@ export interface paths {
         put?: never;
         /**
          * First sign-in by redeeming a one-time code
-         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or used code returns a single generic 401, the right code that came too late 401 `code_expired`. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the fifth uses the code up. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
+         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the third uses the code up. The right code answers 401 `code_used` with `details.used_at` after its use and 401 `code_expired` after its time. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
          */
         post: {
             parameters: {
@@ -3084,7 +3084,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorBody"];
                     };
                 };
-                /** @description birth_date_required — the code is good but opens only together with the birth date. */
+                /** @description birth_date_required — the code is good but opens only together with the birth date. code_not_started — the person's first working day is still ahead; `details.starts_at` says when it begins. */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -22175,17 +22175,29 @@ export interface components {
                 /** @description Suggestion for a new account; a taken one gets a number behind it. Without one the employee number is taken. */
                 sign_in_id?: string | null;
             }[];
+            /**
+             * @description Which codes nobody used yet end with a new one; none when left out. UNANSWERED means those of the last minutes, whose answer never came.
+             * @enum {string}
+             */
+            renew?: "ALL" | "UNANSWERED";
             step_up?: components["schemas"]["PasskeyStepUpAssertion"];
         };
         CreateEmployeeLoginsResponse: {
+            /** @description In the order the slips are handed out, by workplace, team and name. */
             issued: {
                 employee_id: components["schemas"]["Uuid"];
                 account_id: components["schemas"]["Uuid"];
                 name: string;
                 employee_number?: string | null;
+                workplace?: string | null;
                 org_unit?: string | null;
                 sign_in_id: string | null;
                 otp: string;
+                /**
+                 * Format: date-time
+                 * @description The first working day of somebody who has not started; the code opens nothing before.
+                 */
+                starts_at: string | null;
                 expires_at: components["schemas"]["Timestamp"];
                 /** @description The person types their birth date (YYMMDD) beside this code. */
                 asks_birth_date: boolean;
@@ -22195,7 +22207,14 @@ export interface components {
             left_out: {
                 employee_id: components["schemas"]["Uuid"];
                 name?: string | null;
-                /** @description HAS_ACCESS means the account holds a role; its code is made one person at a time. */
+                employee_number?: string | null;
+                account_id?: components["schemas"]["Uuid"] | null;
+                /**
+                 * Format: date-time
+                 * @description When the account's first passkey was registered; asked of the person when they say they never signed in.
+                 */
+                signed_in_at?: string | null;
+                /** @description HAS_ACCESS means the account holds a role; its code is made one person at a time. HAS_CODE means a code nobody used yet is still valid. */
                 reason: string;
             }[];
         };
@@ -23185,6 +23204,8 @@ export interface components {
         };
         DirectoryPage: {
             items: components["schemas"]["DirectoryPerson"][];
+            /** @description Only with `employee_id`. The person works where the caller manages accounts and also where they do not, so whoever manages accounts in the whole company invites them. */
+            works_elsewhere?: boolean;
             /** Format: int64 */
             limit: number;
             /** Format: int64 */
@@ -26714,10 +26735,37 @@ export interface components {
                 id: string;
                 name: string;
             }[];
+            /**
+             * @deprecated
+             * @description Every account without a grant, employees included; account_facts tells them apart.
+             */
             hr_accounts_with_no_grant: {
                 id: string;
                 name: string;
             }[];
+            /** @description Accounts by what they lack, without the ops accounts. */
+            account_facts?: {
+                /** @description No passkey yet; the account may stand in another list too. */
+                before_sign_in: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Held a role and holds none now, because it ran out, was taken away or was deleted. */
+                grants_ended: {
+                    id: string;
+                    name: string;
+                }[];
+                /** @description Never held a role, and the account belongs to nobody on the employee list. */
+                no_grant: {
+                    id: string;
+                    name: string;
+                }[];
+                /**
+                 * Format: int64
+                 * @description Employees who never held a role and use their own pages only.
+                 */
+                employees_without_role: number;
+            };
             line_digests: {
                 [key: string]: string;
             };
@@ -47248,6 +47296,10 @@ export interface operations {
             query?: {
                 /** @description Case-insensitive search after trimming and lowercase normalization; matches the display name or the employee number of the account's linked employee record. */
                 search?: string;
+                /** @description Only the accounts linked to this employee, closed ones included when `include_inactive` is set. */
+                employee_id?: components["schemas"]["Uuid"];
+                /** @description Only accounts of employees who never held a role; refused without account management for the whole company. */
+                without_role?: boolean;
                 team?: components["schemas"]["Team"];
                 /** @description Exact branch filter, intersected with the caller's effective directory scope. */
                 branch_id?: components["schemas"]["Uuid"];

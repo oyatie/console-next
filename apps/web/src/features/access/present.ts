@@ -6,7 +6,7 @@ import { codeText } from "../../lib/labels";
 import { personLabel, type PersonIdentity } from "../../reference/person/present";
 import { domainText, levelText } from "../../reference/authz/present";
 export { domainText, levelText };
-import { lastDay, NO_END } from "./domain/grants";
+import { lastDay } from "./domain/grants";
 import type { DraftLifecycleStep } from "./domain/policy-lifecycle";
 import { find, reach, type OrgNode, type Scope } from "./domain/scope";
 import type { AccessGrant, AccessRoleLine, AccessScope, Account, PreviewItem } from "./api";
@@ -34,9 +34,6 @@ export const accessRefusal = (code: string) => {
 /** "HR records create & edit, org view": each line by the levels beyond view (view alone when it is the only one). */
 export const linesText = (lines: readonly AccessRoleLine[]) =>
   lines.map((l) => `${domainText(l.domain)} ${l.levels.filter((v) => v !== "view" || l.levels.length === 1).map(levelText).join("·")}`).join(" · ");
-
-/** When a line being written ends. */
-export const lineUntil = (end: string) => (end === NO_END ? t("access.until.none") : t("access.until", { date: end }));
 
 /** "<entity> and below, n people" or "whole company, n people" for a scope being chosen (the count is today's headcount). */
 export function scopeLabel(roots: readonly OrgNode[], v: Scope) {

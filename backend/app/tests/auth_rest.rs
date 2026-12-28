@@ -4108,8 +4108,18 @@ async fn a_printed_code_also_asks_the_date_of_birth(pool: PgPool) {
     assert_eq!(body["error"]["code"], "birth_date_required");
     assert!(body.get("company_name").is_none());
 
+    let counted = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT COALESCE(sum(attempts), 0)::bigint FROM auth_rate_limit WHERE endpoint = 'otp_redeem_failure'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
     let wrong_date = redeem(json!({ "otp": code, "birth_date": "900308" })).await;
+    assert_eq!(counted().await, 0, "the wrong date has its own tries");
     let wrong_code = redeem(json!({ "otp": "AAAAA-00000", "birth_date": "900307" })).await;
+    assert_eq!(counted().await, 1);
     assert_eq!(wrong_date.0, StatusCode::UNAUTHORIZED);
     assert_eq!(wrong_date, wrong_code, "the two answers must be the same");
     let left: i16 =
@@ -4118,7 +4128,7 @@ async fn a_printed_code_also_asks_the_date_of_birth(pool: PgPool) {
             .fetch_one(&pool)
             .await
             .unwrap();
-    assert_eq!(left, 4, "the wrong date cost a try, the missing one none");
+    assert_eq!(left, 2, "the wrong date cost a try, the missing one none");
 
     let company: String = sqlx::query_scalar("SELECT name FROM organizations WHERE id = $1")
         .bind(*org.as_uuid())

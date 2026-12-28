@@ -35,7 +35,7 @@ export function useAccountsModel(sel?: string) {
   const [receipt, setReceipt] = useState<{ id: string; message: string }>();
   const [issued, setIssued] = useState<Issued | null>(null);
 
-  const base = { search: searchQuery || undefined, include_inactive: search.inactive ?? false };
+  const base = { search: searchQuery || undefined, include_inactive: search.inactive ?? false, without_role: search.norole };
   const list = useInfiniteQuery({
     ...get(PATH, { params: { query: { ...base, limit: PAGE } } }),
     queryFn: ({ pageParam, signal }) =>
@@ -68,7 +68,7 @@ export function useAccountsModel(sel?: string) {
     setReceipt({ id, message });
     focusSoon(focusId);
   };
-  const filtered = Boolean(search.inactive);
+  const filtered = Boolean(search.inactive || search.norole);
   const select = (id: string | null) => (setReceipt(undefined), set({ sel: id ?? undefined }));
   const waiting = composing || q.trim() !== searchQuery;
   const stale = waiting || list.isPlaceholderData || list.isError;

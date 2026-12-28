@@ -38,7 +38,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 export function ImportConsole() {
   const ws = useImportWorkspace();
   const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
-  const logins = useCan()("user_manage");
+  const logins = useCan()("user_manage", "tenant");
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {

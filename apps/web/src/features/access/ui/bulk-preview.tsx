@@ -9,7 +9,6 @@ import { Chip } from "../../../ui/chip";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { Table } from "../../../ui/table";
 import type { AccessGrantPreview, Account, PreviewItem } from "../api";
-import { NO_END } from "../domain/grants";
 import { accountLabel, enforcementText, refusalText, scheduledText } from "../present";
 import s from "./access.module.css";
 
@@ -82,7 +81,7 @@ export function BulkPreview({ preview, accounts, role, scope, end, pending, erro
     [t("access.bulk.stat.ok"), t("access.count", { count: ok })],
     [t("access.bulk.stat.skipped"), t("access.count", { count: preview.refused })],
     [t("access.col.role"), role],
-    [t("access.col.until"), end === NO_END ? t("access.period.open", { from }) : t("access.period", { from, to: end })],
+    [t("access.col.until"), t("access.period", { from, to: end })],
   ] as const;
   return (
     <Card label={t("access.bulk.preview.title")} flush>

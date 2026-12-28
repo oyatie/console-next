@@ -16,14 +16,13 @@ import { orgStructureRef } from "../../../reference/entity/api";
 import { blankLine, grantOp, missing, ready, startProblem, type DraftLine, type Start } from "../domain/grants";
 import type { OrgNode } from "../domain/scope";
 import { ACCESS_READS, applyGrants, previewGrants, type AccessGrantPreview, type Batch, type AccessCatalog, type AccessGrant, type AccessRole, type Account } from "../api";
-import { accountLabel, enforcementText, grantDoneText, lineUntil, scheduledText, scopeLabel } from "../present";
+import { accountLabel, enforcementText, grantDoneText, scheduledText, scopeLabel } from "../present";
 import { personLabel } from "../../../reference/person/present";
 import { PersonHead } from "./holder";
 import { GrantLine } from "./grant-line";
-import { CurrentGrants, GrantPreviewSummary, StartPick } from "./grant-sheet-parts";
+import { CurrentGrants, GrantPreviewSummary, NoRoles, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { Refused, refusalsOf } from "./use-grant-batch";
-import { useLeader } from "./use-leader";
 import { useReasons } from "./use-reasons";
 import s from "./access.module.css";
 
@@ -35,7 +34,7 @@ const OTHER = "OTHER";
  * "from setup" is chosen. Nobody grants to themselves and the ops account already holds everything: both are refused
  * here before any request. Picking a line's scope turns this sheet into the scope view and back (mockup M3).
  */
-export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: active, setup, onClose, onGranted }: {
+export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, setup, onClose, onGranted }: {
   account: Account | null;
   me: string | undefined;
   ops: string | undefined;
@@ -59,9 +58,6 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: a
   const [picking, setPicking] = useState<string | null>(null);
   const name = account ? personLabel(account).name : t("people.label.unnamed");
   const [preview, setPreview] = useState<AccessGrantPreview | null>(null);
-  const roots = (tree.data?.entities ?? []) as OrgNode[];
-  const leader = useLeader({ roles: active, employeeId: account?.employee_id, roots, rules: cat.scope_kinds });
-  const roles = leader.choices;
   const run = useCommand({
     run: (receipt: string, key: string) => applyGrants(receipt, key),
     invalidates: ACCESS_READS,
@@ -69,7 +65,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: a
   });
   const check = useCommand({
     run: async (batch: Batch) => {
-      const p = await previewGrants({ ...batch, operations: await leader.settle(batch.operations) });
+      const p = await previewGrants(batch);
       if (p.refused) throw new Refused(p);
       return p;
     },
@@ -79,7 +75,8 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: a
   const pending = check.isPending || run.isPending;
   const error = run.error ?? check.error;
   if (!account) return null;
-  const set = (next: DraftLine) => setLines(lines.map((x) => (x.key === next.key ? leader.fill(x, next) : x)));
+  const roots = (tree.data?.entities ?? []) as OrgNode[];
+  const set = (next: DraftLine) => setLines(lines.map((x) => (x.key === next.key ? next : x)));
   const scoping = lines.find((l) => l.key === picking);
   if (scoping)
     return (
@@ -101,7 +98,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: a
   const send = () =>
     check.mutate({ operations: lines.filter(ready).map((l) => grantOp(account.id, l, setup && when === "SETUP", from)), reason_code: setup ? undefined : reason.code!, reason_note: setup ? null : reason.memo.trim() || null });
   const close = () => (setLines([blankLine(crypto.randomUUID())]), setTried(false), setWhen("SETUP"), setStart({ when: null, date: "" }), setReason({ code: null, memo: "" }), onClose());
-  const named = lines.filter(ready).map((l) => t("access.grant.named", { role: roles.find((r) => r.id === l.role_id)?.name_ko ?? "", scope: scopeLabel(roots, l.scope), until: lineUntil(l.end) }));
+  const named = lines.filter(ready).map((l) => t("access.grant.named", { role: roles.find((r) => r.id === l.role_id)?.name_ko ?? "", scope: scopeLabel(roots, l.scope), until: t("access.until", { date: l.end }) }));
   const live = !setup || when === "SETUP";
   // ROL-M4-grant-person: a narrower-than-tenant HR line says what it reaches (AX-5) before it is saved.
   const HR = new Set(["hr_basic", "appointment", "exit"]);
@@ -147,7 +144,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: a
       {preview ? <GrantPreviewSummary items={preview.items} named={named} /> : <>
         {blocked && <Banner tone="danger">{t(`access.grant.blocked.${blocked}`)} · {t(`access.grant.blocked.${blocked}.why`)}</Banner>}
         <CurrentGrants accountId={account.id} />
-        <div className={s.lines} role="group" aria-labelledby="ac-lines">
+        {!roles.length ? <NoRoles /> : <div className={s.lines} role="group" aria-labelledby="ac-lines">
           <span id="ac-lines" className="field__label">{t("access.grant.lines")}</span>
           {lines.map((l, i) => (
             <GrantLine
@@ -164,7 +161,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles: a
             />
           ))}
           <div><Button variant="ghost" onClick={() => setLines([...lines, blankLine(crypto.randomUUID())])}><Plus size={16} aria-hidden />{t("access.grant.addLine")}</Button></div>
-        </div>
+        </div>}
         {setup && (
           <div className={s.when}>
             <ChoiceField

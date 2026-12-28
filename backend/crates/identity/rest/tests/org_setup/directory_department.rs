@@ -4,6 +4,46 @@ use uuid::Uuid;
 
 const DIRECTORY: &str = "/api/v1/directory/people";
 
+/// A short employee number is part of many others, so a page of matches can miss the very person it is asked for:
+/// asked for by the person, the account is always there.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn one_persons_account_is_found_by_the_person_not_by_a_page_of_matches(pool: PgPool) {
+    let h = Harness::new(pool.clone()).await;
+    let branch = seed_branch(&pool).await;
+    let owner = seed_user(&pool, "Owner", &["SUPER_ADMIN"], None).await;
+    for n in 0..21 {
+        let other = seed_user(&pool, &format!("Alpha {n:02}"), &["MEMBER"], Some(branch)).await;
+        seed_employee_link(&pool, other, &format!("17{n:02}"), "Other").await;
+    }
+    let asked = seed_user(&pool, "Zulu", &["MEMBER"], Some(branch)).await;
+    let person = seed_employee_link(&pool, asked, "7", "Zulu").await;
+    let token = h.token(owner, &["SUPER_ADMIN"], vec![]).await;
+    let has = |page: &Value| {
+        (page["items"].as_array().unwrap().iter()).any(|x| x["id"] == asked.to_string())
+    };
+    let (_, page) = send(
+        &h,
+        "GET",
+        &format!("{DIRECTORY}?search=7&limit=20"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(page["total"], 22, "{page}");
+    assert!(!has(&page), "the twenty matches before them fill the page");
+    let (status, page) = send(
+        &h,
+        "GET",
+        &format!("{DIRECTORY}?employee_id={person}&include_inactive=true"),
+        &token,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["total"], 1);
+    assert!(has(&page));
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn directory_requires_the_live_unit_and_workplace_before_search_and_paging(pool: PgPool) {
     let h = Harness::new(pool.clone()).await;
@@ -74,6 +114,25 @@ async fn directory_requires_the_live_unit_and_workplace_before_search_and_paging
         assert_eq!(page["total"], 0);
         assert_eq!(page["items"], json!([]));
     }
+
+    // Who never held a role is for account management of the whole company, not for a reader of the list.
+    let without_role = format!("{DIRECTORY}?without_role=true");
+    let (status, _) = send(&h, "GET", &without_role, &token, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let manager = h.token(owner, &["SUPER_ADMIN"], vec![]).await;
+    let (status, page) = send(&h, "GET", &without_role, &manager, None).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(
+        page["total"], 2,
+        "the two employees; the reader holds a role"
+    );
+    // rls-arming: ok the owner gives one of them a role that was taken away again.
+    sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,valid_from,effective_in_setup,change_mode,reason_code,granted_by,status,revoked_by,revoked_at)
+        VALUES ($1,$2,$3,'TENANT',now()-interval '1 day',true,'SETUP','TEST',$4,'REVOKED',$4,now())")
+        .bind(org).bind(local.as_uuid()).bind(role).bind(owner.as_uuid()).execute(&pool).await.unwrap();
+    let (_, page) = send(&h, "GET", &without_role, &manager, None).await;
+    assert_eq!(page["total"], 1);
+    assert_eq!(page["items"][0]["id"], other.to_string());
 
     // rls-arming: ok the owner moves the employee while the department link is stale.
     let mut tx = pool.begin().await.unwrap();

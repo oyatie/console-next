@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { i18n, loadCatalog } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import { AccountLinkContent as AccountLinkCard } from "./account-link-content";
 
 const state = vi.hoisted(() => ({
   hasLinked: true,
+  elsewhere: false,
   linked: { id: "account", display_name: "김하나", roles: [] },
   result: undefined as unknown,
   error: undefined as unknown,
@@ -17,7 +18,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => vi.fn() }));
 vi.mock("./self-account-link", () => ({ SelfAccountLink: () => null }));
 vi.mock("./use-linked-account", () => ({
-  directorySearch: () => ({}), useLinkedAccount: () => ({ mine: { isSuccess: true }, linked: state.hasLinked ? state.linked : undefined }),
+  directorySearch: () => ({}), useLinkedAccount: () => ({ mine: { isSuccess: true, data: { works_elsewhere: state.elsewhere } }, linked: state.hasLinked ? state.linked : undefined }),
 }));
 vi.mock("../../../lib/react/command", async (original) => ({ ...await original<object>(), useCommand: (opts: { run: typeof state.run }) => {
   state.run = opts.run;
@@ -26,7 +27,7 @@ vi.mock("../../../lib/react/command", async (original) => ({ ...await original<o
 const card = () => renderToStaticMarkup(<AccountLinkCard employee={{ id: "employee", name: "김하나" } as Parameters<typeof AccountLinkCard>[0]["employee"]} manage />);
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
-  state.hasLinked = true; state.linked.id = "account"; state.result = undefined; state.error = undefined;
+  state.hasLinked = true; state.elsewhere = false; state.linked.id = "account"; state.result = undefined; state.error = undefined;
   state.assertion.mockReset().mockResolvedValue({ ceremony_id: "ceremony", credential: {} });
   state.patch.mockReset().mockResolvedValue({});
 });
@@ -50,6 +51,12 @@ test("a waiting request is shown as pending rather than as an applied link", () 
   expect(html).toContain("김하나 → 연결 안 됨 · 요청자 김요청");
   expect(html).not.toContain("정정 기록");
   expect(html).not.toContain("패스키로 확인하고 승인");
+});
+test.each([true, false])("somebody who also works elsewhere (linked: %s): no link change is offered, and why is said", (linked) => {
+  state.elsewhere = true; state.hasLinked = linked;
+  const html = card();
+  expect(html).toContain(t("accounts.code.works_elsewhere_too"));
+  expect(html).not.toContain("<button");
 });
 test("one cannot offer a change of the signed-in account's own link", () => {
   state.linked.id = "01a15d08-533d-780f-8624-5284d9060bf9";

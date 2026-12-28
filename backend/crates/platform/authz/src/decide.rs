@@ -1,4 +1,7 @@
-use crate::{Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal};
+use crate::{
+    Action, Feature, PermissionLevel, Principal, ResourceBranch, Role, ServicePrincipal,
+    account_scope,
+};
 use console_kernel_core::{BranchAudience, BranchId, KernelError, Timestamp};
 
 impl Principal {
@@ -134,6 +137,25 @@ pub fn authorize_org_wide(principal: &Principal, action: Action) -> Result<(), K
 /// recorded in `docs/decisions/notes/DN-0004-adr-0028-branchless-capability-authorization.md`.
 pub fn authorize_capability(principal: &Principal, action: Action) -> Result<(), KernelError> {
     authorize_inner(principal, action, None, None)
+}
+
+/// [`authorize_capability`] for accounts (`UserManage`), where grants for several companies add up. An account door
+/// reaches only where access management does, so nothing outside those grants opens; every other door asks one grant
+/// for the caller's whole scope.
+///
+/// # Errors
+/// [`console_kernel_core::ErrorKind::Forbidden`] when the caller sees more than it manages accounts in.
+pub fn authorize_account_management(principal: &Principal) -> Result<(), KernelError> {
+    authorize_capability(principal, Action::new(Feature::UserManage)).or_else(|refused| {
+        if principal.support.is_none()
+            && has_branch_scope(principal)
+            && account_scope(principal).covers(&principal.branch_scope)
+        {
+            Ok(())
+        } else {
+            Err(refused)
+        }
+    })
 }
 
 /// [`authorize_capability`] at a decision instant — the branch-LESS half of the

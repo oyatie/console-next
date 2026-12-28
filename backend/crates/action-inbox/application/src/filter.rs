@@ -70,6 +70,7 @@ impl InboxFilter {
                     | S::Payroll
                     | S::Governance
                     | S::RegistrationChecks
+                    | S::LoginCodeFailed
                     | S::TodoRequested
             ),
             _ => true,

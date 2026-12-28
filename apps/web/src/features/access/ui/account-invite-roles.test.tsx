@@ -22,7 +22,7 @@ vi.mock("@tanstack/react-query", () => ({
     if (key.includes("/access/me")) {
       return { data: { phase: me.phase } };
     }
-    return { data: { items: [], entities: [], employee: {} }, isError: false };
+    return { data: { items: [], entities: [] }, isError: false };
   },
 }));
 const invite = vi.hoisted(() => ({

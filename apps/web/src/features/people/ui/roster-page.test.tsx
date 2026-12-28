@@ -37,7 +37,7 @@ vi.mock("@tanstack/react-query", async original => ({
     data: { is_ops: false, entries: state.org ? [{ grant_id: "org", domain: "org", level: "view", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] : [] }, isPending: false, error: null,
   } : ({ data: undefined, isPending: false, isFetching: false, isFetchedAfterMount: true, error: new ApiError(403, "access_denied", ""), refetch: vi.fn() }),
 }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => false }));
 vi.mock("../../../lib/reason-codes", () => ({ useReasonCodesReady: () => false }));
 vi.mock("./roster-table", () => ({ RosterTable: (props: { empty: React.ReactNode }) => { table(props); return <div>{state.empty ? props.empty : state.body}</div>; } }));
 vi.mock("./use-roster", async original => ({ ...await original<typeof import("./use-roster")>(), useRoster: (...args: unknown[]) => { rosterRead(...args); return ({
@@ -48,13 +48,15 @@ beforeAll(() => Promise.all([loadCatalog("ko"), consoleRosterLayout.preload()]))
 beforeEach(() => { state.refused = false; state.settingsFailed = false; state.staleWindow = undefined; state.org = false; state.loading = false; state.empty = false; state.firstRun = false; state.voided = false; state.search = {}; table.mockClear(); rosterRead.mockClear(); arrangement.mockClear(); });
 const render = () => {
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
-  try { return renderToStaticMarkup(<QueryClientProvider client={client}><RosterPage manage={false} /></QueryClientProvider>); }
+  try { return renderToStaticMarkup(<QueryClientProvider client={client}><RosterPage manage={false} switcher={<i data-switcher="" />} /></QueryClientProvider>); }
   finally { client.clear(); }
 };
 
 test("refused organization facets do not replace an admitted roster", () => {
   const html = render();
   expect(html).toContain("roster rows");
+  // The way from the employees to their accounts stands above the list.
+  expect(html).toContain("data-switcher");
   expect(html).not.toContain('aria-label="이 화면에 접근 권한이 없습니다"');
   expect(html).not.toContain("범위 · 전체 · 변경");
   expect(html).not.toContain('data-tone="warn"');

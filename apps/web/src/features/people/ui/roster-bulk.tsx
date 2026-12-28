@@ -59,7 +59,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const [job, setJob] = useState<{ act: "exit" | "cancel"; count: number; people: Picked } | null>(null);
   const [opened, setOpened] = useState(0);
   const cancel = useSetupCancel();
-  const logins = useCan()("user_manage");
+  const logins = useCan()("user_manage", "tenant");
   const [loginsFor, setLoginsFor] = useState<ReadonlyMap<string, string> | null>(null);
   const preview = useQuery({
     ...get("/api/v1/employees", { params: { query: { ...query, limit: 1, with_roster_stamp: true } } }),

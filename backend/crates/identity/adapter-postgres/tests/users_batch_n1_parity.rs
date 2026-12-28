@@ -217,6 +217,8 @@ async fn list_users_and_directory_people_have_flat_statement_count_and_safe_sear
             store.list_directory_people(
                 &scope,
                 DirectoryListQuery {
+                    employee_id: None,
+                    without_role: false,
                     search: None,
                     team: None,
                     branch_id: None,
@@ -239,6 +241,8 @@ async fn list_users_and_directory_people_have_flat_statement_count_and_safe_sear
             store.list_directory_people(
                 &scope,
                 DirectoryListQuery {
+                    employee_id: None,
+                    without_role: false,
                     search: None,
                     team: None,
                     branch_id: None,

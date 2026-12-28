@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
-use console_kernel_core::{AccessScope, AccessScopeLevel, OrgId, ScopeNodeId, UserId};
-use console_platform_authz::{EffectiveFeatureGrant, Role};
+use console_kernel_core::{AccessScope, AccessScopeLevel, BranchScope, OrgId, ScopeNodeId, UserId};
+use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
 };
@@ -100,6 +100,26 @@ async fn account_reads_match_membership_scope_and_fail_closed(pool: PgPool) {
     let org_wide = f.principal(Role::Admin, BranchScope::All);
     assert!(may_read(&f.rt, &org_wide, "user", &unassigned.to_string(), None).await);
     assert!(!may_read(&f.rt, &org_wide, "user", &foreign.to_string(), None).await);
+
+    // Where the person works decides over a membership of before the move.
+    let mut tx = f.owner.begin().await.unwrap(); // rls-arming: ok owner fixture
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "WITH e AS (INSERT INTO employees (org_id, company, name, home_branch_id, source_filename, source_sheet, \
+                source_row, source_key) VALUES ($1, 'Co', 'Moved', $2, 'test', 'test', 1, 'moved') RETURNING id) \
+         UPDATE users u SET employee_id = e.id FROM e WHERE u.id = $3",
+    )
+    .bind(f.org.as_uuid())
+    .bind(b.as_uuid())
+    .bind(inside.as_uuid())
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert!(!may_read(&f.rt, &scoped, "user", &inside.to_string(), None).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

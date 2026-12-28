@@ -21,7 +21,7 @@ use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::{
     CreatePolicyAssignmentPreviewReceiptCommand, DeactivateUserCommand, UpdateUserCommand,
 };
-use console_kernel_core::{OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, OrgId, TraceContext, UserId};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -332,6 +332,7 @@ async fn bump_and_get_subject_authz_versions_via_store(owner_pool: PgPool) {
         .scope(
             org,
             store.deactivate_user(DeactivateUserCommand {
+                scope: BranchScope::All,
                 actor,
                 user_id: target,
                 trace: TraceContext::generate(),

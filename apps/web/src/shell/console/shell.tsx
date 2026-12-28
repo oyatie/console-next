@@ -119,8 +119,8 @@ function ConsoleLayout({
 
   useEffect(() => {
     if (platform || restoring || !session.token) return;
-    recordRecentDestination(pathname, genericTitle);
-  }, [platform, restoring, pathname, genericTitle]);
+    recordRecentDestination(tabTarget, genericTitle);
+  }, [platform, restoring, tabTarget, genericTitle]);
 
   const defaultHref = platform ? "/platform" : "/";
   const defaultLabel = platform ? t("shell.link.tenants") : t("shell.link.todo");

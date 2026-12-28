@@ -1,7 +1,7 @@
 use crate::{
     BootstrapCredentialStore, ONE_DAY, OtpRedemption, OtpSource, PLATFORM_INVITE_TOKEN_PREFIX,
     ProvisioningError, count_user_passkeys_tx, hash_platform_invite_token, otp_lookup_candidates,
-    require_active_account_tx, resolve_otp_candidate_org,
+    require_active_account_tx, resolve_otp_candidate_org, work_ends_at_tx,
 };
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
@@ -32,9 +32,11 @@ impl BootstrapCredentialStore {
     /// * Expiry and revocation are still enforced here, so an expired or revoked
     ///   OTP cannot mint a session.
     ///
-    /// A right code that came too late is [`ProvisioningError::ExpiredBootstrapCredential`]; all
-    /// other failures collapse to [`ProvisioningError::InvalidBootstrapCredential`], so a guess
-    /// never learns whether a token was unknown, revoked, or already used.
+    /// A code that was used says when ([`ProvisioningError::UsedBootstrapCredential`]), so that whoever
+    /// holds the slip notices a stranger's sign-in, and one that came too late is
+    /// [`ProvisioningError::ExpiredBootstrapCredential`]. All other failures collapse to
+    /// [`ProvisioningError::InvalidBootstrapCredential`], so a guess never learns whether a token was
+    /// unknown or revoked.
     pub async fn redeem_otp(
         &self,
         pool: &PgPool,
@@ -151,14 +153,36 @@ impl BootstrapCredentialStore {
             None
         };
         let source = sqlx::query(
-            "SELECT single_use, birth_date_tries, expires_at, issuance_version, issued_generation, issuance_purpose, source_operation_id FROM auth_bootstrap_credentials WHERE id=$1 AND user_id=$2 AND org_id=$3 AND token_hash=$4 AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE")
+            "SELECT single_use, birth_date_tries, starts_at, expires_at, issuance_version, issued_generation, issuance_purpose, source_operation_id FROM auth_bootstrap_credentials WHERE id=$1 AND user_id=$2 AND org_id=$3 AND token_hash=$4 AND consumed_at IS NULL AND revoked_at IS NULL FOR UPDATE")
             .bind(credential_id).bind(user_id).bind(org_uuid).bind(&token_hash)
             .fetch_optional(tx.as_mut()).await?;
-        let source = source.ok_or(ProvisioningError::InvalidBootstrapCredential)?;
+        let Some(source) = source else {
+            return Err(refused_tx(tx, credential_id, issuance_version).await?);
+        };
         let now = authentication_time_tx(tx, now).await?;
         let expires: OffsetDateTime = source.try_get("expires_at")?;
         if expires <= now {
-            return Err(ProvisioningError::ExpiredBootstrapCredential);
+            return Err(
+                match refused_tx(tx, credential_id, issuance_version).await? {
+                    ProvisioningError::InvalidBootstrapCredential => {
+                        ProvisioningError::ExpiredBootstrapCredential
+                    }
+                    used => used,
+                },
+            );
+        }
+        if let Some(start) = source.try_get::<Option<OffsetDateTime>, _>("starts_at")?
+            && start > now
+        {
+            return Err(ProvisioningError::CodeNotStarted(start));
+        }
+        // Issued before the exit was known, or while a login still waits to be closed.
+        if issuance_version == 0
+            && work_ends_at_tx(tx, OrgId::from_uuid(org_uuid), user_id)
+                .await?
+                .is_some_and(|end| end <= now)
+        {
+            return Err(ProvisioningError::InvalidBootstrapCredential);
         }
 
         let single_use = source.try_get::<bool, _>("single_use")?;
@@ -185,7 +209,7 @@ impl BootstrapCredentialStore {
         .execute(tx.as_mut())
         .await?;
         if redeemed.rows_affected() != 1 {
-            return Err(ProvisioningError::InvalidBootstrapCredential);
+            return Err(refused_tx(tx, credential_id, issuance_version).await?);
         }
 
         if is_platform_invite && org_uuid == *OrgId::platform().as_uuid() && issuance_version == 0 {
@@ -287,9 +311,30 @@ impl BootstrapCredentialStore {
     }
 }
 
+/// Why a right code no longer opens: used, and when, or else nothing said.
+async fn refused_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    credential_id: Uuid,
+    issuance_version: i16,
+) -> Result<ProvisioningError, sqlx::Error> {
+    if issuance_version != 0 {
+        return Ok(ProvisioningError::InvalidBootstrapCredential);
+    }
+    let used: Option<OffsetDateTime> =
+        sqlx::query_scalar("SELECT redeemed_at FROM auth_bootstrap_credentials WHERE id = $1")
+            .bind(credential_id)
+            .fetch_one(tx.as_mut())
+            .await?;
+    Ok(used.map_or(
+        ProvisioningError::InvalidBootstrapCredential,
+        ProvisioningError::UsedBootstrapCredential,
+    ))
+}
+
 /// What a code that lives for days asks beside itself: the birth date on file now, so a corrected one
-/// counts. Five wrong ones use the code up. An account that got access since is no plain login any
-/// more, so its code ends after the day every other code lives.
+/// counts. Every wrong one is written down under the person it was for, and the last uses the code up.
+/// An account that got access since is no plain login any more, so its code ends after the day every
+/// other code lives.
 async fn require_birth_date_tx(
     tx: &mut Transaction<'_, Postgres>,
     credential_id: Uuid,
@@ -298,7 +343,7 @@ async fn require_birth_date_tx(
 ) -> Result<(), ProvisioningError> {
     let (right, ended): (Option<bool>, bool) = sqlx::query_as(
         "SELECT to_char(e.birth_date, 'YYMMDD') = $2, \
-                c.issued_at + $4::interval <= $3 AND (cardinality(u.roles) > 0 OR EXISTS ( \
+                COALESCE(c.starts_at, c.issued_at) + $4::interval <= $3 AND (cardinality(u.roles) > 0 OR EXISTS ( \
                     SELECT 1 FROM access_grants g WHERE g.org_id = u.org_id AND g.account_id = u.id \
                        AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > $3))) \
            FROM auth_bootstrap_credentials c \
@@ -317,16 +362,33 @@ async fn require_birth_date_tx(
         _ if given.is_none() => Err(ProvisioningError::BirthDateRequired),
         (Some(true), _) => Ok(()),
         (Some(false), _) => {
-            sqlx::query(
+            let (org, user, tries_left): (Uuid, Uuid, i16) = sqlx::query_as(
                 "UPDATE auth_bootstrap_credentials SET birth_date_tries = birth_date_tries - 1, \
                         revoked_at = CASE WHEN birth_date_tries = 1 THEN $2 END, \
                         revoked_reason = CASE WHEN birth_date_tries = 1 THEN 'birth_date_failed' END \
-                  WHERE id = $1",
+                  WHERE id = $1 RETURNING org_id, user_id, birth_date_tries",
             )
             .bind(credential_id)
             .bind(now)
-            .execute(tx.as_mut())
+            .fetch_one(tx.as_mut())
             .await?;
+            // No actor: whoever typed it proved nothing.
+            let audit = AuditEvent::new(
+                None,
+                AuditAction::new("auth.otp.birth_date_failed")?,
+                "user",
+                user.to_string(),
+                TraceContext::generate(),
+                now,
+            )
+            .with_org(OrgId::from_uuid(org))
+            .with_snapshots(
+                None,
+                Some(
+                    serde_json::json!({ "credential_id": credential_id, "tries_left": tries_left }),
+                ),
+            );
+            insert_audit_event(tx, &audit).await?;
             Err(ProvisioningError::WrongBirthDate)
         }
     }

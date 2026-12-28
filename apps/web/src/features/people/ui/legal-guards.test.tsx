@@ -36,7 +36,7 @@ vi.mock("../api/record", async (original) => ({
   registerFactsQuery: () => ({ fixture: "register-facts" }),
   recordsQuery: () => ({ fixture: "records" }),
 }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => true }));
 
 const noop = () => undefined;
 beforeAll(() => loadCatalog("ko"));

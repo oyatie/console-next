@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { failureText } from "../../../lib/refusal";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
+import { useMayInvite } from "../../../reference/authz/ui/use-can";
 import { pickable } from "../domain/accounts";
 import { accountSearchQuery, type Account } from "../api";
 import { personOption } from "../../../reference/person/ui/person-option";
@@ -34,6 +35,7 @@ export function AccountPick({
     const timer = setTimeout(() => setDebounced(trimmed), 150);
     return () => clearTimeout(timer);
   }, [q]);
+  const mayInvite = useMayInvite();
   const trimmed = q.trim();
   const debouncedQ = trimmed ? debounced : "";
   const settling = debouncedQ !== trimmed;
@@ -59,7 +61,7 @@ export function AccountPick({
       loading={loading || settling || search.isFetching}
       total={total}
       readError={!settling && search.error ? failureText(search.error) : undefined}
-      empty={<>{t("access.grants.pick.none")} <Link to="/people" search={{ view: "accounts", act: "invite" }}>{t("access.grants.pick.invite")}</Link></>}
+      empty={<>{t("access.grants.pick.none")} {mayInvite && <Link to="/people" search={{ view: "accounts", act: "invite" }}>{t("accounts.invite")}</Link>}</>}
     />
   );
 }

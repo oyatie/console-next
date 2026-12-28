@@ -7,10 +7,12 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { linkAccount, mySub } from "../api";
 import { useCommand } from "../../../lib/react/command";
+import { useMayInvite } from "../../../reference/authz/ui/use-can";
 import { QueryState } from "../../../lib/react/query-state";
 import { ROLE, label } from "../../../lib/labels";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Muted } from "../../../ui/muted/muted";
 import { directorySearch, useLinkedAccount } from "./use-linked-account";
 import { AccountLinkEditor } from "./account-link-editor";
 import { SelfAccountLink } from "./self-account-link";
@@ -31,6 +33,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
   const candidates = found.data?.items.filter((p) => p.employee_link_status === "UNLINKED" && p.is_active && p.id !== mySub()) ?? [];
   const [account, setAccount] = useState<string | null>(null);
   const navigate = useNavigate();
+  const mayInvite = useMayInvite();
   const link = useCommand({
     run: ({ id, requestId }: { id: string | null; requestId?: string }) => linkAccount(id ?? linked!.id, id ? employee.id : null, requestId),
     invalidates: ["/api/v1/directory", "/api/v1/employees"],
@@ -38,7 +41,9 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
     announce: (result, { id }) => ("account_link" in result ? t("people.account.waiting") : id ? t("people.account.linked", { name: personName(candidates.find((p) => p.id === id)?.display_name) }) : t("people.account.unlinked")),
   });
   const pending = link.data && "account_link" in link.data && link.data.account_link?.status === "PENDING" ? link.data.account_link : undefined;
-  const canChange = manage && linked?.id !== mySub();
+  const elsewhere = mine.data?.works_elsewhere === true;
+  const manages = manage && linked?.id !== mySub();
+  const canChange = manages && !elsewhere;
   const shown = linked && t("person.account.linked", { name: personName(linked.display_name), roles: linked.roles.map((r) => label(ROLE, r)).join(", ") });
   return (
     <>
@@ -48,10 +53,11 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
       ) : !canChange || linked ? (
         <div className="row">
           <span className="grow">{shown || t("accounts.unlinked")}</span>
+          {manage && elsewhere && <Muted>{t("accounts.code.works_elsewhere_too")}</Muted>}
           {/* Roles and scopes live with the account (E11-access): the person view says what this account can do and why. */}
-          {canChange && linked && <>
+          {manages && linked && <>
             <Link className={buttonClass("ghost")} to="/access/people/$accountId" params={{ accountId: linked.id }}>{t("access.person.title")}</Link>
-            {!pending && <Button variant="ghost" disabled={link.isPending} onClick={() => link.mutate({ id: null })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.unlink") })}</Button>}
+            {!elsewhere && !pending && <Button variant="ghost" disabled={link.isPending} onClick={() => link.mutate({ id: null })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.unlink") })}</Button>}
           </>}
         </div>
       ) : null}
@@ -69,7 +75,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
           label: t("person.account.picker"), group: t("person.account.group"), query, onQueryChange: setQuery,
           options: candidates.map((p) => ({ id: p.id, name: personName(p.display_name), status: p.roles.map((r) => label(ROLE, r)).join(", ") })),
           value: account, onChange: setAccount, loading: found.isFetching, empty: t("person.account.empty"),
-          escape: { kind: "add", label: t("people.account.invite"), onAdd: () => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: employee.id } }) },
+          escape: !mayInvite ? undefined : { kind: "add", label: t("people.account.invite"), onAdd: () => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: employee.id } }) },
         } : undefined}
       >
         {account && <div className="row">
