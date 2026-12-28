@@ -38,6 +38,8 @@ pub mod error_i18n;
 mod error_response;
 mod former;
 pub use former::{former_login_refusal, former_login_routes};
+mod handover;
+pub use handover::OWNER_HANDOVER_ROUTES;
 mod idle;
 mod principal;
 pub mod privacy;

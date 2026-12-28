@@ -31,6 +31,7 @@ export const enTenants = {
   "tenants.view.emptyReason": "Choose another state or see every customer account.",
   "tenants.panel.created": "Opened",
   "tenants.panel.updated": "Last changed",
+  "tenants.panel.handoverDue": "Ops holder leaving",
   "tenants.panel.active": "Active {active, plural, one {# person} other {# people}}",
   "tenants.panel.users": "{active} active / {total} total",
   "tenants.section.code": "First admin code",

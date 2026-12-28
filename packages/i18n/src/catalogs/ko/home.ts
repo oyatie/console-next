@@ -94,6 +94,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.reason.contract_renewal": "계약 만료가 다가옵니다",
   "home.inbox.reason.period_unlock": "잠금 해제 요청이 검토를 기다립니다",
   "home.inbox.reason.unplaced": "사업장 없음",
+  "home.inbox.reason.ops_handover": "마지막 보유자가 퇴직합니다",
   "home.inbox.open": "열기",
   "home.inbox.place": "배치",
   "home.inbox.foldCount": "{kind} · {count, number}건",

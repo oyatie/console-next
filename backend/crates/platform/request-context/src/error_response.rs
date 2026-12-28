@@ -25,7 +25,9 @@ pub(super) fn error_response_for(err: &RequestContextError) -> Response {
             if error.kind == ErrorKind::Forbidden
                 && matches!(
                     error.code,
-                    Some("privacy_consent_required" | "former_login_limited")
+                    Some(
+                        "privacy_consent_required" | "former_login_limited" | "owner_handover_only"
+                    )
                 ) =>
         {
             return (

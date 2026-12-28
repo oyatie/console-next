@@ -2,6 +2,7 @@
 import { Fragment, useRef, useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { session } from "@console/api";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../../lib/labels";
@@ -38,12 +39,12 @@ export const KIND_TEXT: Record<string, MessageId> = {
   hr_exit: "home.part.exits", hr_exit_confirm: "home.part.exits", hr_exit_confirm_hq: "home.part.exits", hr_exit_settle: "home.part.exits",
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
   register_review: "home.review.register", identity_review: "home.review.identity", unplaced: "home.review.unplaced",
-  contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title",
+  contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title", ops_handover: "account.opsSecurity.designateTitle",
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
 };
 const VERB_TEXT: Record<string, MessageId> = {
   account_binding_review: "home.inbox.open",
-  approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
+  approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account", ops_handover: "account.opsSecurity.designate",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",
   identifier_correction_waiting: "entityRecord.corrections.track", identifier_correction_decide: "home.inbox.correction.decide", identifier_correction_apply: "entityRecord.corrections.apply", identifier_correction_review: "entityRecord.corrections.review",
@@ -65,7 +66,7 @@ const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
   employee: "people.title", exit_case: "people.title", change_request: "home.part.requests",
   access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
-  access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
+  access: "access.grant.title", ops_holders: "account.opsSecurity.holders", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };
 
@@ -225,6 +226,10 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "pay_run": return <Link to="/payroll/runs/$id" params={{ id: link.id }} className={className}>{text}</Link>;
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
     case "access_move": return inline;
+    // Only a holder can name the next one; whoever administers access here takes the roles off whom they want named.
+    case "ops_holders": return link.id === session.claims?.sub
+      ? <Link to="/account" hash="account-ops-security" className={className}>{text}</Link>
+      : <Link to="/access" className={className}>{t("home.inbox.open")}</Link>;
     case "access": return <GrantNotice id={link.id} role={item.title} entries={item.context?.grants ?? []} />;
     case "statutory": return <Link to="/statutory" search={{ event: link.id }} className={className}>{text}</Link>;
     default: return null;

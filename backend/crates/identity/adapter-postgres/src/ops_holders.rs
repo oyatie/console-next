@@ -5,6 +5,7 @@
 use crate::PgOrgError;
 use console_identity_application::user_audit_event;
 use console_kernel_core::{AuditEvent, KernelError, OrgId, TraceContext, UserId};
+use console_platform_authz::access::end_holding_tx;
 use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -212,39 +213,7 @@ pub async fn release_self_ops_holder_in_tx(
     .bind(actor)
     .fetch_one(tx.as_mut())
     .await?;
-    sqlx::query(
-        "UPDATE users SET is_tenant_ops = false, \
-             roles = CASE WHEN $3 THEN array_remove(roles, 'SUPER_ADMIN') ELSE roles END \
-         WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org_uuid)
-    .bind(actor)
-    .bind(added_super_admin)
-    .execute(tx.as_mut())
-    .await?;
-
-    sqlx::query(
-        "UPDATE ops_account_holders
-            SET released_at = $3, release_reason = $4
-          WHERE org_id = $1 AND user_id = $2 AND released_at IS NULL",
-    )
-    .bind(org_uuid)
-    .bind(actor)
-    .bind(now)
-    .bind(release_reason)
-    .execute(tx.as_mut())
-    .await?;
-
-    sqlx::query(
-        "UPDATE recovery_codes
-            SET revoked_at = $3, revoked_reason = 'holder_released'
-          WHERE org_id = $1 AND user_id = $2 AND consumed_at IS NULL AND revoked_at IS NULL",
-    )
-    .bind(org_uuid)
-    .bind(actor)
-    .bind(now)
-    .execute(tx.as_mut())
-    .await?;
+    end_holding_tx(tx, org, actor, added_super_admin, release_reason, now).await?;
 
     let event = user_audit_event(
         "ops_holder.release",

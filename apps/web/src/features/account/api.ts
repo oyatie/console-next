@@ -106,8 +106,6 @@ export const cancelTenantRecovery = async (orgId: string, id: string, reason: st
 
 export const recoveryStatusQuery = read("/api/v1/auth/recovery/status", recoveryStatus);
 export const opsHoldersQuery = { ...get("/api/v1/access/ops"), refetchOnMount: "always" as const };
-export const candidateUsersQuery = { ...get("/api/v1/users", { params: { query: { limit: 200 } } }), refetchOnMount: "always" as const };
-export const activeGrantsQuery = { ...get("/api/v1/access/grants"), refetchOnMount: "always" as const };
 
 export const saveMyRecoveryContact = (value: string) =>
   upsertRecoveryContact({ channel: "EMAIL", value, consentAccepted: true, stepUp: true });

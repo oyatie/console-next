@@ -2,6 +2,7 @@
 //! K1 ACCOUNT-LINK-GUARD: the frozen employee-binding request, its independent approval and notices.
 
 use crate::policy::versions::bump_subject_version_tx;
+use crate::users::leaver::refuse_leaver_tx;
 use crate::users::rows::fetch_user_tx;
 use crate::{PgOrgError, PgOrgStore};
 use console_identity_application::{UpdateUserCommand, UserSummary, user_audit_event};
@@ -99,6 +100,7 @@ impl PgOrgStore {
                     return Err(KernelError::conflict("Employee is already linked to another account")
                         .with_code("account_link.refuse.employee_taken").into());
                 }
+                refuse_leaver_tx(tx, org, employee).await?;
             }
             let key = SettingKey::AuthzSecondPersonMinGrantAge;
             let settings = resolve_in_tx(tx.as_mut(), org, &[key], None, now).await?;

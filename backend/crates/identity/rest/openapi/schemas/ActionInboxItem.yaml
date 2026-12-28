@@ -63,6 +63,7 @@ properties:
     - period_unlock
     - grant_notice
     - account_security
+    - ops_handover
     - account_binding_review
     - payroll_sole_holder_review
     - bank_account_sole_holder_review

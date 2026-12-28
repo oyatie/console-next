@@ -19,3 +19,21 @@ properties:
     maxItems: 2
     items:
       $ref: '#/components/schemas/OpsHolderSummary'
+  candidates:
+    type: array
+    description: Who the only holder can name as the second one. Absent for anybody else and when there are two.
+    items:
+      type: object
+      required:
+      - account_id
+      - display_name
+      - sign_in_id
+      properties:
+        account_id:
+          $ref: '#/components/schemas/Uuid'
+        display_name:
+          type: string
+        sign_in_id:
+          type:
+          - string
+          - 'null'

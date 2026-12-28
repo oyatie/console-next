@@ -108,7 +108,9 @@ export const koAccounts: Record<keyof typeof enAccounts, string> = {
   "accounts.reset.ownFix": "내 계정에서 패스키 등록",
   "accounts.code.last_sign_in_path": "내 계정의 패스키는 초기화할 수 없습니다. 지금 로그인한 패스키가 사라집니다. 다른 기기에 새 패스키를 먼저 등록하십시오(내 계정 → 패스키). 잃어버린 기기의 패스키는 그곳에서 삭제합니다.",
   // governance-03: no ops handover exists yet; the exit is not blocked, and the sheet says what stays.
-  "accounts.ops.exitNote": "이 사람은 운영 계정을 쓰고 있습니다 · 퇴직 후에도 운영 계정은 남습니다 · 운영 계정에 연결할 직원은 인사 → 계정 → 운영 계정의 직원 연결에서 변경합니다",
+  "accounts.ops.exitNote": "운영 계정 보유자입니다 · 보유 자격은 퇴직일로 끝납니다 · 마지막 보유자라면 다음 보유자를 지정할 때까지 로그인이 남습니다",
+  "accounts.ops.handover": "퇴직일이 지났습니다. 다음 보유자를 지정하면 이 로그인은 닫힙니다.",
+  "accounts.ops.handover.done": "{name}님이 새 운영 계정 보유자입니다. 이 로그인은 곧 닫힙니다.",
   // AUTH-ID (decisions #33): the sign-in ID 아이디@도메인, set at invite, changed with a reason; old ones stay aliases.
   "accounts.signInId": "아이디",
   "accounts.signInId.copy": "아이디 복사",

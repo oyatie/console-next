@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use crate::users::leaver::refuse_leaver_tx;
 use crate::users::rows::fetch_user_tx;
 use crate::users::scope::{replace_user_branches, resolve_actor_branch_scope_tx};
 use crate::users::sign_in_id::{assign_default_login_tx, insert_invite_login_tx};
@@ -21,6 +22,9 @@ pub async fn create_user_in_tx(
     let display_name = validate_display_name(&command.display_name)?;
     let phone = normalize_optional_phone(command.phone.as_deref())?;
     let team_db = command.team.map(Team::as_db_str);
+    if let Some(employee) = command.employee_id {
+        refuse_leaver_tx(tx, org, employee).await?;
+    }
     let user_id = UserId::new();
     let branch_ids: Vec<uuid::Uuid> = command.branch_ids.iter().map(|b| *b.as_uuid()).collect();
 
