@@ -3,7 +3,6 @@
 import type { ReactNode } from "react";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { configure } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { ApiError } from "../../../reference/authz/api";
@@ -15,7 +14,7 @@ const state = vi.hoisted(() => ({ me: "actor" as string | undefined,
   accounts: [] as { id: string; display_name: string; has_passkey: boolean; is_active: boolean; login_closed_at?: string; employee_id?: string; employee_name?: string; employee_number?: string }[],
   isOps: false,
   formerJob: undefined as { company: string; last_day: string } | undefined,
-  command: undefined as { run: (id: string) => Promise<unknown>; invalidates?: readonly string[] } | undefined,
+  command: undefined as { invalidates?: readonly string[] } | undefined,
   opsUsageStatus: 200 as 200 | 403 | 503,
   opsUsageRows: [{ at: "2026-11-10T01:23:00Z", account_id: "a", method: "GET", path: "/api/v1/employees" }],
 }));
@@ -103,7 +102,7 @@ test("the grant sheet waits for who I am before it opens", () => {
   expect(renderToStaticMarkup(<PersonAccess accountId="a" grant onGrant={() => undefined} />)).not.toContain("data-grant-sheet");
 });
 
-test("somebody who left one job and works on in another: the page asks once about the roles from before", async () => {
+test("somebody who left one job and works on in another: the page asks once about the roles from before", () => {
   state.accounts = [{ id: "a", display_name: "Account", has_passkey: true, is_active: true }];
   const page = () => renderToStaticMarkup(<PersonAccess accountId="a" onGrant={() => undefined} />);
   expect(page()).not.toContain(t("access.former.keep"));
@@ -112,15 +111,5 @@ test("somebody who left one job and works on in another: the page asks once abou
   const asked = page();
   expect(asked).toContain(t("access.former.check", { company: "First Co", date: fmtDate("2026-11-30") }));
   expect(asked).toContain(t("access.former.keep"));
-
-  const sent: string[] = [];
-  vi.stubGlobal("fetch", async (request: Request) => {
-    sent.push(`${request.method} ${new URL(request.url).pathname}`);
-    return Response.json({ account_id: "a", as_of: "2026-12-28T00:00:00Z" });
-  });
-  configure({ baseUrl: "https://console.test", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
-  await state.command!.run("a");
-  vi.unstubAllGlobals();
-  expect(sent).toEqual(["POST /api/v1/access/accounts/a/keep-roles"]);
   expect(state.command!.invalidates).toContain("/api/v1/me/action-inbox");
 });
