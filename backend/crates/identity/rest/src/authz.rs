@@ -5,8 +5,8 @@ use console_platform_authz::Action;
 use console_platform_authz::Feature;
 use console_platform_authz::PermissionLevel;
 use console_platform_authz::Principal;
-use console_platform_authz::authorize_capability;
 use console_platform_authz::permission_for;
+use console_platform_authz::{authorize_account_management, authorize_capability};
 
 // ---------------------------------------------------------------------------
 // Passkey self-management handlers (any authenticated user, OWN credentials)
@@ -47,7 +47,11 @@ pub(crate) fn authorize_org_manage(
     principal: &Principal,
     feature: Feature,
 ) -> Result<(), RestError> {
-    authorize_capability(principal, Action::new(feature)).map_err(RestError::from_kernel)
+    match feature {
+        Feature::UserManage => authorize_account_management(principal),
+        _ => authorize_capability(principal, Action::new(feature)),
+    }
+    .map_err(RestError::from_kernel)
 }
 
 /// Resolve the branch portion of a people-directory read. Built-in

@@ -1,3 +1,4 @@
+use crate::users::directory::push_account_branches;
 use crate::users::rows::fetch_user;
 use crate::users::rows::fetch_user_tx;
 use crate::users::rows_batch::fetch_users_by_ids_tx;
@@ -141,13 +142,7 @@ impl PgOrgStore {
                 BranchScope::Branches(branches) => {
                     let branch_ids: Vec<uuid::Uuid> =
                         branches.iter().map(|b| *b.as_uuid()).collect();
-                    builder
-                        .push(
-                            "EXISTS (SELECT 1 FROM user_branches ub \
-                             WHERE ub.user_id = u.id AND ub.branch_id = ANY(",
-                        )
-                        .push_bind(branch_ids)
-                        .push("))");
+                    push_account_branches(builder, branch_ids);
                 }
             }
             if !include_inactive {

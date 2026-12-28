@@ -8,7 +8,7 @@ import type { AccessGrant } from "../api";
 import { GrantsPage } from "./grants-page";
 import { ReadinessPage } from "./readiness-page";
 
-const state = vi.hoisted(() => ({ grants: [] as AccessGrant[], linked: false }));
+const state = vi.hoisted(() => ({ grants: [] as AccessGrant[], linked: false, whole: true }));
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: (query: object) => ({ data: JSON.stringify(query).includes("include_ended") ? state.grants : { items: state.grants }, isPending: false, isError: false }) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to, params, search: _search, ...props }: { children: ReactNode; to: string; params?: Record<string, string>; search?: unknown }) => <a {...props} href={to.replace(/\$([A-Za-z]+)/g, (_, key: string) => params?.[key] ?? "")}>{children}</a> }));
 vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
@@ -20,12 +20,13 @@ vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   ops: "ops", roles: [], setup: true,
   q: { data: true, isPending: false, error: null },
 }) }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (feature: string, scope?: string) => feature === "user_manage" && scope === "tenant" && state.whole, useMayInvite: () => true }));
 vi.mock("./use-org-roots", () => ({ useOrgRoots: () => [] }));
 vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./access-requests", () => ({ AccessRequests: () => null }));
 vi.mock("./grant-change", () => ({ GrantChange: () => null }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.grants = []; state.linked = false; });
+beforeEach(() => { state.grants = []; state.linked = false; state.whole = true; });
 
 test("each account without a grant is linked by a name that tells it from its namesake", () => {
   const html = renderToStaticMarkup(<ReadinessPage />);
@@ -43,6 +44,10 @@ test("employees who never held a role are a number that opens the accounts list;
   expect(after).toMatch(/href="\/access\/people\/a"[^>]*>Namesake/);
   expect(after).toContain(t("access.facts.employees_without_role", { count: 1 }));
   expect(after, "a role that ended is in no list of what holds now").not.toContain("Officer");
+  state.whole = false;
+  const oneCompany = renderToStaticMarkup(<ReadinessPage />);
+  expect(oneCompany).toContain(t("access.facts.employees_without_role", { count: 1 }));
+  expect(oneCompany, "the list on them answers only for the whole company").not.toContain(`href="/people"`);
   for (const fact of ["before_sign_in", "grants_ended", "no_grant"] as const) expect(html).not.toContain(t(`access.facts.${fact}`, { count: 2 }));
 });
 
