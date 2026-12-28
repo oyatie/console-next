@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { t } from "@console/i18n";
 import { resolveFilingNotApplicable } from "./helpers/statutory";
 import { expectAccessible } from "./a11y";
+import { virtualAuthenticator } from "./auth";
 import { fillRegister, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
 import { clickCounter } from "./clicks";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, chooseRadio, firstSignIn, go, kstDate, routeReady, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
@@ -35,6 +36,7 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     expect(c.done("vendor: open the tenant and hand over the code")).toBeLessThanOrEqual(4);
     // Cancelling enrollment spends the code; the vendor issues a new one.
     const cancelled = await (await browser.newContext()).newPage();
+    await virtualAuthenticator(cancelled);
     await cancelled.goto("/login");
     await cancelled.locator("summary").filter({ hasText: "처음이면 로그인 코드" }).click();
     await cancelled.getByLabel("로그인 코드", { exact: true }).fill(code);
