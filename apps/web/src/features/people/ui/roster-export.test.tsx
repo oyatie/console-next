@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
+import { ALL_MATCHING, NO_SELECTION, type Selection } from "../../../ui/long-table/selection";
 import { RosterExportDialog } from "./roster-export-dialog";
 
 const state = vi.hoisted(() => ({ cursor: 0, layout: "directory", last: null as string | null, submit: undefined as undefined | (() => void), navigate: vi.fn(), mutate: vi.fn(), manage: true }));
@@ -20,7 +21,7 @@ vi.mock("../../../ui/dialog", () => ({ Dialog: ({ children }: { children: ReactN
 vi.mock("../../../ui/button/button", async original => ({ ...await original<typeof import("../../../ui/button/button")>(), Form: ({ children, onSubmit }: { children: ReactNode; onSubmit: () => void }) => { state.submit = onSubmit; return <div>{children}</div>; } }));
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { state.cursor = 0; state.layout = "directory"; state.last = null; state.manage = true; state.navigate.mockClear(); state.mutate.mockClear(); });
-const render = (query = {}) => renderToStaticMarkup(<RosterExportDialog query={query} total={2} shown={["entity", "hired"]} exited={false} close={() => {}} />);
+const render = (query = {}, sel: Selection = NO_SELECTION) => renderToStaticMarkup(<RosterExportDialog query={query} total={2054} sel={sel} shown={["entity", "hired"]} exited={false} close={() => {}} />);
 
 /** The columns ticked in the dialog. */
 const ticked = (html: string) => [...html.matchAll(/<input type="checkbox"([^>]*)\/><span><bdi>([^<]*)/g)].filter((m) => m[1]!.includes("checked")).map((m) => m[2]);
@@ -29,6 +30,20 @@ test("the staff list is chosen beforehand, with the columns on screen and the fi
   const html = render();
   expect(html).toContain("근로자 명부");
   expect(ticked(html)).toEqual([t("import.target.company"), t("import.target.hire_date"), "Locker"]);
+});
+test("the ticked people are chosen beforehand, the whole list stays one choice away", () => {
+  expect(render()).not.toContain(t("roster.export.whom"));
+  state.cursor = 0;
+  const html = render({}, { kind: "ids", ids: new Set(["a", "b", "c"]) });
+  expect(html).toContain("선택한 3명 내려받기");
+  expect(html).toContain("목록 전체 2,054명");
+  state.cursor = 0;
+  expect(render({}, ALL_MATCHING)).toContain("선택한 2,054명 내려받기");
+});
+test("more ticked people than one download names leave the whole list, with the reason", () => {
+  const html = render({}, { kind: "ids", ids: new Set(Array.from({ length: 501 }, String)) });
+  expect(html).toContain("한 번에 500명까지");
+  expect(html).toContain(">2,054명 내려받기<");
 });
 test("the purpose given last is taken again without a question", () => {
   state.last = "AUDIT_RESPONSE";

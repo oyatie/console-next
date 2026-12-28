@@ -4,8 +4,9 @@ import { t } from "@console/i18n";
 import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, label } from "../../../lib/labels";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import type { SheetCell } from "../../../lib/sheet-write";
-import { OPTIONAL_COLUMNS, type ColumnId } from "./columns";
-import { retentionEnd } from "./roster";
+import type { Selection } from "../../../ui/long-table/selection";
+import { OPTIONAL_COLUMNS, type ColumnId } from "../domain/columns";
+import { retentionEnd } from "../domain/roster";
 
 /** The columns a file may have, in its order. The name and the number always lead it, as on screen. */
 export const FILE_COLUMNS = [
@@ -40,6 +41,12 @@ export const columnHeading = (key: FileColumn | "name" | "employee_number") =>
         : key === "keep_until" ? t("roster.col.keepUntil")
           : t(`import.target.${key}`);
 
+/** As many people as one download names. */
+export const MOST_NAMED = 500;
+/** Whose rows the file holds: the ticked people wherever the list stands now, or everybody it matches but those ticked off. */
+export const takenQuery = (query: { sort?: string; as_of?: string }, sel: Selection) =>
+  sel.kind === "ids" ? { sort: query.sort, as_of: query.as_of, ids: [...sel.ids].join(",") } : { ...query, exclude_ids: [...sel.excluded].join(",") || undefined };
+
 /** A field the company added itself. */
 export type OwnColumn = { id: string; label: string; value_type: string };
 
@@ -61,6 +68,8 @@ export function rosterFile(picked: readonly FileColumn[], own: readonly OwnColum
   const asked = [...new Set([...columns.map((c) => (c === "keep_until" ? "exit_date" : c)), ...own.map((f) => `rf:${f.id}`)])];
   return {
     asked: asked.join(","),
+    /** Such a file takes a passkey. */
+    personal: columns.some((c) => (PERSONAL as readonly string[]).includes(c)),
     rows(csv: string): SheetCell[][] {
       const [header = [], ...people] = readDelimited(csv, { delimiter: "," });
       // A server of the previous release still answers with its own columns.

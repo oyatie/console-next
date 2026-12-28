@@ -4,8 +4,9 @@ import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { xlsxBlob } from "../../../lib/sheet-write";
-import { OPTIONAL_COLUMNS } from "./columns";
-import { columnHeading, FILE_COLUMNS, offeredColumns, rosterFile, screenColumns } from "./roster-file";
+import { ALL_MATCHING } from "../../../ui/long-table/selection";
+import { OPTIONAL_COLUMNS } from "../domain/columns";
+import { columnHeading, FILE_COLUMNS, offeredColumns, rosterFile, screenColumns, takenQuery } from "./roster-file";
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(`../../../../../../${path}`, import.meta.url), "utf8"));
 const answer = (asked: string, ...rows: string[]) => [asked, ...rows].join("\r\n") + "\r\n";
@@ -32,14 +33,26 @@ test("the list opens in Excel with dates as dates, numbers as text and states in
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(await (await xlsxBlob("Staff", rows)).arrayBuffer());
   const sheet = book.worksheets[0]!;
-  expect(sheet.getRow(1).values).toEqual([, columnHeading("name"), ...(["employee_number", "employment_type", "hire_date", "employment_status", "birth_date"] as const).map(columnHeading), "Locker"]);
+  expect(sheet.getRow(1).values).toEqual([undefined, columnHeading("name"), ...(["employee_number", "employment_type", "hire_date", "employment_status", "birth_date"] as const).map(columnHeading), "Locker"]);
   const [name, number, type, hired, status, birth, own] = [1, 2, 3, 4, 5, 6, 7].map((c) => sheet.getCell(2, c).value);
   expect([name, number, type, status, own]).toEqual(["=Kim", "0012", t("enum.employmentType.CONTRACT"), t("enum.employeeStatus.PRE_HIRE"), 14]);
   expect([hired, birth]).toEqual([new Date("2024-03-04"), new Date("1990-05-01")]);
   expect(sheet.getCell("D2").numFmt).toBe("yyyy-mm-dd");
   // Wide enough for a whole date: a narrower column shows ####.
   expect(sheet.getColumn(4).width).toBeGreaterThanOrEqual(12);
-  expect(sheet.getRow(3).values).toEqual([, "Lee", "", "", "", "", "••••-••-••", ""]);
+  expect(sheet.getRow(3).values).toEqual([undefined, "Lee", "", "", "", "", "••••-••-••", ""]);
+});
+
+test("a passkey is asked for a file with somebody's birth date, sex, phone or address and for no other", () => {
+  for (const c of ["birth_date", "sex", "phone", "address"] as const) expect(rosterFile(["company", c], []).personal, c).toBe(true);
+  expect(rosterFile(FILE_COLUMNS.filter((c) => offeredColumns(false, true).includes(c)), []).personal).toBe(false);
+});
+
+test("the ticked people are taken by themselves, everybody else by what the list is narrowed to", () => {
+  const query = { status: "ACTIVE", sort: "-name", as_of: "2026-12-01" };
+  expect(takenQuery(query, { kind: "ids", ids: new Set(["a", "b"]) })).toEqual({ ids: "a,b", sort: "-name", as_of: "2026-12-01" });
+  expect(takenQuery(query, { kind: "all", excluded: new Set(["a"]) })).toEqual({ ...query, exclude_ids: "a" });
+  expect(takenQuery(query, ALL_MATCHING)).toEqual(query);
 });
 
 test("who left is listed with the last day and how long the record is kept", () => {

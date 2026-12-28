@@ -2,18 +2,18 @@ export const EXPORT_PURPOSES = ["AUTHORITY_SUBMISSION", "AUDIT_RESPONSE", "INTER
 export type ExportPurpose = (typeof EXPORT_PURPOSES)[number];
 
 const LAST = "console.export.purpose";
-/** The purpose this viewer gave last on this device; none the first time. */
-export function lastPurpose(): ExportPurpose | null {
+/** The purpose this login gave last on this device; none the first time, nor another login's. */
+export function lastPurpose(by: string | undefined): ExportPurpose | null {
   try {
-    const last = localStorage.getItem(LAST);
-    return EXPORT_PURPOSES.find((p) => p === last) ?? null;
+    const last = JSON.parse(localStorage.getItem(LAST) ?? "{}") as { by?: string; purpose?: string };
+    return (by && last.by === by && EXPORT_PURPOSES.find((p) => p === last.purpose)) || null;
   } catch {
     return null;
   }
 }
-export function keepPurpose(purpose: ExportPurpose) {
+export function keepPurpose(by: string | undefined, purpose: ExportPurpose) {
   try {
-    localStorage.setItem(LAST, purpose);
+    localStorage.setItem(LAST, JSON.stringify({ by, purpose }));
   } catch {
     // Storage refused (private window): the next download asks again.
   }
