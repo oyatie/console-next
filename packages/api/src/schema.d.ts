@@ -19770,8 +19770,8 @@ export interface components {
                 /** @enum {string} */
                 settlement_state: "APPROVED" | "DISPUTED" | "EXCLUDED" | "OPEN" | "SCHEDULE_REQUIRED";
                 pay_components: ("OVERTIME" | "HOLIDAY" | "NIGHT")[];
-                /** @enum {string|null} */
-                evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION" | null;
+                /** @description What approved or excluded these minutes. Known kinds; a client must tolerate kinds it does not know. */
+                evidence_kind: string | null;
                 /** Format: uuid */
                 evidence_id: string | null;
                 /** Format: uuid */
@@ -32066,7 +32066,7 @@ export interface components {
                         /** Format: uuid */
                         entry_id: string;
                         /** @enum {string} */
-                        evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION";
+                        evidence_kind: "DECISION" | "EXCEPTION_RESOLUTION" | "SCHEDULE";
                         /** Format: uuid */
                         evidence_id: string;
                     };
