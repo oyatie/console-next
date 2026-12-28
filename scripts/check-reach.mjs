@@ -9,7 +9,7 @@ import yaml from "js-yaml";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { atBase, baselineGrowth, qualityRef } from "./quality/ratchet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -321,7 +321,8 @@ async function atBaseOf(base, operations) {
   let untracked;
   if (facts !== undefined) {
     const file = path.join(mkdtempSync(path.join(tmpdir(), "reach-")), "facts.ts");
-    writeFileSync(file, facts);
+    // The copy stands outside the checkout, so what it imports from beside itself is named in full.
+    writeFileSync(file, facts.replace(/ from "(\.[^"]+)"/g, (_, from) => ` from "${pathToFileURL(path.join(ROOT, "e2e/record-actions", from))}"`));
     ({ UNTRACKED: untracked } = await import(file));
   }
   const data = json === undefined ? undefined : JSON.parse(json);
