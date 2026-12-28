@@ -70,9 +70,9 @@ beforeEach(async () => {
 
 const button = (name: string) => h.page.getByRole("button", { name, exact: true });
 const sent = () => written.map(({ path, body }) => ({ path, body }));
-async function undo() {
+async function undo(said = t("orgBulk.undone")) {
   await button(t("orgBulk.undo")).click();
-  await expect(h.page.getByRole("status").filter({ hasText: t("orgBulk.undone") })).toBeVisible();
+  await expect(h.page.getByRole("status").filter({ hasText: said })).toBeVisible();
 }
 const foot = () => h.page.locator("#import-foot");
 async function preview(rows: string[][]) {
@@ -138,14 +138,15 @@ test("another head is shown beside the present one and can be left, and one undo
   expect(sent()).toEqual([{ path: "org-structure/batches/B1/undo", body: null }, { path: "workplaces/W1/head", body: { head_employee_id: "P1" } }]);
 }, 60_000);
 
-test("undoing leaves a workplace's code somebody has set since", async () => {
+test("undoing leaves a workplace's code somebody has set since, and names it", async () => {
   site = node("WORKPLACE", "W1", "Main", { head: KIM, code: "A" });
   await preview([["Main", "", "M", "2"]]);
   await button(t("orgBulk.import.apply", { count: 1 })).click();
   await expect(h.page.getByRole("status").filter({ hasText: t("orgBulk.import.doneChanges", { count: 1 }) })).toBeVisible();
   written.length = 0;
   site = node("WORKPLACE", "W1", "Main", { head: { ...KIM, employee_id: "P2" }, code: "THEIRS" });
-  await undo();
+  await undo(t("orgBulk.undoneInPart", { count: 1 }));
+  await expect(h.page.getByText(t("orgBulk.undoLeft.changed", { name: "Main", field: "code" }))).toBeVisible();
   expect(sent()).toEqual([{ path: "workplaces/W1/head", body: { head_employee_id: "P1" } }]);
 }, 60_000);
 

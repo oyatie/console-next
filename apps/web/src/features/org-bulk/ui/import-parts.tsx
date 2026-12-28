@@ -8,6 +8,7 @@ import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { decodeSheetText, readDelimited, readXlsx, type Sheet } from "../../../lib/sheet-file";
 import { entitiesRef as entitiesQuery } from "../../../reference/entity/api";
+import { SiteNotes } from "../../../reference/org/ui/site-notes";
 import { Button } from "../../../ui/button/button";
 import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { Receipt } from "../../../ui/receipt/receipt";
@@ -17,7 +18,7 @@ import { entityPrefix, importPlan, type Heads, type ImportPlan } from "../domain
 import { deptWrites, emptyAnswers, entityOps, openQuestions, orgOps, ready, siteWrites, wpRef, type SiteAnswers } from "../domain/ops";
 import { planCounts } from "../domain/plan";
 import { entityValues, matchable, openPicks, rowEntity, withDefaults, workplaceValues, type Pick } from "../domain/values";
-import { CommitError, Unwritten } from "./commit-error";
+import { CommitError } from "./commit-error";
 import { CommittedReceipt } from "./committed";
 import { ImportColumns } from "./import-columns";
 import { ImportPreview } from "./import-preview";
@@ -182,7 +183,7 @@ export function useImportWizard({ ents: allEntities, operating }: { ents: Node[]
       {step === "apply" && done && (
         <div className={s.body}>
           <CommittedReceipt committed={done.c} message={done.message} again={restart} againLabel={t("orgBulk.import.again")} />
-          <Unwritten writes={done.c.unwritten ?? []} />
+          <SiteNotes writes={done.c.unwritten ?? []} say="orgBulk.import.unwritten" />
         </div>
       )}
     </>

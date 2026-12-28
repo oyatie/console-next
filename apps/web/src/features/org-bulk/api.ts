@@ -3,6 +3,7 @@
 import { api, ApiError, session, unwrap } from "@console/api";
 import type { EntitySetupOp, EntitySetupResult, InsurerInput, OrgSetupOp } from "@console/api/pending";
 import { get } from "../../lib/query";
+import { readsAreStale } from "../../lib/react/command";
 import { stepKey } from "../../reference/entity/api";
 import { applyOrgBatch, entityBatch, writeSites, type Committed, type SiteWrite } from "../../reference/org/api/setup-batch";
 export { BATCH_READS, applyOrgBatch, entityBatch, undoOrgBatch, undoEntityBatch, orgUndoQuery, entityUndoQuery, undoCommitted, type Committed } from "../../reference/org/api/setup-batch";
@@ -27,9 +28,9 @@ export class RowsRefused extends Error {
 }
 
 /** A commit of nothing but workplaces' heads and codes, none of which the server took. */
-export class SitesRefused extends Error {
+export class SitesRefused extends ApiError {
   constructor(readonly writes: NonNullable<Committed["unwritten"]>) {
-    super("sites_refused");
+    super(writes.some((w) => readsAreStale(w.error)) ? 409 : 422, "sites_refused", "");
   }
 }
 
