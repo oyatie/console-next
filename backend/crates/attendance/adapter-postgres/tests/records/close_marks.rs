@@ -253,6 +253,10 @@ async fn a_clock_in_of_today_is_no_gap_yet_and_holds_the_close(owner: PgPool) {
         attest: true,
     };
     let checks = w.store.close_checks(&w.hr(), &close).await.unwrap().checks;
-    let held = (Some(Mark::MissingOut), false, Some("1".into()));
-    assert!(marks(&checks).contains(&held));
+    let still = checks.iter().find(|c| c.key == "still_working").unwrap();
+    assert_eq!((still.ok, still.note.as_deref()), (false, Some("1")));
+    let missing = marks(&checks)
+        .into_iter()
+        .filter(|(mark, ..)| *mark == Some(Mark::MissingOut));
+    assert_eq!(missing.count(), 0);
 }

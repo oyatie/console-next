@@ -42,7 +42,7 @@ pub(super) async fn count_working(
         .bind(place.legal_entity_id)
         .fetch_all(tx.as_mut())
         .await?;
-    let members = load_unnamed(tx, first, last, &ids).await?;
+    let members = load_unnamed(tx, first, last, Some(&ids)).await?;
     let away = off_work(tx, caller.org_id, first, last, &ids).await?;
     for member in &members {
         // The levels that reach somebody change only with their place.

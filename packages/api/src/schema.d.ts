@@ -19058,7 +19058,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who came today and has not left yet, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19080,7 +19080,7 @@ export interface components {
                 /** @description How many of the days from the first to the last each of them is short of */
                 days: number;
                 people: number;
-                /** @description The first three of them */
+                /** @description The first three of them; nobody after the fifth group, where people are only counted */
                 named: {
                     employee_id: components["schemas"]["Uuid"];
                     name: string;
@@ -42518,7 +42518,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Typed close board; no item for a month that ended before the company started */
+            /** @description Typed close board; no item for a month without a record while the company sets itself up */
             200: {
                 headers: {
                     [name: string]: unknown;

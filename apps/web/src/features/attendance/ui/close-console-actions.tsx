@@ -16,14 +16,13 @@ import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
 import { closeCheckDetail, closeCheckLabel, dateText } from "../present";
 import s from "./attendance-console.module.css";
 
-const SHOWN = 5;
-
 /** Who is without a record before the start, and on which days: a line for the people who share them, which opens the days. */
 function BeforeStart({ groups, month }: { groups: NonNullable<ClosePreflight["before_start"]>; month: string }) {
-  const rest = groups.slice(SHOWN).reduce((n, g) => n + g.people, 0);
+  // The server names the first lines only.
+  const rest = groups.filter(g => !g.named.length).reduce((n, g) => n + g.people, 0);
   return (
     <>
-      {groups.slice(0, SHOWN).map(({ from, to, days, people, named }, i) => {
+      {groups.filter(g => g.named.length).map(({ from, to, days, people, named }, i) => {
         const names = named.map(p => p.name).join(", "), more = people - named.length;
         const range = from === to ? dateText(from) : t("common.dateRange", { from: dateText(from), to: dateText(to) });
         const whole = days === daysBetween(from, to) + 1;

@@ -91,7 +91,7 @@ pub(crate) async fn list_closes(
     // the wider scope. A local reader sees only the branch's own counts.
     let checks = || preflight.iter().flat_map(|p| &p.checks);
     let closed = checks().any(|c| c.key == "not_already_closed" && !c.ok);
-    // A month before the company started is not offered: it has nothing to close.
+    // A month without a record is not offered while the company sets itself up.
     let nothing = !closed && preflight.as_ref().is_some_and(|p| p.nothing_recorded);
     let items = if nothing {
         Vec::new()

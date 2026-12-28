@@ -23,7 +23,10 @@ async fn in_setup(w: &World) {
     let org = w.org;
     seed(
         &w.owner,
-        format!("UPDATE tenant_phase SET phase = 'SETUP' WHERE org_id = '{org}'"),
+        format!(
+            "UPDATE tenant_phase SET phase = 'SETUP', go_live_at = NULL, go_live_by = NULL, go_live_preview_digest = NULL \
+             WHERE org_id = '{org}'"
+        ),
     )
     .await;
 }
@@ -167,20 +170,21 @@ async fn a_company_owes_its_days_from_the_korean_day_it_went_live(owner: PgPool)
     assert_eq!(close(&w, "2026-09").await.0, []);
 }
 
-/// What the staff press on their own clock is kept apart from the entries of the sheet.
+/// What somebody presses on their own clock is kept apart from the entries of the sheet: that day is theirs to be
+/// recorded, and nobody else's.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_company_whose_staff_already_clock_in_owes_its_days_from_then_on(owner: PgPool) {
+async fn a_day_before_the_start_is_owed_by_whoever_pressed_their_clock_on_it(owner: PgPool) {
     let w = scheduled(owner).await;
     live_at(&w, "2026-10-13 00:00+09").await;
     assert_eq!(close(&w, "2026-09").await.0, []);
     let tuesday = date!(2026 - 10 - 06);
     clocks(&w, 0, tuesday, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
-    let marks = marked(&w, "2026-10").await;
-    assert_eq!(marks.keys().map(|(_, day)| *day).min(), Some(tuesday));
-    assert_eq!(marks[&(0, tuesday)], [Mark::NoRecord]);
+    let mut early = marked(&w, "2026-10").await;
+    early.retain(|(_, day), _| *day < date!(2026 - 10 - 13));
+    assert_eq!(early, [((0, tuesday), vec![Mark::NoRecord])].into());
     let (held, before) = close(&w, "2026-10").await;
-    // Before the press two people had two work days, and the one without a schedule five days.
-    assert_eq!(before, Some(2 * 2 + 5));
+    // Without the day pressed: six work days of two people, and all twelve days of the one without a schedule.
+    assert_eq!(before, Some(2 * 6 + 12 - 1));
     assert!(held.iter().any(|(mark, _)| *mark == Some(Mark::NoRecord)));
 }
 
@@ -232,8 +236,8 @@ async fn in_set_up_a_schedule_is_missing_only_once_the_company_has_one(owner: Pg
     assert!(marks.keys().all(|(who, day)| *who > 0 && *day >= today()));
 }
 
-/// The close names who has nothing recorded before the start, and for which days; a month that was over by then has
-/// nothing to close.
+/// The close names who has nothing recorded before the start, and for which days. A month that was over by then has
+/// nothing to close while the company sets itself up; in operation its first pay run may need it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_close_names_the_people_and_days_before_the_start(owner: PgPool) {
     let w = scheduled(owner).await;
@@ -264,6 +268,16 @@ async fn the_close_names_the_people_and_days_before_the_start(owner: PgPool) {
     );
     assert_eq!(lines.len(), 2);
 
-    let september = w.store.close_checks(&w.hr(), &input("2026-09")).await;
-    assert!(september.unwrap().nothing_recorded);
+    let september = async || {
+        let read = w.store.close_checks(&w.hr(), &input("2026-09")).await;
+        let read = read.unwrap();
+        let people: i64 = read.before_start.iter().map(|s| s.people).sum();
+        (read.can_close, read.nothing_recorded, people)
+    };
+    assert_eq!(september().await, (true, false, 3));
+    in_setup(&w).await;
+    assert_eq!(september().await, (true, true, 3));
+    let day = date!(2026 - 09 - 15);
+    clocks(&w, 0, day, &[("CLOCK_IN", 540), ("CLOCK_OUT", 1080)]).await;
+    assert_eq!(september().await, (false, false, 3));
 }

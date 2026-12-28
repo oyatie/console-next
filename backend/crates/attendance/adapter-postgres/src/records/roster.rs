@@ -178,9 +178,9 @@ pub(crate) async fn load_unnamed(
     tx: &mut Transaction<'_, Postgres>,
     first: Date,
     last: Date,
-    only: &[Uuid],
+    only: Option<&[Uuid]>,
 ) -> Result<Vec<Member>, ScheduleStoreError> {
-    load(tx, first, last, Some(only), false).await
+    load(tx, first, last, only, false).await
 }
 
 async fn load(

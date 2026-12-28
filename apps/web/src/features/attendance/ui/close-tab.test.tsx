@@ -161,9 +161,8 @@ test("the days without a record before the start name their people, and each lin
   expect(text).toContain(`Han ${dateText("2026-12-04")}`);
   expect(text).not.toContain(t("attendanceClose.detail.before_start"));
 
-  const many = lines(Array.from({ length: 7 }, (_, i) => ({ ...span, days: i + 1, people: 2, named: named(`P${i}a`, `P${i}b`) })));
+  const many = lines(Array.from({ length: 7 }, (_, i) => ({ ...span, days: i + 1, people: 2, named: i < 5 ? named(`P${i}a`, `P${i}b`) : [] })));
   expect(many).toContain("P4a");
-  expect(many).not.toContain("P5a");
   expect(many).toContain(t("attendanceClose.beforeStart.rest", { more: 4 }));
   // A server that does not name them yet.
   expect(lines()).toContain(t("attendanceClose.detail.before_start"));

@@ -20,10 +20,7 @@ impl Beginnings {
         tx: &mut Transaction<'_, Postgres>,
         layers: &LayerIndex,
     ) -> Result<Self, ScheduleStoreError> {
-        // A company in set-up starts today at the earliest, unless its days are recorded already, on the sheet or by
-        // the clock its staff press themselves.
-        // shortcut: days that came only as a clock's file (attendance_direct_import_events, dates as text without an
-        // index) do not move the start; add them before attendance-punch-import is switched on.
+        // A company in set-up starts today at the earliest, unless its sheet holds records already.
         let kept = sqlx::query_as::<_, (Option<Date>, bool)>(
             "SELECT LEAST(CASE WHEN phase = 'SETUP' THEN $1 ELSE (go_live_at AT TIME ZONE 'Asia/Seoul')::date END, ( \
                SELECT e.work_date FROM attendance_entries e \
@@ -33,9 +30,7 @@ impl Beginnings {
                  JOIN attendance_batches m ON m.org_id = n.org_id AND m.id = n.batch_id AND m.undone_at IS NULL \
                  WHERE n.org_id = e.org_id AND n.employee_id = e.employee_id AND n.work_date = e.work_date \
                    AND (n.created_at, n.id) > (e.created_at, e.id)) \
-               ORDER BY e.work_date LIMIT 1), ( \
-               SELECT c.work_date FROM employee_attendance_records c \
-               WHERE c.org_id = p.org_id ORDER BY c.work_date LIMIT 1)), phase = 'SETUP' \
+               ORDER BY e.work_date LIMIT 1)), phase = 'SETUP' \
              FROM tenant_phase p WHERE phase = 'SETUP' OR go_live_at IS NOT NULL",
         )
         .bind(today_kst())
@@ -50,9 +45,13 @@ impl Beginnings {
         )
     }
 
-    /// Whether the company had not started on `date`.
-    pub(crate) fn before(&self, date: Date) -> bool {
+    fn before(&self, date: Date) -> bool {
         self.started.is_some_and(|start| date < start)
+    }
+
+    /// Whether the company still sets itself up and had not started by `date`.
+    pub(crate) fn setting_up(&self, date: Date) -> bool {
+        self.planned.is_some() && self.before(date)
     }
 
     /// Whether a day of `kind` with nothing recorded is short of nothing yet.
@@ -88,5 +87,17 @@ mod tests {
         assert_eq!(not_yet(start, None, none), [true, false, false]);
         // It worked here before a start was kept.
         assert_eq!(not_yet(None, None, none), [false; 3]);
+        // Only a company in set-up is offered no month before its start.
+        let setting_up = |planned| {
+            all.map(|day| {
+                Beginnings {
+                    started: start,
+                    planned,
+                }
+                .setting_up(day)
+            })
+        };
+        assert_eq!(setting_up(plan), [true, false, false]);
+        assert_eq!(setting_up(None), [false; 3]);
     }
 }

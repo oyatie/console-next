@@ -163,8 +163,11 @@ pub(crate) fn evaluate_day(
     if date >= today {
         marks.retain(|m| *m != Mark::MissingOut);
     }
-    // What was recorded is judged on any day.
-    let not_yet = kind.is_none() && !marks.is_empty() && u.beginnings.not_yet(date, plan.kind);
+    // What was recorded is judged on any day, and a day the person pressed their clock on is owed on any.
+    let not_yet = kind.is_none()
+        && !marks.is_empty()
+        && !records.pressed.contains(&(p.id, date))
+        && u.beginnings.not_yet(date, plan.kind);
     if not_yet {
         marks.clear();
     }

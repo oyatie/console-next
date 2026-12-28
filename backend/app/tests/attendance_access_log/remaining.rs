@@ -246,10 +246,16 @@ async fn empty_self_reads_and_failed_authenticated_reads_do_not_invent_subjects(
     assert_eq!(access_count(&pool, admin.org).await, before);
 }
 
-/// Who is named to have nothing recorded before the start is a read of them, and a month over by then has no close.
+/// A month over before the start is offered for closing once the company operates, as its first pay run may need it. Who
+/// is named to have nothing recorded in it is a read of them.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_month_before_the_start_is_not_offered_and_the_people_named_are_logged(pool: PgPool) {
+async fn a_month_before_the_start_is_offered_in_operation_and_the_people_named_are_logged(
+    pool: PgPool,
+) {
     let (admin, people) = world(&pool).await;
+    let path = "/api/v1/attendance/closes?month=2026-09";
+    let (status, board) = read(&admin, path, &admin.token).await;
+    assert_eq!((status, &board["items"]), (StatusCode::OK, &json!([])));
     crate::go_live::go_live(&pool, admin.org).await;
     // rls-arming: ok the owner moves the test tenant's start
     sqlx::raw_sql(
@@ -259,9 +265,9 @@ async fn a_month_before_the_start_is_not_offered_and_the_people_named_are_logged
     .execute(&pool)
     .await
     .unwrap();
-    let path = "/api/v1/attendance/closes?month=2026-09";
     let (status, board) = read(&admin, path, &admin.token).await;
-    assert_eq!((status, &board["items"]), (StatusCode::OK, &json!([])));
+    let item = &board["items"][0];
+    assert_eq!((status, &item["closed"]), (StatusCode::OK, &json!(false)));
 
     let before = access_count(&pool, admin.org).await;
     let ask = async |month: &str| {
@@ -271,12 +277,13 @@ async fn a_month_before_the_start_is_not_offered_and_the_people_named_are_logged
         assert_eq!(status, StatusCode::OK, "{read}");
         read
     };
-    let read = ask("2026-10").await;
+    let read = ask("2026-09").await;
+    assert_eq!(read["can_close"], json!(true));
     let mut line = read["before_start"][0].clone();
     let named = line.as_object_mut().unwrap().remove("named").unwrap();
     assert_eq!(
         line,
-        json!({"from": "2026-10-01", "to": "2026-10-12", "days": 12, "people": 2})
+        json!({"from": "2026-09-01", "to": "2026-09-30", "days": 30, "people": 2})
     );
     let ids: Vec<_> = named
         .as_array()

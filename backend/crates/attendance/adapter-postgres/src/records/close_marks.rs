@@ -12,7 +12,7 @@ use uuid::Uuid;
 
 use super::day::evaluate_day;
 use super::decisions::DayRecords;
-use super::roster::{Member, load_members};
+use super::roster::{load_members, load_unnamed};
 use super::thresholds::RecordSettings;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::load_org;
@@ -22,11 +22,16 @@ use crate::schedule::universe::{Universe, today_kst};
 /// What a month close counts of the days in its scope.
 pub(crate) struct CloseDays {
     pub marks: BTreeMap<Mark, i64>,
+    /// Who came today and has not left yet. The sheet marks nothing, and no close may leave out their hours.
+    pub still_working: i64,
     /// The days before the company started that are without a record or a schedule, the most people first.
     pub before_start: Vec<DaysBeforeStart>,
-    /// The whole month was before it.
+    /// The company still sets itself up and has nothing in the whole month.
     pub nothing: bool,
 }
+
+/// How many groups of people a close names.
+const NAMED: usize = 5;
 
 /// The days from `first` through `last`; `branch` limits them to the people placed there.
 pub(crate) async fn close_days(
@@ -39,12 +44,12 @@ pub(crate) async fn close_days(
     let today = today_kst();
     let model = load_org(tx).await?;
     let u = Universe::load(tx, model, (first.year(), last.year())).await?;
-    let members = load_members(tx, first, last, None).await?;
+    let members = load_unnamed(tx, first, last, None).await?;
     let settings =
         RecordSettings::load(tx, org, members.iter().flat_map(|m| m.setting_entities())).await?;
     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
     let records = DayRecords::load(tx, org, first, last, &ids).await?;
-    let (mut marks, mut before_start) = (BTreeMap::new(), Vec::new());
+    let (mut marks, mut still_working, mut before_start) = (BTreeMap::new(), 0, Vec::new());
     for member in &members {
         let mut early: Option<(Date, Date, i64)> = None;
         let mut day = first;
@@ -59,9 +64,8 @@ pub(crate) async fn close_days(
                     let (from, _, days) = early.unwrap_or((day, day, 0));
                     early = Some((from, day, days + 1));
                 }
-                // The sheet shows when somebody still at work came; their hours no close may leave out.
                 if day >= today && entry.is_some_and(|e| e.kind == EntryKind::ClockInOnly) {
-                    *marks.entry(Mark::MissingOut).or_insert(0) += 1;
+                    still_working += 1;
                 }
                 for mark in evaluated.marks {
                     if mark.tone_on(evaluated.declared) == Tone::Blocking {
@@ -72,22 +76,48 @@ pub(crate) async fn close_days(
             day += Duration::days(1);
         }
         if let Some(span) = early {
-            add(&mut before_start, span, member);
+            add(&mut before_start, span, member.id);
         }
     }
     before_start.sort_by_key(|s| Reverse(s.people));
+    name(tx, (first, last), &mut before_start).await?;
+    let nothing = marks.is_empty() && u.beginnings.setting_up(last);
     Ok(CloseDays {
         marks,
+        still_working,
         before_start,
-        nothing: u.beginnings.before(last),
+        nothing,
     })
 }
 
-/// People short of the same days are one line, which names the first three of them.
-fn add(all: &mut Vec<DaysBeforeStart>, (from, to, days): (Date, Date, i64), member: &Member) {
+/// Names the people of the first lines; the rest are counted.
+async fn name(
+    tx: &mut Transaction<'_, Postgres>,
+    (first, last): (Date, Date),
+    lines: &mut [DaysBeforeStart],
+) -> Result<(), ScheduleStoreError> {
+    lines.iter_mut().skip(NAMED).for_each(|s| s.named.clear());
+    let ids: Vec<Uuid> = lines
+        .iter()
+        .flat_map(|s| &s.named)
+        .map(|n| n.employee_id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let members = load_members(tx, first, last, Some(&ids)).await?;
+    let mut names: BTreeMap<_, _> = members.into_iter().map(|m| (m.id, m.name)).collect();
+    for person in lines.iter_mut().flat_map(|s| &mut s.named) {
+        person.name = names.remove(&person.employee_id).unwrap_or_default();
+    }
+    Ok(())
+}
+
+/// People short of the same days are one line, which keeps the first three of them.
+fn add(all: &mut Vec<DaysBeforeStart>, (from, to, days): (Date, Date, i64), employee_id: Uuid) {
     let person = NamedPerson {
-        employee_id: member.id,
-        name: member.name.clone(),
+        employee_id,
+        name: String::new(),
     };
     match all
         .iter_mut()

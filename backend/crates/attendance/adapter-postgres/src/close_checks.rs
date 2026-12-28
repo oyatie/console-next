@@ -54,6 +54,7 @@ pub(crate) async fn close_checks(
         pending_leave: pending,
         already_closed: closed,
         blocking_marks: Some(std::mem::take(&mut days.marks)),
+        still_working: days.still_working,
         before_start: Some(days.before_start.iter().map(|s| s.days * s.people).sum()),
     };
     Ok((checks, days))
@@ -92,6 +93,8 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
         pending_leave,
         already_closed,
         blocking_marks,
+        // It holds a close, so none was recorded with it.
+        still_working: 0,
         before_start,
     })
 }

@@ -220,7 +220,8 @@ pub struct ClosePreflightRead {
     pub checks: Vec<CloseCheckRead>,
     pub can_close: bool,
     pub before_start: Vec<DaysBeforeStart>,
-    /// The month ended before the company started, so it holds no record and is not offered for closing.
+    /// The company still sets itself up and the month holds nothing: it is not offered for closing. One in operation
+    /// is, as its first pay run may need the month before its start.
     pub nothing_recorded: bool,
 }
 
