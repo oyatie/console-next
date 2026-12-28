@@ -1,7 +1,10 @@
 #![allow(dead_code)]
-use crate::support::{Tenant, employee, tenant, user};
-use console_hr_adapter_postgres::statutory::{FilingQuery, RecordFiling, RegisterQuery};
+use crate::support::{Tenant, employee, passkey::file_passkey, tenant, user};
+use console_hr_adapter_postgres::statutory::{
+    FilingQuery, RecordFiling, RegisterExport, RegisterQuery,
+};
 use console_kernel_core::UserId;
+use console_platform_authz::Principal;
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -54,6 +57,28 @@ pub fn complete(version: i64) -> RecordFiling {
 }
 pub fn list() -> FilingQuery {
     FilingQuery::default()
+}
+/// The file of the register of 2 September, with the passkey `p` gives for it.
+pub async fn file(
+    pool: &PgPool,
+    w: &World,
+    p: &Principal,
+    format: &str,
+    purpose: &str,
+) -> RegisterExport {
+    let site = w.site.to_string();
+    let file = [
+        "statutory/worker-register",
+        &site,
+        "2026-09-02",
+        format,
+        purpose,
+    ];
+    RegisterExport {
+        format: format.into(),
+        export_purpose: Some(purpose.into()),
+        passkey: file_passkey(pool, w.tenant.org, p.user_id, &file).await,
+    }
 }
 pub fn register(site: Uuid, date: &str) -> RegisterQuery {
     RegisterQuery {

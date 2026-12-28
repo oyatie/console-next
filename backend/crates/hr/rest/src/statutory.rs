@@ -6,11 +6,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use console_compliance_adapter_postgres::PgComplianceStore;
+use console_hr_adapter_postgres::file_passkey::FilePasskey;
 use console_hr_adapter_postgres::statutory::{
     FilingPage, FilingQuery, FilingTask, RecordFiling, RegisterExport, RegisterPage, RegisterQuery,
     RequestFiling,
 };
 use console_hr_adapter_postgres::{HrError, HrService};
+use console_platform_auth::PasskeyService;
 use console_platform_authz::Principal;
 use uuid::Uuid;
 
@@ -20,29 +22,34 @@ pub const REGISTER: &str = "/api/v1/statutory/worker-register";
 pub const EXPORT: &str = "/api/v1/statutory/worker-register/export";
 pub const WORKPLACES: &str = "/api/v1/statutory/workplaces";
 pub const STATUTORY_ROUTE_PATHS: &[&str] = &[FILINGS, RECORD, REGISTER, EXPORT, WORKPLACES];
-type StatutoryState = (HrService, PgComplianceStore);
-pub fn router(service: HrService, compliance: PgComplianceStore) -> Router {
+type StatutoryState = (HrService, PgComplianceStore, Option<PasskeyService>);
+/// `passkeys` checks the one a register's file takes; without it no file leaves.
+pub fn router(
+    service: HrService,
+    compliance: PgComplianceStore,
+    passkeys: Option<PasskeyService>,
+) -> Router {
     Router::new()
         .route(FILINGS, get(filings).post(request))
         .route(RECORD, post(record))
         .route(REGISTER, get(register))
         .route(EXPORT, get(export))
         .route(WORKPLACES, get(workplaces))
-        .with_state((service, compliance))
+        .with_state((service, compliance, passkeys))
 }
 #[derive(serde::Deserialize)]
 struct WorkplaceQuery {
     as_of: Option<String>,
 }
 async fn workplaces(
-    State((hr, _)): State<StatutoryState>,
+    State((hr, _, _)): State<StatutoryState>,
     Extension(p): Extension<Principal>,
     Query(q): Query<WorkplaceQuery>,
 ) -> Result<Json<Vec<console_hr_adapter_postgres::statutory::RegisterWorkplace>>, HrApiError> {
     Ok(Json(hr.statutory_workplaces(p, q.as_of).await?))
 }
 async fn filings(
-    State((hr, compliance)): State<StatutoryState>,
+    State((hr, compliance, _)): State<StatutoryState>,
     Extension(p): Extension<Principal>,
     Query(q): Query<FilingQuery>,
 ) -> Result<Json<FilingPage>, HrApiError> {
@@ -53,14 +60,14 @@ async fn filings(
     Ok(Json(hr.insurance_filings(p, q, register).await?))
 }
 async fn register(
-    State((hr, _)): State<StatutoryState>,
+    State((hr, _, _)): State<StatutoryState>,
     Extension(p): Extension<Principal>,
     Query(q): Query<RegisterQuery>,
 ) -> Result<Json<RegisterPage>, HrApiError> {
     Ok(Json(hr.worker_register(p, q).await?))
 }
 async fn record(
-    State((hr, compliance)): State<StatutoryState>,
+    State((hr, compliance, _)): State<StatutoryState>,
     Extension(p): Extension<Principal>,
     Path((id, kind, insurer)): Path<(Uuid, String, String)>,
     headers: HeaderMap,
@@ -80,11 +87,13 @@ async fn record(
     ))
 }
 async fn export(
-    State((hr, _)): State<StatutoryState>,
+    State((hr, _, passkeys)): State<StatutoryState>,
     Extension(p): Extension<Principal>,
+    headers: HeaderMap,
     Query(q): Query<RegisterQuery>,
-    Query(o): Query<RegisterExport>,
+    Query(mut o): Query<RegisterExport>,
 ) -> Result<Response, HrApiError> {
+    o.passkey = FilePasskey::from_headers(&headers, passkeys)?;
     let file = hr.export_worker_register(p, q, o).await?;
     Ok((
         [
@@ -101,7 +110,7 @@ async fn export(
 }
 
 async fn request(
-    State((hr, compliance)): State<StatutoryState>,
+    State((hr, compliance, _)): State<StatutoryState>,
     Extension(p): Extension<Principal>,
     headers: HeaderMap,
     Json(body): Json<RequestFiling>,

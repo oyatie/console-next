@@ -28,6 +28,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                 console_hr_rest::statutory::router(
                     console_hr_adapter_postgres::HrService::new(pool.clone()),
                     console_compliance_adapter_postgres::PgComplianceStore::new(pool.clone()),
+                    state.policy_step_up.clone(),
                 ),
                 state.jwt_verifier.clone(),
                 pool.clone(),

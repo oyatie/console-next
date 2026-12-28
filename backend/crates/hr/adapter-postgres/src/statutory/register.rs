@@ -9,6 +9,7 @@ use crate::directory::read_export::{
     EXPORT_PURPOSES, export_purpose_required, log_export, scope_key,
 };
 use crate::directory::read_export_register::{ExportLayout, REGISTER_SELECT, register_cells};
+use crate::file_passkey::FilePasskey;
 use crate::{HrError, HrService};
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_platform_authz::{Feature, Principal};
@@ -43,6 +44,14 @@ pub struct RegisterPage {
     pub items: Vec<RegisterRow>,
     pub total: i64,
     pub next: Option<Uuid>,
+}
+/// Every row as a file, with clear birth dates, phones and addresses.
+pub(super) struct RegisterDownload {
+    pub(super) purpose: String,
+    pub(super) format: String,
+    /// The delivered file's name.
+    pub(super) filename: &'static str,
+    pub(super) passkey: FilePasskey,
 }
 
 const DAY: &str = "(SELECT on_date FROM point)";
@@ -119,15 +128,16 @@ impl HrService {
     ) -> Result<RegisterPage, HrError> {
         self.register_read(p, query, None).await
     }
-    /// One page, or with `export` (the purpose and the delivered file's name)
-    /// every row as a download in the export log.
+    /// One page, or with `download` every row, in the export log.
     pub(super) async fn register_read(
         &self,
         p: Principal,
         query: RegisterQuery,
-        export: Option<(String, &'static str)>,
+        download: Option<RegisterDownload>,
     ) -> Result<RegisterPage, HrError> {
-        let (purpose, file_name) = export.unzip();
+        let (purpose, download) = download
+            .map(|d| (d.purpose, (d.format, d.filename, d.passkey)))
+            .unzip();
         let reach = hr_reach_in(&p, Feature::EmployeeDirectoryManage, Tier::Branch)?;
         let export_reach = purpose
             .as_ref()
@@ -196,15 +206,15 @@ impl HrService {
                 items.push(RegisterRow { employee_id: row.try_get("employee_id")?, missing: gaps(&cells), cells });
             }
             let ids = items.iter().map(|i| i.employee_id).collect::<Vec<_>>();
-            let log_id = match (&purpose, file_name, &export_reach) {
-                (Some(purpose), Some(file), Some(reach)) => Some(
-                    log_export(tx, &p, "worker_register", &scope_key(reach), file, items.len(), purpose).await?,
-                ),
-                _ => None,
-            };
+            let mut details = json!({"view":"worker_register", "as_of":query.as_of, "workplace_id":query.workplace_id, "export_purpose":purpose, "row_count":items.len(), "export_log_id":null});
+            if let (Some(purpose), Some((format, filename, passkey)), Some(reach)) = (&purpose, download, &export_reach) {
+                let file = ["statutory/worker-register", &query.workplace_id.to_string(), &query.as_of, &format, purpose];
+                passkey.verify(tx, &p, &file).await?;
+                details["passkey_verified"] = json!(true);
+                details["export_log_id"] = json!(log_export(tx, &p, "worker_register", &scope_key(reach), filename, items.len(), purpose).await?);
+            }
             let me = actor_employee_id(tx, &p).await?;
-            let event = access_event(&p, if all {DirectoryAccess::Download} else {DirectoryAccess::List}, &ids, me,
-                json!({"view":"worker_register", "as_of":query.as_of, "workplace_id":query.workplace_id, "export_purpose":purpose, "row_count":items.len(), "export_log_id":log_id}))?;
+            let event = access_event(&p, if all {DirectoryAccess::Download} else {DirectoryAccess::List}, &ids, me, details)?;
             let next = items.last().filter(|_| more).map(|i| i.employee_id);
             let page = RegisterPage {as_of: query.as_of, workplace_id: query.workplace_id, workplace_name, departments,
                 headers: ExportLayout::Register.header().trim_end().split(',').map(str::to_owned).collect(), items, total, next};
