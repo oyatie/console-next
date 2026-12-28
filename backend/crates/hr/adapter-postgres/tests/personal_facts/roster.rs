@@ -168,3 +168,27 @@ async fn roster_facts_read_back_with_a_ledger_row_each_and_go_with_a_destroyed_r
     .unwrap();
     assert_eq!(contacts, 0, "a third person's contact goes with the record");
 }
+
+/// The running program may write the end of a stay, and only its own company's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_end_of_a_stay_is_out_of_reach_for_another_company(pool: PgPool) {
+    let w = world(&pool).await;
+    let stay =
+        json!({"nationality": "VN", "residence_status": "E-9", "residence_end_date": "2027-02-20"});
+    correct_on(&pool, &w, w.in_a, stay).await.unwrap();
+    let runtime = console_platform_test_support::runtime_role_pool(&pool).await;
+    for (company, reached) in [(Uuid::new_v4(), 0), (w.org, 1)] {
+        let mut tx = runtime.begin().await.unwrap();
+        sqlx::query("SELECT set_config('app.current_org', $1::text, true)")
+            .bind(company.to_string())
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+        let written =
+            sqlx::query("UPDATE employee_personal_facts SET residence_end_date = '2030-01-01'")
+                .execute(tx.as_mut())
+                .await
+                .unwrap();
+        assert_eq!(written.rows_affected(), reached, "{company}");
+    }
+}
