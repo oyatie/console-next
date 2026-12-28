@@ -5,7 +5,7 @@ use console_kernel_core::{KernelError, OrgId, Resolved, SettingVersionId, Timest
 use console_settings_domain::{Governance, OverrideRow, SettingError, resolve_chain};
 mod overtime;
 pub use console_settings_domain::{SettingKey, SettingValue};
-pub use overtime::{overtime_approval_after_in_tx, resolve_overtime_recognition_on_date_in_tx};
+pub use overtime::{OvertimeRule, resolve_overtime_recognition_on_date_in_tx};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;
 

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, hash_map::Entry};
 
 use console_attendance_application::overtime::{DeclaredHoldRow, OvertimeSourceRow};
 use console_attendance_domain::close::month_of;
 use console_attendance_domain::records::{EntryKind, Thresholds};
 use console_kernel_core::OrgId;
-use console_platform_db::settings_read::overtime_approval_after_in_tx;
+use console_platform_db::settings_read::OvertimeRule;
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -105,7 +105,7 @@ pub async fn payroll_holds_for_employees(
         .collect();
     let model = load_org(tx).await?;
     let u = Universe::load(tx, model, (first.year(), last.year())).await?;
-    let mut policies = HashMap::<Uuid, Option<Date>>::new();
+    let mut rules = HashMap::new();
     let mut held = Vec::new();
     let mut declared = Vec::new();
     for (&(employee, date), entry) in relevant {
@@ -128,11 +128,7 @@ pub async fn payroll_holds_for_employees(
             )
             .recognition
             .excess_open;
-            if open > 0
-                && approval_basis(tx, org, employee, at, &mut policies)
-                    .await?
-                    .is_some_and(|c| date > c)
-            {
+            if open > 0 && needs_approval(tx, org, (employee, date), at, &mut rules).await? {
                 declared.push(DeclaredHoldRow {
                     employee_id: employee,
                     work_date: date,
@@ -154,8 +150,7 @@ pub async fn payroll_holds_for_employees(
             let Some(at) = passed else {
                 continue;
             };
-            let confirmed = approval_basis(tx, org, employee, at, &mut policies).await?;
-            if confirmed.is_some_and(|confirmation| date > confirmation) {
+            if needs_approval(tx, org, (employee, date), at, &mut rules).await? {
                 row.settlement_state = "HELD";
                 held.push(row);
             }
@@ -164,23 +159,24 @@ pub async fn payroll_holds_for_employees(
     Ok((held, declared))
 }
 
-/// The date after which the employee's overtime needed approval, as known at the cutoff.
-async fn approval_basis(
+/// Whether that day's overtime needed an approval, as known at the cutoff; each person's rule is read once.
+async fn needs_approval(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-    employee: Uuid,
+    (employee, date): (Uuid, Date),
     at: OffsetDateTime,
-    policies: &mut HashMap<Uuid, Option<Date>>,
-) -> Result<Option<Date>, ScheduleStoreError> {
-    if let Some(policy) = policies.get(&employee) {
-        return Ok(*policy);
-    }
-    let policy =
-        overtime_approval_after_in_tx(tx.as_mut(), OrgId::from_uuid(org), Some(employee), at)
-            .await
-            .map_err(|_| ScheduleStoreError::Corrupt("overtime approval basis"))?;
-    policies.insert(employee, policy);
-    Ok(policy)
+    rules: &mut HashMap<Uuid, OvertimeRule>,
+) -> Result<bool, ScheduleStoreError> {
+    let corrupt = |_| ScheduleStoreError::Corrupt("overtime approval basis");
+    let rule = match rules.entry(employee) {
+        Entry::Occupied(known) => known.into_mut(),
+        Entry::Vacant(new) => new.insert(
+            OvertimeRule::load(tx.as_mut(), OrgId::from_uuid(org), Some(employee), at)
+                .await
+                .map_err(corrupt)?,
+        ),
+    };
+    rule.needs_approval(date).map_err(corrupt)
 }
 
 pub async fn payroll_overtime_holds(
