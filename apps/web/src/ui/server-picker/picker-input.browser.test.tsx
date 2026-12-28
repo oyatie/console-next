@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect as element, type Browser, type Page } from "@playwright/test";
 import type { ViteDevServer } from "vite";
-import { afterAll, beforeAll, beforeEach, test } from "vitest";
+import { afterAll, beforeAll, test } from "vitest";
 import { browserEngine, openBrowserTestPage } from "../../lib/browser-test";
 import { pickerTestServer } from "./browser-test";
 
@@ -36,8 +36,8 @@ beforeAll(async () => {
     createRoot(document.getElementById('root')).render(h(App));
   `);
   browser = await browserEngine().launch();
+  page = await browser.newPage();
 }, 60_000);
-beforeEach(async () => { await page?.close(); page = await browser.newPage(); });
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 const open = (search = "") => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}picker-enter-test${search}`, page.getByRole("combobox", { name: "Person" }));
