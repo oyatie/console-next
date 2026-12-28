@@ -211,6 +211,11 @@ async fn holding(owner: &PgPool, grantor: Uuid, name: &str, lines: &[&str]) -> U
     let (org, role) = (OrgId::one(), Uuid::new_v4());
     let account = cook(owner, name, None).await;
     let mut tx = owner.begin().await.unwrap();
+    sqlx::query("UPDATE users SET roles = ARRAY['MEMBER'] WHERE id = $1")
+        .bind(account)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
     for sql in [
         "INSERT INTO access_roles (org_id, id, name_ko, status, version, created_by) \
          VALUES ($1, $2, 'Logins', 'ACTIVE', 1, $3)",
