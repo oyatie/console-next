@@ -81,7 +81,7 @@ fn as_written(rows: &Rows) -> Rows {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_list_on_screen_loads_again_without_a_question(pool: PgPool) {
-    let i = importer(pool.clone()).await;
+    let mut i = importer(pool.clone()).await;
     let entities = two_entities(&i).await;
     let (a, b) = (entities[0].0.as_str(), entities[1].0.as_str());
     let head =
@@ -156,6 +156,8 @@ async fn the_list_on_screen_loads_again_without_a_question(pool: PgPool) {
     let on_day = json!({ "sort": "-hire_date", "as_of": today });
     assert_eq!(taken_out(&i, on_day, SCREEN, None).await.unwrap(), file);
 
+    // The file as it is: the fixture must not put a registration number into it.
+    i.add_identity = false;
     let (_, again) = dry(&i, "again.xlsx", &as_written(&file)).await;
     assert_eq!(again.review.count, 0, "{:?}", again.review.items);
     assert_eq!((again.unchanged_rows, again.candidate_rows), (4, 4));

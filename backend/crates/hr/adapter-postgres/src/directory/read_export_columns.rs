@@ -53,7 +53,7 @@ const fn personal(key: &'static str, today: &'static str) -> Column {
 }
 
 const ORG_UNIT: &str = "org_unit";
-const COLUMNS: [Column; 19] = [
+static COLUMNS: [Column; 19] = [
     column("name", "e.name"),
     column("employee_number", "e.employee_number"),
     dated(

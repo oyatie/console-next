@@ -40,7 +40,7 @@ fn of(file: &[Vec<String>], key: &str) -> String {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_downloaded_roster_loads_again_and_changes_nobody(pool: PgPool) {
-    let i = importer(pool.clone()).await;
+    let mut i = importer(pool.clone()).await;
     let mut rows = roster(1);
     rows[0].push("employment_type".into());
     for row in &mut rows[1..] {
@@ -63,6 +63,8 @@ async fn the_downloaded_roster_loads_again_and_changes_nobody(pool: PgPool) {
             .all(|key| !cell(key).is_empty())
     );
 
+    // The file as it is: the fixture must not put a registration number into it.
+    i.add_identity = false;
     let (_, again) = dry(&i, "again.xlsx", &file).await;
     assert_eq!((again.unchanged_rows, again.candidate_rows), (4, 4));
     assert_eq!(again.review.count, 0, "{:?}", again.review.items);
