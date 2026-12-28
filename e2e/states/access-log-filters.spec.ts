@@ -44,7 +44,7 @@ test("access-log recovery choices respect read failure while the filter sheet is
     const sheet = page.getByRole("dialog", { name: "접속기록 필터" });
     await expect(sheet.getByRole("combobox", { name: "접속자", exact: true })).toBeVisible();
     await page.context().setOffline(true);
-    await expect(sheet.getByText("오프라인입니다 · 연결되면 이어서 불러옵니다", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("오프라인입니다 · 연결되면 이어서 표시합니다", { exact: true })).toBeVisible();
     await page.route(url => url.pathname === "/api/v1/access/access-log" && !url.searchParams.has("actor"),
       route => route.fulfill({ status: 403, json: { error: { code: "access_denied", message: "unavailable" } } }));
     await sheet.getByRole("button", { name: "다시 불러오기", exact: true }).click();
