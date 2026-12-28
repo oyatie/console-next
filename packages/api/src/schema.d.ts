@@ -37371,9 +37371,14 @@ export interface components {
         Workplace: {
             /**
              * Format: date
-             * @description First date both the workplace and its legal entity exist; earliest permitted placement date.
+             * @description First date both the workplace and its legal entity exist.
              */
             placement_opens_on?: string | null;
+            /**
+             * Format: date
+             * @description Earliest permitted placement date; an earlier one is refused (422 workplace_not_open_on_date). Null permits any date, as during setup while nobody entered an opening date.
+             */
+            placement_admits_from?: string | null;
             /** @description What the opening date rests on; a client ignores a value it does not know. ENTERED means a person entered it. When nobody did (a workplace saved during setup without one), EARLIEST_PLACEMENT means placement_opens_on is the earliest placement there and NOT_ENTERED means it is unknown; either stays after go-live until someone enters the date. */
             opened_on_basis?: string;
             /** Format: uuid */
