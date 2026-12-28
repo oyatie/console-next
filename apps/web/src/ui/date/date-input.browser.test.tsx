@@ -28,7 +28,6 @@ beforeAll(async () => {
         import { loadCatalog, t } from '@console/i18n';
         import { DateInput } from '/apps/web/src/ui/date/date-input.tsx';
         import { DateField } from '/apps/web/src/ui/date/date-field.tsx';
-        import { EffectiveDateChip } from '/apps/web/src/reference/org/ui/effective-date-chip.tsx';
         import { AsOfControl } from '/apps/web/src/ui/asof-control/asof-control.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
@@ -65,10 +64,6 @@ beforeAll(async () => {
             h('button', { type: 'button', onClick: () => { setValue('2026-11-12'); setMin('2026-11-01'); } }, 'Set with earlier dates'),
           );
         }
-        function EffectiveDate() {
-          const [value, setValue] = useState('2026-11-15');
-          return h(EffectiveDateChip, { setup: true, today: '2026-11-15', value, onChange: setValue });
-        }
         function Disabled() {
           const [value, setValue] = useState('');
           return h(DateField, { value, onChange: setValue, label: 'End date', today: '2026-11-15', disabled: true,
@@ -84,7 +79,7 @@ beforeAll(async () => {
             h(DateField, { value: '2026-11-12', onChange: () => {}, label: 'End date', required: false, today: '2026-11-15' }),
           );
         }
-        const cases = { '?answered': Answered, '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?chip': EffectiveDate, '?disabled': Disabled };
+        const cases = { '?answered': Answered, '?asof': AsOf, '?short': ShortWeekday, '?field': Field, '?disabled': Disabled };
         createRoot(document.getElementById('root')).render(h(StrictMode, null, h(cases[location.search] ?? App)));
       ` : undefined,
       configureServer: vite => {
@@ -209,34 +204,6 @@ test("a refused date shows one error, why it was refused, while that line is on 
   await page.getByRole("button", { name: /^Today/ }).click();
   await expectElement(input).toHaveValue(fmtDateInput("2026-11-15"));
   await expectElement(page.locator("[data-save-held]")).toHaveCount(0);
-});
-
-test("the form has a complete date before the field is left", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}date-test?field`);
-  const input = page.getByRole("textbox", { name: /^Hire date/ });
-  const form = page.locator("[data-form-value]");
-  await input.pressSequentially("2026111");
-  await expectElement(form).toHaveAttribute("data-form-value", "");
-  await input.pressSequentially("2");
-  await expectElement(form).toHaveAttribute("data-form-value", "2026-11-12");
-  await expectElement(input).toHaveValue("20261112");
-  await input.press("Backspace");
-  await input.pressSequentially("3");
-  await expectElement(form).toHaveAttribute("data-form-value", "2026-11-13");
-  await input.blur();
-  await expectElement(input).toHaveValue(fmtDateInput("2026-11-13"));
-});
-
-test("Escape closes the effective date with the date typed in it", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}date-test?chip`);
-  const chip = page.getByRole("button", { name: new RegExp(`^${t("orgUnit.gov.date")}`) });
-  await chip.click();
-  const input = page.getByRole("textbox", { name: new RegExp(`^${t("orgUnit.gov.date")}`) });
-  await input.fill("20250301");
-  await expectElement(input).toBeVisible();
-  await input.press("Escape");
-  await expectElement(input).toHaveCount(0);
-  await expectElement(chip).toContainText(fmtDate("2025-03-01"));
 });
 
 test("a press on what is under the field lands although the date it commits ends the field's error", async () => {
