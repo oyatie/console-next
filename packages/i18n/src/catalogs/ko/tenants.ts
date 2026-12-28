@@ -113,7 +113,7 @@ export const koTenants: Record<keyof typeof enTenants, string> = {
   "tenants.erase.heldRequests": "고객 문의 기록",
   "tenants.erase.heldUntil": "고객 문의 기록 {at}까지",
   "tenants.erased.title": "삭제된 고객 계정",
-  "tenants.erased.done": "모든 데이터를 삭제했습니다",
+  "tenants.erased.done": "서비스에서 데이터를 삭제했습니다",
   "tenants.auditRows.title": "감사 기록 정리",
   "tenants.auditRows.late": "감사 기록 정리 지연",
   "tenants.auditRows.waits": "{days, number}일 지연 · {left, number}일 더 필요",

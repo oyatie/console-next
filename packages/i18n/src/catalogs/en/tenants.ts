@@ -105,7 +105,7 @@ export const enTenants = {
   "tenants.erase.heldRequests": "support request records",
   "tenants.erase.heldUntil": "support request records until {at}",
   "tenants.erased.title": "Erased customer account",
-  "tenants.erased.done": "All data erased",
+  "tenants.erased.done": "Data erased from the service",
   "tenants.auditRows.title": "Audit record cleanup",
   "tenants.auditRows.late": "Audit record cleanup late",
   "tenants.auditRows.waits": "{days, plural, one {# day} other {# days}} late · {left, plural, one {# more day} other {# more days}} needed",
