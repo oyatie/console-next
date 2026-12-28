@@ -27,6 +27,8 @@ test("passkey sign-in reports a missing sign-in screen or session", tags, async 
 test("a link opened while signed out leads to its page after signing in", tags, async ({ browser }) => {
   const page = await openTenant(browser, "passkeylink", "Kept link");
   await signOut(page);
+  // A visit sooner than this would cut off the sign-out that is still on its way.
+  await expect(page).toHaveURL(/\/login$/);
   await page.goto("/account/privacy");
   await expect(page).toHaveURL(/\/login\?/);
   await page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true }).click();

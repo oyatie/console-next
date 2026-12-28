@@ -37,6 +37,13 @@
   flex-shrink: 0;
 }
 
+/* The date comes after the list: its width stands there before, or the names beside it wrap anew. */
+.lateDate {
+  display: inline-block;
+  min-inline-size: 10ch;
+  white-space: nowrap;
+}
+
 .cellGroup {
   display: inline-flex;
   align-items: center;
