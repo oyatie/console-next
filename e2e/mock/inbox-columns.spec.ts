@@ -46,7 +46,7 @@ for (const path of ["/", "/inbox"]) {
     await listRows.first().focus();
     // `/` opens the search it is drawn on, from the list too; Escape gives the cursor back.
     await page.keyboard.press("/");
-    await expect(page.getByRole("dialog", { name: t("peopleJump.label"), exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(listRows.first()).toBeFocused();
     await page.keyboard.press("Enter");

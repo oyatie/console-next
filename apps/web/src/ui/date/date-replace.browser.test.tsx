@@ -10,7 +10,7 @@ beforeAll(async () => {
   await loadCatalog("ko");
   mounted = await mountBrowserModule({
     slug: "date-replace-test",
-    readySelector: "input",
+    readySelector: "[aria-label=After]",
     moduleCode: `
       import { createElement as h, useState } from 'react';
       import { createRoot } from 'react-dom/client';

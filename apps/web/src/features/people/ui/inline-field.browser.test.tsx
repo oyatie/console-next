@@ -78,7 +78,8 @@ test("text quick edits retain keyboard cancellation, blur and saving feedback", 
   const outside = page.getByRole("button", { name: "취소", exact: true });
   await outside.click();
   await dom(input).toHaveCount(0);
-  await dom(outside).toBeFocused();
+  // Safari gives a pressed button no focus.
+  if (browserEngine().name() !== "webkit") await dom(outside).toBeFocused();
   expect(await page.evaluate(() => (window as unknown as { saved: string[] }).saved)).toEqual([]);
   await edit.click();
   await input.fill("  Morgan  ");

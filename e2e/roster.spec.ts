@@ -124,7 +124,7 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   await expect(heading).toBeFocused();
   await admin.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_KEY);
   await admin.keyboard.press("/");
-  const search = admin.getByRole("dialog", { name: t("peopleJump.label"), exact: true });
+  const search = admin.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true });
   await expect(search).toBeVisible();
   await admin.keyboard.press("Escape");
   await expect(search).toBeHidden();

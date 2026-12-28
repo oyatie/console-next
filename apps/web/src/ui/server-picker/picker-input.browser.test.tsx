@@ -70,9 +70,11 @@ test("Enter takes none of several matches, nor the one on top of a cut list", as
 
 test("Enter never takes the match of the letters before", async () => {
   await open("?late");
-  await type("Person", "bora", 0);
+  await page.getByRole("combobox", { name: "Person" }).focus();
+  await page.keyboard.type("bora");
+  await element(page.getByText("No people", { exact: true })).toBeVisible();
   await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
-  await element(page.getByRole("option")).toHaveCount(1);
+  await element(page.getByRole("option", { name: "Kim Bora" })).toBeVisible();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("lee");
   await page.keyboard.press("Enter");

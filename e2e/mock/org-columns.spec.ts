@@ -143,7 +143,7 @@ for (const view of VIEWS) test(`org ${view}: one toolbar carries the date, the f
   await place.focus();
   // `/` opens the search it is drawn on, from the list too; Escape gives the cursor back.
   await page.keyboard.press("/");
-  await expect(page.getByRole("dialog", { name: t("peopleJump.label"), exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(place).toBeFocused();
 
