@@ -4,7 +4,7 @@
 use console_action_inbox_application::{ActionInboxLink, ActionInboxSourceItem};
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
-use console_platform_authz::access::{leaving_last_holder_tx, work_day};
+use console_platform_authz::access::leaving_last_holder_tx;
 use console_platform_db::{DbError, with_org_conn};
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -33,7 +33,7 @@ pub(super) async fn item(
     let org = *principal.org_id.as_uuid();
     let found = with_org_conn::<_, _, Failed>(pool, principal.org_id, move |tx| {
         Box::pin(async move {
-            let Some(leaving) = leaving_last_holder_tx(tx, org, work_day(as_of)).await? else {
+            let Some(leaving) = leaving_last_holder_tx(tx, org).await? else {
                 return Ok(None);
             };
             let confirmed: Option<OffsetDateTime> = sqlx::query_scalar(

@@ -19,34 +19,7 @@ pub fn work_day(at: Timestamp) -> Date {
         .date()
 }
 
-/// Another job of the same person here on `today`: one person has one login, however many jobs.
-///
-/// # Errors
-/// A query failure.
-pub async fn other_job_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    employee: Uuid,
-    today: Date,
-) -> Result<bool, KernelError> {
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM employee_person_bindings own
-           JOIN employee_person_bindings other ON other.org_id = own.org_id
-            AND other.person_id = own.person_id AND other.employee_id <> own.employee_id
-           JOIN employees job ON job.org_id = other.org_id AND job.id = other.employee_id
-          WHERE own.org_id = $1 AND own.employee_id = $2 AND job.merged_into_employee_id IS NULL
-            AND job.employment_status <> 'VOIDED'
-            AND (job.employment_status <> 'EXITED' OR job.exit_on >= $3))",
-    )
-    .bind(org)
-    .bind(employee)
-    .bind(today)
-    .fetch_one(tx.as_mut())
-    .await
-    .map_err(db)
-}
-
-/// The last working day is over and no other job goes on.
+/// The last working day is over in every job here: one person has one login, however many jobs.
 ///
 /// # Errors
 /// A query failure.
@@ -56,17 +29,14 @@ pub async fn has_left_tx(
     employee: Uuid,
     today: Date,
 ) -> Result<bool, KernelError> {
-    let over: Option<bool> = sqlx::query_scalar(
-        "SELECT employment_status = 'EXITED' AND (exit_on IS NULL OR exit_on < $3)
-           FROM employees WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org)
-    .bind(employee)
-    .bind(today)
-    .fetch_optional(tx.as_mut())
-    .await
-    .map_err(db)?;
-    Ok(over == Some(true) && !other_job_tx(tx, org, employee, today).await?)
+    let left: Option<bool> = sqlx::query_scalar("SELECT person_last_day($1, $2) < $3")
+        .bind(org)
+        .bind(employee)
+        .bind(today)
+        .fetch_one(tx.as_mut())
+        .await
+        .map_err(db)?;
+    Ok(left == Some(true))
 }
 
 /// Somebody who clocked in on the last day and has not clocked out works the last night. A clock nobody
@@ -105,26 +75,24 @@ pub async fn other_holder_stays_tx(
     account: Uuid,
     today: Date,
 ) -> Result<bool, KernelError> {
-    let holders: Vec<(Uuid, Option<Uuid>)> = sqlx::query_as(
-        "SELECT id, employee_id FROM users WHERE org_id = $1 AND is_tenant_ops AND is_active ORDER BY id FOR UPDATE",
+    let holders: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM users WHERE org_id = $1 AND is_tenant_ops AND is_active ORDER BY id FOR UPDATE",
     )
     .bind(org)
     .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;
-    for (holder, employee) in holders {
-        if holder == account {
-            continue;
-        }
-        let left = match employee {
-            Some(employee) => has_left_tx(tx, org, employee, today).await?,
-            None => false,
-        };
-        if !left || holder > account {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    let staying: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM users WHERE id = ANY($1) AND id <> $2
+            AND (id > $2 OR COALESCE(person_last_day(org_id, employee_id) >= $3, true))",
+    )
+    .bind(holders)
+    .bind(account)
+    .bind(today)
+    .fetch_all(tx.as_mut())
+    .await
+    .map_err(db)?;
+    Ok(!staying.is_empty())
 }
 
 /// Take the ops account away from `holder` with its recovery codes, and the
@@ -189,35 +157,25 @@ pub struct LeavingHolder {
 pub async fn leaving_last_holder_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
-    today: Date,
 ) -> Result<Option<LeavingHolder>, KernelError> {
-    let holders: Vec<(Uuid, Option<Uuid>, String, Option<Date>)> = sqlx::query_as(
-        "SELECT u.id, u.employee_id, u.display_name, e.exit_on FROM users u
-           LEFT JOIN employees e ON e.org_id = u.org_id AND e.id = u.employee_id
-          WHERE u.org_id = $1 AND u.is_tenant_ops AND u.is_active ORDER BY u.id",
+    let holders: Vec<(Uuid, String, Option<Date>)> = sqlx::query_as(
+        "SELECT id, display_name, person_last_day(org_id, employee_id) FROM users
+          WHERE org_id = $1 AND is_tenant_ops AND is_active ORDER BY id",
     )
     .bind(org)
     .fetch_all(tx.as_mut())
     .await
     .map_err(db)?;
-    let mut last = None;
-    for (account, employee, name, last_day) in holders {
-        let after = last_day
-            .and_then(Date::next_day)
-            .unwrap_or(today)
-            .max(today);
-        let leaves = match employee {
-            Some(employee) => has_left_tx(tx, org, employee, after).await?,
-            None => false,
-        };
-        if !leaves {
-            return Ok(None);
-        }
-        last = Some(LeavingHolder {
+    if holders.iter().any(|(_, _, last_day)| last_day.is_none()) {
+        return Ok(None);
+    }
+    Ok(holders
+        .into_iter()
+        .last()
+        .map(|(account, name, last_day)| LeavingHolder {
             account,
             name,
-            last_day,
-        });
-    }
-    Ok(last)
+            // An exit recorded without a date.
+            last_day: last_day.filter(|day| day.year() > 1),
+        }))
 }

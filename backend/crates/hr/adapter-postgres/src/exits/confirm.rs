@@ -7,7 +7,7 @@ use console_identity_application::{RevokeMode, access_end};
 use console_kernel_core::{AuditEvent, KernelError, OrgId, Resolved, UserId};
 use console_platform_auth::{MobilePasskeyStepUpBinding, MobileStepUpActionKind, PasskeyService};
 use console_platform_authz::access::{
-    last_shift_open_tx, other_job_tx, revoke_privileged_access, work_day,
+    has_left_tx, last_shift_open_tx, revoke_privileged_access, work_day,
 };
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
@@ -258,7 +258,8 @@ async fn end_leaver_access(
     .map_err(|_| HrError::from_kernel(KernelError::internal("exit date is not a date")))?;
     let today = work_day(now);
     let after = exit_date.next_day().unwrap_or(exit_date).max(today);
-    if other_job_tx(tx, org_id, employee, after)
+    // Another job of the same person here goes on.
+    if !has_left_tx(tx, org_id, employee, after)
         .await
         .map_err(HrError::from_kernel)?
     {

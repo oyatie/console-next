@@ -29,7 +29,7 @@ pub use cedar::{AccessEngineError, AccessSlice};
 pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
 pub use leaver::{
     LeavingHolder, end_holding_tx, has_left_tx, last_shift_open_tx, leaving_last_holder_tx,
-    other_holder_stays_tx, other_job_tx, work_day,
+    other_holder_stays_tx, work_day,
 };
 pub use load::{
     dept_path, dept_paths_of, load_access_ceiling_subject, load_access_subject,

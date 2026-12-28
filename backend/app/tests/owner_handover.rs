@@ -65,7 +65,15 @@ async fn last_owner(owner: PgPool, last_day: &str) -> World {
         ),
         (
             "UPDATE employees SET employment_status = 'EXITED', exit_date = $2, exit_on = $2::date \
-              WHERE id = (SELECT employee_id FROM users WHERE id = $1)",
+              WHERE id = (SELECT employee_id FROM users WHERE id = $1) AND $2::date <= now()::date",
+            last_day,
+        ),
+        // An exit confirmed ahead waits for its day as an event.
+        (
+            "INSERT INTO employee_lifecycle_events (org_id, employee_id, event_type, from_status, to_status, \
+                 effective_date, comment, created_by, state) \
+             SELECT org_id, employee_id, 'TERMINATE', 'ACTIVE', 'EXITED', $2, 'leaves', id, 'SCHEDULED' \
+               FROM users WHERE id = $1 AND $2::date > now()::date",
             last_day,
         ),
     ] {
