@@ -3,8 +3,9 @@
 use super::due_erase::run_due;
 use super::*;
 
-/// What stays: the proof of the erasure, the shredded keys and the reserved domains.
-const KEPT: [&str; 3] = [
+/// What stays: the acts, the proof of the erasure, the shredded keys and the reserved domains.
+const KEPT: [&str; 4] = [
+    "audit_events",
     "erasure_ledger",
     "organization_domains",
     "tenant_encryption_keys",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { auditActor } from "../../../lib/audit-actor";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Eye } from "lucide-react";
 import { i18n, isMessageId, t } from "@console/i18n";
@@ -61,11 +62,11 @@ export function MyAccessLogBody({
         return (
           <ul className="list-plain">
             {data.items.map(item => {
-              const actor = item.actor_erased ? t("audit.actorErased") : [item.actor_team, item.actor_name].filter(Boolean).join(" ");
+              const actor = auditActor(item, [item.actor_team, item.actor_name].filter(Boolean).join(" "));
               const field = fieldLabel(item.field);
               const reason = reasonLabel(item.reason_code);
               const when = shortKstDate(item.occurred_at);
-              const summary = field
+              const summary = field && !item.emptied_at
                 ? t("account.accessLog.viewedField", { actor, field })
                 : t("account.accessLog.viewedAction", {
                     actor,

@@ -100,7 +100,7 @@ export const enSettingLabels = {
   "settingsHub.key.privacy.rights.objection_review_days": "Privacy objection review window",
   "settingsHub.key.privacy.rights.detail_max_length": "Privacy request detail length limit",
   "settingsHub.key.audit.permission_change.retention": "Permission change log retention",
-  "settingsHub.key.audit.access_log.retention": "Access log retention",
+  "settingsHub.key.audit.access_log.retention": "Sign-in and personal data access log retention",
   "settingsHub.key.retention.labor.employee_register": "Employee register retention",
   "settingsHub.key.retention.labor.employment_contract": "Employment contract retention",
   "settingsHub.key.retention.labor.wage_ledger": "Wage ledger retention",

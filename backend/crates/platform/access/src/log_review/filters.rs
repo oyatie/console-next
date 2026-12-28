@@ -87,10 +87,10 @@ impl Prepared {
         Ok(sqlx::query_scalar(
             // Accounts of an erased customer are one choice, under the all-zero id and without a label.
             "WITH events AS MATERIALIZED (SELECT a.actor,a.action,a.target_type,a.created_at,a.id, \
-             a.actor_display FROM ordinary_audit_events a \
+             a.actor_display,a.emptied_at FROM ordinary_audit_events a \
              WHERE a.org_id=$1 AND a.created_at >= $2 AND a.created_at < $3 \
              AND a.created_at < $4 AND a.after_snap ? 'self_read'), \
-             actors AS (SELECT DISTINCT ON(actor) actor,actor_display FROM events WHERE actor IS NOT NULL ORDER BY actor,(actor_display IS NULL),created_at DESC,id DESC), \
+             actors AS (SELECT DISTINCT ON(actor) actor,actor_display FROM events WHERE actor IS NOT NULL AND emptied_at IS NULL ORDER BY actor,(actor_display IS NULL),created_at DESC,id DESC), \
              known AS (SELECT actor,actor_display,actor_display IS NULL AND audit_actor_erased(actor) AS erased FROM actors), \
              named AS (SELECT actor,COALESCE(actor_display,u.display_name,actor::text) AS name FROM known \
              LEFT JOIN person_accounts_current u ON u.org_id=$1 AND u.id=actor WHERE NOT erased \

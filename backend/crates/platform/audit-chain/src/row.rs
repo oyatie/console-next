@@ -19,6 +19,8 @@ pub(super) struct AuditRow {
     pub(super) span_id: String,
     pub(super) occurred_at: OffsetDateTime,
     pub(super) created_at: OffsetDateTime,
+    /// Not hashed: it only says that a signed expiry entry is worth looking for.
+    pub(super) emptied_at: Option<OffsetDateTime>,
     #[sqlx(flatten)]
     pub(super) context: RowContext,
 }
