@@ -31,14 +31,14 @@ fn nothing(amount: Option<i64>) -> (i64, Option<String>, Option<i64>) {
     (0, Some("OVER_60".to_owned()), amount)
 }
 
-/// The month of the 60th birthday is the last one insured. In the next one the run asks with the amount, whatever base
-/// the pay states: only a base of 0 says no by itself.
+/// The month of the 60th birthday is the last one insured. From the next one on nothing is taken and nobody is asked,
+/// unless the pay states a base: only an insured person has one, so the run asks with the amount.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_run_asks_after_the_month_of_the_sixtieth_birthday(pool: PgPool) {
+async fn after_sixty_only_a_stated_base_raises_a_question(pool: PgPool) {
     let (desk, run) = Desk::new(&pool).await;
     for (revision, (born, base, expected)) in (0..).zip([
         ("1966-06-01", None, (OWED[0], None, None)),
-        ("1966-05-31", None, nothing(Some(WHOLE))),
+        ("1966-05-31", None, nothing(None)),
         ("1966-05-31", Some(PAY), nothing(Some(WHOLE))),
         ("1966-05-31", Some(0), nothing(None)),
         ("1966-05-31", Some(3_000_000), nothing(Some(285_000))),
@@ -54,9 +54,9 @@ async fn the_run_asks_after_the_month_of_the_sixtieth_birthday(pool: PgPool) {
     }
     assert!(desk.submit(run).await.is_err());
 
-    // Hired in the month, they are asked in the next one.
+    // Hired in the month, they owe nothing for it whatever the base says.
     dates(&pool, desk.employee, None, Some("2026-06-15")).await;
-    calculate(&desk, run, 5, None).await;
+    calculate(&desk, run, 5, Some(PAY)).await;
     assert_eq!(asked(&desk, run).await, nothing(None));
 }
 
@@ -72,15 +72,18 @@ async fn going_on_is_said_once_and_costs_the_whole_premium(pool: PgPool) {
 
     let july = desk.next(june, desk.employee).await;
     calculate(&desk, july, 0, None).await;
+    assert_eq!(asked(&desk, july).await, nothing(None));
+    calculate(&desk, july, 1, Some(PAY)).await;
     assert_eq!(asked(&desk, july).await, nothing(Some(WHOLE)));
     let goes_on = (WHOLE, None, None);
-    for (revision, (wished, expected)) in (1..).zip([
-        (true, goes_on.clone()),
-        (false, nothing(None)),
-        (true, goes_on.clone()),
-    ]) {
+    for (revision, wished) in (2..).zip([true, false, true]) {
+        let expected = if wished {
+            goes_on.clone()
+        } else {
+            nothing(None)
+        };
         assert_eq!(desk.wish(july, desk.employee, wished).await, Ok(()));
-        calculate(&desk, july, revision, None).await;
+        calculate(&desk, july, revision, Some(PAY)).await;
         assert_eq!(asked(&desk, july).await, expected);
     }
     // Health and long-term care insurance go on like anybody's.
@@ -92,9 +95,9 @@ async fn going_on_is_said_once_and_costs_the_whole_premium(pool: PgPool) {
     assert_eq!(asked(&desk, august).await, goes_on);
     let company = employer(&desk, august).await;
     employed(&desk, &[(company, "2026-08-01", None)]).await;
-    dates(&pool, desk.employee, Some("1966-06-30"), Some("2026-08-01")).await;
+    dates(&pool, desk.employee, None, Some("2026-08-01")).await;
     calculate(&desk, august, 1, None).await;
-    assert_eq!(asked(&desk, august).await, nothing(Some(WHOLE)));
+    assert_eq!(asked(&desk, august).await, nothing(None));
 }
 
 /// A register that takes the whole pension says that they go on, one that takes none that they do not. Half of it is

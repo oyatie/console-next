@@ -38,7 +38,7 @@ async fn a_pension_that_is_not_owed_is_asked_for_on_the_run(pool: PgPool) {
     let row = json!({"employee_id": employee, "expected_revision": 0, "source_ref": "June",
         "payroll": {"monthly_gross_pay_won": 3_200_000,
             "nts_tax_row": {"table_version": "reviewed", "monthly_income_tax_won": 74350, "local_income_tax_won": 7430}}});
-    let wish = |who: Uuid, wished: bool| Some(json!({"employee_id": who, "wished": wished}));
+    let wish = |who: Uuid, wished: bool| Some(json!({"employee_ids": [who], "wished": wished}));
     const WISH: &str = "pension-wish";
     for (path, body, wished, won) in [
         (
@@ -81,8 +81,19 @@ async fn a_pension_that_is_not_owed_is_asked_for_on_the_run(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+    let insured = json!({"employee_id": employee, "expected_revision": 1, "source_ref": "June, with a base",
+        "payroll": {"monthly_gross_pay_won": 3_200_000, "pension_standard_monthly_income_won": 3_200_000,
+            "nts_tax_row": {"table_version": "reviewed", "monthly_income_tax_won": 74350, "local_income_tax_won": 7430}}});
     for (path, body, won, because, by_wish, asks) in [
-        ("calculate", None, 0, Some("OVER_60"), None, Some(304_000)),
+        ("calculate", None, 0, Some("OVER_60"), None, None),
+        (
+            "wage-sources",
+            Some(json!({"wage_sources": [insured]})),
+            0,
+            Some("OVER_60"),
+            None,
+            Some(304_000),
+        ),
         (
             WISH,
             wish(employee, true),
@@ -101,8 +112,12 @@ async fn a_pension_that_is_not_owed_is_asked_for_on_the_run(pool: PgPool) {
         assert_eq!(pension["by_wish"].as_str(), by_wish);
         assert_eq!(pension["continues_won"].as_i64(), asks);
     }
-    let (status, _) = press(WISH, wish(Uuid::new_v4(), true)).await;
+    let stranger = json!({"employee_ids": [employee, Uuid::new_v4()], "wished": true});
+    let (status, _) = press(WISH, Some(stranger)).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+    let nobody = json!({"employee_ids": [], "wished": true});
+    let (status, _) = press(WISH, Some(nobody)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let noted: Vec<(Option<Uuid>, bool)> = sqlx::query_as(
         "SELECT actor, (after_snap->>'wished')::boolean FROM audit_events \
          WHERE action = 'payroll_run.pension_wish' AND target_id = $1 AND after_snap->>'employee_id' = $2 \

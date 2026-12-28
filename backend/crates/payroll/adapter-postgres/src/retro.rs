@@ -109,7 +109,7 @@ pub struct Unowed {
     pub health: Option<&'static str>,
     /// The pension is taken all the same, because the person asked for it: [`FIRST_MONTH`] or [`AFTER_60`].
     pub by_wish: Option<&'static str>,
-    /// Over 60, nobody has said yet whether they go on with the pension.
+    /// Over 60, their pay states a pension base and nobody has said whether they go on with it.
     pub undecided: bool,
 }
 

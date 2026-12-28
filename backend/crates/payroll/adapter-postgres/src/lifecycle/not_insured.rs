@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Whom a run takes no pension from because their pay states a base of 0. A typed 0 may be a slip, so
-//! the run names each of them once and somebody says why, unless a date on file does. And whom it asks once whether they
-//! go on after 60.
+//! the run names each of them once and somebody says why, unless a date on file does. And whom it asks whether they go on
+//! with it after 60.
 use console_kernel_core::KernelError;
 use console_payroll_domain::national_pension_income_threshold_on;
 use sqlx::postgres::PgRow;
@@ -59,33 +59,33 @@ macro_rules! said_by_the_dates {
 }
 pub(super) use said_by_the_dates;
 
-/// Notes whether somebody pays a pension they do not owe: for the month they start in, unless on its 1st (National
+/// Notes whether people pay a pension they do not owe: for the month they start in, unless on its 1st (National
 /// Pension Act art. 17(1)), or after 60 (art. 13(1)). The next calculation follows it.
 pub async fn wish_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-    employee: Uuid,
+    employees: &[Uuid],
     wished: bool,
 ) -> Result<(), LifecycleError> {
     // The run before its lines, as a calculation locks them.
     run_head(tx, run_id, true).await?;
-    let noted = sqlx::query(
+    let noted: Vec<Uuid> = sqlx::query_scalar(
         "UPDATE payroll_draft_lines SET pension_wished = $3, updated_at = now() \
-         WHERE run_id = $1 AND employee_id = $2 AND calculation_status <> 'VOID'",
+         WHERE run_id = $1 AND employee_id = ANY($2) AND calculation_status <> 'VOID' RETURNING employee_id",
     )
     .bind(run_id)
-    .bind(employee)
+    .bind(employees)
     .bind(wished)
-    .execute(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await?;
-    if noted.rows_affected() == 0 {
+    if !employees.iter().all(|employee| noted.contains(employee)) {
         return Err(LifecycleError::NotFound);
     }
     Ok(())
 }
 
 /// What a line read with [`said_by_the_dates`] owes nothing for. A pension it does not owe is paid where the line or its
-/// `register` says so. Over 60 a stated `base` of 0 says no, any other nothing, and somebody employed all month is asked.
+/// `register` says so. Over 60 nobody is asked for it unless the pay states a `base`, which only an insured person has.
 pub(super) fn unowed(
     row: &PgRow,
     base: Option<i64>,
@@ -116,12 +116,12 @@ pub(super) fn unowed(
         } else {
             FIRST_MONTH
         }),
-        undecided: over_sixty && unowed == Some("OVER_60") && wished.is_none() && base != Some(0),
+        undecided: unowed == Some("OVER_60") && wished.is_none() && base.is_some_and(|won| won > 0),
     })
 }
 
 /// Asks about each line of the run calculated on a pension base of 0, unless a date on file says why or the answer of
-/// an earlier run still holds; and, with the amount, whether somebody over 60 goes on, which only [`wish_in_tx`] answers.
+/// an earlier run still holds; and, with the amount, whether somebody over 60 with a base goes on, which only [`wish_in_tx`] answers.
 /// An answer ends with a base, stated since then or before in this run. What a month can change ends with its month. 60
 /// or over is said only while no birth date is on file. A leave covers the month it starts in and the one it ends in,
 /// unless it ends on the 1st (Enforcement Decree art. 61(6)). The wish of a minor ends when they turn 18. What may

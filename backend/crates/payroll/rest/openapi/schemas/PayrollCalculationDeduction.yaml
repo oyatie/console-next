@@ -37,5 +37,5 @@ properties:
   continues_won:
     type: integer
     format: int64
-    description: On NATIONAL_PENSION, what somebody over 60 pays if they go on, while nobody has said whether they do. The
-      run asks then, and nothing is taken.
+    description: On NATIONAL_PENSION, what somebody over 60 pays if they go on, while their pay states a pension base and
+      nobody has said whether they do. The run asks then, and nothing is taken.

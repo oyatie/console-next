@@ -20,11 +20,11 @@ pub(crate) struct CalculateBody {
     wage_sources: Vec<lifecycle::wage_sources::WageSourceRow>,
 }
 
-/// Whether somebody pays a pension they do not owe.
+/// Whether people pay a pension they do not owe.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PensionWish {
-    employee_id: Uuid,
+    employee_ids: Vec<Uuid>,
     wished: bool,
 }
 
@@ -94,17 +94,24 @@ async fn calculate(
             crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
             let mut events = Vec::new();
             if let Some(PensionWish {
-                employee_id,
+                employee_ids,
                 wished,
             }) = wish
             {
-                lifecycle::not_insured::wish_in_tx(tx, run_id, employee_id, wished)
+                if !(1..=1000).contains(&employee_ids.len()) {
+                    return Err(RestError::from_lifecycle(
+                        lifecycle::LifecycleError::Validation("1 to 1000 people per answer".into()),
+                    ));
+                }
+                lifecycle::not_insured::wish_in_tx(tx, run_id, &employee_ids, wished)
                     .await
                     .map_err(RestError::from_lifecycle)?;
-                let noted = json!({ "employee_id": employee_id, "wished": wished });
-                let action = "payroll_run.pension_wish";
-                let of = "payroll_draft_run";
-                events.push(audit_event(actor, org, action, of, run_id, Some(noted))?);
+                for employee_id in employee_ids {
+                    let noted = json!({ "employee_id": employee_id, "wished": wished });
+                    let action = "payroll_run.pension_wish";
+                    let of = "payroll_draft_run";
+                    events.push(audit_event(actor, org, action, of, run_id, Some(noted))?);
+                }
             }
             let verified: Vec<Uuid> = if let Some(input) = &body {
                 lifecycle::wage_sources::record_wage_sources_in_tx(

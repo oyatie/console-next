@@ -129,8 +129,8 @@ properties:
       continues_won:
         type: [integer, 'null']
         format: int64
-        description: Beside pension_not_insured, what somebody over 60 pays for the pension if they go on. It asks whether
-          they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
+        description: Beside pension_not_insured, what somebody over 60 whose pay states a pension base pays if they go on. It
+          asks whether they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
       last_reason:
         type: [string, 'null']
         description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a

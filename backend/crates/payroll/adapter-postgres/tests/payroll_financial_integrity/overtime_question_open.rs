@@ -174,7 +174,7 @@ impl Desk {
     /// Notes whether `who` pays a pension they do not owe.
     pub async fn wish(&self, run: Uuid, who: Uuid, wished: bool) -> Result<(), String> {
         with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
-            Box::pin(async move { Ok(wish_in_tx(tx, run, who, wished).await) })
+            Box::pin(async move { Ok(wish_in_tx(tx, run, &[who], wished).await) })
         })
         .await
         .unwrap()
