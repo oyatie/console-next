@@ -1408,7 +1408,7 @@ export interface paths {
         put?: never;
         /**
          * Make first sign-in codes for many employees at once
-         * @description Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
+         * @description Creates the plain login (no role) each employee still lacks and issues a fresh first sign-in code for everybody named who never signed in, in one transaction under a single passkey step-up. A new code ends the one before it. People who cannot get a code here come back in left_out with the reason and stop nobody else. For somebody who starts within the next 7 days the code opens nothing before the first working day (`starts_at`) and its life counts from then. The codes stand only in this answer; a replay of the same Idempotency-Key answers 409.
          */
         post: operations["createEmployeeLogins"];
         delete?: never;
@@ -3084,7 +3084,7 @@ export interface paths {
                         "application/json": components["schemas"]["ErrorBody"];
                     };
                 };
-                /** @description birth_date_required — the code is good but opens only together with the birth date. */
+                /** @description birth_date_required — the code is good but opens only together with the birth date. code_not_started — the person's first working day is still ahead; `details.starts_at` says when it begins. */
                 422: {
                     headers: {
                         [name: string]: unknown;
@@ -22193,6 +22193,11 @@ export interface components {
                 org_unit?: string | null;
                 sign_in_id: string | null;
                 otp: string;
+                /**
+                 * Format: date-time
+                 * @description The first working day of somebody who has not started; the code opens nothing before.
+                 */
+                starts_at: string | null;
                 expires_at: components["schemas"]["Timestamp"];
                 /** @description The person types their birth date (YYMMDD) beside this code. */
                 asks_birth_date: boolean;

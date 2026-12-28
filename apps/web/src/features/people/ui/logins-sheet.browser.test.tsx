@@ -10,7 +10,7 @@ afterEach(async () => { await mounted?.close(); mounted = undefined; });
 const person = (n: number, over: object = {}) => ({
   employee_id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`, account_id: `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
   name: `Person ${n}`, employee_number: `E${n}`, workplace: "Main site", org_unit: "Kitchen", sign_in_id: `person${n}@bakery`, otp: `ABCDE-${String(n).padStart(5, "0")}`,
-  expires_at: "2027-01-04T09:00:00+09:00", asks_birth_date: true, replaced: false, ...over,
+  expires_at: "2027-01-04T09:00:00+09:00", asks_birth_date: true, starts_at: null, replaced: false, ...over,
 });
 
 /** The sheet for `count` people, whose command gets `answers` in turn (null: no answer at all). */
@@ -50,14 +50,14 @@ type Sent = { key: string; body: { renew?: string; employees: { employee_id: str
 const sent = () => mounted!.page.evaluate(() => (window as unknown as { sent: Sent[] }).sent);
 
 test("one press gives the codes once, says who got none, and prints one slip a person without the date of birth", async () => {
-  const issued = [person(1), person(2, { org_unit: "Bar" }), person(3, { asks_birth_date: false, expires_at: "2026-12-29T09:00:00+09:00" })];
-  const page = await mount(5, [{ issued, left_out: [
+  const issued = [person(1), person(2, { org_unit: "Bar" }), person(3, { asks_birth_date: false, expires_at: "2026-12-29T09:00:00+09:00" }), person(6, { asks_birth_date: false, starts_at: "2027-01-04T00:00:00+09:00", expires_at: "2027-01-05T00:00:00+09:00" })];
+  const page = await mount(6, [{ issued, left_out: [
     { employee_id: person(4).employee_id, name: "Person 4", reason: "HAS_ACCESS" }, { employee_id: person(5).employee_id, name: "Person 5", employee_number: "E5", reason: "SIGNED_IN", account_id: person(5).account_id, signed_in_at: "2026-12-28T09:05:00+09:00" },
   ] }]);
   await page.locator("#people-logins").click();
-  const codes = page.getByRole("dialog", { name: "One-time codes · 3", exact: true });
+  const codes = page.getByRole("dialog", { name: "One-time codes · 4", exact: true });
   await expect(codes).toContainText("The codes are not shown again");
-  await expect(codes).toContainText(/No date of birth, until .*Person 3/);
+  await expect(codes).toContainText(/No date of birth, until .*Dec.*Person 3No date of birth, until .*Jan.*Person 6/);
   await expect(codes).toContainText("Holds a role, invite one by onePerson 4");
   // When each first sign-in was, with the way to end a stranger's: in a tab of its own, so the codes stay.
   await codes.getByText("Already signed in").first().click();
@@ -66,7 +66,7 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await expect(signedIn.getByRole("link", { name: "Reset passkeys" })).toHaveAttribute("href", new RegExp(`view=accounts&sel=${person(5).account_id}`));
   await expect(signedIn.getByRole("link", { name: "Reset passkeys" })).toHaveAttribute("target", "_blank");
   const [request] = await sent();
-  expect(request!.body.employees).toHaveLength(5);
+  expect(request!.body.employees).toHaveLength(6);
   expect(request!.body.step_up).toBeTruthy();
   expect(request!.body.renew).toBeUndefined();
   // A stray press beside it does not throw the codes away.
@@ -77,17 +77,19 @@ test("one press gives the codes once, says who got none, and prints one slip a p
   await expect.poll(() => page.evaluate(() => (window as unknown as { printed: number }).printed)).toBe(1);
   await page.emulateMedia({ media: "print" });
   const slips = page.locator("[data-print-only] article");
-  await expect(slips).toHaveCount(3);
+  await expect(slips).toHaveCount(4);
   // A pile for each team, each from a new sheet of paper on.
   const piles = page.locator("[data-print-only] > section");
-  await expect(piles.locator("h2")).toHaveText(["Main site · Bar · 1 person", "Main site · Kitchen · 2 people"]);
+  await expect(piles.locator("h2")).toHaveText(["Main site · Bar · 1 person", "Main site · Kitchen · 3 people"]);
   await expect(piles.last()).toHaveCSS("break-before", "page");
   await expect(slips.first()).toBeVisible();
   await expect(codes).toBeHidden();
   await expect(slips.nth(1)).toContainText("ABCDE-00001");
   await expect(slips.nth(1)).toContainText("person1@bakery");
   await expect(slips.nth(1)).toContainText("your date of birth (6 digits)");
+  await expect(slips.nth(1)).not.toContainText("Works from");
   await expect(slips.nth(2)).not.toContainText("date of birth");
+  await expect(slips.nth(3)).toContainText(/Works from.*Jan 4/);
   await page.emulateMedia({ media: null });
   await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
   await expect(slips).toHaveCount(0);

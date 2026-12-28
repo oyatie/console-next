@@ -105,3 +105,10 @@ test("a used code says when it was used and whom to tell, so a stranger's sign-i
   await expect(page.getByRole("alert")).toContainText(/already used on .*2026.*09:05.*If that was not you, tell your HR team/);
   await expect(page.getByRole("alert")).not.toContainText("Check for a typing error");
 });
+
+test("a slip handed out ahead says from which day it works", async () => {
+  const page = await mount([{ status: 422, body: { error: { code: "code_not_started", message: "ahead", details: { starts_at: "2027-01-04T00:00:00+09:00" } } } }], "#otp=ABCDE-00001");
+  await page.getByRole("button", { name: "Sign in with code" }).click();
+  await expect(page.getByRole("alert")).toContainText(/works from .*2027/);
+  await expect(page.getByRole("alert")).not.toContainText("Check for a typing error");
+});

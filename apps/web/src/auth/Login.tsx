@@ -3,7 +3,7 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
 import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { OTP_LENGTH, OTP_GROUP_LENGTH } from "@console/api";
 export { OTP_LENGTH } from "@console/api";
 import { signInError } from "../lib/refusal";
@@ -36,9 +36,14 @@ export const normalizeOtp = (text: string) => {
 
 /** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
 type Recovery = "code" | "passkey" | null;
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && !usedAt(e) ? "code" : null);
-/** When the right code was used before, so that whoever holds the slip notices somebody else's sign-in. */
-const usedAt = (e: unknown) => (e instanceof ApiError && e.code === "code_used" && typeof e.details.used_at === "string" ? e.details.used_at : undefined);
+const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && !datedCode(e) ? "code" : null);
+/** The right code on the wrong day: used before, so that whoever holds the slip notices somebody else's sign-in, or its first day is still ahead. */
+const datedCode = (e: unknown) => {
+  if (!(e instanceof ApiError)) return null;
+  const { used_at: used, starts_at: starts } = e.details;
+  if (e.code === "code_used" && typeof used === "string") return t("auth.login.codeUsed", { at: fmtDateTime(used) });
+  return e.code === "code_not_started" && typeof starts === "string" ? t("auth.login.codeNotStarted", { at: fmtDate(starts) }) : null;
+};
 const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
 
 /**
@@ -170,8 +175,7 @@ export function Login() {
     } catch (e) {
       // The next step of a good code, not an error.
       if (needsBirthDate(e)) return setBirthAsked(true);
-      const used = usedAt(e);
-      setError(used ? t("auth.login.codeUsed", { at: fmtDateTime(used) }) : signInError(e));
+      setError(datedCode(e) ?? signInError(e));
       setRecovery(onFail(e));
     } finally {
       announce("");

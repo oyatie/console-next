@@ -153,6 +153,7 @@ export const bootEn = {
   "auth.login.codeHint": "{length, number} characters · case-insensitive · {count, number} of {length, number} entered",
   "auth.login.codeRejected": "Check for a typing error. If the code expired or was already used, ask your admin for a new code.",
   "auth.login.codeUsed": "This code was already used on {at}. If that was not you, tell your HR team.",
+  "auth.login.codeNotStarted": "This code works from {at}.",
   "auth.login.codeOrBirthRejected": "Check the code and the date of birth. After three wrong dates of birth the code ends; ask your admin for a new one.",
   "auth.login.birth": "Date of birth (6 digits, e.g. 900307)",
   "auth.login.noPasskey": "There’s no passkey you can use on this device. You can sign in with a passkey on another device, such as your phone. If this is your first time, enter the one-time code you got below. If you lost your passkey, ask HR for a new one-time code.",

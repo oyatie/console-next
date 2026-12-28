@@ -154,6 +154,7 @@ export const bootKo: Record<BootMessageId, string> = {
   "auth.login.codeHint": "{length, number}자 · 대소문자 구분 없음 · {count, number}/{length, number}자 입력",
   "auth.login.codeRejected": "입력한 코드가 맞는지 확인하십시오. 만료되었거나 이미 사용했다면 관리자에게 새 코드를 요청하십시오.",
   "auth.login.codeUsed": "이 코드는 {at}에 이미 사용했습니다. 본인이 사용하지 않았다면 인사 담당자에게 알려 주십시오.",
+  "auth.login.codeNotStarted": "이 코드는 {at}부터 쓸 수 있습니다.",
   "auth.login.codeOrBirthRejected": "코드와 생년월일을 다시 확인하십시오. 생년월일을 세 번 틀리면 코드를 쓸 수 없으니 관리자에게 새 코드를 요청하십시오.",
   "auth.login.birth": "생년월일 (6자리, 예: 900307)",
   "auth.login.noPasskey": "이 기기에서 쓸 수 있는 패스키가 없습니다. 휴대전화 등 다른 기기의 패스키로 로그인할 수 있습니다. 처음이라면 받은 일회용 코드를 아래에 입력하십시오. 패스키를 잃어버렸다면 인사 담당자에게 새 일회용 코드를 요청하십시오.",

@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { Link } from "@tanstack/react-router";
 import { Printer } from "lucide-react";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { buildInviteUrl } from "../../../lib/pure/invite-link";
 import { fetched } from "../../../lib/react/fetched";
 import { personName } from "../../../reference/person/present";
@@ -62,7 +62,8 @@ export function IssuedCodes({ made, refusal, renewing, onRenew, onDone }: {
       {refusal}
       {(short.length > 0 || leftOut.length > signedIn.length) && (
         <KeyValue items={[
-          ...(short.length > 0 ? [{ key: "noBirth", label: t("accounts.logins.noBirth", { at: fmtDateTime(short[0]!.expires_at) }), value: namesOf(short) }] : []),
+          // The day after the code, or after the first working day of somebody who has not started.
+          ...[...new Set(short.map((p) => fmtDateTime(p.expires_at)))].map((at) => ({ key: at, label: t("accounts.logins.noBirth", { at }), value: namesOf(short.filter((p) => fmtDateTime(p.expires_at) === at)) })),
           ...REASONS.flatMap((reason) => {
             const people = leftOut.filter((p) => p.reason === reason);
             return people.length > 0 ? [{
@@ -113,6 +114,7 @@ function Slips({ issued }: { issued: Issued[] }) {
                   <KeyValue density="dense" items={[
                     { key: "id", label: t("accounts.issued.signInId"), value: p.sign_in_id },
                     { key: "code", label: t("common.oneTimeCode"), value: <strong className="code">{p.otp}</strong> },
+                    ...(p.starts_at ? [{ key: "starts", label: t("accounts.logins.starts"), value: fmtDate(p.starts_at) }] : []),
                     { key: "expires", label: t("accounts.logins.expires"), value: fmtDateTime(p.expires_at) },
                   ]} />
                   <p>{t(p.asks_birth_date ? "accounts.logins.slip.howBirth" : "accounts.logins.slip.how", { host: window.location.host })}</p>
