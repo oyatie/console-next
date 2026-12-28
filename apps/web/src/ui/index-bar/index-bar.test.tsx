@@ -36,3 +36,10 @@ test("IndexBar keeps every letter unpressed when no letter is active", () => {
   expect(html).not.toContain("aria-current");
   expect(html.match(/aria-pressed="false"/g)).toHaveLength(3);
 });
+
+test("IndexBar without letters keeps the count and says nothing of letters", () => {
+  const html = renderToStaticMarkup(<IndexBar label="Index" items={[]} active={null} onSelect={() => {}} range="42 people" />);
+  expect(html).toContain("42 people");
+  expect(html).not.toContain("<button");
+  expect(html).not.toContain(">Index<");
+});

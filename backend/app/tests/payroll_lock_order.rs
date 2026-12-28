@@ -169,7 +169,8 @@ async fn a_clock_in_and_an_hr_change_finish_during_a_calculation(pool: PgPool) {
     let beside = async {
         let calculated: bool = sqlx::query_scalar(
             "SELECT EXISTS (SELECT 1 FROM pg_locks waits JOIN pg_locks wrote USING (pid) \
-               WHERE NOT waits.granted AND waits.relation = 'employee_bank_accounts'::regclass \
+               WHERE waits.database = (SELECT oid FROM pg_database WHERE datname = current_database()) \
+                 AND NOT waits.granted AND waits.relation = 'employee_bank_accounts'::regclass \
                  AND wrote.mode = 'RowExclusiveLock' AND wrote.relation = 'payroll_run_exceptions'::regclass)",
         )
         .fetch_one(&t.pool)

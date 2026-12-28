@@ -7,6 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::fixtures::fixture;
+use crate::support::passkey::file_passkey;
 use crate::support::{employee, principal, query, tenant, user};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -63,6 +64,7 @@ async fn register_layout_writes_the_form_16_columns_and_derives_the_retirement_d
     .await;
     employee(&pool, t.org, "Lee", "E-2", "ACTIVE").await;
 
+    let file = ["employees/export", "register", "AUDIT_RESPONSE"];
     let (file_name, chunks) =
         t.hr.export_employees_csv(
             principal(t.org, hr_user),
@@ -70,6 +72,8 @@ async fn register_layout_writes_the_form_16_columns_and_derives_the_retirement_d
             ExportPurposeQuery {
                 export_purpose: Some("AUDIT_RESPONSE".to_owned()),
                 layout: Some("register".to_owned()),
+                passkey: file_passkey(&pool, t.org, hr_user, &file).await,
+                ..Default::default()
             },
         )
         .await
@@ -89,7 +93,7 @@ async fn register_layout_writes_the_form_16_columns_and_derives_the_retirement_d
         lines,
         [
             "사번,성명,성별,생년월일,주소,전화번호,사업장,소속,종사 업무,고용일,갱신일,계약기간,마지막 근무일,퇴직일,퇴직(해고) 사유,이력,그 밖에 필요한 사항",
-            "E-1,Kim,,1990-05-01,,'+821012345678,서울 본사,,정비,2024-03-02,,2024-03-02~2026-09-30,2026-09-30,2026-10-01,,,",
+            "E-1,Kim,,1990-05-01,,010-1234-5678,서울 본사,,정비,2024-03-02,,2024-03-02~2026-09-30,2026-09-30,2026-10-01,,,",
         ]
     );
     let logged: String =
@@ -118,6 +122,7 @@ async fn register_layout_is_refused_to_a_reader_without_manage(pool: PgPool) {
     let export = |layout: &str| ExportPurposeQuery {
         export_purpose: Some("AUDIT_RESPONSE".to_owned()),
         layout: Some(layout.to_owned()),
+        ..Default::default()
     };
 
     let Err(err) =

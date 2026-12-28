@@ -13,8 +13,6 @@ use crate::HrError;
 /// One stored revision.
 #[derive(Debug, Clone)]
 pub(crate) struct Revision {
-    pub actor_kind: Option<String>,
-    pub command_id: Option<Uuid>,
     pub entry_id: Uuid,
     pub version: i64,
     pub kind: RevisionKind,
@@ -44,9 +42,7 @@ impl Current {
 macro_rules! cols {
     () => {
         "r.entry_id, r.section, r.version, r.kind, r.source, r.reason, r.actor_id, \
-    r.created_at, \
-    (SELECT a.actor_kind FROM ordinary_audit_events a WHERE a.org_id=r.org_id AND a.actor=r.actor_id AND a.created_at=r.created_at AND a.outcome='ALLOWED' ORDER BY a.id DESC LIMIT 1) AS actor_kind, \
-    (SELECT a.command_id FROM ordinary_audit_events a WHERE a.org_id=r.org_id AND a.actor=r.actor_id AND a.created_at=r.created_at AND a.outcome='ALLOWED' ORDER BY a.id DESC LIMIT 1) AS command_id, edu_school, edu_level, edu_major, edu_status, edu_entered_on, edu_ended_on, \
+    r.created_at, edu_school, edu_level, edu_major, edu_status, edu_entered_on, edu_ended_on, \
     qual_name, qual_kind, qual_grade, qual_issuer, qual_number, qual_acquired_on, qual_expires_on, \
     mil_status, mil_branch, mil_rank, mil_served_from, mil_served_to, \
     trn_course, trn_provider, trn_status, trn_started_on, trn_ended_on, trn_hours, \
@@ -63,8 +59,6 @@ fn revision_of(row: &PgRow) -> Result<(Section, Revision), HrError> {
     Ok((
         section,
         Revision {
-            actor_kind: row.try_get("actor_kind")?,
-            command_id: row.try_get("command_id")?,
             entry_id: row.try_get("entry_id")?,
             version: row.try_get("version")?,
             kind: code(row, "kind", RevisionKind::parse)?,
@@ -101,6 +95,26 @@ pub(crate) async fn load_current(
     rows.iter().map(current_of).collect()
 }
 
+/// The current state of each of `entries`, in no order.
+pub(crate) async fn load_entries(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    entries: &[Uuid],
+) -> Result<Vec<Current>, HrError> {
+    let sql = concat!(
+        "SELECT DISTINCT ON (r.entry_id) e.person_id, e.created_at AS entry_created_at, ",
+        cols!(),
+        " FROM person_record_entries e JOIN person_record_revisions r ON r.org_id = e.org_id AND r.entry_id = e.id \
+         WHERE e.org_id = $1 AND e.id = ANY($2) ORDER BY r.entry_id, r.version DESC"
+    );
+    let rows = sqlx::query(sql)
+        .bind(org)
+        .bind(entries)
+        .fetch_all(tx.as_mut())
+        .await?;
+    rows.iter().map(current_of).collect()
+}
+
 fn current_of(row: &PgRow) -> Result<Current, HrError> {
     let (section, head) = revision_of(row)?;
     Ok(Current {
@@ -131,16 +145,18 @@ pub(crate) async fn load_entry(
     row.as_ref().map(current_of).transpose()
 }
 
-/// Every revision of one entry, oldest first.
+/// Every revision of one entry, oldest first, with who acted and by which command.
 pub(crate) async fn load_revisions(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     entry: Uuid,
-) -> Result<Vec<Revision>, HrError> {
+) -> Result<Vec<(Revision, Option<String>, Option<Uuid>)>, HrError> {
     let sql = concat!(
         "SELECT ",
         cols!(),
-        " FROM person_record_revisions r WHERE r.org_id = $1 AND r.entry_id = $2 ORDER BY r.version"
+        ", (SELECT a.actor_kind FROM ordinary_audit_events a WHERE a.org_id=r.org_id AND a.actor=r.actor_id AND a.created_at=r.created_at AND a.outcome='ALLOWED' ORDER BY a.id DESC LIMIT 1) AS actor_kind, \
+         (SELECT a.command_id FROM ordinary_audit_events a WHERE a.org_id=r.org_id AND a.actor=r.actor_id AND a.created_at=r.created_at AND a.outcome='ALLOWED' ORDER BY a.id DESC LIMIT 1) AS command_id \
+         FROM person_record_revisions r WHERE r.org_id = $1 AND r.entry_id = $2 ORDER BY r.version"
     );
     let rows = sqlx::query(sql)
         .bind(org)
@@ -148,7 +164,14 @@ pub(crate) async fn load_revisions(
         .fetch_all(tx.as_mut())
         .await?;
     rows.iter()
-        .map(|row| revision_of(row).map(|(_, rev)| rev))
+        .map(|row| {
+            let (_, revision) = revision_of(row)?;
+            Ok((
+                revision,
+                row.try_get("actor_kind")?,
+                row.try_get("command_id")?,
+            ))
+        })
         .collect()
 }
 

@@ -1,4 +1,5 @@
 
+import { koRosterFacts } from "../../packages/i18n/src/catalogs/ko/roster-facts.ts";
 import type { ReachPage, ReachStep } from "./reach";
 
 /** Where a fact shows: a page of the world, the steps to it (none: the page itself), and the region the value is read in. */
@@ -13,6 +14,7 @@ const rosterFact = (key: string, label: string): Fact => ({
 
 export const ROSTER_FACTS = [
   rosterFact("residence_status", "체류자격"),
+  rosterFact("residence_end_date", koRosterFacts["rosterFacts.residenceEnd"]),
   rosterFact("first_hire_date", "최초입사일"),
   rosterFact("leave_base_date", "연차적용일"),
   rosterFact("leave_settlement_basis", "연차정산"),

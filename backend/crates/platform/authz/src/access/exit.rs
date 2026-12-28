@@ -91,7 +91,9 @@ pub struct CredentialSweep {
 }
 
 /// Delete every passkey of `user` and revoke every refresh-token family and
-/// token. Idempotent. `reason` is recorded on both events.
+/// token, and the first sign-in code nobody used yet: an account opened again
+/// later must not revive a code from before. Idempotent. `reason` is recorded
+/// on both events.
 ///
 /// # Errors
 /// A query failure; the caller rolls back.
@@ -111,6 +113,16 @@ pub async fn sweep_credentials_tx(
             .await
             .map_err(db)?
             .rows_affected();
+    sqlx::query(
+        "UPDATE auth_bootstrap_credentials SET revoked_at = $2, revoked_reason = $3
+          WHERE user_id = $1 AND consumed_at IS NULL AND revoked_at IS NULL",
+    )
+    .bind(*user.as_uuid())
+    .bind(at)
+    .bind(reason)
+    .execute(tx.as_mut())
+    .await
+    .map_err(db)?;
     let revoked_families = sqlx::query(
         "UPDATE auth_refresh_token_families SET revoked_at = $2, revoked_reason = $3
           WHERE user_id = $1 AND revoked_at IS NULL",

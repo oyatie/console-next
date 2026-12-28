@@ -273,6 +273,7 @@ test.each([
   ["contract_pay", "employee", "/people/record#s3"],
   ["contract_pay", "payroll_employee", "/payroll/employees/record"],
   ["contract_pay", "access_grants", "/access/grants"],
+  ["residence_ending", "employee", "/people/record#s1"],
   ["hr_request", "change_request", "/people/requests?sel=record"],
   ["hr_exit_confirm", "exit_case", "/people/exits/record?act=confirm_exit"],
   ["hr_exit_confirm_hq", "exit_case", "/people/exits/record?act=confirm_exit_hq"],

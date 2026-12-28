@@ -4,10 +4,13 @@ import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtKrw } from "@console/i18n/format";
+import { focusSoon } from "../../../lib/react/announce";
 import { Button } from "../../../ui/button/button";
+import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { RecordHighlightBand, RecordPaneSection, RecordSummaryList } from "../../../ui/patterns/list-record-parts";
 import { describeEvent, eventLine } from "../present";
+import { LoginActs } from "./account-login";
 import type { Card } from "./use-card";
 
 type PanelItem = ComponentProps<typeof KeyValue>["items"][number];
@@ -44,7 +47,7 @@ export function RosterPanelTabBody({
   certsItems: CertItem[];
   attMonthData: AttMonth | undefined;
   next: { date: string; what: string } | null | undefined;
-  linked: { display_name?: string | null; sign_in_id?: string | null; id: string } | undefined;
+  linked: ComponentProps<typeof LoginActs>["u"] | undefined;
   openCard: (act?: string, tab?: "events" | "docs" | "ledger" | "access") => void;
 }) {
   const e = d.employee;
@@ -127,6 +130,7 @@ export function RosterPanelTabBody({
     );
   }
   if (active === "account") {
+    const box = "person-login";
     return (
       <RecordPaneSection title={t("people.panel.tab.account")}>
         <KeyValue
@@ -135,10 +139,11 @@ export function RosterPanelTabBody({
             {
               key: "acct",
               label: t("people.account.title"),
-              value: linked ? `${linked.display_name || linked.sign_in_id || linked.id} · ${t("people.panel.account.linked")}` : t("people.panel.account.unlinked"),
+              value: linked ? <div className="row" id={box} tabIndex={-1}>{linked.sign_in_id || linked.display_name}{!linked.is_active && <Chip>{t("accounts.inactive")}</Chip>}</div> : t("people.panel.account.unlinked"),
             },
           ]}
         />
+        {linked && <LoginActs u={linked} left={e.status === "EXITED"} onRecorded={() => focusSoon(box)} />}
       </RecordPaneSection>
     );
   }

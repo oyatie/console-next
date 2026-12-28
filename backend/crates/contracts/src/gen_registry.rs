@@ -6971,6 +6971,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/auth/logout-everywhere",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__auth__logout-everywhere.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/auth/otp/redeem",
         operations: &[Operation {
             method: "post",
@@ -14090,6 +14099,15 @@ const PAYROLL_FRAGMENT_PATHS: &[PathItem] = &[
             method: "get",
             body: include_str!(
                 "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__payslip-delivery.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/pension-wish",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../payroll/rest/openapi/paths/api__v1__payroll__runs__id__pension-wish.post.yaml"
             ),
         }],
     },

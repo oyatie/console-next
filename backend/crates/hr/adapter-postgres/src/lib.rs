@@ -13,6 +13,7 @@ pub mod clock;
 pub mod digest;
 pub mod directory;
 pub mod exits;
+pub mod file_passkey;
 pub mod idempotency;
 pub mod import;
 pub mod lifecycle;

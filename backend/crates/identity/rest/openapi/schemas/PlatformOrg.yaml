@@ -49,6 +49,13 @@ properties:
   removal_refusal:
     type: [string, 'null']
     enum: [tenant_has_data, blocked_legal_hold, null]
+  erase_notice:
+    type: [string, 'null']
+    enum: [OVERDUE, RECONFIRM, null]
+    description: OVERDUE is a due erasure that has not erased the tenant; RECONFIRM is one whose approval was taken back.
+  erase_notice_since:
+    type: [string, 'null']
+    format: date-time
   lifecycle:
     type: string
     enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]

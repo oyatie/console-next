@@ -219,6 +219,7 @@ export const enAudit = {
   "audit.attestation.unsealed": "Tamper-evident hash chain verified (unsealed tail present)",
   "audit.attestation.tampered": "Audit chain integrity mismatch ({kind})",
   "audit.attestation.seq": "First mismatch seal #{seq}",
+  "audit.actorErased": "Account of an erased customer",
   "audit.detail.title": "Audit record detail",
   "audit.detail.id": "Record ID",
   "audit.detail.trace": "Trace / Span",

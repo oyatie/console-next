@@ -50,6 +50,7 @@ export function AccessLogInspector({
     },
   });
 
+  const actor = event.actor_erased ? t("audit.actorErased") : event.actor_name;
   const actionLabel = codeText(`accessLog.action.${event.action}`, event.action);
   const targetLabel = event.target_type
     ? codeText(`accessLog.target.${event.target_type}`, event.target_type)
@@ -58,7 +59,7 @@ export function AccessLogInspector({
   return (
     <div className={s.paneDetail}>
       <RecordIdentityBar
-        name={event.actor_name}
+        name={actor}
         badges={
           <>
             <Chip tone={event.outcome === "DENIED" ? "danger" : "ok"}>
@@ -79,7 +80,7 @@ export function AccessLogInspector({
         <KeyValue
           density="dense"
           items={[
-            { key: "actor", label: t("accessLog.actor"), value: event.actor_name },
+            { key: "actor", label: t("accessLog.actor"), value: actor },
             { key: "target", label: t("accessLog.targetType"), value: targetLabel },
             { key: "subjects", label: t("accessLog.subjects"), value: fmtNumber(event.subject_count) },
             { key: "at", label: t("accessLog.at"), value: fmtDateTime(event.occurred_at) },

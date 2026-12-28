@@ -63,6 +63,7 @@ const PERSON_MANAGE_FIELDS: &[&str] = &[
     "group_service_start_date",
     "bank_account_registered",
     "residence_status",
+    "residence_end_date",
     "first_hire_date",
     "leave_base_date",
     "leave_settlement_basis",

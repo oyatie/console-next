@@ -172,7 +172,7 @@ test.each([
   ["empRec.lacks", "fields", {}],
   ["empFix.change.alsoTitle.both", "to", {}],
   ["empFix.change.done.now", "to", { field: "Title" }],
-  ["empCard.conflict.headOther", "field", {}],
+  ["empCard.quick.left", "field", {}],
   ["payroll.run.backToMonth", "month", {}],
   ["workplace.create.existingHeld", "brn", { holder: "HQ" }],
   ["tenants.domain.until", "from", { until: "2027-01-31" }],

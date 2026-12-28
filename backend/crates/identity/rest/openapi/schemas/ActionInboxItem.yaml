@@ -61,6 +61,7 @@ properties:
     - unplaced
     - contract_renewal
     - contract_pay
+    - residence_ending
     - period_unlock
     - grant_notice
     - account_security

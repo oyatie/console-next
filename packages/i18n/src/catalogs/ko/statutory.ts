@@ -15,6 +15,7 @@ export const koStatutory: Record<keyof typeof enStatutory, string> = {
   "statutory.done": "처리 내역",
   "statutory.count": "{count, number}건",
   "statutory.people": "{count, number}명",
+  "statutory.only": "{names}만",
   "statutory.more": "더보기",
   "statutory.empty": "신고할 항목이 없습니다",
   "statutory.emptyReason": "구성원에서 입사·퇴직·휴직·복직 기록을 확인하십시오.",

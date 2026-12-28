@@ -52,6 +52,7 @@ description: >-
   never after the hire date (422). `photo` is the id of a confirmed upload of
   this employee (409 `photo_upload_unconfirmed`, 404
   `photo_upload_not_found`). Roster facts `residence_status`,
+  `residence_end_date`,
   `first_hire_date`, `leave_base_date`, `leave_settlement_basis`,
   `work_arrangement`, `qualifications` and `severance_interim_date` apply at
   once and may be cleared. Read them with GET

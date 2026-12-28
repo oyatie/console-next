@@ -213,13 +213,6 @@ pub struct HrState {
     rrn_vault: Option<std::sync::Arc<dyn RrnVault>>,
 }
 
-// --- lane: PEOPLE-B --- the hr-rest directory handlers take the HrService.
-impl axum::extract::FromRef<HrState> for HrService {
-    fn from_ref(state: &HrState) -> Self {
-        state.hr.clone()
-    }
-}
-
 impl HrState {
     #[must_use]
     pub fn new(pool: PgPool, jwt_verifier: Option<JwtVerifier>) -> Self {

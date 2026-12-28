@@ -97,6 +97,16 @@ test("new migration text cannot self-approve with a nonofficial source", t => {
   assert.match(result.stderr, /allow-listed.*source/);
 });
 
+test("another data set of the open data portal is not the bank list's publisher", t => {
+  const f = fixture(t);
+  f.write(official.path, `INSERT INTO notifications VALUES ('${ko}');`);
+  const from = source => { f.allow([{ ...official, source }]); return f.run(); };
+  assert.equal(from("https://www.data.go.kr/data/15163980/fileData.do").status, 0);
+  for (const source of ["https://www.data.go.kr/data/15119419/fileData.do", "https://www.data.go.kr/data/15163980/openapi.do", "https://data.go.kr/data/15163980/fileData.do"]) {
+    assert.match(from(source).stderr, /allow-listed.*source/, source);
+  }
+});
+
 test("a Git rename or copy cannot free debt by declaring a new exception", t => {
   for (const operation of ["rename", "copy"]) {
     const original = "backend/migrations/original.sql", moved = "backend/migrations/moved.sql";

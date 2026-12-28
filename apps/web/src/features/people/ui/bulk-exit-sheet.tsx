@@ -19,8 +19,10 @@ const NOTE_MAX = 1000;
  * server reports each with the same checks as the record's own exit report, as one job for any number of people. The
  * sheet closes once the job is accepted; the roster follows it and lists who was refused and why.
  */
-export function BulkExitSheet({ count, people, onClose, onStarted }: {
+export function BulkExitSheet({ count, unseen, people, onClose, onStarted }: {
   count: number;
+  /** Who of them is not on the screen. */
+  unseen?: string;
   /** The people by id, or the roster's filter bound to `count`. */
   people: { employee_ids: string[] } | { selection: components["schemas"]["BulkJobSelection"] };
   onClose: () => void;
@@ -45,7 +47,7 @@ export function BulkExitSheet({ count, people, onClose, onStarted }: {
       commitId="crud-bulk-exit"
       kicker={<><LogOut size={14} aria-hidden />{t("crud.bulkExit.kicker", { count })}</>}
       title={t("crud.bulkExit.title", { count })}
-      subtitle={t("crud.bulkExit.subtitle")}
+      subtitle={unseen}
       onClose={onClose}
       pending={run.isPending}
       notice={<CommandError error={run.error} own={(code) => jobRefusalText("crud.bulkExit", code)} />}

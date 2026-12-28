@@ -4,10 +4,15 @@ import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { isBank, type Bank } from "../../../reference/bank/domain/find";
+import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
+import { BankField, bankSearch } from "../../../reference/bank/ui/bank-field";
 import { maskedAccount } from "../../../reference/person/present";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useOpenedAt } from "../../../lib/react/use-opened";
+import { Ahead } from "../../../lib/react/part";
 import { QueryState } from "../../../lib/react/query-state";
 import type { ReadState } from "../../../lib/react/query-view";
 import { Button, Check } from "../../../ui/button/button";
@@ -39,27 +44,30 @@ export function BankAccountRow({ employeeId, who, q, readable = true, revealable
       {(status) => status.account ? <>
         <FieldValue employeeId={employeeId} allowed={revealable} fieldCode="BANK_ACCOUNT" masked={maskedAccount(status.account.bank_name, status.account.account_last4)} field={field} who={who} />
         {!status.account.confirmed_at && <> <Chip tone="warn">{t("identifiers.bank.unconfirmed")}</Chip></>}
+        {status.account.doubt && <> <BankDoubt doubt={status.account.doubt} code={status.account.bank_code} /></>}
       </> : t("identifiers.bank.none")}
     </QueryState>,
     action: q.data?.can_edit ? <>
       {q.data.can_confirm && q.data.account && <SecondConfirmEntry employeeId={employeeId} who={who} account={q.data.account} />}
       {q.data.sole_holder && q.data.account && <SoleConfirmEntry employeeId={employeeId} who={who} account={q.data.account} offer={q.data.sole_holder} />}
-      <BankAccountEntry employeeId={employeeId} who={who} seen={q.data.account?.recorded_at ?? null} />
+      <BankAccountEntry employeeId={employeeId} who={who} account={q.data.account ?? null} />
     </> : undefined,
   }]} />;
 }
 
 /** The second Bank holder's confirmation of the account HR entered, for an employee with no account of their own. */
-function SecondConfirmEntry({ employeeId, who, account }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] }) {
+function SecondConfirmEntry({ employeeId, who, account: recorded }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] }) {
+  // The account the dialog opened on: one entered by somebody else meanwhile is not the one being confirmed.
+  const [opened, setOpened] = useState(recorded);
   const [open, setOpen] = useState(false);
   const confirm = useCommand({
-    run: () => confirmBankAccount(employeeId, account.recorded_at),
+    run: () => confirmBankAccount(employeeId, opened.recorded_at),
     invalidates: ["/api/v1/employees/{id}/bank-account"],
     onSuccess: () => setOpen(false),
     announce: () => t("identifiers.bank.secondConfirmed"),
   });
   return <>
-    <Button variant="ghost" onClick={() => setOpen(true)}>{t("identifiers.bank.secondConfirm")}</Button>
+    <Button variant="ghost" onClick={() => { setOpened(recorded); setOpen(true); }}>{t("identifiers.bank.secondConfirm")}</Button>
     {open && <Composer
       open
       title={t("identifiers.bank.secondConfirm")}
@@ -72,7 +80,7 @@ function SecondConfirmEntry({ employeeId, who, account }: { employeeId: string; 
       action={{ kind: "profile", mode: "confirm", count: 1 }}
       onSubmit={() => confirm.mutate(undefined)}
     >
-      <div className="num">{[maskedAccount(account.bank_name, account.account_last4), account.holder_name].join(" · ")}</div>
+      <div className="num">{[maskedAccount(opened.bank_name, opened.account_last4), opened.holder_name].join(" · ")}</div>
     </Composer>}
   </>;
 }
@@ -118,40 +126,41 @@ function SoleConfirmEntry({ employeeId, who, account, offer }: { employeeId: str
   </>;
 }
 
-function BankAccountEntry({ employeeId, who, seen }: { employeeId: string; who: string; seen: string | null }) {
+function BankAccountEntry({ employeeId, who, account }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] | null }) {
   const [open, setOpen] = useState(false);
   return <>
-    <Button variant="ghost" onClick={() => setOpen(true)}>{t(seen ? "identifiers.bank.change" : "identifiers.bank.record")}</Button>
-    {open && <BankAccountSheet employeeId={employeeId} who={who} seen={seen} onClose={() => setOpen(false)} />}
+    <Button variant="ghost" onClick={() => setOpen(true)}>{t(account ? "identifiers.bank.change" : "identifiers.bank.record")}</Button>
+    <Ahead of={bankSearch} />
+    {open && <BankAccountSheet employeeId={employeeId} who={who} account={account} onClose={() => setOpen(false)} />}
   </>;
 }
-
-const blank = { bank_name: "", bank_code: "", account_number: "", holder_name: "" };
 
 const bankError = (code: string) => {
   const key = `identifiers.bank.error.${code}`;
   return isMessageId(key) ? t(key) : undefined;
 };
 
-/** Enters or replaces the account, naming the version seen. The number lives in a ref until sent, never in the command's variables. */
-function BankAccountSheet({ employeeId, who, seen, onClose }: { employeeId: string; who: string; seen: string | null; onClose: () => void }) {
+/**
+ * Enters the account, or replaces the one seen, whose bank and holder stand until changed. The number lives in a ref until
+ * sent, never in the command's variables.
+ */
+function BankAccountSheet({ employeeId, who, account, onClose }: { employeeId: string; who: string; account: components["schemas"]["MaskedBankAccount"] | null; onClose: () => void }) {
+  const seen = account?.recorded_at ?? null;
+  const opened = useOpenedAt(seen, seen);
   const number = useRef("");
-  const [form, setForm] = useState(blank);
+  const [typed, setTyped] = useState("");
+  const [bank, setBank] = useState<Bank | null>(account && !account.doubt ? account : null);
+  const [holder, setHolder] = useState(account?.holder_name ?? "");
   const command = useCommand({
     // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
     // lost answer sends the same number.
-    run: () => recordBankAccount(employeeId, { ...form, account_number: number.current, expected_recorded_at: seen }),
+    run: () => recordBankAccount(employeeId, { bank_code: bank!.bank_code, bank_name: bank!.bank_name, holder_name: holder, account_number: number.current, expected_recorded_at: opened.at }),
     forget: true,
     invalidates: ["/api/v1/employees/{id}/bank-account", "/api/v1/hr/people/data-health", "/api/v1/me/action-inbox"],
-    onSuccess: () => { number.current = ""; setForm(blank); announce(t("identifiers.bank.recorded", { who })); onClose(); },
+    onSuccess: () => { number.current = ""; announce(t("identifiers.bank.recorded", { who })); onClose(); },
   });
-  const set = (key: keyof typeof blank) => (e: { target: { value: string } }) => {
-    if (key === "account_number") number.current = e.target.value;
-    setForm((f) => ({ ...f, [key]: e.target.value }));
-    command.reset();
-  };
-  const close = () => { number.current = ""; setForm(blank); onClose(); };
-  const ready = form.bank_name.trim() && /^\d{3}$/.test(form.bank_code.trim()) && form.account_number.trim() && form.holder_name.trim();
+  const close = () => { number.current = ""; onClose(); };
+  const ready = isBank(bank) && typed.trim() && holder.trim();
   return (
     <Composer
       open
@@ -164,12 +173,11 @@ function BankAccountSheet({ employeeId, who, seen, onClose }: { employeeId: stri
       consequence={t("identifiers.bank.consequence", { who })}
       action={{ kind: "profile", mode: "save", count: 1 }}
       incomplete={!ready}
-      onSubmit={() => { if (ready) command.mutate(undefined); }}
+      onSubmit={() => { if (ready) command.mutate(undefined, { onError: opened.refused }); }}
     >
-      <Field label={t("identifiers.bank.bankName")} required>{(p) => <TextInput {...p} maxLength={40} value={form.bank_name} onChange={set("bank_name")} />}</Field>
-      <Field label={t("identifiers.bank.bankCode")} required>{(p) => <TextInput {...p} inputMode="numeric" maxLength={3} value={form.bank_code} onChange={set("bank_code")} />}</Field>
-      <Field label={t("identifiers.bank.number")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={form.account_number} onChange={set("account_number")} />}</Field>
-      <Field label={t("identifiers.bank.holder")} required>{(p) => <TextInput {...p} maxLength={100} value={form.holder_name} onChange={set("holder_name")} />}</Field>
+      <BankField focus label={t("identifiers.bank.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); command.reset(); }} />
+      <Field label={t("identifiers.bank.number")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); command.reset(); }} />}</Field>
+      <Field label={t("identifiers.bank.holder")} required>{(p) => <TextInput {...p} maxLength={100} value={holder} onChange={(e) => { setHolder(e.target.value); command.reset(); }} />}</Field>
     </Composer>
   );
 }

@@ -71,10 +71,11 @@ async fn force_erase_removes_inbox_comments_roster_field_values_and_step_owners(
     archive_org(&service, &token, org).await;
     governed_erase::due(&owner, org, *admin.as_uuid()).await;
 
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(&h.force_pool)
-        .await
-        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&h.force_pool)
+            .await
+            .unwrap();
     assert_eq!(erased, 1);
     assert!(!org_exists(&owner, org).await);
 

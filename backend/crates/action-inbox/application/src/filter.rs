@@ -324,6 +324,7 @@ mod tests {
             S::HrExit,
             S::HrInsurance,
             S::HrContract,
+            S::HrResidence,
             S::PeriodUnlock,
             S::SupportAccess,
             S::EntityCorrections,

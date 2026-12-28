@@ -11,6 +11,7 @@ import { queryPath } from "../../../lib/query";
 import { refusalText } from "../present";
 import { DayOpenPaneBody } from "./day-console-rail";
 import { DayDock } from "./day-dock";
+import { parts } from "./attendance-parts";
 
 const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false, approver: false, closed: false, hours: false }));
 const day: Day = {
@@ -129,7 +130,8 @@ for (const [locale, labels] of [
   }
 });
 
-test("Console day view: the person-day body inside the record pane adds no landmark of its own", () => {
+test("Console day view: the person-day body inside the record pane adds no landmark of its own", async () => {
+  await Promise.all(parts.map((fetched) => fetched()));
   const html = renderToStaticMarkup(<DayOpenPaneBody employeeId="person" date={day.date} own={false} mode="view" onModeChange={() => {}} onClose={() => {}} onSetNote={() => {}} />);
   expect(html.match(/role="tab"/g)).toHaveLength(3);
   expect(html).not.toContain("<aside");

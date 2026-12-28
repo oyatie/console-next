@@ -88,10 +88,11 @@ async fn erasure_can_remove_memberships_ordinary_deletion_preserves(pool: PgPool
         .execute(command.as_mut())
         .await
         .unwrap();
-    let erased: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(command.as_mut())
-        .await
-        .unwrap();
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(command.as_mut())
+            .await
+            .unwrap();
     assert_eq!(erased, 1);
     command.commit().await.unwrap();
     let survivors: Vec<Uuid> = sqlx::query_scalar(

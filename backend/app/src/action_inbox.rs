@@ -296,6 +296,7 @@ impl ActionInboxSourcePort for PgActionInboxSources {
                     | ActionInboxSource::HrUnplaced
                     | ActionInboxSource::HrContract
                     | ActionInboxSource::HrContractPay
+                    | ActionInboxSource::HrResidence
                     | ActionInboxSource::HrRegister
                     | ActionInboxSource::HrLifecycle
                     | ActionInboxSource::HrExit

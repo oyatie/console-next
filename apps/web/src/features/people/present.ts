@@ -1,4 +1,5 @@
 // How people's lifecycle events and exit steps read: codes to message ids and words.
+import { ApiError } from "@console/api";
 import type { components } from "@console/api/schema";
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate, fmtDateTime, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
@@ -10,12 +11,31 @@ import type { ChangeRequest, LifecycleEvent } from "./api";
 import { FIELDS, type Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
 import type { Kind, Row } from "./domain/bulk";
+import { failureText } from "../../lib/refusal";
 import { reasonLabel } from "../../lib/reason-codes";
 import { continuityShape } from "./domain/group-transfer";
 import { daysBetween, type VerbWhy } from "./domain/lifecycle";
 import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
+
+/** The account screens' words for their typed refusals (governance-01/22): `accounts.code.<code>`, else none. */
+export const accountRefusal = (code: string) => {
+  const id = `accounts.code.${code}`;
+  return isMessageId(id) ? t(id) : undefined;
+};
+/** Who changed the record first, and when, as far as the refusal says; `field` too, where it was that field for sure. */
+export const conflictHead = (error: unknown, field: string) => {
+  const by = error instanceof ApiError ? error.lastChange : undefined;
+  if (!by?.recorded_at) return t("empCard.conflict.head");
+  const told = { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) };
+  return by.fields.length ? t("empCard.conflict.headBy", { ...told, field }) : t("empCard.conflict.headOf", told);
+};
+/** The same for a refusal over several fields, each named beside its own choice; another refusal keeps its own words. */
+export const changedBy = (error: unknown) => {
+  const by = error instanceof ApiError ? error.lastChange : undefined;
+  return by?.recorded_at && by.fields.length ? t("requestOutcome.changed", { actor: actor(by.actor_name ?? t("requestOutcome.other")), at: fmtDateTime(by.recorded_at) }) : by ? conflictHead(error, "") : failureText(error);
+};
 
 type NextEvent = NonNullable<components["schemas"]["Employee"]["next_event"]>;
 type Case = components["schemas"]["EmployeeExitCase"];

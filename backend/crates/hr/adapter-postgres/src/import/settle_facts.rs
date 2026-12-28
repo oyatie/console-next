@@ -249,6 +249,7 @@ pub async fn record_import_facts(
     let mut placing = Vec::new();
     let mut sexes = Vec::new();
     let mut with_facts = Vec::new();
+    let mut changed = Vec::new();
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
@@ -286,14 +287,23 @@ pub async fn record_import_facts(
             }
             if ledger(tx, org, actor, run, *employee, change).await? {
                 recorded.ledgered += 1;
+                changed.push(*employee);
             }
         }
     }
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
     for (employee, facts) in with_facts {
-        recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
+        let ledgered = record_facts(tx, (org, actor, run), employee, &facts).await?;
+        if ledgered > 0 {
+            recorded.ledgered += ledgered;
+            changed.push(employee);
+        }
     }
+    // The screen judges a lost race by the ledger: the version is the time of these rows.
+    console_ontology_canonical_adapter_postgres::employee_facts::touch_employees(tx, org, &changed)
+        .await?;
+    crate::corrections::ledger_other_records(tx, org, &changed).await?;
     recorded.placed = place(tx, (org, actor, run), &placing).await?;
     Ok(recorded)
 }

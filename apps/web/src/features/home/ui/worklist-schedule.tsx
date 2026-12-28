@@ -31,6 +31,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   payroll: "home.worklist.strip.payroll",
   contract_renewal: "home.worklist.strip.contract",
   contract_pay: "home.worklist.strip.payroll",
+  residence_ending: "home.worklist.strip.residence",
   register_review: "home.worklist.strip.register",
   identity_review: "home.worklist.strip.identity",
   unplaced: "home.worklist.strip.unplaced",

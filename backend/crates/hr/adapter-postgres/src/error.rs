@@ -207,6 +207,7 @@ impl From<DbError> for HrError {
         }
         // Pool and connection failures are overload, not application faults (decisions #28).
         if matches!(value, DbError::Unavailable(_)) {
+            tracing::warn!(error = %value, "hr database unavailable");
             return Self {
                 errors: None,
                 status: StatusCode::SERVICE_UNAVAILABLE,

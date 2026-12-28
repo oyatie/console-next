@@ -88,17 +88,36 @@ async fn erasure_requires_two_bound_operators_and_waits_for_cooling(owner: PgPoo
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "erase_same_operator");
     sqlx::query("INSERT INTO platform_setting_overrides(key,value) VALUES('platform.tenant_erase_cooling','24')").execute(&owner).await.unwrap();
+    sqlx::query(
+        "UPDATE tenant_erase_requests SET failed_at=now(),failure='approval_withdrawn' WHERE id=$1",
+    )
+    .bind(id)
+    .execute(&owner)
+    .await
+    .unwrap();
+    let waiting = due_erase::failure(&h, org).await;
+    assert_eq!(waiting.as_deref(), Some("approval_withdrawn"));
     let (status, body) = command(&h, &owner, b, &mut bk, &bt, org, id, "approve").await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let duration: i64 = sqlx::query_scalar("SELECT extract(epoch FROM cooling_until-approved_at)::bigint FROM tenant_erase_requests WHERE id=$1").bind(id).fetch_one(&owner).await.unwrap();
-    assert_eq!(duration, 24 * 60 * 60);
+    let answered = due_erase::failure(&h, org).await;
+    assert_eq!(answered, None, "a new approval leaves no old failure");
+    let waits_a_day: bool = sqlx::query_scalar(
+        "SELECT cooling_until=platform_erasure_start(approved_at+interval '24 hours') FROM tenant_erase_requests WHERE id=$1",
+    )
+    .bind(id)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert!(waits_a_day);
     assert!(body["cooling_until"].is_string());
     let provisioner = PlatformProvisioner::new(Duration::minutes(15));
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-            .fetch_one(&h.force_pool)
-            .await
-            .unwrap(),
+        sqlx::query_scalar::<_, i64>(
+            "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())"
+        )
+        .fetch_one(&h.force_pool)
+        .await
+        .unwrap(),
         0
     );
     let error = provisioner
@@ -128,10 +147,12 @@ async fn erasure_requires_two_bound_operators_and_waits_for_cooling(owner: PgPoo
         .await
         .unwrap();
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-            .fetch_one(&h.force_pool)
-            .await
-            .unwrap(),
+        sqlx::query_scalar::<_, i64>(
+            "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())"
+        )
+        .fetch_one(&h.force_pool)
+        .await
+        .unwrap(),
         0
     );
     assert!(org_exists(&owner, org).await);
@@ -140,18 +161,23 @@ async fn erasure_requires_two_bound_operators_and_waits_for_cooling(owner: PgPoo
         .execute(&owner)
         .await
         .unwrap();
+    due_erase::an_hour_later(&owner, org).await;
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-            .fetch_one(&h.force_pool)
-            .await
-            .unwrap(),
+        sqlx::query_scalar::<_, i64>(
+            "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())"
+        )
+        .fetch_one(&h.force_pool)
+        .await
+        .unwrap(),
         1
     );
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-            .fetch_one(&h.force_pool)
-            .await
-            .unwrap(),
+        sqlx::query_scalar::<_, i64>(
+            "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())"
+        )
+        .fetch_one(&h.force_pool)
+        .await
+        .unwrap(),
         0
     );
     assert!(!org_exists(&owner, org).await);
@@ -189,10 +215,12 @@ async fn cancellation_preserves_the_tenant_before_cooling_ends(owner: PgPool) {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(body["cancelled_at"].is_string());
     assert_eq!(
-        sqlx::query_scalar::<_, i64>("SELECT platform_run_due_tenant_erases()")
-            .fetch_one(&h.force_pool)
-            .await
-            .unwrap(),
+        sqlx::query_scalar::<_, i64>(
+            "SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())"
+        )
+        .fetch_one(&h.force_pool)
+        .await
+        .unwrap(),
         0
     );
     assert!(org_exists(&owner, org).await);
@@ -244,6 +272,13 @@ async fn erasure_read_serves_preconditions_and_overdue_unexecuted_erase_is_cance
     assert!(org_exists(&owner, org).await);
 }
 
+pub(super) async fn audits_without_company(owner_pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM audit_events WHERE org_id IS NULL")
+        .fetch_one(owner_pool)
+        .await
+        .unwrap()
+}
+
 #[path = "current_data.rs"]
 mod current_data;
 
@@ -252,3 +287,15 @@ mod sql;
 
 #[path = "tenant_tables_erase.rs"]
 mod tenant_tables_erase;
+
+#[path = "due_erase.rs"]
+pub(super) mod due_erase;
+#[path = "every_table_erase.rs"]
+mod every_table_erase;
+#[path = "kept_record.rs"]
+mod kept_record;
+
+#[path = "erase_waits.rs"]
+mod erase_waits;
+#[path = "every_table_update.rs"]
+mod every_table_update;

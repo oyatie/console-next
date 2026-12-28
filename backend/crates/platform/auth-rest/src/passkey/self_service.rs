@@ -1,4 +1,5 @@
 use crate::context::request::authenticated_user_context;
+use crate::context::request::session_family_from_headers;
 use crate::dto::passkey::StepUpAssertion;
 use crate::dto::passkey::{PasskeyLabelPolicy, PasskeySummary};
 use crate::error::RestError;
@@ -146,6 +147,8 @@ pub(crate) struct DeletePasskeyRequest {
 ///
 /// Step-up: the caller must assert one of their passkeys (UV) in this request, so
 /// a stolen bearer token alone cannot strip a user's credentials.
+///
+/// Every other session ends with it: nothing records which passkey opened which, and a lost phone stays signed in.
 pub(crate) async fn delete_self_passkey(
     State(state): State<AuthRestState>,
     headers: HeaderMap,
@@ -167,23 +170,27 @@ pub(crate) async fn delete_self_passkey(
         )
         .await
         .map_err(step_up_error)?;
+    let session = session_family_from_headers(services, &headers)?;
     let now = OffsetDateTime::now_utc();
 
     with_audits::<_, (), RestError>(&state.pool, org_id, move |tx| {
         Box::pin(async move {
-            let event = console_platform_auth::delete_self_passkey_tx(tx, org_id, user_id, id, now)
-                .await
-                .map_err(|error| match error {
-                    console_platform_auth::AuthError::Kernel(error) => {
-                        RestError::from_kernel(error)
-                    }
-                    console_platform_auth::AuthError::InvalidStoredData(_) => {
-                        RestError::unauthorized("inactive or missing Account")
-                    }
-                    _ => RestError::internal("passkey deletion failed"),
-                })?;
-
-            Ok(((), vec![event]))
+            let refused = |error| match error {
+                console_platform_auth::AuthError::Kernel(error) => RestError::from_kernel(error),
+                console_platform_auth::AuthError::InvalidStoredData(_) => {
+                    RestError::unauthorized("inactive or missing Account")
+                }
+                _ => RestError::internal("passkey deletion failed"),
+            };
+            let removed =
+                console_platform_auth::delete_self_passkey_tx(tx, org_id, user_id, id, now)
+                    .await
+                    .map_err(refused)?;
+            let ended =
+                console_platform_auth::end_own_sessions_tx(tx, org_id, user_id, Some(session), now)
+                    .await
+                    .map_err(refused)?;
+            Ok(((), vec![removed, ended]))
         })
     })
     .await?;
