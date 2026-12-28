@@ -35,9 +35,10 @@ pub(super) use said_by_a_date;
 
 /// Asks about each line of the run calculated on a pension base of 0, unless a date on file says why or the answer of
 /// an earlier run still holds. An answer ends with a base, stated since then or before in this run. What a month can
-/// change ends with its month. 60 or over is said only while no birth date is on file. A leave covers the month it starts in and the one it ends in, unless it ends on the 1st
-/// (Enforcement Decree art. 61(6)). The wish of a minor ends when they turn 18. What may change unseen is asked again in
-/// the first run of a year, with the answer of the year before.
+/// change ends with its month. 60 or over is said only while no birth date is on file. A leave covers the month it
+/// starts in and the one it ends in, unless it ends on the 1st (Enforcement Decree art. 61(6)). The wish of a minor ends
+/// when they turn 18. What may change unseen is asked again in the first run of a year, with the answer of the year
+/// before.
 /// A base corrected to an amount takes the question back, and another 0 asks again; so does an income that is insured
 /// however short the hours, once it is stated after that answer.
 /// Returns how many questions it adds or brings back.
