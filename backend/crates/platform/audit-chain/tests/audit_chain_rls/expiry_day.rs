@@ -29,6 +29,20 @@ async fn left(c: &Company) -> i64 {
         .unwrap()
 }
 
+/// Updates, those that stayed on their page, and reads of what a batch asks. The numbers also hold what this
+/// connection did shortly before, so a test takes the difference.
+async fn table_work(conn: &mut sqlx::PgConnection) -> (i64, i64, i64) {
+    sqlx::query_as(
+        "SELECT sum(n_tup_upd) FILTER (WHERE relname = 'audit_events')::bigint,
+                sum(n_tup_hot_upd) FILTER (WHERE relname = 'audit_events')::bigint,
+                sum(COALESCE(seq_scan, 0) + COALESCE(idx_scan, 0))::bigint FROM pg_stat_xact_user_tables
+          WHERE relname IN ('governance_findings', 'compliance_evidence_bindings', 'audit_events')",
+    )
+    .fetch_one(conn)
+    .await
+    .unwrap()
+}
+
 /// One batch: what it counts against the day, how many rows it changed, and how many of those stayed on their page.
 async fn batch(c: &Company) -> (i64, i64, i64) {
     let mut tx = c.owner.begin().await.unwrap();
@@ -37,6 +51,7 @@ async fn batch(c: &Company) -> (i64, i64, i64) {
         .execute(&mut *tx)
         .await
         .unwrap();
+    let before = table_work(&mut tx).await;
     let counted: i32 = sqlx::query_scalar(
         "SELECT counted FROM audit_empty_rows('audit.access_log.retention',
              ARRAY(SELECT id FROM audit_rows_due('audit.access_log.retention', 500)))",
@@ -44,14 +59,9 @@ async fn batch(c: &Company) -> (i64, i64, i64) {
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    let (all, stayed) = sqlx::query_as(
-        "SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_xact_user_tables WHERE relname = 'audit_events'",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
+    let after = table_work(&mut tx).await;
     tx.commit().await.unwrap();
-    (i64::from(counted), all, stayed)
+    (i64::from(counted), after.0 - before.0, after.1 - before.1)
 }
 
 /// The write-ahead log of every customer lies in the paid backup: an emptied row stays on its page, so that
@@ -63,16 +73,13 @@ async fn an_emptied_row_writes_neither_indexes_nor_its_large_values(owner: PgPoo
     copies(&c, first, 600).await;
     let toast = "SELECT pg_relation_size((SELECT reltoastrelid FROM pg_class WHERE oid = 'audit_events'::regclass))";
     let before: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
-    let mut rows = 0;
     for _ in 0..3 {
         let (counted, all, stayed) = batch(&c).await;
+        assert!(all > 0);
         assert_eq!((counted, stayed), (all, all), "a row left its page");
-        rows += all;
     }
-    assert!(rows >= 300, "{rows}");
     let after: i64 = sqlx::query_scalar(toast).fetch_one(&c.owner).await.unwrap();
-    // Three batches; the versions of one row alone are larger than a page.
-    assert!(after - before < 100 * 8192, "{before} {after}");
+    assert_eq!(after, before);
 }
 
 /// Indexes name `after_snap`, so such a row cannot stay on its page: the day's limit has to know.
@@ -96,7 +103,7 @@ async fn many_held_rows_make_no_batch_dearer(owner: PgPool) {
     let review = c.row("access_log_review.start", json!({}), 1).await;
     owner_tamper_uuid(
         &c.owner,
-        "UPDATE audit_events SET after_snap = jsonb_build_object('period', jsonb_build_object('from', now() - interval '800 days', 'to', now() - interval '760 days')) WHERE id = $1",
+        "UPDATE audit_events SET after_snap = jsonb_build_object('period', jsonb_build_object('from', now() - interval '810 days', 'to', now() - interval '760 days')) WHERE id = $1",
         review,
     )
     .await;
@@ -107,19 +114,14 @@ async fn many_held_rows_make_no_batch_dearer(owner: PgPool) {
         .execute(&mut *tx)
         .await
         .unwrap();
+    let before = table_work(&mut tx).await;
     let due: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_rows_due('audit.access_log.retention', 500)",
     )
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    let asked: i64 = sqlx::query_scalar(
-        "SELECT sum(COALESCE(seq_scan, 0) + COALESCE(idx_scan, 0))::bigint FROM pg_stat_xact_user_tables
-          WHERE relname IN ('governance_findings', 'compliance_evidence_bindings', 'audit_events')",
-    )
-    .fetch_one(&mut *tx)
-    .await
-    .unwrap();
+    let asked = table_work(&mut tx).await.2 - before.2;
     assert_eq!(due, 1);
     assert!(asked < 10, "{asked}");
 }

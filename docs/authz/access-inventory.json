@@ -237,9 +237,15 @@
     },
     {
       "model": "BranchScope",
+      "file": "backend/crates/hr/adapter-postgres/src/directory/read_export_log.rs",
+      "kind": "reference",
+      "count": 2
+    },
+    {
+      "model": "BranchScope",
       "file": "backend/crates/hr/adapter-postgres/src/directory/read_export.rs",
       "kind": "reference",
-      "count": 3
+      "count": 1
     },
     {
       "model": "BranchScope",
