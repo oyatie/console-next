@@ -113,6 +113,15 @@ properties:
     type: array
     items:
       $ref: '#/components/schemas/InsuranceRelation'
+  insurance_scheduled:
+    type: array
+    description: Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent.
+    items:
+      $ref: '#/components/schemas/InsuranceRelation'
+  insurance_version:
+    type: integer
+    description: The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An
+      insurance change names it as `expected_version`.
   withholding:
     $ref: '#/components/schemas/WithholdingTarget'
   headcount:

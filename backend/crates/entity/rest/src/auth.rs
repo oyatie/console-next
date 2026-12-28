@@ -3,11 +3,11 @@
 //! workplace writes take their own Cedar action `legal_entity_manage`
 //! (decisions #14.2), decided with the scope facts (decisions #15) and failing
 //! closed; placement writes take `employee_directory_manage`. Restricted
-//! personal fields (representatives, joint business operators) go only to
-//! callers who may manage the record.
+//! personal fields (representatives, joint business operators, a workplace's
+//! contacts) go only to callers who may manage the record itself.
 
 use axum::http::HeaderMap;
-use console_entity_application::{Actor, EntityScope, Target};
+use console_entity_application::{Actor, EntityScope, Personal, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
 use console_platform_authz::access::NodeKind;
@@ -102,6 +102,15 @@ impl Gate {
     /// Whether the reader may manage the record whose own ids are `resource`.
     pub(crate) fn may(&self, resource: &[Uuid]) -> bool {
         may_manage(&self.principal, &self.scope, resource)
+    }
+
+    /// Whose restricted fields the reader is shown: the legal entity's as `entity` says, and each
+    /// workplace's where they may change that workplace.
+    pub(crate) fn personal(&self, entity: bool) -> Personal {
+        let (principal, scope) = (self.principal.clone(), self.scope.clone());
+        Personal::by_workplace(entity, move |legal_entity, workplace| {
+            entity || may_manage(&principal, &scope, &[legal_entity, workplace])
+        })
     }
 }
 

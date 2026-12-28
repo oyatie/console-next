@@ -234,15 +234,19 @@ describe("bulk edit", async () => {
     ({ insurer, status, version, effective_from: "2026-10-01", before_first_record: false, unit_mode: "OWN" }) as never;
   const all = (status: "ESTABLISHED" | "NOT_ESTABLISHED") => (["NPS", "NHIS", "EI", "IACI"] as const).map((i, n) => rel(i, status, n + 1));
   const rows = [
-    { id: "a", name: "아산공장", entity: "E", insurance: [rel("NPS", "ESTABLISHED"), rel("NHIS", "ESTABLISHED"), rel("EI", "NOT_ESTABLISHED"), rel("IACI", "NOT_ESTABLISHED")] },
-    { id: "b", name: "부산영업소", entity: "E", insurance: all("NOT_ESTABLISHED") },
-    { id: "c", name: "광주지점", entity: "F", insurance: [] },
+    { id: "a", name: "아산공장", entity: "E", insurance: [rel("NPS", "ESTABLISHED"), rel("NHIS", "ESTABLISHED"), rel("EI", "NOT_ESTABLISHED"), rel("IACI", "NOT_ESTABLISHED")], version: 1 },
+    { id: "b", name: "부산영업소", entity: "E", insurance: all("NOT_ESTABLISHED"), version: 5 },
+    { id: "c", name: "광주지점", entity: "F", insurance: [], version: 0 },
   ];
   it("changes only rows with no insurer already settled, and pins each to its insurance version", () => {
     const lines = editLines(rows, "LATER");
-    expect(lines.map((l) => [l.name, l.before, l.change, l.expectedVersion])).toEqual([["아산공장", "MIXED", false, 1], ["부산영업소", "NOT_ESTABLISHED", true, 4], ["광주지점", "EMPTY", true, 0]]);
+    expect(lines.map((l) => [l.name, l.before, l.change, l.expectedVersion])).toEqual([["아산공장", "MIXED", false, 1], ["부산영업소", "NOT_ESTABLISHED", true, 5], ["광주지점", "EMPTY", true, 0]]);
     expect(lines[1]!.insurers.every((i) => i.status === "ESTABLISHED_NUMBER_PENDING")).toBe(true);
     expect(editLines(rows, "NONE").map((l) => l.change)).toEqual([false, false, true]);
+  });
+  it("leaves a workplace alone whose insurance is planned already, and says so", () => {
+    const [line] = editLines([{ ...rows[1]!, scheduled: [rel("NPS", "ESTABLISHED", 5)] }], "LATER");
+    expect(line).toMatchObject({ change: false, planned: true, insurers: [] });
   });
 });
 

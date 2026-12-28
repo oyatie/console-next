@@ -156,11 +156,12 @@ pub struct ReissuedEntity {
     pub input: LegalEntityInput,
 }
 
-/// The four social insurances' relations a dated insurance change sets (only those listed).
+/// The four social insurances' relations a dated insurance change sets: only those listed, and of
+/// each only what its row names.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InsuranceChange {
     #[serde(default)]
-    pub insurers: Vec<console_entity_domain::insurance::InsurerInput>,
+    pub insurers: Vec<console_entity_domain::insurance_change::InsurerChange>,
 }
 
 /// `expected_version` is the highest insurance version of the workplace read.

@@ -27827,11 +27827,12 @@ export interface components {
             main_workplace_id?: string | null;
         };
         InsuranceRevisionRequest: {
-            /** @description The highest four-social-insurance revision version of the workplace the client read (0 when it has none). A change since is 409 stale_revision, with error.current_version. */
+            /** @description The workplace's `insurance_version` the client read (0 when it has none). A change since, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /** Format: date */
             effective_from: string;
             reason_code: string;
+            /** @description One row per insurer that changes. A field a row leaves out stays as that insurer's row in force on `effective_from` has it (dated before its first row, as that first row has it); an explicit null clears it. A row that names a new value does not take over what belonged to the old one - `main_workplace_id` belongs to `unit_mode`, the label and year to `iaci_business_type_code`, the term to `iaci_business_form`; ESTABLISHED_NUMBER_PENDING drops the number, NOT_ESTABLISHED the number and date. Insurance started again on a later day than its end is a new relation and takes nothing over. */
             insurers: components["schemas"]["InsurerInput"][];
         };
         InsuranceSetupInput: {
@@ -38039,6 +38040,10 @@ export interface components {
             /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
             scheduled?: components["schemas"]["WorkplaceState"][];
             insurance: components["schemas"]["InsuranceRelation"][];
+            /** @description Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent. */
+            insurance_scheduled?: components["schemas"]["InsuranceRelation"][];
+            /** @description The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An insurance change names it as `expected_version`. */
+            insurance_version?: number;
             withholding: components["schemas"]["WithholdingTarget"];
             /** Format: int64 */
             headcount: number;
@@ -38299,6 +38304,7 @@ export interface components {
             mail_address?: components["schemas"]["KrAddress"] | null;
             /** Format: date */
             opened_on?: string | null;
+            /** @description The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace. */
             representative_name?: string | null;
             main_product?: string | null;
             phone?: components["schemas"]["FormattedValue"] | null;
