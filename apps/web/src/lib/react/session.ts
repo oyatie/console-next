@@ -16,7 +16,13 @@ async function signInAgain(): Promise<never> {
 const FORMER_HOME = "/payslips";
 const home = () => (session.claims?.platform ? "/platform" : "/");
 let interrupted: { principal: string | null; href: string } | null = null;
-session.subscribe(() => { if (interrupted?.principal !== session.principal) interrupted = null; });
+let held = Boolean(session.token);
+session.subscribe(() => {
+  held ||= Boolean(session.token);
+  if (interrupted?.principal !== session.principal) interrupted = null;
+});
+/** A page that held a session and has none was signed out: its address is not for whoever signs in next. */
+export const heldSession = () => held;
 const interruptedKey = () => session.principal && draftKey(session.principal, "session", "", "return");
 function readInterrupted() {
   if (interrupted?.principal === session.principal) return interrupted;

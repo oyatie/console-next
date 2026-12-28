@@ -57,21 +57,6 @@ test("a link opened while signed out goes to sign-in with its whole address", as
   } finally { client.clear(); }
 });
 
-test("a sign-out leaves no address for whoever signs in next", async () => {
-  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
-  mocks.href = "/people/42";
-  session.set({ access_token: `h.${btoa(JSON.stringify({ sub: "u", org: "o" }))}.s`, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
-  const content = "protected";
-  renderToStaticMarkup(<SessionRecovery><p>{content}</p></SessionRecovery>);
-  session.set(null);
-  const client = new QueryClient();
-  try {
-    await client.fetchQuery(mocks.options[0]!);
-    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login", search: {} });
-  } finally { client.clear(); }
-});
-
 test("a failed cold restore names the session and offers retry", () => {
   mocks.error = new ApiError(503, "service_unavailable", "upstream unavailable");
   const content = "protected";
@@ -125,4 +110,20 @@ test("a lost session preserves mounted drafts while the stream is pending", () =
   const html = renderToStaticMarkup(<SessionRecovery><p>{content}</p></SessionRecovery>);
   expect(html).toContain("protected draft");
   expect(mocks.options[0]).toMatchObject({ enabled: false });
+});
+
+// Last: this page has held a session from here on.
+test("a sign-out leaves no address for whoever signs in next", async () => {
+  configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+  mocks.href = "/people/42";
+  session.set({ access_token: `h.${btoa(JSON.stringify({ sub: "u", org: "o" }))}.s`, token_type: "Bearer", refresh_expires_at: "2027-01-01T00:00:00Z", requires_passkey_setup: false });
+  const content = "protected";
+  renderToStaticMarkup(<SessionRecovery><p>{content}</p></SessionRecovery>);
+  session.set(null);
+  const client = new QueryClient();
+  try {
+    await client.fetchQuery(mocks.options[0]!);
+    expect(mocks.navigate).toHaveBeenCalledWith({ to: "/login", search: {} });
+  } finally { client.clear(); }
 });
