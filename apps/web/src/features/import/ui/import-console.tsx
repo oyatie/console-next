@@ -145,7 +145,7 @@ export function ImportConsole() {
               <Link to="/people/records/import" className={buttonClass("secondary")}>{t("empRec.import.link")}</Link>
               <Link to="/people/data-health" className={buttonClass("secondary")}>{t("import.gaps.dataHealth")}</Link>
               <Link to="/people/unplaced" className={buttonClass("ghost")}>{t("unplaced.title")}</Link>
-              {/* The right to it can be known after the page is drawn: last, it moves none of the others. */}
+              {/* Codes are handed out once the data is right. Its right can also arrive after the page is drawn: last, it moves none. */}
               {logins && <Link to="/people" search={{ bulk: "logins" }} className={buttonClass("secondary")}>{t("setup.fix.hand_out_logins")}</Link>}
             </div>
           </WorklistPadded>

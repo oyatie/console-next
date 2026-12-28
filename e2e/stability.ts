@@ -66,8 +66,11 @@ export function recordShifts() {
     requestAnimationFrame(() => requestAnimationFrame(() => (own.to = performance.now())));
   };
   for (const type of ["pointerdown", "mousedown", "keydown"]) addEventListener(type, () => (lastInput = performance.now()), true);
-  // A drag sends its command as it is let go, which can be long after the press. A command the press itself sent stays the press's.
-  addEventListener("pointerup", () => { if (commandInput !== lastInput) lastInput = performance.now(); }, true);
+  // A drag draws and sends its result as it is let go, which can be long after the press. Kept apart from the press: what
+  // a read that answered during the hold moves is still a load.
+  let released = -Infinity;
+  addEventListener("pointerup", () => (released = performance.now()), true);
+  const recent = (at: number) => at - Math.max(lastInput, released) < 500;
   addEventListener("input", (e) => {
     typed();
     typedIn = e.target;
@@ -96,7 +99,7 @@ export function recordShifts() {
     // Background POSTs (session restore, consent status) are reads, not a result the user asked to move.
     const now = performance.now();
     const read = /^(GET|HEAD)$/i.test(method);
-    const command = !read && (now - lastInput < 500 || now - writeLanded < 500);
+    const command = !read && (recent(now) || now - writeLanded < 500);
     // A chained write or refresh dispatched with the command's answer is still work it awaits.
     const continuation = read && commandInput === lastInput && now - writeLanded < 500;
     if (command) commandInput = lastInput;
@@ -137,7 +140,7 @@ export function recordShifts() {
       // A command's own result (the record it made, its refusal) is what the user pressed for and is waiting on:
       // from the press that sent it until a second after its last refresh (a slow machine renders it past 500 ms).
       if (commandInput === lastInput && (commandPending > 0 || e.startTime - commandLanded < 1000)) continue;
-      const attended = e.hadRecentInput || e.startTime - lastInput < 500;
+      const attended = e.hadRecentInput || recent(e.startTime);
       if (attended && !landed.some((t) => t > lastInput && t <= e.startTime)) continue;
       // An element that was not in view before (a recycled virtual row, a block scrolled in) appeared; it did not move.
       const scrolling = [...scrolled].filter(([, t]) => e.startTime - t < 500).map(([el]) => el);
