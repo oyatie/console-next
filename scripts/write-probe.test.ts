@@ -60,6 +60,22 @@ test("all no-grant writes run before destructive ops controls with identical pat
   expect(calls.slice(operations.length)).toEqual(calls.slice(0, operations.length).map(call => call.replace("no-grant ", "ops ")));
 });
 
+test("the write that ends its caller's sessions is sent last by both callers", async () => {
+  const everywhere = "POST /api/v1/auth/logout-everywhere";
+  const caller = () => {
+    let session = true;
+    return async (path: string) => {
+      const http = session ? 403 : 401;
+      if (path.endsWith("/logout-everywhere")) session = false;
+      return response(http);
+    };
+  };
+  const rows = [];
+  for await (const row of probeWrites(["POST /api/v1/auth/logout", everywhere, "POST /api/v1/employees"], {}, caller(), caller())) rows.push(row);
+  expect(rows.map(row => row.operation)).toEqual(["POST /api/v1/auth/logout", "POST /api/v1/employees", everywhere]);
+  expect(rows.flatMap(row => [row.result.http_status, row.control.http_status])).toEqual(Array(6).fill(403));
+});
+
 test("the probe spec uses the tested sweep and classifier", async () => {
   const { readFileSync } = await import("node:fs");
   const source = readFileSync(new URL("../e2e/authz/write-refusals.spec.ts", import.meta.url), "utf8");

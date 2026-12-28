@@ -36,7 +36,7 @@ parameters:
     format: date
 responses:
   '200':
-    description: At most 50 codes, in list order.
+    description: At most 50 codes, in list order; the bank list is answered whole.
     content:
       application/json:
         schema:

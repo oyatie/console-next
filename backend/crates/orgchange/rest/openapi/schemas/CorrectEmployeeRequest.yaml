@@ -158,6 +158,10 @@ properties:
         description: 'Residence status code (E-9). A roster form such as e9, E-7-1 or a label with the code in brackets is read as its top-level code; checked against the official catalog on the server date (422 residence_status_unknown). Needs a recorded foreign nationality (422 residence_status_nationality_required, residence_status_not_applicable). Null clears it.'
         type: [string, 'null']
         maxLength: 100
+      residence_end_date:
+        description: The last day of the recorded stay. From 60 days before it, the person's record managers have a task until a later day is recorded.
+        type: [string, 'null']
+        format: date
       first_hire_date:
         description: First hire date, on or before the hire date. Informational; it never starts continuous service.
         type: [string, 'null']

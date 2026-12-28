@@ -16,6 +16,9 @@ properties:
     format: uuid
   actor_name:
     type: string
+  actor_erased:
+    type: boolean
+    description: The account that acted belonged to a company that has been erased.
   principal_type:
     type: string
   action:

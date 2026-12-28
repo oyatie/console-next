@@ -13,6 +13,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The bar of the ticked rows takes this line's place, as high as it, and so lies over no row. The room kept under it for
+   the status dock stays (list-record.module.css). */
+@media (min-width: 1024px) {
+  .footBar { min-height: calc(var(--control-h) + var(--space-1) * 2); }
+  :global(:where([data-pattern="list-record"]:has([data-selection-bar]))) .footBar { min-height: 0; padding-block: 0; border-block-start: 0; }
+  :global([data-pattern="list-record"]:has([data-selection-bar])) .footBar > * { display: none; }
+}
+
 .footStart {
   display: inline-flex;
   align-items: center;

@@ -115,6 +115,30 @@ properties:
             to: { type: string, format: date }
             scheduled_minutes: { type: integer, minimum: 1, description: "The minutes planned on these days, shifts on public holidays included." }
             counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
+      pension_not_insured:
+        type: boolean
+        description: "On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why,
+          or continues_won asks: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the
+          next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension),
+          FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused
+          with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over,
+          and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise
+          asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won)
+          and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the
+          hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then."
+      continues_won:
+        type: [integer, 'null']
+        format: int64
+        description: Beside pension_not_insured, what somebody over 60 pays if they go on, where their pay states a pension
+          base or they went on until 65. It asks whether they do, which only POST
+          /api/v1/payroll/runs/{id}/pension-wish answers.
+      over_65:
+        type: boolean
+        description: Beside continues_won, that the month of the 65th birthday, up to which one can apply for it, is over.
+      last_reason:
+        type: [string, 'null']
+        description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
+          reason keeps it.
   linked_refs:
     type: array
     description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the

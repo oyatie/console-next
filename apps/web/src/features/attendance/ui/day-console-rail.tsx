@@ -11,9 +11,8 @@ import { type DayBoard } from "../api";
 import { cellKey, dayFacts, fillSchedule } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
-import { DayDock } from "./day-dock";
+import { DayDock, SaveDock } from "./attendance-parts";
 import { DayRow } from "./day-row";
-import { SaveDock } from "./save-dock";
 import r from "./records.module.css";
 import s from "./attendance-console.module.css";
 

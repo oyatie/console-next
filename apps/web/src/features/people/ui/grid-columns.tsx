@@ -11,7 +11,7 @@ import s from "./grid-columns.module.css";
 
 /** The card's sections, each with the fields this grid edits and the ones changed elsewhere (spec E6-columns). */
 const GROUPS = [
-  { key: "person", edit: ["name", "sex", "birth_date", "address", "work_email", "employee_number", "nationality", "residence_status", "qualifications"], routed: [["rrn", "card"]] },
+  { key: "person", edit: ["name", "sex", "birth_date", "address", "work_email", "employee_number", "nationality", "residence_status", "residence_end_date", "qualifications"], routed: [["rrn", "card"]] },
   { key: "work", edit: ["job", "hire_date", "employment_type", "register_note", "first_hire_date", "leave_base_date", "leave_settlement_basis", "work_arrangement", "severance_interim_date"], routed: [["org_unit", "act"], ["worksite_name", "act"], ["company", "act"]] },
   { key: "history", edit: [], routed: [["careers", "import"], ["restricted", "none"]] },
 ] as const satisfies readonly { key: string; edit: readonly GridKey[]; routed: readonly (readonly [string, "act" | "card" | "import" | "none"])[] }[];

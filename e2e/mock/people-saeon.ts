@@ -4,6 +4,7 @@ import type { Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { screens } from "../states/registry";
+import { mockBankList } from "./bank";
 import { contractWindowSettings } from "./directory";
 import { authz, failure, queuedJob, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
@@ -376,6 +377,7 @@ export async function setupConsoleSaeonPeople(page: Page, options: SetupSaeonPeo
     if ((body?.expected_recorded_at ?? null) !== (bankAccount?.recorded_at ?? null)) return { status: 409 as const, json: failure("bank_account_changed") };
     return null;
   };
+  await mockBankList(page);
   await mockRoute(page, "get", "/api/v1/employees/{id}/bank-account", req =>
     canManage ? { status: 200, json: bankStatus(employeeIdFromPath(req.url(), 1)) } : { status: 403, json: failure("out_of_scope") },
   );

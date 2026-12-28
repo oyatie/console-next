@@ -14,7 +14,7 @@ use console_hr_domain::import::detect::WorkbookMappingRequest;
 
 use crate::harness::{Importer, decisions, importer, table};
 use crate::own_row_makers::sign_in;
-use crate::roster_facts::staged;
+use crate::roster_sheet::staged;
 use crate::roster_staged_ttl::{kept, ledger_rows};
 
 /// One contact row as stored: name, relation, phone, notified, basis, source, confirmed.

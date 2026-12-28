@@ -65,13 +65,13 @@ export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands,
     cmd.apply({ ops: [op], ...setupDated(t("structure.receipt.created", { name }), values.effectiveDate), onDone: (ids) => { done?.(); if (ids[0] && c.moves.current === moves) c.setCursor(ids[0]); } });
   };
   const rename = (n: ChartNode) => (!canEdit || n.kind !== "dept" ? undefined : c.setRenaming(n.id));
-  const saveName = (id: string, name: string, values: InlineUnitValues) => {
+  const saveName = (id: string, name: string, values: InlineUnitValues, at: number) => {
     if (!canEdit) return;
     const n = s.byId.get(id);
     if (!n) return;
     if (!setup) return cmd.propose({ kind: "rename", orgUnitId: n.id, fromName: n.name, name, ...values, onDone: () => c.setRenaming(null) });
     c.setRenaming(null);
-    cmd.apply({ ops: [{ op: "RENAME", ...pin(n), name }], ...setupDated(t("structure.receipt.renamed", { from: n.name, name }), values.effectiveDate) });
+    cmd.apply({ ops: [{ op: "RENAME", org_unit_id: n.id, expected_version: at, name }], ...setupDated(t("structure.receipt.renamed", { from: n.name, name }), values.effectiveDate) });
   };
   /** `day`: the move's effective date in setup (the picker asks; a drag applies today). */
   const moveTo = (nodes: ChartNode[], target: ChartNode, day = todayKst()) => {

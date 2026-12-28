@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, useLocation } from "@tanstack/react-router";
@@ -41,6 +42,9 @@ function Sheet() {
   return <RegisterSheet form={useRegisterForm({ onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} />;
 }
 function Desk() {
+  const [, setDrawn] = useState(0);
+  // Draws the form again, as something it waited for does.
+  Object.assign(window, { again: () => setDrawn(n => n + 1) });
   return <RegisterDesk form={useRegisterForm({ goesOn: true, onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} onInvite={noop} />;
 }
 // The run's entry row before anyone is registered, the whole run page, the registration sheet as the roster opens it, and the page a desktop gives it.

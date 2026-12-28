@@ -188,8 +188,8 @@ for (const filter of ["identity", "contractSoon"] as const) {
       else expect(rows).toHaveLength(0);
       expect(facets).toHaveLength(0);
       settings.resolve();
-      // For the renewal filter the two facet descriptors have the same query key.
-      await expect.poll(() => facets.length).toBe(filter === "contractSoon" ? 1 : 2);
+      // The list's own counts, with the departments of its places, and those of the review chips.
+      await expect.poll(() => facets.length).toBe(2);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.searchParams.get("limit")).toBe("100");
       expect(rows[0]!.searchParams.has("contract_ending_before")).toBe(filter === "contractSoon");

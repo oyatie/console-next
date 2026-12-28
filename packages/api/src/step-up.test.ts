@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { configure } from "./client";
-import { assertBoundPasskey, assertBoundPasskeyHash, assertSettingsChangeStepUp, bankAccountBinding, sha256Hex } from "./step-up";
+import { assertBoundPasskey, assertBoundPasskeyHash, assertSettingsChangeStepUp, bankAccountBinding, filePasskey, sha256Hex } from "./step-up";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -71,4 +71,17 @@ test("an entry binds its bank and the last four digits as the server reads them,
   expect(bankAccountBinding("emp-1", { bank_code: " 088 ", account_number: "110-２３４-５６７８９" })).toBe("BANK_ACCOUNT:RECORD:088:6789:emp-1");
   expect(bankAccountBinding("emp-1", "CONFIRM")).toBe("BANK_ACCOUNT:CONFIRM:emp-1");
   expect(bankAccountBinding("emp-1", "REPORT")).toBe("BANK_ACCOUNT:REPORT:emp-1");
+});
+
+// The server builds the same three lines: backend/crates/hr/adapter-postgres/src/file_passkey.rs.
+test("a file's passkey is bound to that file and travels in a header", async () => {
+  configure({ baseUrl: "https://console.example", passkeys: { get: async () => ({ id: "credential" }), create: async () => null }, refresh: { kind: "cookie" } });
+  let sent: { binding: object } | undefined;
+  vi.stubGlobal("fetch", async (input: Request | string, init?: RequestInit) => {
+    sent = await new Request(input, init).json() as { binding: object };
+    return new Response(JSON.stringify({ ceremony_id: "ceremony", challenge: { publicKey: {} } }), { headers: { "content-type": "application/json" } });
+  });
+  const header = await filePasskey("employees/export", "name,phone", "INTERNAL_REVIEW");
+  expect(sent!.binding).toMatchObject({ action_kind: "PII_REVEAL", object_id: "00000000-0000-0000-0000-000000000000", payload_hash: await sha256Hex("employees/export\nname,phone\nINTERNAL_REVIEW") });
+  expect(JSON.parse(header["X-Passkey-Assertion"])).toEqual({ ...sent, assertion: { ceremony_id: "ceremony", credential: { id: "credential" } } });
 });

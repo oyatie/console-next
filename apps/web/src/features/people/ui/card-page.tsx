@@ -6,7 +6,6 @@ import { useFreshOnArrival } from "../../../lib/react/arrival";
 import { freshOnOpen } from "../../../lib/query";
 import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, jobTitlesQuery, personBindingReviewsQuery } from "../api";
 import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
-import { lifecycleCasesQuery } from "../api/lifecycle-trail";
 import { answeredPlace } from "../domain/place";
 import { useReleaseToggle, useReleaseTogglesReady } from "../../../lib/release-toggles";
 import { assignmentsRef, entitiesRef } from "../../../reference/entity/api";
@@ -36,8 +35,13 @@ export function EmployeeCard() {
   const correctionsEnabled = useReleaseToggle("hr-corrections");
   const corrections = freshOnOpen(useQuery({ ...employeeCorrectionsQuery(id), enabled: correctionsEnabled, retry: false, refetchOnMount: "always" }));
   const placed = useFreshOnArrival(useQuery(placement), placement);
-  const entities = useFreshOnArrival(useQuery(entitiesRef), entitiesRef);
-  const units = useQuery(unitsQuery);
+  // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
+  const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
+  // The person's own two answers name their place; a whole list is read before the record is drawn only where both are in
+  // and a name is missing.
+  const { needs } = detail.data && !first(placed) ? answeredPlace(detail.data, placed.data?.items) : { needs: { entities: false, units: false } };
+  const entities = useFreshOnArrival(useQuery({ ...entitiesRef, enabled: needs.entities }), entitiesRef);
+  const units = useQuery({ ...unitsQuery, enabled: needs.units });
   const can = granted(authz.data?.capabilities, authz.isError);
   const manage = can("employee_directory_manage", "all");
   const users = can("user_manage");
@@ -60,15 +64,11 @@ export function EmployeeCard() {
   const personal = useQuery({ ...personalFactsQuery(id), enabled: manage, retry: false });
   const register = useQuery({ ...registerFactsQuery(id), enabled: manage, retry: false });
   const facts = useQuery({ ...factsQuery(id), enabled: manage, retry: false });
-  // Asked for together with the rest, and not waited for: the hire filings and the history entries are below the first
-  // screen, and the sections hold their places until they answer.
-  useQuery({ ...lifecycleCasesQuery(id), enabled: manage, retry: false });
+  // Asked for together with the rest, and not waited for: the history counts and names its entries from these two. The
+  // filings and the whole lists fill places the drawn record holds for them, and its sections ask for them then: beside
+  // the reads above they only take the server's time from the first view.
   useQuery({ ...recordsQuery(id), enabled: manage, retry: false });
   useQuery({ ...jobTitlesQuery, enabled: manage });
-  // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
-  const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
-  // The person's own answers name their place; the whole lists are waited for only where a name is missing.
-  const { needs } = detail.data ? answeredPlace(detail.data, placed.data?.items) : { needs: { entities: false, units: false } };
   const loading = (authzApplies() && authz.isPending) || !togglesReady || first(events) || (correctionsEnabled && first(corrections)) || first(placed) || (needs.entities && first(entities)) || (needs.units && first(units)) || first(bankRead.access) || (bankRead.readable && first(bank)) || (manage && (first(contracts) || first(ends) || first(exits) || first(rrn) || first(binding) || first(personal) || first(register) || first(facts)));
   if (detail.isSuccess && !loading && opened !== id) setOpened(id);
 

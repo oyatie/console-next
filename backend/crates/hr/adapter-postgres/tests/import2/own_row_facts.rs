@@ -6,7 +6,7 @@ use sqlx::PgPool;
 
 use crate::harness::importer;
 use crate::own_row::link;
-use crate::roster_facts::{facts, run, staged};
+use crate::roster_sheet::{facts, run, staged};
 
 /// A value that differs from the one on file and a staged one are left as well, and nothing staged outlives the apply.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

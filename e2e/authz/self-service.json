@@ -5,6 +5,7 @@
   "POST /api/v1/auth/device-login/poll": "The one-use poll token consumes the caller's own login handoff.",
   "POST /api/v1/auth/device-login/start": "Public login starts without a role grant.",
   "POST /api/v1/auth/logout": "A caller may end their own session without a role grant.",
+  "POST /api/v1/auth/logout-everywhere": "A caller may end all their own sessions without a role grant.",
   "POST /api/v1/auth/otp/redeem": "A one-time code authenticates its holder without a role grant.",
   "POST /api/v1/auth/passkey/enroll-handoff": "The caller enrolls a device for their own account.",
   "POST /api/v1/auth/passkey/login/finish": "A passkey assertion authenticates without a role grant.",

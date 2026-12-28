@@ -104,9 +104,9 @@ test("entity evidence and both CSV layouts record their exact subject references
     expect(records(action)).toHaveLength(rows.length);
   }
   const people = await (await api("/employees?limit=10")).json() as { items: { id: string }[] };
-  for (const layout of ["standard", "register"]) {
+  for (const columns of ["", "&columns=name,org_unit"]) {
     const before = records("employee.export").length;
-    const response = await api(`/employees/export.csv?export_purpose=INTERNAL_REVIEW&layout=${layout}`);
+    const response = await api(`/employees/export.csv?export_purpose=INTERNAL_REVIEW${columns}`);
     expect(response.status(), await response.text()).toBe(200);
     const rows = records("employee.export");
     expect(rows).toHaveLength(before + 1);

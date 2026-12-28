@@ -17,7 +17,7 @@ beforeAll(() => loadCatalog("ko"));
 
 const account = {
   bank_code: "088", bank_name: "Synthetic Bank", account_last4: "6789", holder_name: "Kim Synthetic",
-  source: "HR", recorded_at: "2026-12-01T00:00:00Z", confirmed_at: null as string | null,
+  source: "HR", recorded_at: "2026-12-01T00:00:00Z", confirmed_at: null as string | null, doubt: undefined as "NAME_DIFFERS" | "UNKNOWN_CODE" | undefined,
 };
 const row = (data: { account: typeof account | null; can_edit: boolean; can_confirm?: boolean; sole_holder?: { payload_hash: string; notice_count: number; self_receipt: boolean; review_due_at: string } }, revealable = true) => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -34,6 +34,12 @@ test("an account shows its bank and last four digits, the reveal and the unconfi
   expect(text).toContain(t("identifiers.bank.unconfirmed"));
   expect(text).toContain(t("empCard.reveal.show"));
   expect(text).toContain(t("identifiers.bank.change"));
+});
+
+test("a bank whose name and code do not fit is said beside the account, naming the code", () => {
+  const doubted = row({ account: { ...account, doubt: "NAME_DIFFERS" }, can_edit: true });
+  expect(doubted).toContain(t("identifiers.bank.doubt.NAME_DIFFERS", { code: "088" }));
+  expect(row({ account, can_edit: true })).not.toContain(t("identifiers.bank.doubt.NAME_DIFFERS", { code: "088" }));
 });
 
 test("the whole number opens only for a holder of the Bank export grant, as the transfer file does", () => {
