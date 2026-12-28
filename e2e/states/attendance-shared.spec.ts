@@ -37,8 +37,9 @@ for (const today of ["2026-10-15", "2026-11-15"]) test(`closed month board and c
   });
   await page.goto(dayScreen.path);
   await expect(page.getByRole("link", { name: t("attendanceRecords.month.locks"), exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox")).toHaveCount(1);
-  await expect(page.getByRole("textbox", { name: t("attendanceOverview.moment.field"), exact: true })).toBeVisible();
+  // The page's day and time stay fields; no row of a closed month is one.
+  await expect(page.getByRole("textbox")).toHaveCount(2);
+  for (const name of [t("uiDate.calendar.label"), t("attendanceOverview.moment.field")]) await expect(page.getByRole("textbox", { name, exact: true })).toBeVisible();
   await page.getByRole("link", { name: "근태직원 1", exact: true }).click();
   await expect(page.getByText(t("attendanceRecords.card.closed", { month: "2026년 10월" }), { exact: true })).toBeVisible();
   expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({ date: attendanceDayBoard.date, month: attendancePerson.month, person: attendancePerson.employee_id });
