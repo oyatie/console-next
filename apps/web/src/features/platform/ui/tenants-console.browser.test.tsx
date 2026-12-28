@@ -5,7 +5,7 @@ import { t } from "@console/i18n";
 import { settleFonts, type Page } from "../../../lib/browser-test";
 import { AT, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
-import type { OpsRecoveryRead } from "../api";
+import type { OpsRecoveryRead, OrgStatus } from "../api";
 import { erased, org, RECOVERY, serveTenants } from "./tenants-console.browser-harness";
 
 const { page: served, held, platform } = serveTenants(".cache/tenants-console-test");
