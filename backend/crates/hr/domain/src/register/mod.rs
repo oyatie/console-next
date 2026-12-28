@@ -12,7 +12,7 @@ use time::{Date, Month};
 
 mod labels;
 
-pub use labels::{CAREER_NONE, exit_reason_label, sex_label};
+pub use labels::{CAREER_NONE, exit_reason_label, only_label, sex_label};
 
 /// The correction fields this module owns (`employee_corrections.field`).
 pub const REGISTER_FIELDS: [&str; 5] =

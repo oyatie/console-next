@@ -53,7 +53,7 @@ export function Sheet(p: Props) {
 function OpenSheet(p: Props) {
   const draft = useCurrentSheetDraft();
   const reads = useContext(SheetReadContext);
-  const { ref, dirty, armed, requestClose, onInput, onBackdrop } = useSheetDismiss<HTMLDivElement>({ ...p, dirty: draft?.dirty ?? p.dirty });
+  const { ref, dirty, armed, requestClose, edits, onBackdrop } = useSheetDismiss<HTMLDivElement>({ ...p, dirty: draft?.dirty ?? p.dirty });
   return (
     <SheetReadContext value={[]}><ModalOverlay className={s.overlay} isOpen onOpenChange={(open) => !open && requestClose()}
       isDismissable={false} isKeyboardDismissDisabled={Boolean(p.pending || (dirty && !armed))}
@@ -69,7 +69,7 @@ function OpenSheet(p: Props) {
             </div>
             <button type="button" className="btn btn--ghost" aria-label={t("uiSheet.close")} disabled={p.pending} onClick={requestClose}><X size={16} aria-hidden /></button>
           </div>
-          <div className={s.body} inert={p.pending || p.locked || undefined} onInputCapture={onInput} onChangeCapture={onInput}>{p.loading ? <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} /> : p.children}</div>
+          <div className={s.body} inert={p.pending || p.locked || undefined} {...edits}>{p.loading ? <Skeleton bones={["title", "row", "row", "row"]} label={t("common.loading")} /> : p.children}</div>
           {armed && dirty && <div className={s.unsaved} role="status">{t("composer.unsaved")}</div>}
           <div className={s.foot}>
             {reads.length > 0 && <QueryState q={readGroup(reads)}>{() => null}</QueryState>}

@@ -64,13 +64,13 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   await admin.goto("/people?view=accounts");
   await c.click(admin.getByRole("row", { name: /이임원/ }));
   const panel = admin.getByRole("complementary", { name: "이임원" });
-  await c.click(panel.getByRole("button", { name: "패스키 초기화" }));
-  const reset = admin.getByRole("dialog", { name: "패스키 초기화" });
+  await c.click(panel.getByRole("button", { name: "새 휴대전화 · 로그인 코드" }));
+  const reset = admin.getByRole("dialog", { name: "새 휴대전화 · 로그인 코드" });
   await expect(reset).toContainText("되돌릴 수 없습니다");
   await expectAccessible(admin, "credential reset dialog");
   // The reset asks for the admin's own passkey first (step-up), then shows a code named for what happened.
-  await c.click(reset.getByRole("button", { name: "패스키로 확인하고 패스키 초기화" }));
-  await expect(admin.getByRole("dialog", { name: "패스키 초기화 로그인 코드" })).toBeVisible();
+  await c.click(reset.getByRole("button", { name: "패스키로 확인하고 로그인 코드 발급" }));
+  await expect(admin.getByRole("dialog", { name: "새 로그인 코드" })).toBeVisible();
   const resetCode = await takeCode(admin, true);
   expect(c.done("admin resets a user's passkeys")).toBeLessThanOrEqual(4);
   await expect(panel).toContainText("패스키 없음");

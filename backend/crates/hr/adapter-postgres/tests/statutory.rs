@@ -259,6 +259,9 @@ async fn statutory_register_is_dated_nonblocking_and_exports_all_rows_safely(poo
     assert_eq!(sheet.cell("A3").unwrap().value(), "=1+1");
     assert!(sheet.cell("A3").unwrap().formula().is_empty());
     assert_eq!(sheet.cell("D3").unwrap().value(), "1990-01-01");
+    assert_eq!(sheet.name(), "2026-09-02");
+    // Wide enough for the date it holds, not the default that cuts it.
+    assert!(sheet.column_dimension("D").unwrap().width() >= 12.0);
     let printed: serde_json::Value =
         serde_json::from_slice(&export("pdf", "AUDIT_RESPONSE").await.unwrap().bytes).unwrap();
     assert_eq!(printed["items"][0]["cells"][1], "<Kim>&");

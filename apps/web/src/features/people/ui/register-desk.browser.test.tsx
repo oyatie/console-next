@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { t } from "@console/i18n";
+import { holdDrawing } from "../../../lib/browser-test";
 import { type Answer, created, held, mayBe, named, openRegisterDesk, question, refused, type Sent } from "./register-desk.browser-harness";
 
 let reply: Answer = created;
@@ -100,6 +101,26 @@ test("on the page, a link asks once while something typed is not registered, and
   await form.getByRole("status").getByRole("link", { name: t("register.openRecord"), exact: true }).click();
   await element.poll(() => said("at")).toBe("/people/e1");
   await element(warning).toHaveCount(0);
+});
+
+test("on the page, the first character makes leaving ask, and what is pasted after that stays and is sent", async () => {
+  const hold = await holdDrawing(page);
+  const { form, name, hire } = await open();
+  await name.press("H");
+  await form.getByRole("button", { name: t("common.cancel"), exact: true }).click();
+  await element(form.getByText(t("register.unsaved"))).toBeVisible();
+  // The form is about to be drawn again while the text comes in, from the menu and so without a key.
+  await name.focus();
+  await hold(true);
+  await page.evaluate(() => (window as unknown as { again: () => void }).again());
+  await page.keyboard.insertText("ong Gildong");
+  await hold(false);
+  await element(name).toHaveValue("Hong Gildong");
+  await element(form.getByText(t("register.unsaved"))).toHaveCount(0);
+  await hire.fill("2027-01-04");
+  const sent = page.waitForRequest(r => r.method() === "POST" && r.url().endsWith("/api/v1/employees"));
+  await page.keyboard.press("Control+Enter");
+  expect((await sent).postDataJSON()).toMatchObject({ name: "Hong Gildong" });
 });
 
 test("on the page, Escape closes a list but neither leaves nor asks", async () => {

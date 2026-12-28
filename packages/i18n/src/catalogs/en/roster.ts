@@ -51,6 +51,7 @@ export const enRoster = {
   "roster.export.title": "Export a register",
   "roster.export.purpose": "Purpose of the download",
   "roster.export.purpose.pick": "Choose a purpose",
+  "roster.export.purpose.AUTHORITY_SUBMISSION": "Submission to a public office",
   "roster.export.purpose.AUDIT_RESPONSE": "Audit response",
   "roster.export.purpose.INTERNAL_REVIEW": "Internal review",
   "roster.export.purpose.DISPUTE_RESPONSE": "Dispute response",

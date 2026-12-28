@@ -30,6 +30,7 @@ pub const EMPLOYEE_EXPORT_FILE_NAME: &str = "employees-standard.csv";
 // a fixed list until GOV-RC-1 ships the `export_purpose` reason
 // domain; then validate against that domain instead.
 pub const EXPORT_PURPOSES: &[&str] = &[
+    "AUTHORITY_SUBMISSION",
     "AUDIT_RESPONSE",
     "INTERNAL_REVIEW",
     "DISPUTE_RESPONSE",
@@ -73,8 +74,8 @@ pub fn export_purpose_required() -> HrError {
         errors: None,
         status: StatusCode::UNPROCESSABLE_ENTITY,
         code: "export_purpose_required",
-        message: "export_purpose is required: AUDIT_RESPONSE, INTERNAL_REVIEW, \
-                  DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST or OTHER"
+        message: "export_purpose is required: AUTHORITY_SUBMISSION, AUDIT_RESPONSE, \
+                  INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST or OTHER"
             .to_owned(),
         refusals: None,
     }

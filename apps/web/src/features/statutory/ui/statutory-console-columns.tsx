@@ -3,14 +3,13 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { saveFile } from "../../../lib/download";
 import { PersonRef } from "../../../reference/person/ui/person-label";
-import type { FilingTask, RegisterPage } from "../../../reference/statutory/api";
+import type { FilingTask } from "../../../reference/statutory/api";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { DueCell } from "../../../ui/due-cell/due-cell";
 import type { LongColumn } from "../../../ui/long-table/long-table";
 import { buildStatutoryEdiCsv } from "../domain/edi-export";
 import { filingLabel } from "../present";
-import { registerPrintHtml } from "./register-print";
 import s from "./statutory-console.module.css";
 
 export const taskKey = (r: FilingTask) => `${r.event_id}:${r.kind}:${r.insurer}`;
@@ -36,19 +35,6 @@ export function downloadStatutoryEdi(picked: readonly FilingTask[], today: strin
     formatKind: filingLabel,
   });
   saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), t("statutory.ediFile", { date: today }));
-}
-
-export function printRegisterConsole(page: RegisterPage) {
-  const frame = document.createElement("iframe");
-  frame.className = "sr-only";
-  frame.setAttribute("aria-hidden", "true");
-  frame.onload = () => {
-    frame.contentWindow?.focus();
-    frame.contentWindow?.print();
-    setTimeout(() => frame.remove(), 1000);
-  };
-  frame.srcdoc = registerPrintHtml(page);
-  document.body.append(frame);
 }
 
 function taskStatusChip(r: FilingTask) {

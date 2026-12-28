@@ -100,7 +100,7 @@ pub fn scope_tenant_wide_only(principal: &Principal, feature: Feature) -> HrErro
         errors: None,
         status: StatusCode::FORBIDDEN,
         code: "scope_tenant_wide_only",
-        message: "this works on the whole tenant; a grant over 전체 is needed".to_owned(),
+        message: "this works on the whole tenant; a grant over all of it is needed".to_owned(),
         refusals: Some(Box::new(held_scopes(principal, feature))),
     }
 }
@@ -247,7 +247,7 @@ fn push_placed_units(builder: &mut QueryBuilder<Postgres>, scope: &HrScope) {
 /// legal entity (`le`) where the unit sits: its own open placement on a live workplace, else the nearest such
 /// placement above it, as `dept_paths_for` resolves a department's chain. A unit placed nowhere up its chain has no
 /// row (uncorrelated).
-fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site: &str) {
+pub(super) fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site: &str) {
     builder.push(format!(
         "(WITH RECURSIVE {HEADS}, \
          site AS (SELECT p.org_unit_id, p.workplace_id AS wp, w.legal_entity_id AS le \

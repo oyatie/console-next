@@ -88,19 +88,6 @@ test("roster: first run, counts that add up, 3-year retention, a void in setup a
   // A delete in setup destroys the personal data at once (the name reads as destroyed); the row names it a setup delete.
   await expect(a.getByRole("table", { name: "취소된 등록" }).getByRole("row").filter({ hasText: "운영 시작 전 삭제" })).toBeVisible();
   await expectAccessible(a, "E9 voided registrations");
-
-  // E10-register: a workplace under its company, nothing preselected; the preview stays masked (light and dark).
-  await go(a, "/people?export=register");
-  await a.getByRole("radiogroup", { name: /사업장/ }).getByText("평택공장", { exact: true }).click();
-  await expect(a.getByText(/근로자 [1-9]\d*명/)).toBeVisible();
-  // The lines are there before "no …" means anything (an empty table holds no "…" either), then every fact has landed.
-  const preview = a.getByRole("table", { name: "명부 미리 보기" });
-  await expect(preview.getByRole("row").nth(1)).toBeVisible({ timeout: 15_000 });
-  await expect(preview).not.toContainText("…", { timeout: 15_000 });
-  await expectAccessible(a, "E10 register export");
-  await dark(a, true);
-  await expectAccessible(a, "E10 register export (dark)");
-  await dark(a, false);
 });
 
 test("record card: birth date and RRN open only through governed reveals", { tag: ["@hr", "@regression"] }, async ({ browser }) => {

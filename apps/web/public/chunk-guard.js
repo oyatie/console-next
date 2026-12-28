@@ -12,6 +12,7 @@
   var gaveUp = false;
   var started = false;
   var leaving = false;
+  var waiting = false;
   var statusOrigin = DEFAULT_STATUS_ORIGIN;
   function isLoopbackHost(hostname) {
     return hostname === "127.0.0.1" || hostname === "[::1]" || hostname === "localhost";
@@ -116,10 +117,19 @@
     var q = location.search.replace(BUST, "");
     location.replace(location.pathname + q + (q ? "&" : "?") + "_r=" + Date.now() + location.hash);
   }
-  // True: a reload is under way. False: this build already reloaded once (or storage is unavailable): show an error.
+  // A page hidden behind its lock holds what somebody typed: what failed to load there waits until it is shown again.
+  function hidden() {
+    var state = document.documentElement && document.documentElement.dataset;
+    return Boolean(state && ("locked" in state || "asking" in state));
+  }
+  // True: a reload is under way, or waits for the lock to open. False: this build already reloaded once (or storage is unavailable): show an error.
   function recover() {
     if (leaving) return true;
     if (reloading) return true;
+    if (hidden()) {
+      waiting = true;
+      return true;
+    }
     try {
       var key = PREFIX + version();
       if (!sessionStorage.getItem(key)) sessionStorage.setItem(key, "1");
@@ -241,6 +251,11 @@
       if (event) event.preventDefault();
     },
     recover: recover,
+    opened: function () {
+      if (!waiting) return;
+      waiting = false;
+      recover();
+    },
     reload: reload,
     loaded: loaded,
     fail: fail,
