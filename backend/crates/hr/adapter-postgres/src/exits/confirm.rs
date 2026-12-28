@@ -147,7 +147,7 @@ impl HrService {
                 }
                 if body.exit_reason_code.is_some() {
                     let seen = load_exit_case_by_id(tx, org_uuid, case_id).await?;
-                    super::reason::keeps_unread_reason(seen, body.exit_reason_code.as_deref(), &reader)?;
+                    super::reason::keeps_unread_reason(seen, body.exit_reason_code.as_deref(), &principal)?;
                 }
                 let class = super::reason::confirmation_reason(tx, org, &context, body.exit_reason_code.as_deref()).await?;
                 super::guards::check_exit_guards(tx.as_mut(), org, context.employee_id, &context.effective_exit_date, &class, body.dismissal_notice.as_ref(), "confirm", body.notice_disposition.as_ref()).await?;

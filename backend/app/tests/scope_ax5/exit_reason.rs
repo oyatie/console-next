@@ -192,8 +192,7 @@ async fn a_reason_nobody_was_shown_is_not_replaced(pool: PgPool) {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["reason_withheld"], true);
-    let kept = w
-        .ok("GET", &confirm.replace("/confirm", ""), Value::Null)
-        .await;
+    let kept = confirm.replace("/confirm", "");
+    let (_, kept) = w.ops.call("GET", &kept, None).await;
     assert_eq!(kept["exit_reason_code"], CODE);
 }
