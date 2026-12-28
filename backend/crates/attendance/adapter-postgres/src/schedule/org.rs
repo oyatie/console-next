@@ -24,7 +24,7 @@ pub(crate) struct Workplace {
     pub name: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub(crate) struct Unit {
     pub name: String,
     pub parent: Option<Uuid>,

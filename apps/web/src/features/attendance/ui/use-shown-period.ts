@@ -25,14 +25,11 @@ function useLastMonth(): string | undefined {
 
 export const useShownMonth = () => useLastMonth() ?? todayKst().slice(0, 7);
 
-/**
- * The day a day's or a week's page opens on: `usual` in the month under way, else the last one of the month last used.
- * `week` steps back to the last week that lies whole in it, whatever day weeks start on.
- */
-export function useShownDate(usual: string, week = false): string {
+/** The day a week's page opens on: `usual` in the month under way, else one in the last week that lies whole in the month last used, whatever day weeks start on. */
+export function useShownDate(usual: string): string {
   const { date } = route.useSearch();
   const month = useLastMonth();
   if (date) return date;
   if (!month || month === usual.slice(0, 7) || month === todayKst().slice(0, 7)) return usual;
-  return addDays(`${shiftMonth(month, 1)}-01`, week ? -7 : -1);
+  return addDays(`${shiftMonth(month, 1)}-01`, -7);
 }

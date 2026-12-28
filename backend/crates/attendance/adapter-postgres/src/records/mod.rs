@@ -114,22 +114,23 @@ pub(crate) fn authorize_filters(
     }
     for (kind, id) in [(Level::Workplace, workplace), (Level::Department, unit)] {
         if let Some(id) = id {
-            let workplace = match kind {
+            let site = match kind {
                 Level::Workplace => universe.org.workplaces.contains_key(&id).then_some(id),
-                Level::Department => universe.org.workplace_of_unit(id),
-                _ => None,
+                // Its people may stand at another workplace than the one it hangs under today, or it under none.
+                _ => (universe.org.held_unit(id))
+                    .and_then(|_| workplace.or_else(|| universe.org.workplace_of_unit(id))),
             }
             .ok_or(crate::schedule::ScheduleStoreError::NotFound(
                 crate::schedule::codes::SCOPE_NOT_FOUND,
             ))?;
-            if !access(BoardReadTarget::Scope(Level::Workplace, workplace))?
+            if !access(BoardReadTarget::Scope(Level::Workplace, site))?
                 || (kind == Level::Department
                     && !access(BoardReadTarget::Person {
-                        workplace: Some(workplace),
+                        workplace: Some(site),
                     })?
                     && !access(BoardReadTarget::Department {
                         unit: id,
-                        workplace,
+                        workplace: site,
                     })?)
             {
                 return Err(crate::schedule::ScheduleStoreError::Forbidden);
@@ -148,7 +149,7 @@ mod tests {
 
     use super::*;
     use crate::schedule::ScheduleStoreError;
-    use crate::schedule::org::{OrgModel, Workplace};
+    use crate::schedule::org::{OrgModel, Unit, Workplace};
     use crate::schedule::universe::Universe;
 
     fn sample_universe(entity_a: Uuid, entity_b: Uuid, wp_a: Uuid, wp_b: Uuid) -> Universe {
@@ -212,6 +213,42 @@ mod tests {
             authorize_filters(&u, Some(entity_b), None, None, &workplace_grant),
             Err(ScheduleStoreError::Forbidden)
         ));
+    }
+
+    /// The page counts people by where they stood; opening their line must not ask about another workplace.
+    #[test]
+    fn a_department_is_judged_at_the_workplace_named_with_it() {
+        let (site, other, unit) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let mut u = sample_universe(Uuid::new_v4(), Uuid::new_v4(), site, other);
+        let reader = |own: Uuid| -> BoardReadAccess {
+            Box::new(move |target| match target {
+                BoardReadTarget::Scope(Level::Workplace, id)
+                | BoardReadTarget::Person {
+                    workplace: Some(id),
+                } => Ok(id == own),
+                _ => Ok(false),
+            })
+        };
+        let opened =
+            |u: &Universe, at, own| authorize_filters(u, None, at, Some(unit), &reader(own));
+        let missing = |r| matches!(r, Err(ScheduleStoreError::NotFound(_)));
+        assert!(missing(opened(&u, Some(site), site)));
+        // Under no workplace: only the one named with it says where to look.
+        u.org.units.insert(unit, Unit::default());
+        assert!(opened(&u, Some(site), site).is_ok());
+        assert!(opened(&u, Some(site), other).is_err());
+        assert!(missing(opened(&u, None, site)));
+        // Under another workplace since.
+        u.org.units.insert(
+            unit,
+            Unit {
+                is_site: true,
+                workplace: Some(other),
+                ..Default::default()
+            },
+        );
+        assert!(opened(&u, Some(site), site).is_ok());
+        assert!(opened(&u, None, site).is_err());
     }
 
     #[test]

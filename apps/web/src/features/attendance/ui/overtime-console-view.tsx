@@ -52,7 +52,7 @@ function WeekLine({ row }: { row: Week52Row }) {
 export function OvertimeConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = useShownDate(todayKst(), true);
+  const date = useShownDate(todayKst());
   const scope = useAttendanceBranch(search.wp);
   const board = useQuery({ ...week52Query(date, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
