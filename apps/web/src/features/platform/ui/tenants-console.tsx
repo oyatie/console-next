@@ -30,6 +30,7 @@ import {
   type TenantSortField,
   type View,
 } from "../domain/tenants";
+import { ErasedTenant, useErasedTenant } from "./erased-tenant";
 import { TenantConsoleOverlays, type IssuedTenantCode } from "./tenant-console-overlays";
 import { TenantConsolePanel } from "./tenant-console-panel";
 import { buildTenantColumns, statusesForView, viewForStatuses } from "./tenants-console-data";
@@ -110,6 +111,7 @@ function TenantsConsolePage({
     onClearExplicit: () => void set({ sel: undefined }),
   });
   const selected = all.find((o) => o.id === effectiveSel);
+  const erased = useErasedTenant(effectiveSel, selected, list.data !== undefined);
 
   const record = (r: Recorded) => {
     setRecorded(r);
@@ -247,7 +249,13 @@ function TenantsConsolePage({
       full={full}
       onFull={setFull}
       onSelect={select}
-      record={selected ? {
+      record={erased ? {
+        id: erased.id,
+        label: erased.name,
+        title: erased.name,
+        onClose: dismiss,
+        children: <ErasedTenant at={erased.at} />,
+      } : selected ? {
         id: selected.id,
         label: selected.name,
         title: selected.name,

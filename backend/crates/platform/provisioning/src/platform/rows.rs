@@ -124,7 +124,7 @@ pub(crate) async fn fetch_org_tx(
     .bind(org_id)
     .fetch_optional(tx.as_mut())
     .await?
-    .ok_or(ProvisioningError::InvalidBootstrapCredential)?;
+    .ok_or_else(|| ProvisioningError::NotFound("tenant was not found".to_owned()))?;
 
     Ok(OrganizationSummary {
         id: row.try_get("id")?,

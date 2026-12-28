@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 import { expect as element, type Locator, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDateTime } from "@console/i18n/format";
 import { browserEngine, browserTestOptimizeDeps, settleFonts, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { AT, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
@@ -333,3 +334,32 @@ test.each([{ first: "recovery", removable: true }, { first: "erase", removable: 
     }
     await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toBeVisible();
   }, 60_000);
+
+test("a customer erased while its record is open says so, with the date and the name this window still knows", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const other = { ...org("ACTIVE"), id: id(5001), name: "Another customer", slug: "another" };
+  let gone = false, listed = [org("ARCHIVED"), other];
+  await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
+  await page.route("**/api/platform/orgs/*/erase", route => route.fulfill(gone
+    ? { status: 404, json: { error: { ...failure("tenant_erased").error, details: { erased_at: AT } } } }
+    : { json: erased("ARCHIVED") }));
+  const list = await platform(() => ({ json: listed }), `/platform?sel=${id(5000)}`);
+  list.hold.resolve();
+  const record = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
+  await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toBeVisible();
+
+  const refresh = () => page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
+  const said = async () => {
+    await element(record.getByRole("status")).toContainText(t("tenants.erased.done"));
+    await element(record.getByRole("status")).toContainText(fmtDateTime(AT));
+    await element(record.getByRole("alert")).toHaveCount(0);
+    await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toHaveCount(0);
+  };
+  gone = true;
+  await refresh();
+  await said();
+  listed = [other];
+  await refresh();
+  await element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0);
+  await said();
+}, 60_000);

@@ -114,6 +114,8 @@ export const koTenants: Record<keyof typeof enTenants, string> = {
   "tenants.erase.held": "보존 중 · {why}",
   "tenants.erase.heldRequests": "고객 문의 기록",
   "tenants.erase.heldUntil": "고객 문의 기록 {at}까지",
+  "tenants.erased.title": "삭제된 고객 계정",
+  "tenants.erased.done": "모든 데이터를 삭제했습니다",
   "tenants.erase.reconfirm": "삭제 다시 확인 필요",
   "tenants.erase.overdue": "삭제 지연 · {days, plural, =0 {오늘} other {#일}}",
   "tenants.erase.consequence": "{org|과와} 모든 데이터를 삭제하도록 요청합니다. 다른 운영자가 승인한 뒤 {hours, number}시간의 대기 기간이 지나면 실행됩니다. 실행 전까지 취소할 수 있으며 감사 기록은 보존됩니다.",

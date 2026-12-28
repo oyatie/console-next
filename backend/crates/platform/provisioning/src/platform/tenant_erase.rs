@@ -63,6 +63,19 @@ async fn request(
         FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
         .bind(org).fetch_optional(tx.as_mut()).await?)
 }
+/// A window may still be open on a company that has just been erased: it is told when.
+async fn company(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<crate::OrganizationSummary, ProvisioningError> {
+    let missing = match crate::fetch_org_tx(tx, org).await {
+        Err(error @ ProvisioningError::NotFound(_)) => error,
+        found => return found,
+    };
+    arm(tx, OrgId::platform()).await?;
+    let erased_at = request(tx, org).await?.and_then(|r| r.erased_at);
+    Err(erased_at.map_or(missing, ProvisioningError::TenantErased))
+}
 impl PlatformProvisioner {
     pub async fn read_tenant_erase(
         &self,
@@ -74,7 +87,7 @@ impl PlatformProvisioner {
             return Err(ProvisioningError::NotFound("tenant".into()));
         }
         let mut tx = pool.begin().await?;
-        let organization = crate::fetch_org_tx(&mut tx, org).await?;
+        let organization = company(&mut tx, org).await?;
         let preserved = preservation(&mut tx, org).await?;
         arm(&mut tx, OrgId::platform()).await?;
         let read = TenantEraseRead {
@@ -114,7 +127,7 @@ impl PlatformProvisioner {
             .bind(org)
             .fetch_optional(tx.as_mut())
             .await?;
-        let organization = crate::fetch_org_tx(tx, org).await?;
+        let organization = company(tx, org).await?;
         let held = preservation(tx, org).await?.is_some();
         let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(tx.as_mut())

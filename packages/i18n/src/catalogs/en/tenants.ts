@@ -106,6 +106,8 @@ export const enTenants = {
   "tenants.erase.held": "Preserved · {why}",
   "tenants.erase.heldRequests": "support request records",
   "tenants.erase.heldUntil": "support request records until {at}",
+  "tenants.erased.title": "Erased customer account",
+  "tenants.erased.done": "All data erased",
   "tenants.erase.reconfirm": "Confirm erasure again",
   "tenants.erase.overdue": "Erasure overdue · {days, plural, =0 {today} one {# day} other {# days}}",
   "tenants.erase.consequence": "Request erasure of {org} and all its data. After another operator approves, erasure runs following a {hours, number} hour cooling period. You can cancel until execution. The audit trail is preserved.",
