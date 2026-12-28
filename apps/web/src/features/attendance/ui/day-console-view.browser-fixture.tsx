@@ -18,7 +18,7 @@ const asked = new URLSearchParams(location.search);
 // `typed`: somebody's day typed before a reload, as the tab keeps it.
 const typed = asked.get("typed");
 if (typed) {
-  session.set({ access_token: `local.${btoa(JSON.stringify({ sub: "reader", org: "tenant", roles: [] }))}.test`, privacy_consent_accepted: true });
+  session.set({ access_token: `local.${btoa(JSON.stringify({ sub: "reader", org: "tenant", roles: [] }))}.test`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false, privacy_consent_accepted: true });
   saveDrafts("day:2026-11-16:", { now: { [cellKey(typed, "2026-11-16")]: { value: "25", base: null } }, readProblem: null });
 }
 // `slow`: how long the page takes to follow its address.

@@ -147,14 +147,14 @@ test("the people at work open in their group, are typed there, and keep their na
   const yoon = { ...at(3, "Yoon"), day: { ...kim.day, marks: [] } };
   const groups: typeof board.groups = [
     { ...group!, unit_id: unit, name: "Production", people: 4, normal: 0, hidden: 3, clocked_in: 2, waiting: 1, rows: [kim] },
-    { ...group!, unit_id: null, people: 1, normal: 0, hidden: 1, clocked_in: 1, waiting: 0, marks: { blocking: 0, decision: 0, info: 0 }, rows: [] },
+    { ...group!, unit_id: undefined, people: 1, normal: 0, hidden: 1, clocked_in: 1, waiting: 0, marks: { blocking: 0, decision: 0, info: 0 }, rows: [] },
   ];
   await page.route("**/api/v1/attendance/days?*", route => {
     const q = new URL(route.request().url()).searchParams, part = q.get("rows");
     if (part) asked.push(`${part} ${q.get("unit_id")}`);
     const rows = part === "waiting" ? [yoon] : q.get("unit_id") ? [at(1, "Choi"), at(2, "Han")] : [at(4, "Seo")];
     return route.fulfill({ json: { ...board, judged: false, ledger: { ...board.ledger, people: 5, normal: 0, pending: 4, clocked_in: 3 },
-      groups: part ? groups.filter(g => g.unit_id === q.get("unit_id")).map(g => ({ ...g, rows })) : groups } });
+      groups: part ? groups.filter(g => (g.unit_id ?? null) === q.get("unit_id")).map(g => ({ ...g, rows })) : groups } });
   });
   const line = (part: "clocked_in" | "waiting", count: number) => page.getByRole("button", { name: `${t(`attendanceOverview.day.part.${part}`)} ${t("attendance.people", { count })}`, exact: true });
   const out = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.out", { name }), exact: true });
