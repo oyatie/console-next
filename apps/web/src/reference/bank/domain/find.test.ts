@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { bankFor, findBanks, type BankCode } from "./find";
 
-const { codes, examples } = JSON.parse(readFileSync(new URL("../../../../../backend/crates/refdata/lists/data/bank-2026-12-28.json", import.meta.url), "utf8")) as {
+const { codes, examples } = JSON.parse(readFileSync(new URL("../../../../../../backend/crates/refdata/lists/data/bank-2026-12-28.json", import.meta.url), "utf8")) as {
   codes: BankCode[];
   examples: { names: { text: string; codes: string[] }[] };
 };

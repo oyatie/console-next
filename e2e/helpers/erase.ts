@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { PORTS } from "../slot";
 import { firstSignIn, go, unique, vendorPage, vendorStepUp } from "../flows";
 
-export type Customer = { id: string; name: string; slug: string };
+type Customer = { id: string; name: string; slug: string };
 
 const fixture = (request: APIRequestContext, path: string, data: object) =>
   request.post(`http://127.0.0.1:${PORTS.backend}/__e2e/${path}`, { data });

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { isBank, type Bank } from "../../../reference/bank/find";
+import { isBank, type Bank } from "../../../reference/bank/domain/find";
 import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
 import { BankPick } from "../../../reference/bank/ui/bank-pick";
 import { maskedAccount } from "../../../reference/person/present";

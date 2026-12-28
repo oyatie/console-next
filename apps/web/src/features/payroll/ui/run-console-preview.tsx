@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { pensionReason } from "../pension-reason";
+import { pensionReason } from "../domain/pension-reason";
 import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";

@@ -17808,6 +17808,8 @@ export interface components {
             /** Format: uuid */
             actor_id: string | null;
             actor_name: string;
+            /** @description The account that acted belonged to a company that has been erased. */
+            actor_erased?: boolean;
             principal_type: string;
             action: string;
             target_type: string;
@@ -17837,7 +17839,7 @@ export interface components {
             };
             items: components["schemas"]["AccessLogEvent"][];
             next_cursor: string | null;
-            /** @description Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Action and target label keys resolve through the ko/en catalogs. */
+            /** @description Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs. */
             filter_options: {
                 actors: {
                     /** Format: uuid */
@@ -29018,6 +29020,8 @@ export interface components {
             /** Format: date-time */
             occurred_at: string;
             actor_name: string;
+            /** @description The account that acted belonged to a company that has been erased. */
+            actor_erased?: boolean;
             actor_team: string | null;
             action: string;
             field: string | null;
@@ -32696,6 +32700,13 @@ export interface components {
             /** @enum {string|null} */
             removal_refusal?: "tenant_has_data" | "blocked_legal_hold" | null;
             /**
+             * @description OVERDUE is a due erasure that has not erased the tenant; RECONFIRM is one whose approval was taken back.
+             * @enum {string|null}
+             */
+            erase_notice?: "OVERDUE" | "RECONFIRM" | null;
+            /** Format: date-time */
+            erase_notice_since?: string | null;
+            /**
              * @description Derived from live credentials, enrollment and go-live facts.
              * @enum {string}
              */
@@ -36115,6 +36126,13 @@ export interface components {
             second_operator_available: boolean;
             archived: boolean;
             legal_hold: boolean;
+            /** @description What the active evidence hold says; null for a kept support record. */
+            hold_reason?: string | null;
+            /**
+             * Format: date
+             * @description Last day a support record is kept, when no hold without an end keeps it.
+             */
+            hold_until?: string | null;
             /** Format: int64 */
             cooling_hours: number;
         };
@@ -36135,6 +36153,10 @@ export interface components {
             cancelled_at: string | null;
             /** Format: date-time */
             erased_at: string | null;
+            /** Format: date-time */
+            failed_at?: string | null;
+            /** @description Refusal code, or SQLSTATE with the table and constraint that stopped the last run. */
+            failure?: string | null;
         };
         TenantGroupInvitationListResponse: {
             items: components["schemas"]["PlatformGroupJoinInvitation"][];
@@ -38073,6 +38095,8 @@ export interface operations {
                             session_id?: string | null;
                             outcome?: string | null;
                             actor_display?: string | null;
+                            /** @description The account that acted belonged to a company that has been erased. */
+                            actor_erased?: boolean;
                             actor_employer?: string | null;
                             /** Format: int32 */
                             row_hash_version?: number;
@@ -40715,7 +40739,7 @@ export interface operations {
     listAccessLog: {
         parameters: {
             query?: {
-                /** @description Exact actor ID from filter_options. All structured filters combine with AND and affect items and totals, preserving full-month flag classification. */
+                /** @description Exact actor ID from filter_options; the all-zero ID stands for every account of an erased customer. All structured filters combine with AND and affect items and totals, preserving full-month flag classification. */
                 actor?: string;
                 /** @description Exact action code from filter_options. */
                 action?: string;

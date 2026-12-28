@@ -4,7 +4,8 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { isBank, type Bank } from "../../../reference/bank/find";
+import { useOpenedAt } from "../../../lib/react/use-opened";
+import { isBank, type Bank } from "../../../reference/bank/domain/find";
 import { BankPick } from "../../../reference/bank/ui/bank-pick";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
@@ -47,12 +48,15 @@ export function BankAccountReportButton({ employeeId, seen }: { employeeId: stri
  * once and confirmed by its holder. The number lives in a ref until sent, never in the command's variables.
  */
 export function BankAccountChangeButton({ employeeId, account }: { employeeId: string; account: components["schemas"]["SelfBankAccount"] | null }) {
+  const seen = account?.recorded_at ?? null;
+  const opened = useOpenedAt(seen, seen);
   const [open, setOpen] = useState(false);
   const number = useRef("");
   const [typed, setTyped] = useState("");
   const [bank, setBank] = useState<Bank | null>(null);
   const [holder, setHolder] = useState("");
   const start = () => {
+    opened.reopen();
     number.current = "";
     setTyped("");
     setBank(account && !account.doubt ? account : null);
@@ -62,7 +66,7 @@ export function BankAccountChangeButton({ employeeId, account }: { employeeId: s
   const save = useCommand({
     // The number stays until the write settles: a refusal leaves it to correct, and a replay of a
     // lost answer sends the same number.
-    run: () => updateMyBankAccount(employeeId, { bank_code: bank!.bank_code, bank_name: bank!.bank_name, holder_name: holder, account_number: number.current }, account?.recorded_at ?? null),
+    run: () => updateMyBankAccount(employeeId, { bank_code: bank!.bank_code, bank_name: bank!.bank_name, holder_name: holder, account_number: number.current }, opened.at),
     forget: true,
     invalidates: ["/api/v1/me/profile"],
     onSuccess: () => { number.current = ""; setOpen(false); },
@@ -86,7 +90,7 @@ export function BankAccountChangeButton({ employeeId, account }: { employeeId: s
       submitDisabled={!ready}
       onOpen={() => { start(); setOpen(true); }}
       onClose={close}
-      onSubmit={() => { if (!save.isPending) save.mutate(undefined); }}
+      onSubmit={() => { if (!save.isPending) save.mutate(undefined, { onError: opened.refused }); }}
     >
       <BankPick label={t("account.selfEdit.bankName")} required value={bank} stored={account?.bank_code} onChange={(next) => { setBank(next); save.reset(); }} />
       <Field label={t("account.selfEdit.bankNumber")} required>{(p) => <TextInput {...p} inputMode="numeric" autoComplete="off" maxLength={24} value={typed} onChange={(e) => { number.current = e.target.value; setTyped(e.target.value); save.reset(); }} />}</Field>

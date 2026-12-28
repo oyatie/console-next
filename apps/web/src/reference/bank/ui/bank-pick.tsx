@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { focusOnce } from "../../../lib/react/focus-once";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { PathPicker, type PathOption } from "../../../ui/path-picker/path-picker";
 import { bankListQuery } from "../api";
-import { bankFor, findBanks, type Bank } from "../find";
+import { bankFor, findBanks, type Bank } from "../domain/find";
 
 const OTHER = "other";
 const EXTRA = "extra:";
@@ -35,13 +36,11 @@ export function BankPick({ label, required, value, onChange, extras = [], extra,
   const banks = data?.items ?? [];
   const [asked, setAsked] = useState(false);
   const [unknown, setUnknown] = useState(false);
-  const name = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (asked) name.current?.focus(); }, [asked]);
   const listed = value === null ? banks.length > 0 : banks.some((bank) => bank.code === value.bank_code);
 
   if (asked || (!isPending && !listed && extra == null)) {
     const write = (part: Partial<Bank>) => onChange({ bank_code: "", bank_name: "", ...value, ...part });
-    const names = { ref: name, maxLength: 40, value: value?.bank_name ?? "", onChange: (e: { target: { value: string } }) => write({ bank_name: e.target.value }) };
+    const names = { ref: asked ? focusOnce : undefined, maxLength: 40, value: value?.bank_name ?? "", onChange: (e: { target: { value: string } }) => write({ bank_name: e.target.value }) };
     const code = { className: "code", inputMode: "numeric" as const, maxLength: 3, value: value?.bank_code ?? "", onChange: (e: { target: { value: string } }) => write({ bank_code: e.target.value.trim() }) };
     const codeLabel = t("identifiers.bank.bankCode");
     return <>

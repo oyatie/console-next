@@ -5,7 +5,6 @@ import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import type { PayrollBankTransferExclusion, PayrollWageLedgerReport, PayrollWageLedgerRow } from "../api";
-import { bankListQuery } from "../../../reference/bank/api";
 import { BankTransferPreview, WageLedgerPreview } from "./run-exports-panels";
 import { wageLedgerPrintHtml } from "./run-ledger-print";
 
@@ -98,8 +97,9 @@ test("the printed wage ledger itemizes each pay and deduction item, each under i
 test("bank exclusions give each reason the server sends in words", () => {
   const reasons = ["OPEN_EXCEPTION", "BLOCKED_OR_UNCALCULATED", "MISSING_BANK_ACCOUNT_ATTESTATION", "NON_POSITIVE_NET_PAY", "MISSING_BANK_ACCOUNT", "UNCONFIRMED_BANK_ACCOUNT", "REPORTED_BANK_ACCOUNT", "NOT_IN_SUBMITTED_FILE"] as const;
   const excluded: PayrollBankTransferExclusion[] = reasons.map((reason, i) => ({ line_id: `x${i}`, employee_id: `e${i}`, employee_name: `Person ${i}`, reason, net_pay_won: null }));
-  const client = new QueryClient();
-  client.setQueryData(bankListQuery.queryKey, { list: { key: "bank" }, items: [{ code: "081", label: "Present Bank", other_codes: ["005"] }] } as never);
+  // The one read of this page: the list of banks.
+  const banks = { items: [{ code: "081", label: "Present Bank", other_codes: ["005"] }] };
+  const client = new QueryClient({ defaultOptions: { queries: { initialData: banks } } });
   const html = renderToStaticMarkup(<QueryClientProvider client={client}>
     <BankTransferPreview
       batch={{
@@ -129,5 +129,5 @@ test("bank exclusions give each reason the server sends in words", () => {
   // The code of a bank merged away names the one to ask for.
   expect(rowOf(html, "Park")).toContain(t("identifiers.bank.doubt.other", { code: "005", bank: "Present Bank", now: "081" }));
   // Whoever is doubtful stands first, whatever the file's order.
-  expect([...html.matchAll(/(Kim|Lee|Park) \(/g)].map(([, name]) => name)).toEqual(["Lee", "Park", "Kim"]);
+  expect([...text.matchAll(/(Kim|Lee|Park) \(/g)].map(([, name]) => name)).toEqual(["Lee", "Park", "Kim"]);
 });

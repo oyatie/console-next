@@ -4,7 +4,7 @@ import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button-base";
 import { SelectField } from "../../../ui/select/select-field";
 import { PENSION_REASONS } from "../domain/run-lifecycle";
-import { pensionReason } from "../pension-reason";
+import { pensionReason } from "../domain/pension-reason";
 
 /** The answer to a pension base of 0: why nothing is taken for the pension. */
 export function UninsuredAnswer({ count, last, onPick, blocked, onAnswer }: {

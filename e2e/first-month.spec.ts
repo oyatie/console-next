@@ -19,6 +19,8 @@ import { startOperations, tenantInSetup } from "./setup-flows";
 // it left. Every figure is worked out here by hand, and in every job somebody without the right is refused.
 test.describe.configure({ mode: "serial" });
 
+const slug = "firstmonth";
+
 type Api = ReturnType<typeof apiOf>;
 // The administrator, an account with no right at all, and Ara, an employee with nothing but the own pages.
 let admin: Page, outsider: Page, ara: Page;
@@ -34,7 +36,7 @@ test.afterAll(async () => { await Promise.all([admin, outsider, ara].map((page) 
 
 test("the customer's own staff list becomes departments and people, everybody gets the working week, and the company starts", { tag: ["@hr", "@first-run"] }, async ({ browser }) => {
   test.setTimeout(600_000);
-  ({ admin, exec: outsider } = await tenantInSetup(browser, "firstmonth", "First Month Co", false, "Main Site", "none"));
+  ({ admin, exec: outsider } = await tenantInSetup(browser, slug, "First Month Co", false, "Main Site", "none"));
   const stranger = bearerOf(outsider);
   [api, outsiderApi] = [apiOf(admin, bearerOf(admin)), apiOf(outsider, stranger)];
   const list = await workbook([titled("Staff", "Staff list", PEOPLE)]);
@@ -302,6 +304,6 @@ test("the customer leaves and everything it used is erased", { tag: "@org" }, as
     multipart: { kind: "BIZ_REG_CERT", file: { name: "certificate.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") } },
   });
   expect(document.status(), await document.text()).toBe(201);
-  await eraseCustomer(browser, request, "First Month Co", unique("firstmonth"));
+  await eraseCustomer(browser, request, "First Month Co", unique(slug));
   expect((await api("/employees?limit=1")).status()).toBe(401);
 });

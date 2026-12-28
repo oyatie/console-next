@@ -13,6 +13,8 @@ export function useOpenedAt<V>(shown: unknown, version: V) {
   const [opened, setOpened] = useState<{ text: string | undefined; version: V } | null>({ text, version });
   return {
     at: !opened || text === opened.text ? version : opened.version,
+    /** For a form that stays mounted while closed: it opens on what the screen reads now. */
+    reopen: () => setOpened({ text, version }),
     refused: (error: unknown) => void (readsAreStale(error) && setOpened(null)),
   };
 }
