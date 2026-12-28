@@ -6,7 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { browserTestOptimizeDeps } from "../../../lib/browser-test";
-import { INSURANCE_STATUS, INSURER, label } from "../../../lib/labels";
+import { INSURER, label } from "../../../lib/labels";
 import { INFO_LABEL } from "../present";
 
 let server: ViteDevServer;
@@ -151,12 +151,18 @@ afterAll(async () => {
   await server?.close();
 });
 
+/** Opens the sheet of that mode and waits for it. */
+const openSheet = async (query: string, name?: string) => {
+  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=${query}`);
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await dialog.waitFor();
+  return dialog;
+};
+
 test("workplace first entry saves openedOn without asking effective date or reason", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=first`);
   const openedLabel = t("workplace.field.openedOn");
   const title = t("uiRecordActions.of", { field: openedLabel, verb: t("composer.verb.enter") });
-  const dialog = page.getByRole("dialog", { name: title, exact: true });
-  await dialog.waitFor();
+  const dialog = await openSheet("first", title);
 
   expect(await dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) }).count()).toBe(1);
   expect(await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).count()).toBe(0);
@@ -192,11 +198,9 @@ test("workplace first entry saves openedOn without asking effective date or reas
 
 // During setup the day the workplace was saved stands in for an opening date nobody entered: it is entered from blank, not corrected.
 test("an opening date nobody entered is entered from blank, never offered as the recorded one", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=unentered`);
   const openedLabel = t("workplace.field.openedOn");
   const title = t("uiRecordActions.of", { field: openedLabel, verb: t("composer.verb.enter") });
-  const dialog = page.getByRole("dialog", { name: title, exact: true });
-  await dialog.waitFor();
+  const dialog = await openSheet("unentered", title);
   const openedBox = dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) });
   expect(await openedBox.inputValue()).toBe("");
   expect(await dialog.getByText(t("entityOps.info.openedHint", { date: "2026-01-01" })).count()).toBe(0);
@@ -212,11 +216,9 @@ test("an opening date nobody entered is entered from blank, never offered as the
 });
 
 test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=correct&setup=0`);
   const openedLabel = t("workplace.field.openedOn");
   const title = t("uiRecordActions.of", { field: openedLabel, verb: t("uiRecordVerbs.verb.correct") });
-  const dialog = page.getByRole("dialog", { name: title, exact: true });
-  await dialog.waitFor();
+  const dialog = await openSheet("correct&setup=0", title);
 
   await dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) }).fill("2020-03-02");
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
@@ -233,11 +235,9 @@ test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", asyn
 });
 
 test("revising another workplace field when openedOn is unchanged allows CONTACT_CHANGE", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=phone&setup=0`);
   const phoneLabel = INFO_LABEL.phone();
   const title = t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") });
-  const dialog = page.getByRole("dialog", { name: title, exact: true });
-  await dialog.waitFor();
+  const dialog = await openSheet("phone&setup=0", title);
 
   await dialog.getByRole("textbox", { name: new RegExp(`^${phoneLabel}`) }).fill("02-1234-5678");
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
@@ -253,9 +253,7 @@ test("revising another workplace field when openedOn is unchanged allows CONTACT
 });
 
 test("in setup a rename saves at once, as an entry correction of the record, with no date or reason asked", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=name`);
-  const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
+  const dialog = await openSheet("name");
   const nameLabel = INFO_LABEL.name();
   await dialog.getByRole("textbox", { name: new RegExp(`^${nameLabel}`) }).fill("Second Site");
   expect(await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).count()).toBe(0);
@@ -276,9 +274,7 @@ test("in setup a rename saves at once, as an entry correction of the record, wit
 });
 
 test("in setup a workplace the import drafted (no opening date, no address) is renamed on its own", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=draft`);
-  const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
+  const dialog = await openSheet("draft");
   const nameLabel = INFO_LABEL.name();
   await dialog.getByRole("textbox", { name: new RegExp(`^${nameLabel}`) }).fill("Second Site");
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
@@ -292,10 +288,8 @@ test("in setup a workplace the import drafted (no opening date, no address) is r
 });
 
 test("a change dated on a scheduled one builds on it and names the newest version read", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=scheduled&setup=0`);
   const phoneLabel = INFO_LABEL.phone();
-  const dialog = page.getByRole("dialog", { name: t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }), exact: true });
-  await dialog.waitFor();
+  const dialog = await openSheet("scheduled&setup=0", t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }));
   await dialog.getByRole("textbox", { name: new RegExp(`^${phoneLabel}`) }).fill("02-555-0178");
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
   await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.CONTACT_CHANGE"), { exact: true }).click();
@@ -310,9 +304,7 @@ test("a change dated on a scheduled one builds on it and names the newest versio
 
 // The server keeps what a row leaves out, and an insurer nobody touched (here one that ended) no longer holds the save back.
 test("a corrected insurance number sends that insurer's row alone", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=insurance&setup=0`);
-  const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
+  const dialog = await openSheet("insurance&setup=0");
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
   await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.INSURANCE_NUMBER"), { exact: true }).click();
@@ -325,13 +317,4 @@ test("a corrected insurance number sends that insurer's row alone", async () => 
     effective_from: "2026-04-01", reason_code: "INSURANCE_NUMBER", expected_version: 1,
     insurers: [{ insurer: "EI", status: "ESTABLISHED", mgmt_no: "12345678909", established_on: "2020-03-02" }],
   });
-});
-
-test("an insurance that ended starts again without the number and date of the one that ended", async () => {
-  await page.goto(`${server.resolvedUrls!.local[0]}workplace-edit-test?mode=insurance&setup=0`);
-  const dialog = page.getByRole("dialog");
-  await dialog.waitFor();
-  const row = dialog.getByRole("group", { name: label(INSURER, "IACI"), exact: true });
-  await row.getByText(label(INSURANCE_STATUS, "ESTABLISHED"), { exact: true }).click();
-  expect(await row.getByRole("textbox").evaluateAll((all) => all.map((x) => (x as HTMLInputElement).value))).toEqual(["", ""]);
 });

@@ -1,5 +1,5 @@
 // Planner for adding a workplace to a legal entity (design §3.4, challenge A-4, A-5, A-6, A-8). Pure.
-import type { CodeRef, CreateWorkplaceRequest, InsuranceShortcut, InsurerInput, Insurer, InsuranceStatus } from "@console/api/pending";
+import type { CodeRef, CreateWorkplaceRequest, InsuranceRelation, InsuranceShortcut, InsurerInput, Insurer, InsuranceStatus } from "@console/api/pending";
 import { FORMATS, phoneE164 } from "../../../lib/pure/formats";
 import { validEmail, type AddrDraft } from "./draft";
 import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
@@ -121,6 +121,12 @@ export const insurers = (d: Pick<WorkplaceDraft, "insurance" | "rows">): Insurer
         established_on: r.status === "ESTABLISHED" ? r.establishedOn : null,
         ...rowCode(r),
       }));
+
+/** What the edit starts from. An insurance that ended starts again from blank: its number and date belong to the one that ended. */
+export const recordedRows = (insurance: readonly InsuranceRelation[]): InsuranceRow[] =>
+  insurance.length === 0
+    ? emptyWorkplace().rows
+    : insurance.map((r) => (r.status === "ENDED" ? { insurer: r.insurer, status: null, mgmtNo: "", establishedOn: "" } : { insurer: r.insurer, status: r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
 
 /** An edit's row as the server takes it: what a row leaves out stays on record, so only what the form asks is named. */
 export const insurerChange = (r: InsuranceRow): InsurerInput => ({

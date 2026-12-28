@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { changedRows, emptyWorkplace, INSURANCE_CHOICES, insurerChange, insurers, planWorkplace, rowsFor, workplaceProblems, type InsuranceRow, type WorkplaceDraft } from "./workplace";
+import { changedRows, emptyWorkplace, INSURANCE_CHOICES, insurerChange, insurers, planWorkplace, recordedRows, rowsFor, workplaceProblems, type InsuranceRow, type WorkplaceDraft } from "./workplace";
 
 const base = (over: Partial<WorkplaceDraft> = {}): WorkplaceDraft => ({
   ...emptyWorkplace(),
@@ -163,4 +163,13 @@ test("changedRows: an edit names the insurers it changed, and an established one
   // Every choice of the edit names the status, so the server never keeps the old one beside a new number.
   expect(sent(number, "ALL_ESTABLISHED_NOW").every((r) => r.status === "ESTABLISHED")).toBe(true);
   expect(sent(before, "NONE_YET")).toEqual([{ insurer: "NPS", status: "NOT_ESTABLISHED" }]);
+});
+
+test("recordedRows: an insurance that ended starts again without the number and date of the one that ended", () => {
+  const row = (insurer: "NPS" | "EI", status: "ESTABLISHED" | "ENDED") => ({ insurer, status, version: 1, effective_from: "2026-01-01", before_first_record: false, mgmt_no: { value: "12345678901", display: "12345678901" }, established_on: "2020-03-02", unit_mode: "OWN" as const, main_workplace_id: null });
+  expect(recordedRows([row("NPS", "ESTABLISHED"), row("EI", "ENDED")])).toEqual([
+    { insurer: "NPS", status: "ESTABLISHED", mgmtNo: "12345678901", establishedOn: "2020-03-02" },
+    { insurer: "EI", status: null, mgmtNo: "", establishedOn: "" },
+  ]);
+  expect(recordedRows([])).toEqual(emptyWorkplace().rows);
 });

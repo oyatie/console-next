@@ -17,7 +17,7 @@ import { toAddr, toKr } from "../domain/record-values";
 import { InfoField, type InfoDraft, type InfoKey } from "./workplace-edit-fields";
 import { INFO_LABEL } from "../present";
 import { PathNote } from "../../../ui/record-actions/record-actions";
-import { changedRows, emptyWorkplace, insuranceProblems, insurerChange, type InsuranceRow, type WorkplaceDraft } from "../domain/workplace";
+import { changedRows, insuranceProblems, insurerChange, recordedRows, type WorkplaceDraft } from "../domain/workplace";
 import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
 
@@ -64,9 +64,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const asEntered = firstEntry || (props.setup && field !== "insurance");
   // Once recorded, the opening date is when the place opened: a different one is a correction, never a change.
   const openedFixed = Boolean(base?.opened_on && d.openedOn !== base.opened_on);
-  // An insurance that ended starts again from blank: its number and date belong to the one that ended.
-  const recorded = w.insurance.map((r): InsuranceRow => (r.status === "ENDED" ? { insurer: r.insurer, status: null, mgmtNo: "", establishedOn: "" } : { insurer: r.insurer, status: r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
-  const before = recorded.length ? recorded : emptyWorkplace().rows;
+  const before = recordedRows(w.insurance);
   const [ins, setIns] = useState<Pick<WorkplaceDraft, "insurance" | "rows">>({ insurance: "PER_INSURER", rows: before });
   const [from, setFrom] = useState("");
   const [reason, setReason] = useState<string | null>(null);
