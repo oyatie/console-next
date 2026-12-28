@@ -101,8 +101,8 @@ async fn a_corrected_transfer_stays_inside_the_right_it_was_recorded_with(pool: 
     assert!(status.is_success(), "{status}: {moved}");
     let mut event = moved["id"].as_str().unwrap().to_owned();
     for (unit, inside) in [
-        (&p.elsewhere[0], false),
         (&p.beside[0], false),
+        (&p.elsewhere[0], false),
         (&p.here[1], true),
     ] {
         let uri = format!("{events}/{event}/correct");
