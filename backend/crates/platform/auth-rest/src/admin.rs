@@ -27,7 +27,7 @@ use console_platform_authz::access::{
 };
 use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
-use console_platform_authz::authorize_capability;
+use console_platform_authz::authorize_account_management;
 use console_platform_authz::manages_account_tx;
 use console_platform_authz::resolve_branch_scope_in_org;
 use console_platform_request_context::manages_login;
@@ -164,8 +164,8 @@ pub(crate) async fn issue_admin_otp(
             .map_err(|err| RestError::internal(err.to_string()))?;
     // governance-01: a roleless account (no title, no branch) is issued for by whoever
     // manages accounts; it carries no access of its own.
-    let caller_manages_roleless = target_roles.is_empty()
-        && authorize_capability(&principal, Action::new(Feature::UserManage)).is_ok();
+    let caller_manages_roleless =
+        target_roles.is_empty() && authorize_account_management(&principal).is_ok();
     let target_branches =
         authorizable_target_branches(target_scope, caller_is_super_admin, caller_manages_roleless)?;
 
@@ -334,8 +334,8 @@ pub(crate) async fn admin_credential_reset(
             .map_err(|err| RestError::internal(err.to_string()))?;
     // governance-01: a roleless account (no title, no branch) is issued for by whoever
     // manages accounts; it carries no access of its own.
-    let caller_manages_roleless = target_roles.is_empty()
-        && authorize_capability(&principal, Action::new(Feature::UserManage)).is_ok();
+    let caller_manages_roleless =
+        target_roles.is_empty() && authorize_account_management(&principal).is_ok();
     let target_branches =
         authorizable_target_branches(target_scope, caller_is_super_admin, caller_manages_roleless)?;
 
