@@ -6,7 +6,9 @@ import { expect as element } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
+import { todayKst } from "../../../lib/pure/today";
 import { fillText } from "../present";
 
 const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -117,6 +119,24 @@ test("the save chord pressed on the board while a correction is open keeps the c
   await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toHaveCount(0);
   await element(reason).toHaveValue("Clock-out written on the paper sheet");
   await element(page.locator("body")).toHaveAttribute("data-prevented", "true");
+}, 60_000);
+
+test("an arrow pressed right after a typed day steps from that day, although the page has yet to follow", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&slow=400`, day);
+  await day.click();
+  await page.keyboard.type("2026-11-02");
+  const next = page.waitForRequest(request => request.url().includes("date=2026-11-03"));
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.nextDay"), exact: true }).click();
+  await next;
+  await element(day).toHaveValue(fmtDate("2026-11-03", { weekday: "short" }));
+}, 60_000);
+
+test("a day the calendar does not have is refused in words, and today stands there", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&date=2026-02-30`, day);
+  await element(page.getByText(t("uiDate.bad.day", { month: 2, day: 30 }))).toBeVisible();
+  await element(day).toHaveValue(fmtDate(todayKst(), { weekday: "short" }));
 }, 60_000);
 
 // Last in the file: its board stays on the page. Half of Choi's day is approved leave, and Han's hours are typed already.

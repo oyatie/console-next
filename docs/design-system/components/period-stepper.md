@@ -98,7 +98,7 @@ Dates are formatted via `fmtDate` and `fmtMonth` from `@console/i18n/format`.
 | `--control-border` | `border` |
 | `--fw-semibold` | `font-weight` |
 | `--radius` | `border-radius` |
-| `--space-1` | `gap` |
+| `--space-1` | `gap`, `padding` |
 | `--space-2` | `padding`, `width` |
 | `--space-6` | `min-width`, `width` |
 | `--space-half` | `height`, `min-height` |

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi } from "@tanstack/react-router";
+import { getRouteApi, useLocation } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import { ATTENDANCE_MARK } from "../../../lib/labels";
@@ -19,6 +19,8 @@ import { dayBoardQuery, treeQuery } from "../api";
 import { dateText, refusalText, type DayDockMode } from "../present";
 import type { AssignTarget } from "./assign-sheet";
 import { AttendanceTabNav } from "./attendance-head";
+import { isDate, parseTyped } from "../../../ui/date/days";
+import { typedProblem } from "../../../ui/date/date-text";
 import { DayConsoleBody } from "./day-console-body";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
@@ -33,13 +35,18 @@ const SubstitutionsSheet = lazy(() => chunk(import("./substitutions-sheet")).the
 const PunchImportSheet = lazy(() => chunk(import("./punch-import-sheet")).then((m) => ({ default: m.PunchImportSheet })));
 
 const route = getRouteApi("/app/attendance");
+const dayOf = (asked?: string) => asked && isDate(asked) ? asked : todayKst();
 
 export function DayConsoleView() {
   const punchImportEnabled = useReleaseToggle("attendance-punch-import");
   const grammarHintId = useId();
   const search = route.useSearch();
   const navigate = route.useNavigate();
-  const date = search.date ?? todayKst();
+  // A day the calendar does not have opens today, and says so.
+  const noDay = typedProblem(parseTyped(search.date ?? ""));
+  const date = dayOf(search.date);
+  // The day asked for, which the page follows a moment later: an arrow pressed in between steps from it.
+  const asked = dayOf(useLocation({ select: (l) => (l.search as { date?: string }).date }));
   const entityId = search.kind === "LEGAL_ENTITY" ? search.id : undefined;
   const mark = ATTENDANCE_MARK.values.find(value => value === search.mark);
   const board = useQuery(
@@ -78,6 +85,7 @@ export function DayConsoleView() {
 
   const drafts = Object.keys(store.drafts).length;
   const feedback = [
+    noDay,
     drafts > 0 && t("attendanceRecords.toolbar.unsaved", { count: drafts, refused: 0 }),
     note,
     store.problem && t(`attendanceRecords.drafts.${store.problem}`),
@@ -125,10 +133,10 @@ export function DayConsoleView() {
             <PeriodStepper
               unit="day"
               variant="boxed"
-              value={date}
+              value={asked}
               onChange={nextDate => go({ date: nextDate })}
-              // What cannot be read as a date changes nothing: the day shown stands there again.
-              field={<DateInput label={t("uiDate.calendar.label")} value={date} displayFormat="weekday" showErrors={false} onChange={next => next && go({ date: next })} />}
+              // What cannot be read as a date changes nothing: left, the field shows the day again.
+              field={<DateInput label={t("uiDate.calendar.label")} value={asked} displayFormat="weekday" showErrors={false} onChange={next => next && go({ date: next })} />}
             />
             <ScopePicker
               compact

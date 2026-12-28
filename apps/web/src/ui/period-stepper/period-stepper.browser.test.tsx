@@ -58,6 +58,27 @@ test("a day further off is typed, or picked in the calendar, and what is no date
     await field.blur();
     await expectElement(field).toHaveValue(fmtDate(day, { weekday: "short" }));
   }
+  // What is no date stays there, marked and chosen whole, with the reason under it: the next keys replace it.
+  const before = await period.boundingBox();
+  await field.click();
+  await page.keyboard.type("21st");
+  await page.keyboard.press("Enter");
+  await expectElement(field).toHaveValue("21st");
+  await expectElement(field).toHaveAttribute("aria-invalid", "true");
+  await expectElement(period.getByRole("alert")).toHaveText(t("uiDate.bad.format"));
+  await expectElement(period.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  expect(await period.boundingBox()).toEqual(before);
+  await page.keyboard.type("2026-12-20");
+  await expectElement(field).toHaveValue("2026-12-20");
+  await expectElement(period.getByRole("alert")).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await field.fill("21st");
+  await page.keyboard.press("Enter");
+  await field.blur();
+  await expectElement(field).toHaveValue(fmtDate("2026-12-20", { weekday: "short" }));
+  await field.click();
+  await page.keyboard.type("2026-12-21");
+  await field.blur();
   await field.fill("21st");
   await field.blur();
   await expectElement(field).toHaveValue(fmtDate("2026-12-21", { weekday: "short" }));

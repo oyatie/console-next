@@ -7,7 +7,7 @@ import { AttendanceHead, AttendanceTabNav } from "./attendance-head";
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, search, ...props }: { children: ReactNode; search: { tab: string } | ((previous: object) => { tab: string }) }) => <span {...props} data-href={`?tab=${(typeof search === "function" ? search({}) : search).tab}`}>{children}</span>,
+  Link: ({ children, search, ...props }: { children: ReactNode; search: (previous: object) => { tab: string; date?: string } }) => <span data-date={search({ date: "2026-10-05" }).date} {...props} data-href={`?tab=${search({}).tab}`}>{children}</span>,
 }));
 beforeAll(() => loadCatalog("ko"));
 
@@ -39,4 +39,10 @@ test("AttendanceTabNav renders standalone route tabs without a page heading", ()
   expect(html).toContain("<nav");
   expect(html).not.toContain("<h1");
   expect(html).toContain(`aria-current="page" data-href="?tab=month">${t("attendance.tab.month")}<`);
+});
+
+test("the tab named today opens today, whatever day the address holds", () => {
+  const html = renderToStaticMarkup(<AttendanceTabNav tab="month" />);
+  const kept = [...html.matchAll(/<span data-date="2026-10-05"[^>]*data-href="\?tab=(\w+)"/g)].map((link) => link[1]);
+  expect(kept).toEqual(tabs.filter((tab) => tab !== "day"));
 });
