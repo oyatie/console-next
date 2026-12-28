@@ -140,10 +140,12 @@ const WORKPLACES_SQL: &str = "SELECT w.id, w.legal_entity_id, w.default_branch_i
      (PARTITION BY w.legal_entity_id ORDER BY w.sort_order NULLS LAST, w.created_at, w.id) - 1)::int AS position, (SELECT x.name FROM workplace_revisions x \
      WHERE x.org_id = w.org_id AND x.workplace_id = w.id ORDER BY x.effective_from DESC, x.version DESC LIMIT 1) AS name \
      FROM workplaces w WHERE w.voided_at IS NULL";
+/// A site unit is read with the workplace it last stood for, so the departments of a closed one are still found.
 const UNITS_SQL: &str = "SELECT h.org_unit_id, h.attributes->>'name' AS name, h.attributes->>'parent_id' AS parent, \
      h.attributes->>'kind' AS kind, COALESCE(h.attributes->>'status', '') = 'dissolved' AS dissolved, p.workplace_id, o.position FROM (SELECT DISTINCT ON (org_unit_id) org_unit_id, attributes \
      FROM org_unit_revisions ORDER BY org_unit_id, version DESC) h \
-     LEFT JOIN org_unit_placements p ON p.org_unit_id = h.org_unit_id AND p.represents_workplace AND p.valid_to IS NULL \
+     LEFT JOIN LATERAL (SELECT s.workplace_id FROM org_unit_placements s WHERE s.org_unit_id = h.org_unit_id AND s.represents_workplace \
+       ORDER BY s.valid_to IS NULL DESC, s.valid_from DESC LIMIT 1) p ON true \
      LEFT JOIN org_unit_positions o ON o.org_unit_id = h.org_unit_id \
      WHERE h.attributes->>'kind' IN ('site', 'department', 'team')";
 const ROSTER_SQL: &str = "SELECT e.id, e.employee_number, e.name, a.legal_entity_id, a.workplace_id, e.org_unit_id, m.crew_id \
