@@ -205,7 +205,14 @@ async fn a_week_split_by_a_move_shows_the_hours_of_the_other_department_as_one_s
         org = w.org, admin = w.admin, mover = w.people[0], team = w.team, dept = w.dept,
     )).await;
     let monday = TUE - time::Duration::days(1);
-    let cells = [monday, TUE, WED, back].map(|d| cell(&w, 0, d, "9-20"));
+    // Monday is a public holiday, where clock times have no planned break to leave out.
+    let hours = [
+        (monday, "8h+2"),
+        (TUE, "9-20"),
+        (WED, "9-20"),
+        (back, "9-20"),
+    ];
+    let cells = hours.map(|(d, value)| cell(&w, 0, d, value));
     w.store
         .save_entries(&w.hr(), &key(), save(cells.to_vec()))
         .await
