@@ -27,8 +27,11 @@ export { Focusable as TableControl } from "react-aria-components";
 
 const NONE = new Set<string>();
 
-/** `width` is a React Aria column size: "1fr" (default), "2fr", a percentage, or px for codes and dates. */
-export type LongColumn<R> = CardColumn & { id: string; header: ReactNode; cell: (r: R) => ReactNode; type?: ColumnType; focusMode?: CellProps["focusMode"]; allowsSorting?: boolean; width?: ColumnProps["width"]; minWidth?: ColumnProps["minWidth"] };
+/**
+ * `width` is a React Aria column size: "1fr" (default), "2fr", a percentage, or px for codes and dates. `filter` is the
+ * control at the end of a text header that narrows the list by this column; the header keeps its own name.
+ */
+export type LongColumn<R> = CardColumn & { id: string; header: ReactNode; cell: (r: R) => ReactNode; type?: ColumnType; focusMode?: CellProps["focusMode"]; allowsSorting?: boolean; filter?: ReactNode; width?: ColumnProps["width"]; minWidth?: ColumnProps["minWidth"] };
 
 /**
  * A long server list (3,000+ rows): React Aria Table + Virtualizer + TableLayout, so only visible rows are in the
@@ -274,8 +277,8 @@ export function LongTable<R>(p: {
         >
           <TableHeader className={css.head} columns={cols}>
             {(c) => (
-              <Column id={c.id} data-type={c.type} isRowHeader={c.rowHeader} allowsSorting={Boolean(p.onSortChange && c.allowsSorting)} width={c.width ?? widths[cols.findIndex(col => col.id === c.id)] ?? "1fr"} minWidth={c.minWidth ?? (c.type ? 0 : undefined)} className={`${css.th} ${cardLayout ? (c.id === SELECT ? css.selectHead : cards.visuallyHidden) : ""}`}>
-                {({ sortDirection }) => c.id === SELECT ? <Checkbox slot="selection" ref={observeHeadCheck} className={css.check} aria-label={toggleLabel}>{({ isSelected, isIndeterminate }) => <><Box selected={isSelected} indeterminate={isIndeterminate} />{cardLayout && toggleLabel}</>}</Checkbox> : <><div className={css.thLabel} title={typeof c.header === "string" ? c.header : undefined}>{c.header}</div>{sortDirection === "ascending" ? <ArrowUp size={14} aria-hidden /> : sortDirection === "descending" ? <ArrowDown size={14} aria-hidden /> : null}</>}
+              <Column id={c.id} data-type={c.type} isRowHeader={c.rowHeader} allowsSorting={Boolean(p.onSortChange && c.allowsSorting)} width={c.width ?? widths[cols.findIndex(col => col.id === c.id)] ?? "1fr"} minWidth={c.minWidth ?? (c.type ? 0 : undefined)} className={`${css.th} ${cardLayout ? (c.id === SELECT ? css.selectHead : cards.visuallyHidden) : ""}`} render={c.filter && typeof c.header === "string" ? props => <div {...props} aria-label={c.header as string} /> : undefined}>
+                {({ sortDirection }) => c.id === SELECT ? <Checkbox slot="selection" ref={observeHeadCheck} className={css.check} aria-label={toggleLabel}>{({ isSelected, isIndeterminate }) => <><Box selected={isSelected} indeterminate={isIndeterminate} />{cardLayout && toggleLabel}</>}</Checkbox> : <><div className={css.thLabel} title={typeof c.header === "string" ? c.header : undefined}>{c.header}</div>{sortDirection === "ascending" ? <ArrowUp size={14} aria-hidden /> : sortDirection === "descending" ? <ArrowDown size={14} aria-hidden /> : null}{!cardLayout && c.filter ? <div className={css.thFilter}>{c.filter}</div> : null}</>}
               </Column>
             )}
           </TableHeader>

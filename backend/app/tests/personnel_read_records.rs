@@ -135,18 +135,23 @@ async fn each_personnel_read_leaves_one_access_record(pool: PgPool) {
     assert_eq!(written[0].0, "employee.export_refused");
     assert!(export_logs(&pool, org).await.is_empty());
 
-    let uri = "/api/v1/employee-records/family?export_purpose=INTERNAL_REVIEW";
+    let language = json!({ "fields": { "language": "en", "test": "Sample Test" } });
+    let (s, entry) = c
+        .call("POST", &format!("{root}/records/language"), Some(language))
+        .await;
+    assert_eq!(s, StatusCode::CREATED, "{entry}");
+    let uri = "/api/v1/employee-records/language?export_purpose=INTERNAL_REVIEW";
     let (status, body, written) = read(&c, &pool, uri).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["items"][0]["entry"]["id"], entry.as_str());
+    assert_eq!(body["items"][0]["entry"]["id"], entry["id"]);
     assert_eq!(written.len(), 1, "{written:?}");
     let (action, _, details) = &written[0];
     assert_eq!(action, "employee.export");
     assert_eq!(details["subject_ids"], json!([id]));
-    assert_eq!(details["section"], "FAMILY");
+    assert_eq!(details["section"], "LANGUAGE");
     assert_eq!(details["export_purpose"], "INTERNAL_REVIEW");
     assert_eq!(details["row_count"], 1);
-    assert!(!details.to_string().contains("Sample Spouse"));
+    assert!(!details.to_string().contains("Sample Test"));
     assert_eq!(
         export_logs(&pool, org).await,
         [("employee_records".to_owned(), "INTERNAL_REVIEW".to_owned())]

@@ -1,13 +1,17 @@
-//! `GET /employees/export.csv`: the list's filtered rows as the standard CSV
+//! `GET /employees/export.csv`: the list's filtered rows as the standard CSV, headed and
+//! worded as the import form, so the file reads in Excel and loads again
 //! (UTF-8 BOM for Excel, formula neutralisation), with its download purpose
 //! logged before the first byte (INF-02, GOV-PEO-1; Notice 2023-6 §8②), then
 //! streamed with no row cap (PEOPLE-B).
 
+use std::sync::LazyLock;
+
+use console_hr_domain::import::form::{form_option_word, korean_heading};
 use console_kernel_core::BranchScope;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::{with_audits, with_org_snapshot};
 use futures::channel::{mpsc, oneshot};
-use futures::{SinkExt, StreamExt, TryStreamExt};
+use futures::{StreamExt, TryStreamExt};
 use http::StatusCode;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,10 +22,15 @@ use crate::authz::{HrReach, Tier, hr_reach_in};
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::directory::read_as_of;
+use crate::directory::read_export_columns::ExportColumns;
+use crate::directory::read_export_record::{filter_words, is_file_name};
 use crate::directory::read_export_register::ExportLayout;
+use crate::directory::read_export_turns::{hand_over, own_turn};
 use crate::directory::read_filters::{
     EmployeeListFilters, EmployeeListQuery, counted_employees, push_filtered_from,
 };
+use crate::directory::read_sort::RosterPaging;
+use crate::file_passkey::FilePasskey;
 use crate::{HrError, HrService};
 
 pub const EMPLOYEE_EXPORT_FILE_NAME: &str = "employees-standard.csv";
@@ -38,31 +47,50 @@ pub const EXPORT_PURPOSES: &[&str] = &[
     "OTHER",
 ];
 
-pub(crate) const CSV_HEADER: &str = "company,name,employee_number,org_unit,worksite_name,job,position,hire_date,exit_date,status,leave_remaining\r\n";
-const CSV_COLUMNS: [&str; 11] = [
-    "company",
+/// The import field of each column, which is also its name in the SELECT.
+const CSV_COLUMNS: [&str; 12] = [
     "name",
     "employee_number",
+    "company",
+    "workplace",
     "org_unit",
-    "worksite_name",
     "job",
     "position",
+    "employment_type",
     "hire_date",
-    "exit_date",
     "employment_status",
+    "exit_date",
     "leave_remaining",
 ];
-pub(crate) const EXPORT_SELECT: &str = "SELECT e.company, e.name, e.employee_number, e.org_unit, \
-    e.worksite_name, e.job, e.position, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS employment_status, \
-    e.leave_remaining::TEXT AS leave_remaining";
+pub(crate) static CSV_HEADER: LazyLock<String> = LazyLock::new(|| {
+    let headings = CSV_COLUMNS.map(|column| korean_heading(column).unwrap_or(column));
+    format!("{}\r\n", headings.join(","))
+});
+pub(crate) const EXPORT_SELECT: &str = concat!(
+    "SELECT ",
+    crate::export_name_sql!(company, "entity_today()"),
+    " AS company, e.name, e.employee_number, e.org_unit, ",
+    crate::export_name_sql!(workplace, "entity_today()"),
+    " AS workplace, p.employment_type, e.job, e.position, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, to_char(e.exit_on, 'YYYY-MM-DD') AS exit_date, entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS employment_status, \
+    e.leave_remaining::TEXT AS leave_remaining"
+);
 /// Rows are sent in chunks of about this many bytes.
 const CHUNK_BYTES: usize = 64 * 1024;
 
-#[derive(Debug, Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct ExportPurposeQuery {
     pub export_purpose: Option<String>,
     /// `standard` (default) or `register` (worker register columns).
     pub layout: Option<String>,
+    /// The standard layout's columns by key, in this order; without them, the import form's.
+    pub columns: Option<String>,
+    /// The file the client makes of the chosen columns, for the download's record.
+    pub file_name: Option<String>,
+    /// People ticked off an otherwise whole selection, as `ids`.
+    pub exclude_ids: Option<String>,
+    /// For the columns only an editor reads.
+    #[serde(skip)]
+    pub passkey: FilePasskey,
 }
 
 /// The CSV body, in order; an `Err` ends the download early.
@@ -180,7 +208,14 @@ pub(crate) fn push_csv_row(csv: &mut String, row: &sqlx::postgres::PgRow) -> Res
         if index > 0 {
             csv.push(',');
         }
-        csv.push_str(&csv_field(&optional_row_text(row, column)?));
+        let value = optional_row_text(row, column)?;
+        let word = match *column {
+            "employment_status" | "employment_type" => {
+                form_option_word(column, &value).unwrap_or_default()
+            }
+            _ => &value,
+        };
+        csv.push_str(&csv_field(word));
     }
     csv.push_str("\r\n");
     Ok(())
@@ -201,10 +236,26 @@ impl HrService {
         // export level carries its view, so that reach is readable too).
         hr_reach_in(&principal, Feature::EmployeeDirectoryRead, Tier::Branch)?;
         let reach = hr_reach_in(&principal, Feature::ExcelDownload, Tier::Branch)?;
-        let mut filters =
-            EmployeeListFilters::from_query(&query, &principal.branch_scope)?.with_reach(reach);
+        let mut filters = EmployeeListFilters::from_query(&query, &principal.branch_scope)?
+            .with_reach(reach)
+            .without(purpose.exclude_ids.as_deref())?;
         let layout = ExportLayout::parse(purpose.layout.as_deref())?;
         read_as_of::validate_export_as_of(layout, filters.as_of)?;
+        let mut columns = ExportColumns::parse(purpose.columns.as_deref(), &principal)?;
+        if layout == ExportLayout::Register && columns.is_some() {
+            return Err(HrError::validation(
+                "columns are chosen for the standard layout only",
+            ));
+        }
+        let chosen = columns.as_ref().map(|c| c.keys().join(","));
+        let personal = layout == ExportLayout::Register
+            || columns.as_ref().is_some_and(ExportColumns::personal);
+        let file_name = match purpose.file_name.filter(|_| chosen.is_some()) {
+            Some(name) if is_file_name(&name) => name,
+            Some(_) => return Err(HrError::validation("file_name must be a plain file name")),
+            None => layout.file_name().to_owned(),
+        };
+        let sort = RosterPaging::from_query(query.sort.as_deref(), None, None)?;
         // The register carries date of birth and the personal phone, which a
         // read-only reader never sees (`redact_for_reader`): its rows are the
         // people the reader both exports and edits.
@@ -213,10 +264,12 @@ impl HrService {
             filters = filters.within_edit(edit);
         }
         let org = principal.org_id;
+        let passkey = purpose.passkey;
         let given = purpose.export_purpose.as_deref();
         let view = json!({ "view": "employee_directory" });
         let purpose = admitted_purpose(&self.pool, &principal, given, view).await?;
 
+        let turn = own_turn()?;
         let (sender, mut receiver) = mpsc::channel(4);
         let logged = filters.clone();
         let snapshot_principal = principal.clone();
@@ -224,6 +277,7 @@ impl HrService {
         let (ready, admitted) = oneshot::channel();
         let pool = self.pool.clone();
         tokio::spawn(async move {
+            let _turn = turn;
             let mut failed = sender.clone();
             let streamed = with_org_snapshot::<_, _, HrError>(&pool, org, move |snapshot| {
                 Box::pin(async move {
@@ -239,12 +293,21 @@ impl HrService {
                     if selected_subjects.send(subjects).is_err() || admitted.await.is_err() {
                         return Ok(());
                     }
-                    stream_rows(snapshot, &filters, layout, sender).await
+                    if let Some(columns) = &mut columns {
+                        columns.load(snapshot, &snapshot_principal).await?;
+                    }
+                    let table = Table {
+                        layout,
+                        columns,
+                        sort,
+                    };
+                    stream_rows(snapshot, &filters, &table, sender).await
                 })
             })
             .await;
             if let Err(error) = streamed {
-                let _ = failed.send(Err(error)).await;
+                // Not awaited: this sender's own first piece always fits, also when nobody reads.
+                let _ = failed.try_send(Err(error));
             }
         });
         let subjects = match selection.await {
@@ -259,16 +322,27 @@ impl HrService {
         };
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                let file = chosen.as_deref().unwrap_or("register");
+                if personal {
+                    passkey.verify(tx, &principal, &["employees/export", file, purpose]).await?;
+                }
                 let rows = subjects.len();
                 let scope = scope_key(&logged.reach);
                 let log_id = log_export(
-                    tx, &principal, "employee_directory", &scope, layout.file_name(), rows, purpose,
+                    tx, &principal, "employee_directory", &scope, &file_name, rows, purpose,
                 )
                 .await?;
                 let me = actor_employee_id(tx, &principal).await?;
-                let mut details = json!({ "export_purpose": purpose, "row_count": rows, "export_log_id": log_id });
+                let mut details = json!({ "export_purpose": purpose, "row_count": rows, "export_log_id": log_id, "file_name": file_name });
+                details["filter"] = filter_words(tx, &principal, &query, logged.excluded.len()).await?;
+                if personal {
+                    details["passkey_verified"] = json!(true);
+                }
                 if let Some(as_of) = logged.as_of {
                     details["as_of"] = json!(as_of.to_string());
+                }
+                if let Some(chosen) = chosen {
+                    details["columns"] = json!(chosen.split(',').collect::<Vec<_>>());
                 }
                 let event = access_event(&principal, DirectoryAccess::Download, &subjects, me, details)?;
                 Ok(((), vec![event]))
@@ -280,27 +354,51 @@ impl HrService {
     }
 }
 
+/// What the file's rows are written as, and in which order.
+struct Table {
+    layout: ExportLayout,
+    columns: Option<ExportColumns>,
+    sort: RosterPaging,
+}
+
 /// Sends the BOM and header, then the rows in [`CHUNK_BYTES`] chunks. Stops
 /// quietly when the client has gone (the receiver was dropped).
 async fn stream_rows(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     filters: &EmployeeListFilters,
-    layout: ExportLayout,
+    table: &Table,
     mut sender: mpsc::Sender<Result<String, HrError>>,
 ) -> Result<(), HrError> {
-    let mut chunk = format!("\u{feff}{}", layout.header());
     let mut query = sqlx::QueryBuilder::new("");
-    read_as_of::push_export_select(&mut query, layout, filters.as_of)?;
+    let mut chunk = match &table.columns {
+        Some(columns) => {
+            columns.push_select(&mut query, filters.as_of);
+            format!("\u{feff}{}\r\n", columns.keys().join(","))
+        }
+        None => {
+            read_as_of::push_export_select(&mut query, table.layout, filters.as_of)?;
+            format!("\u{feff}{}", table.layout.header())
+        }
+    };
     push_filtered_from(&mut query, filters);
-    query.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC");
+    match &table.sort {
+        RosterPaging::Keyset { sort, .. } => {
+            sort.push_order_of(&mut query, filters.as_of.is_some())
+        }
+        RosterPaging::Offset(_) => {
+            query.push(" ORDER BY e.company ASC, e.name ASC, e.source_sheet ASC, e.source_row ASC");
+        }
+    }
     let mut rows = query.build().fetch(tx.as_mut());
     while let Some(row) = rows.try_next().await? {
-        layout.push_row(&mut chunk, &row)?;
-        if chunk.len() >= CHUNK_BYTES && sender.send(Ok(std::mem::take(&mut chunk))).await.is_err()
+        match &table.columns {
+            Some(columns) => columns.push_row(&mut chunk, &row)?,
+            None => table.layout.push_row(&mut chunk, &row)?,
+        }
+        if chunk.len() >= CHUNK_BYTES && !hand_over(&mut sender, std::mem::take(&mut chunk)).await?
         {
             return Ok(());
         }
     }
-    let _ = sender.send(Ok(chunk)).await;
-    Ok(())
+    hand_over(&mut sender, chunk).await.map(drop)
 }

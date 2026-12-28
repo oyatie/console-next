@@ -221,7 +221,7 @@ async fn as_of_directory_and_export_reflect_rehire_periods_gap_and_transfer(owne
             },
             ExportPurposeQuery {
                 export_purpose: Some("AUDIT_RESPONSE".to_owned()),
-                layout: None,
+                ..Default::default()
             },
         )
         .await

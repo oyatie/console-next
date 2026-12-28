@@ -52,8 +52,8 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   // Idle moments read ahead with no scroll: soon more than the first page is drawn behind the scrollbar.
   await expect.poll(() => table.evaluate(el => el.scrollHeight > 150 * 28), { timeout: 30_000 }).toBe(true);
   // The strip is the filter, each status with the server's total; the pressed one equals the list's count.
-  await expect(rosterStat(admin, ko["people.stat.activeViewing"]).button).toHaveAttribute("aria-pressed", "true");
-  await expectStat(admin, ko["people.stat.activeViewing"], fmt(total));
+  await expect(rosterStat(admin, ko["roster.view.current"]).button).toHaveAttribute("aria-pressed", "true");
+  await expectStat(admin, ko["roster.view.current"], fmt(total));
   await expectAccessible(admin, "roster: 3,000 people");
 
   // Select-all takes the whole filter, more than one request of any bulk command takes (500): each command sends it

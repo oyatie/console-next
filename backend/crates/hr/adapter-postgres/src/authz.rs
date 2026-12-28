@@ -22,6 +22,7 @@ pub use person::{
     authorize_hr_person_in, authorize_hr_place, authorize_hr_place_any, hr_may_person,
     hr_may_person_in, hr_reach, hr_reach_any, hr_reach_in,
 };
+pub(crate) use reach::push_subtree;
 pub use reach::{
     HrReach, HrScope, holds_scoped, out_of_scope, people_in_reach, person_in_reach, place_in_reach,
     push_reach, push_reach_at_unit, push_subject_in_reach, scope_tenant_wide_only,

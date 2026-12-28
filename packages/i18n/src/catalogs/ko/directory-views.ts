@@ -8,5 +8,6 @@ export const koDirectoryViews: Record<keyof typeof enDirectoryViews, string> = {
   "directoryViews.required": "보기 이름을 입력하십시오.",
   "directoryViews.empty": "저장한 보기가 없습니다.",
   "directoryViews.hint": "현재 범위·상태·확인 항목·정렬을 저장합니다. 검색어는 저장하지 않습니다.",
+  "directoryViews.noHired": "입사일 조건은 저장하지 않습니다.",
   "directoryViews.saved": "보기를 저장했습니다.",
 };
