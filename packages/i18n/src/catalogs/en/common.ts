@@ -139,6 +139,7 @@ export const enCommon = {
   "common.failed.code.employment_ended": "This person's last working day is over, so no code is issued.",
   "common.failed.code.passkey_required": "Confirm with a passkey to continue.",
   "common.failed.code.passkey_step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
+  "common.failed.code.former_login_limited": "After leaving, you can open only your own payslips and certificates.",
   "common.failed.code.step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
   "common.failed.code.step_up_required": "Confirm with your passkey again to continue.",
   "common.failed.code.approval_return_not_allowed": "This approval route does not allow requesting changes. Approve or reject the document instead.",

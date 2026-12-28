@@ -188,6 +188,7 @@ export const enOrgBulk = {
   "orgBulk.edit.before.MIXED": "Differs by insurer",
   "orgBulk.edit.before.EMPTY": "No record",
   "orgBulk.edit.after.same": "Unchanged · partly established already",
+  "orgBulk.edit.after.planned": "Unchanged · a change is scheduled",
   "orgBulk.edit.after.sameNone": "Unchanged · already in that state",
   "orgBulk.edit.after.to": "{status} · {date}",
   "orgBulk.edit.after.pending": "Shown once chosen",

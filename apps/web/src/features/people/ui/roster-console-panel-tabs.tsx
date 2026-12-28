@@ -5,6 +5,7 @@ import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate, fmtKrw } from "@console/i18n/format";
 import { focusSoon } from "../../../lib/react/announce";
+import { closedLogin } from "../../../reference/person/present";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -142,7 +143,7 @@ export function RosterPanelTabBody({
             {
               key: "acct",
               label: t("people.account.title"),
-              value: linked ? <div className="row" id={box} tabIndex={-1}>{linked.sign_in_id || linked.display_name}{!linked.is_active && <Chip>{t("accounts.inactive")}</Chip>}</div> : account ? t("people.panel.account.unlinked") : "—",
+              value: linked ? <div className="row" id={box} tabIndex={-1}>{linked.sign_in_id || linked.display_name}{!linked.is_active && <Chip>{closedLogin(linked)}</Chip>}</div> : account ? t("people.panel.account.unlinked") : "—",
             },
           ]}
         />

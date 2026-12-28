@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::{PgPool, Rig, Uuid};
+use super::{Method, OTP_REDEEM_PATH, PgPool, Rig, StatusCode, Uuid, json};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn first_contact_writers_leave_a_decryptable_contact(owner: PgPool) {
@@ -81,4 +81,78 @@ async fn recovery_identifier_accepts_current_and_unexpired_aliases_only(owner: P
                 .unwrap();
         assert_eq!(actual, expected);
     }
+}
+
+/// A wrong address would otherwise show only on the day the phone is gone.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_saved_address_gets_one_mail_and_only_the_holders(owner: PgPool) {
+    let rig = Rig::new(owner).await;
+    let (_, tokens) = rig
+        .call(
+            Method::POST,
+            OTP_REDEEM_PATH,
+            None,
+            Some(json!({ "otp": rig.ops_otp })),
+        )
+        .await;
+    let token = tokens["access_token"].as_str().unwrap();
+    let save = async |value: &str| {
+        rig.call(
+            Method::PUT,
+            "/api/v1/auth/recovery/contact",
+            Some(token),
+            Some(json!({ "channel": "EMAIL", "value": value, "consent_accepted": true })),
+        )
+        .await
+        .0
+    };
+    let mailed = || -> Vec<String> {
+        let mails = rig.mailer.2.lock().unwrap();
+        mails.iter().map(|mail| mail.to.clone()).collect()
+    };
+    let holder = async |is: bool| {
+        sqlx::query("UPDATE users SET is_tenant_ops = $2 WHERE id = $1")
+            .bind(rig.ops.as_uuid())
+            .bind(is)
+            .execute(&rig.owner)
+            .await
+            .unwrap();
+    };
+
+    // A company is never without a holder.
+    sqlx::query("INSERT INTO users (display_name, roles, org_id, is_active, is_tenant_ops) VALUES ('Second Holder', '{}', $1, true, true)")
+        .bind(rig.org.as_uuid())
+        .execute(&rig.owner)
+        .await
+        .unwrap();
+    holder(false).await;
+    assert_eq!(save("stranger@example.com").await, StatusCode::FORBIDDEN);
+    assert!(mailed().is_empty(), "nobody else sends mail from here");
+    holder(true).await;
+
+    rig.mailer
+        .1
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(
+        save("Ops@Example.com").await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    rig.mailer
+        .1
+        .store(false, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(save("Ops@Example.com").await, StatusCode::OK);
+    assert_eq!(mailed(), ["ops@example.com"]);
+    let text = rig.mailer.2.lock().unwrap()[0].text.clone();
+    assert!(!text.contains(&rig.slug) && !text.contains("Recovery Tenant"));
+
+    // This minute and the next, so the clock cannot open a fresh window in between.
+    sqlx::query("INSERT INTO auth_rate_limit (client_key, endpoint, window_start, attempts) \
+         SELECT 'user:' || $1, 'recovery_contact', date_trunc('minute', now()) + n * interval '1 minute', 3 FROM generate_series(0, 1) n \
+         ON CONFLICT (client_key, endpoint, window_start) DO UPDATE SET attempts = 3")
+        .bind(rig.ops.to_string())
+        .execute(&rig.owner)
+        .await
+        .unwrap();
+    assert_eq!(save("ops@example.com").await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(mailed().len(), 1);
 }

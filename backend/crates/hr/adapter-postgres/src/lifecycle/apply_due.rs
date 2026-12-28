@@ -33,6 +33,7 @@ impl HrService {
     /// valid, APPLY_FAILED with the refusal (`employee.lifecycle.apply_failed`).
     /// A server fault leaves it SCHEDULED for the next run. Idempotent and safe
     /// to run from several processes at once (rows are claimed with SKIP LOCKED).
+    /// Then closes the logins of people whose last working day is over.
     /// Returns how many events left SCHEDULED.
     pub async fn apply_due(&self, today: Date) -> Result<usize, String> {
         let pool = &self.pool;
@@ -173,6 +174,8 @@ impl HrService {
                     }
                 }
             }
+            self.close_leaver_logins(org, applied_on).await;
+            self.end_former_logins(org).await;
         }
         Ok(settled)
     }

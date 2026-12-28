@@ -29,11 +29,11 @@ responses:
   '404':
     $ref: '#/components/responses/NotFound'
   '409':
-    description: account_link.refuse.employee_taken
+    description: account_link.refuse.employee_taken or account_link.refuse.employee_left
     content:
       application/json:
         schema:
-          $ref: '#/components/schemas/SelfBindingError'
+          $ref: '#/components/schemas/SelfBindingConflict'
   '422':
     $ref: '#/components/responses/ValidationError'
   '503':

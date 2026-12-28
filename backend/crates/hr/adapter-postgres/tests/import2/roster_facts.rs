@@ -219,37 +219,4 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             &json!("Prefers nights")
         )
     );
-
-    // The importer's own record: its facts are held, as a correction of one's own record is refused.
-    sqlx::query(
-        "UPDATE users SET employee_id = (SELECT id FROM employees WHERE org_id = $1 AND employee_number = 'F-1') \
-         WHERE org_id = $1 AND id = $2",
-    )
-    .bind(i.org())
-    .bind(i.f.principal.user_id.as_uuid())
-    .execute(&i.owner)
-    .await
-    .unwrap();
-    let own: &[&str] = &[
-        "F-1|Van Nguyen|2024-03-04|Vietnam|E-9|2019-03-02|2025-01-01|FISCAL_YEAR|ROTATION|Forklift operator|Welder||2023-12-31|Own@Example.com||",
-    ];
-    let (run3, plan) = run(&i, own).await;
-    let row = serde_json::to_value(&plan.rows[0]).unwrap();
-    assert!(row["facts"].as_array().is_none_or(Vec::is_empty), "{row}");
-    assert_eq!(
-        row["facts_unread"],
-        json!(["leave_base_date", "personal_email"]),
-        "{row}"
-    );
-    i.apply(run3, &plan.dry_run_digest).await.unwrap();
-    let own_after = facts(&i, "F-1").await;
-    assert_eq!(
-        (&own_after["leave_base_date"], &own_after["personal_email"]),
-        (&json!("2024-03-04"), &json!("Van@example.com"))
-    );
-    assert_eq!(
-        staged(&i).await,
-        0,
-        "a held value is dropped, never written"
-    );
 }

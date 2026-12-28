@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
-use console_platform_authz::Principal;
+use console_platform_authz::{Feature, Principal};
 use http::StatusCode;
 use serde::Serialize;
 use sqlx::{Postgres, Transaction};
@@ -25,6 +25,7 @@ use crate::corrections::{
     refusal,
 };
 use crate::digest::json_sha256_hex;
+use crate::own_record::{own_record_forbidden, own_records_refused};
 use crate::pay_right::{is_pay_field, pay_closed, pay_right_required, sensitive_among};
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
@@ -158,7 +159,8 @@ async fn plan_row<'a>(
 }
 
 /// Plans every input in order. A client error is the row's refusal; a server
-/// fault aborts the whole plan.
+/// fault aborts the whole plan. The actor's own record is refused like any other
+/// row, so the selection is written without it.
 pub(super) async fn plan<'a>(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -181,6 +183,9 @@ pub(super) async fn plan<'a>(
             )
         })
         .collect();
+    let ids: Vec<Uuid> = inputs.rows.iter().map(|input| input.employee_id).collect();
+    let manage = Feature::EmployeeDirectoryManage;
+    let own = own_records_refused(tx, principal.org_id, principal.user_id, &ids, manage).await?;
     let mut numbers = BTreeSet::new();
     let org = *principal.org_id.as_uuid();
     let setup = in_setup(tx, org).await?;
@@ -206,7 +211,12 @@ pub(super) async fn plan<'a>(
         let person = input.employee_id;
         let company = sensitive.get(&person).copied();
         let facts = (setup, closed.contains(&person), company);
-        match plan_row(tx, org, input, holders, facts, &mut numbers).await? {
+        let planned_row = if own.contains(&person) {
+            Err(vec![row_refusal(None, own_record_forbidden())?])
+        } else {
+            plan_row(tx, org, input, holders, facts, &mut numbers).await?
+        };
+        match planned_row {
             Ok((head, writes)) => {
                 row.name = Some(head.name.clone());
                 row.employee_number = head.employee_number.clone();

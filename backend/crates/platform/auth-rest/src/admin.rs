@@ -329,6 +329,7 @@ pub(crate) async fn admin_credential_reset(
         user_id: issue.user_id,
         otp: issue.token.as_str().to_owned(),
         expires_at: issue.expires_at,
+        asks_birth_date: issue.asks_birth_date,
         delivered_to_recovery_contact: false,
         masked_contact: None,
     }))

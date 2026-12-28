@@ -101,4 +101,11 @@ async fn accounts_are_named_by_what_they_lack(owner: PgPool) {
     assert_eq!(later.digest, preview.digest);
     same_grant(&owner, granted, nobody).await;
     assert_ne!(store.preview(&a).await.unwrap().digest, preview.digest);
+
+    // Somebody hired again signs in with nothing yet: the login of the time before opens only their own papers.
+    assert_eq!(preview.facts.people_not_signed_in, Some(0));
+    sqlx::query("UPDATE users SET is_active = false, former_until = now() + interval '30 days' WHERE id = $1")
+        .bind(cook.user.as_uuid()).execute(&owner).await.unwrap();
+    let again = store.preview(&a).await.unwrap();
+    assert_eq!(again.facts.people_not_signed_in, Some(1));
 }

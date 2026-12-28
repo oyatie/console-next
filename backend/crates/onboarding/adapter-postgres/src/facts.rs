@@ -109,7 +109,7 @@ const SCALARS: &str = concat!(
        EXISTS (SELECT 1 FROM tenant_phase_events WHERE kind = 'ORG_STEP_SKIPPED') AS org_step_skipped, \
        (SELECT count(*) FROM employees WHERE entity_employed_on(entity_today(), hire_on, exit_on, employment_status) AND merged_into_employee_id IS NULL) AS employees, \
        (SELECT count(*) FROM employees e WHERE entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AND e.merged_into_employee_id IS NULL \
-          AND NOT EXISTS (SELECT 1 FROM users u JOIN auth_webauthn_credentials c ON c.user_id = u.id WHERE u.employee_id = e.id)) AS not_signed_in, \
+          AND NOT EXISTS (SELECT 1 FROM users u JOIN auth_webauthn_credentials c ON c.user_id = u.id WHERE u.employee_id = e.id AND u.is_active)) AS not_signed_in, \
        (SELECT count(*) FROM employees WHERE employment_status = 'PRE_HIRE' AND merged_into_employee_id IS NULL) AS starting_later, \
        EXISTS (SELECT 1 FROM tenant_phase_events WHERE kind = 'EMPLOYEES_STEP_DEFERRED') AS employees_deferred, \
        (SELECT count(*) FROM access_roles WHERE status <> 'RETIRED') AS tenant_roles, \

@@ -65,7 +65,10 @@ properties:
     - period_unlock
     - grant_notice
     - account_security
+    - ops_handover
+    - former_job_roles
     - account_binding_review
+    - lost_phone
     - login_code_failed
     - payroll_sole_holder_review
     - bank_account_sole_holder_review

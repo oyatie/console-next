@@ -63,7 +63,7 @@ export function ResetSignIn({ u, onIssued, onRecorded }: { u: User; onIssued: (r
   return (
     <>
       <Button onClick={() => setOpen(true)}>{t("accounts.reset")}</Button>
-      <ConfirmOnAccount open={open} title={t("accounts.reset")} consequence={t("accounts.reset.consequence", { name })} commit={t("accounts.reset.commit")} command={reset} onClose={() => setOpen(false)} />
+      <ConfirmOnAccount open={open} title={t("accounts.reset")} consequence={t(u.is_tenant_ops ? "accounts.reset.peerConsequence" : "accounts.reset.consequence", { name })} commit={t("accounts.reset.commit")} command={reset} onClose={() => setOpen(false)} />
     </>
   );
 }

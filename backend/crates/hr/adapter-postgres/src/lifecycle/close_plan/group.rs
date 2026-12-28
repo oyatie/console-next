@@ -21,7 +21,6 @@ use super::rows::NewLine;
 use super::types::{PersonLine, plan_refused};
 use super::validate::{Holdings, Tx, target_of};
 use crate::HrError;
-use crate::authz::{APPOINTMENT_KEYS, authorize_hr_place_any};
 use crate::exits::group_transfer_case::sending_branch;
 use crate::lifecycle::group_transfer::{
     GroupTransferFacts, normalize_group_transfer, record_group_transfer_act,
@@ -44,13 +43,6 @@ pub(super) async fn record_group_transfers(
     today: Date,
     lines: &mut [NewLine],
 ) -> Result<Vec<AuditEvent>, HrError> {
-    // The receiving places inside the planner's personnel order grant, as for
-    // a single group transfer (403 `out_of_scope`, the whole plan refused,
-    // nothing written).
-    for line in lines.iter().filter(|l| l.action == "GROUP_TRANSFER") {
-        let place = (None, line.target_workplace_id, line.target_unit_id);
-        authorize_hr_place_any(tx, &who.principal, &APPOINTMENT_KEYS, place).await?;
-    }
     let (mut events, mut refusals) = (Vec::new(), Vec::new());
     for line in lines.iter_mut().filter(|l| l.action == "GROUP_TRANSFER") {
         let employee = line.employee_id.unwrap_or_default();

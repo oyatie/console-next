@@ -5,7 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { CheckAvailability, CheckHistory } from "../apps/web/src/features/entity/api";
 import { atPhoneWidth, expectAccessible } from "./a11y";
 import { apiAs } from "./chaos";
-import { go, kstDate, option, shownDate } from "./flows";
+import { go, kstDate, option, shownDate, reloadAndWait } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { registerEntity, REGISTRATION_FIXTURES } from "./setup-flows";
 import { fillDate } from "./sheet";
@@ -73,7 +73,7 @@ test("a solo administrator checks NTS explicitly and a scheduled closed answer r
     expect(checked.recorded_status_mismatch).toBe(true);
     expect(checked.inbox_item_id).toBeTruthy();
     expect((await read<LegalEntity>(`/api/v1/legal-entities/${id}`)).registrations[0]!.current?.status).toBe("CONTINUING");
-    await page.reload();
+    await reloadAndWait(page);
     await expect(card(page).getByText(t("enum.verification.T2"), { exact: true })).toBeVisible();
     await expect(card(page)).toContainText(t("nts.mismatch"));
     await expect(card(page)).toContainText(shownDate("2026-10-01"));

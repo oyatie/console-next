@@ -7,25 +7,43 @@ const cancelled = (e: unknown) => {
 };
 
 /**
- * Passkeys need the WebAuthn JSON helpers (desktop Chrome 129+, Firefox 119+). Checked before any ceremony, so
+ * Passkeys need the WebAuthn JSON helpers (Chrome 129+, Firefox 119+, Safari 18.4+). Checked before any ceremony, so
  * an older or stripped-down browser gets "passkey_unavailable" (an update message) instead of a TypeError that
  * reads as a network fault. Capability check, never UA sniffing.
  * refuses where DSK-W1's JSON shim would run instead; restore the shim here when Safari / iOS
  * below 18.4 is supported again (OD-BR-1).
  */
-const requirePasskeys = () => {
+export const passkeysSupported = () => {
   const pkc = globalThis.PublicKeyCredential;
-  if (!pkc || !navigator.credentials || typeof pkc.parseRequestOptionsFromJSON !== "function" || typeof pkc.parseCreationOptionsFromJSON !== "function" || typeof pkc.prototype.toJSON !== "function")
-    throw new Error("passkey_unavailable");
+  return Boolean(pkc && navigator.credentials) && typeof pkc.parseRequestOptionsFromJSON === "function" && typeof pkc.parseCreationOptionsFromJSON === "function" && typeof pkc.prototype.toJSON === "function";
+};
+const requirePasskeys = () => {
+  if (!passkeysSupported()) throw new Error("passkey_unavailable");
 };
 
 /** How long a tab waits for another tab's refresh (OD-BR-2: one same-origin request; the value is an estimate). */
 const REFRESH_LOCK_WAIT_MS = 10_000;
 
+const OWED_SIGN_OUT = "console.signOut.owed";
+/** For a browser that keeps nothing: the debt then lasts as long as the page. */
+let owedHere = false;
+
 /** Browser platform: same-origin API, cookie refresh transport, native WebAuthn JSON APIs. */
 export const webPlatform: Platform = {
   baseUrl: "",
   refresh: { kind: "cookie" },
+  owedSignOut: {
+    get() {
+      try { return owedHere || localStorage.getItem(OWED_SIGN_OUT) !== null; } catch { return owedHere; }
+    },
+    set(owed) {
+      owedHere = false;
+      try {
+        if (owed) localStorage.setItem(OWED_SIGN_OUT, "1");
+        else localStorage.removeItem(OWED_SIGN_OUT);
+      } catch { owedHere = owed; }
+    },
+  },
   passkeys: {
     async get(options, how = {}) {
       requirePasskeys();

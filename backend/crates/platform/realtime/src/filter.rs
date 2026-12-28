@@ -4,8 +4,8 @@
 //! Each type is decided by the door its REST read uses today, with every
 //! attribute taken from the `resource_changes` row (no DB read):
 //! * the legal entity/organization surfaces read with the `org_change_read` capability
-//!   (`entity-rest` `Need::Read`, onboarding), accounts and roles with their
-//!   manage capability (identity-rest);
+//!   (`entity-rest` `Need::Read`, onboarding), roles with their manage capability
+//!   (identity-rest), logins with managing them anywhere, as the list of logins;
 //! * the people surfaces read through the HR doors
 //!   (`hr-adapter-postgres` `authz.rs`): a row branch is checked with
 //!   `authorize`; a row without one needs org-wide authority, so a
@@ -19,7 +19,8 @@ use std::collections::BTreeMap;
 
 use console_kernel_core::BranchId;
 use console_platform_authz::{
-    Action, Feature, Principal, authorize, authorize_capability, authorize_org_wide,
+    Action, Feature, Principal, authorize, authorize_account_management, authorize_capability,
+    authorize_org_wide,
 };
 use time::OffsetDateTime;
 
@@ -43,6 +44,8 @@ enum Door {
     Capability(Feature),
     /// A people record: the row's branch, or org-wide authority without one.
     Scoped(Feature),
+    /// Logins: whoever manages them in at least one place.
+    Accounts,
 }
 
 /// Unknown type → `None` → never delivered (fail closed).
@@ -62,7 +65,7 @@ fn door(resource_type: &str) -> Option<Door> {
         "change_request" | "import_run" => Door::Scoped(Feature::EmployeeDirectoryManage),
         // Locks carry no branch: org-wide close authority only.
         "period_lock" => Door::Scoped(Feature::PeriodLockManage),
-        "user" => Door::Capability(Feature::UserManage),
+        "user" => Door::Accounts,
         "role" => Door::Capability(Feature::RoleManage),
         _ => return None,
     })
@@ -110,6 +113,7 @@ pub(crate) fn may_read(principal: &Principal, row: &ChangeRow) -> bool {
             }
             None => authorize_org_wide(principal, Action::new(feature)).is_ok(),
         },
+        Some(Door::Accounts) => authorize_account_management(principal).is_ok(),
         None => false,
     }
 }
@@ -233,6 +237,24 @@ mod tests {
             &principal,
             &row(1, "inbox", Some("private-record"), None)
         ));
+    }
+
+    /// regression: the list of logins stood still for whoever reads people in more places than they manage logins in.
+    #[test]
+    fn a_change_of_a_login_reaches_who_manages_logins_in_one_of_several_places() {
+        let (here, there) = (BranchId::new(), BranchId::new());
+        let both = BranchScope::Branches(BTreeSet::from([here, there]));
+        let grant =
+            |feature, scope| EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, scope);
+        let reads = grant(Feature::EmployeeDirectoryRead, both.clone());
+        let manages = grant(Feature::UserManage, BranchScope::single(here));
+        let change = row(1, "user", Some("login"), None);
+        for (grants, told) in [(vec![reads.clone(), manages], true), (vec![reads], false)] {
+            let principal =
+                Principal::new(UserId::new(), OrgId::one(), BTreeSet::new(), both.clone())
+                    .with_effective_feature_grants(grants);
+            assert_eq!(may_read(&principal, &change), told);
+        }
     }
 
     #[test]

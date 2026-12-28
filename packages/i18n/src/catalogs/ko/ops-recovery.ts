@@ -27,6 +27,7 @@ export const koOpsRecovery: Record<keyof typeof enOpsRecovery, string> = {
   "opsRecovery.openFor": "운영 계정(ops) 복구 요청 · {name}",
   "opsRecovery.approve": "복구 요청 승인",
   "opsRecovery.issue": "복구 코드 발급",
+  "opsRecovery.issueAgain": "새 복구 코드 발급",
   "opsRecovery.cancel": "복구 요청 취소",
   "opsRecovery.waiting": "두 번째 공급사 운영자의 승인을 기다립니다.",
   "opsRecovery.otherOperator": "다른 운영자가 승인합니다.",
@@ -67,5 +68,5 @@ export const koOpsRecovery: Record<keyof typeof enOpsRecovery, string> = {
   "opsRecovery.inactive": "먼저 고객 계정을 활성화하십시오.",
   "opsRecovery.codeTitle": "운영 계정(ops) 복구 코드",
   "opsRecovery.codeFor": "{org} · {name} · {at}까지",
-  "opsRecovery.codeLost": "코드를 잃거나 유효 기간이 지나면 운영 계정 복구를 다시 요청하십시오. 두 운영자의 확인과 대기 기간을 다시 거칩니다.",
+  "opsRecovery.codeLost": "코드를 잃거나 유효 기간이 지나면 같은 화면에서 새 코드를 발급하십시오. 새 코드를 발급하면 이전 코드는 쓸 수 없습니다.",
 };

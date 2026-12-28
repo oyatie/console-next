@@ -43,28 +43,23 @@ when {
 "#,
 };
 
-/// The facts of one decision: the record's own ids, whether a grant covering the holder's scope
-/// carries the permission, and the reach it is decided within. Tenant ops reach the whole tenant;
+/// The facts of one decision: the record's own ids, whether a grant carries the permission, and the
+/// reach it is decided within. Tenant ops reach the whole tenant;
 /// the legacy role holders keep their reader's `reach` (`None` = the whole tenant); anyone else
 /// reaches only the nodes their own manage grants name, so a reading grant in another domain never
 /// widens it, and a grant naming no legal entity or workplace manages nothing.
 #[must_use]
 pub fn decision_facts(principal: &Principal, reach: Option<&[Uuid]>, resource: &[Uuid]) -> Facts {
-    let held = crate::decide::has_covering_feature_grant(
-        principal,
-        Feature::LegalEntityManage,
-        PermissionLevel::Allow,
-        None,
-    );
+    let feature = Feature::LegalEntityManage;
+    // A grant counts wherever it was given: the reach below keeps it there, so reading more of the
+    // company never takes it away.
+    let held = principal.effective_feature_grants.iter().any(|grant| {
+        grant.feature == feature && grant.permission.satisfies(PermissionLevel::Allow)
+    });
     let legacy =
         principal.roles.contains(&Role::SuperAdmin) || principal.roles.contains(&Role::Executive);
-    let own = (!principal.is_tenant_ops && !legacy).then(|| {
-        granted_scope(
-            principal
-                .scopes_for(Feature::LegalEntityManage)
-                .map(|g| (g.kind, g.id)),
-        )
-    });
+    let own = (!principal.is_tenant_ops && !legacy)
+        .then(|| granted_scope(principal.scopes_for(feature).map(|g| (g.kind, g.id))));
     let granted = match &own {
         Some(own) => own.as_deref(),
         None if principal.is_tenant_ops => None,
@@ -188,6 +183,19 @@ mod tests {
         assert!(!decide_for(holder, None, &[b]));
         // The line with no scoped node of its own manages nothing, whatever the reach.
         assert!(!decide_for(member(manage(), &[]), None, &[a]));
+        // Reading the whole company beside it does not take A away either.
+        let here = BranchScope::single(console_kernel_core::BranchId::new());
+        let grant =
+            |feature, scope| EffectiveFeatureGrant::new(feature, PermissionLevel::Allow, scope);
+        let reads_all = member(
+            vec![
+                grant(Feature::LegalEntityManage, here),
+                grant(Feature::OrgChangeRead, BranchScope::All),
+            ],
+            &[(NodeKind::LegalEntity, a)],
+        );
+        assert!(decide_for(reads_all.clone(), None, &[a]));
+        assert!(!decide_for(reads_all, None, &[b]));
         // A department node is not a legal entity or workplace reach.
         assert!(!decide_for(
             member(manage(), &[(NodeKind::Department, a)]),

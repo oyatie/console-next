@@ -21,7 +21,7 @@ pub async fn company_candidates(
     _org: Uuid,
 ) -> Result<Vec<CompanyCandidate>, PgEntityError> {
     let point = ReadPoint::new(crate::today_kst(tx).await?, ReadOptions::default());
-    let entities = crate::read::entity_records_at(tx, None, None, true, point).await?;
+    let entities = crate::read::entity_records_at(tx, None, None, &true.into(), point).await?;
     let mut out = Vec::new();
     for e in entities {
         if e.closed_on.is_some() || e.needs_confirmation || !e.identity_problems.is_empty() {
@@ -92,7 +92,7 @@ pub async fn company_candidates(
 /// A database fault.
 pub async fn sole_entity_workplaces(tx: &mut Tx<'_>) -> Result<Option<Vec<Uuid>>, PgEntityError> {
     let point = ReadPoint::new(crate::today_kst(tx).await?, ReadOptions::default());
-    let entities = crate::read::entity_records_at(tx, None, None, true, point).await?;
+    let entities = crate::read::entity_records_at(tx, None, None, &true.into(), point).await?;
     let [e] = entities.as_slice() else {
         return Ok(None);
     };
@@ -125,7 +125,7 @@ pub struct EntityOnFile {
 /// A database fault.
 pub async fn entities_on_file(tx: &mut Tx<'_>) -> Result<Vec<EntityOnFile>, PgEntityError> {
     let point = ReadPoint::new(crate::today_kst(tx).await?, ReadOptions::default());
-    let entities = crate::read::entity_records_at(tx, None, None, true, point).await?;
+    let entities = crate::read::entity_records_at(tx, None, None, &true.into(), point).await?;
     Ok((entities.iter())
         .filter_map(|e| {
             let name = e.current.as_ref()?.name.clone();

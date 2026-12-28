@@ -77,7 +77,7 @@ export function DeptDetails({ node, onDone, appoint = false, setup = false }: { 
         {!appoint && <Field label={t("orgUnit.fact.code")} required={null} hint={t("orgUnit.code.hint")} error={bad ? t("orgUnit.code.invalid") : undefined}>
           {(p) => <TextInput {...p} maxLength={30} value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onDone()} />}
         </Field>}
-        {headAppointmentsEnabled && <HeadAppointmentsPanel targetKind="ORG_UNIT" targetId={opened.id} memberUnitId={opened.id} />}
+        {headAppointmentsEnabled && <HeadAppointmentsPanel targetKind="ORG_UNIT" targetId={opened.id} memberUnitId={opened.id} canManage={opened.can_manage} />}
       </div>
     </Composer>
   );

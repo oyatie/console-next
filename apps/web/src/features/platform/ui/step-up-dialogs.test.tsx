@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
@@ -177,31 +177,34 @@ test("OperatorConsolePanel uses secondary revoke trigger and TenantConsolePanel 
   expect(opHtml).toContain(t("tenants.operators.revoke"));
   expect(opHtml).not.toContain("btn--danger");
 
-  const tenantHtml = render(
+  const panel = (health: ComponentProps<typeof TenantConsolePanel>["health"]) => render(
     <TenantConsolePanel
       org={{ ...org, audit_rows_late_days: 5, audit_rows_days_left: 2 }}
-      health={{
-        id: org.id,
-        slug: org.slug,
-        name: org.name,
-        status: "ACTIVE",
-        group_id: null,
-        group_slug: null,
-        group_name: null,
-        user_count: 10,
-        active_user_count: 10,
-        active_work_orders: 1,
-        open_work_orders: 1,
-        zero_legacy_release_cycles: 2,
-        route_adoption: [],
-        last_activity_at: "2026-10-25T00:00:00Z",
-      }}
+      health={health}
       onIssued={noop}
       onRecorded={noop}
       onRemoved={noop}
       onOpenSupport={noop}
     />,
   );
+  const tenantHtml = panel({
+    id: org.id,
+    slug: org.slug,
+    name: org.name,
+    status: "ACTIVE",
+    group_id: null,
+    group_slug: null,
+    group_name: null,
+    user_count: 10,
+    active_user_count: 10,
+    active_work_orders: 1,
+    open_work_orders: 1,
+    zero_legacy_release_cycles: 2,
+    route_adoption: [],
+    last_activity_at: "2026-10-25T00:00:00Z",
+  });
+  const rows = (html: string) => html.split("</dt>").length;
+  expect(rows(panel(undefined))).toBe(rows(tenantHtml));
   expect(tenantHtml).toContain(t("tenants.section.code"));
   expect(tenantHtml).toContain(t("tenants.auditRows.waits", { days: 5, left: 2 }));
   expect(tenantHtml).toContain(t("opsRecovery.title"));

@@ -8,8 +8,8 @@ import { effectOf, type Effect } from "../domain/exits";
 type Case = components["schemas"]["EmployeeExitCase"];
 type Key = components["schemas"]["ExitCaseNextAction"]["key"];
 
-/** Reads an exit step may change: the case and lists, the employee's status and history, unit headcounts. */
-export const EXIT_INVALIDATES: readonly PathPrefix[] = ["/api/v1/hr/exit-cases", "/api/v1/employees", "/api/v1/org-units", "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employment-assignments"];
+/** Reads an exit step may change: the case and lists, the employee's status and history, unit headcounts, the login and its roles. */
+export const EXIT_INVALIDATES: readonly PathPrefix[] = ["/api/v1/hr/exit-cases", "/api/v1/employees", "/api/v1/org-units", "/api/v1/org-structure", "/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/employment-assignments", "/api/v1/users", "/api/v1/access"];
 
 /**
  * After a lost response: `lost` waits for the user to look the record up; `elsewhere` found someone else's

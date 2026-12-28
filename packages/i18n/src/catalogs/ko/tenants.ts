@@ -35,6 +35,7 @@ export const koTenants: Record<keyof typeof enTenants, string> = {
   // The panel
   "tenants.panel.created": "개설",
   "tenants.panel.updated": "최근 변경",
+  "tenants.panel.handoverDue": "운영 계정 보유자 퇴직",
   "tenants.panel.active": "활성 {active, plural, other {#명}}",
   "tenants.panel.users": "활성 {active, plural, other {#명}} / 전체 {total, plural, other {#명}}",
   "tenants.section.code": "첫 관리자 코드",

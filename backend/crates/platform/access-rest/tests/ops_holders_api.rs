@@ -20,6 +20,18 @@ async fn ops_holders_enforce_two_holder_cap_zero_grants_and_self_only_release(po
     assert_eq!(st, StatusCode::OK, "{initial}");
     assert_eq!(initial["max_holders"], 2);
     assert_eq!(initial["holders"].as_array().unwrap().len(), 1);
+    // Whom the only holder can name: a passkey and no roles, as the command asks.
+    let named = |read: &serde_json::Value| -> Vec<String> {
+        read["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["account_id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let hr = w.hr.as_uuid().to_string();
+    assert!(named(&initial).contains(&hr));
+    assert!(!named(&initial).contains(&w.hr2.as_uuid().to_string()));
 
     let hr_step = w.hr_key.step_up(&w.owner).await;
     let (st, denied) = w
@@ -56,6 +68,8 @@ async fn ops_holders_enforce_two_holder_cap_zero_grants_and_self_only_release(po
         .grant(json!([grant_op(w.hr, role, "TENANT", None, true)]))
         .await;
     let grant_id = granted[0]["id"].as_str().unwrap();
+    let (_, read) = w.call(Method::GET, "/api/v1/access/ops", w.ops, None).await;
+    assert!(!named(&read).contains(&hr), "roles come off first");
     let step = w.ops_key.step_up(&w.owner).await;
     let (st, has_grants) = w
         .call(

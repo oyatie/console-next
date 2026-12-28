@@ -7,7 +7,7 @@ use console_platform_authz::cedar_pbac::visible::load_facts;
 use console_platform_authz::{Feature, Principal};
 use console_settings_domain::{SettingKey, SettingValue};
 use sqlx::{PgPool, Postgres, Transaction};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 pub(super) async fn arm(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -33,6 +33,20 @@ pub(super) async fn notice(
 ) -> Result<u64, ProvisioningError> {
     Ok(sqlx::query("INSERT INTO notifications(org_id,recipient_user_id,category,body,link) SELECT org_id,id,'tenant.ops_recovery',$2,jsonb_build_object('type','screen','screen','account') FROM person_accounts_current WHERE org_id=$1 AND is_active")
         .bind(org.as_uuid()).bind(crate::catalog::ops_recovery_notice(action)).execute(tx.as_mut()).await?.rows_affected())
+}
+/// Whether an issued recovery has served its purpose: a day has gone by since its first code, a passkey was enrolled with
+/// one (every issue removes them), or a newer request took its place.
+pub(super) async fn recovery_over_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    row: &OpsRecoveryRequest,
+    now: OffsetDateTime,
+) -> Result<bool, ProvisioningError> {
+    let used: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM auth_webauthn_credentials WHERE user_id=$2) OR EXISTS(SELECT 1 FROM ops_recovery_requests WHERE org_id=$1 AND opened_at>$3)")
+        .bind(org.as_uuid()).bind(row.target_user_id).bind(row.opened_at).fetch_one(tx.as_mut()).await?;
+    Ok(row
+        .issued_at
+        .is_some_and(|first| used || now >= first + Duration::days(1)))
 }
 pub(super) fn write_error(e: sqlx::Error) -> ProvisioningError {
     let constraint = e.as_database_error().and_then(|e| e.constraint());
@@ -172,12 +186,21 @@ impl PlatformProvisioner {
             r.proofing_method = None;
             r.evidence_ref = None;
         }
-        let ops_has_passkey:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u JOIN auth_webauthn_credentials c ON c.user_id=u.id WHERE u.org_id=$1 AND u.is_tenant_ops)").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;
+        // A code was given to one person: their passkey says whether it still has to be replaced, not another holder's.
+        let coded = request
+            .as_ref()
+            .filter(|r| r.cancelled_at.is_none() && r.issued_at.is_some())
+            .map(|r| r.target_user_id);
+        let ops_has_passkey:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u JOIN auth_webauthn_credentials c ON c.user_id=u.id WHERE u.org_id=$1 AND CASE WHEN $2::uuid IS NULL THEN u.is_tenant_ops ELSE u.id=$2 END)").bind(org.as_uuid()).bind(coded).fetch_one(tx.as_mut()).await?;
         let holder = recovery_holder_tx(&mut tx, org).await?;
         let recovery_available = holder.as_ref().is_some_and(|h| h.registered);
+        let over = match &request {
+            Some(r) => recovery_over_tx(&mut tx, org, r, now).await?,
+            None => false,
+        };
         let running = request
             .as_ref()
-            .filter(|r| r.cancelled_at.is_none() && r.issued_at.is_none());
+            .filter(|r| r.cancelled_at.is_none() && !over);
         // Only our operators confirm for this person. A running request keeps the one it was opened for.
         let holder_name = if !vendor {
             None

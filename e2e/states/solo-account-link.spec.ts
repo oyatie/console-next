@@ -90,7 +90,7 @@ for (const locale of ["ko", "en"] as const) {
     const withdrawing = code === "account_link.refuse.withdraw_ineligible";
     if (withdrawing) fixture.setReceipt({ attestation_id: id(7000), employee_id: moveDetail.employee.id, can_withdraw: true });
     await mockRoute(page, "post", command, withdrawing ? { status: 201, json: { attestation_id: id(7000) } }
-      : { status, json: { error: { code, message: "" } } });
+      : status === 409 ? { status, json: { error: { code, message: "" } } } : { status, json: { error: { code, message: "" } } });
     if (withdrawing) await mockRoute(page, "post", "/api/v1/users/me/employee-link/withdraw", { status, json: { error: { code, message: "" } } });
     await openRecord(page);
     if (!withdrawing) {

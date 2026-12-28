@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { setTimeout as delay } from "node:timers/promises";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { passkeyLogin } from "./flows";
 import { openTenant } from "./helpers/tenant";
@@ -22,6 +22,55 @@ test("a refreshed signed-in session needs no passkey assertion", tags, async ({ 
 
 test("passkey sign-in reports a missing sign-in screen or session", tags, async ({ page }) => {
   await expect(passkeyLogin(page)).rejects.toThrow("Expected the passkey sign-in button or signed-in shell");
+});
+
+test("a link opened while signed out leads to its page after signing in", tags, async ({ browser }) => {
+  const page = await openTenant(browser, "passkeylink", "Kept link");
+  await signOut(page);
+  // A visit sooner than this would cut off the sign-out that is still on its way.
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/account/privacy");
+  await expect(page).toHaveURL(/\/login\?/);
+  await page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true }).click();
+  await expectSignedIn(page);
+  await expect(page).toHaveURL(/\/account\/privacy$/);
+});
+
+const signInButton = (page: Page) => page.getByRole("button", { name: bootKo["auth.login.passkey"], exact: true });
+
+test("signing out holds when the window closes on the press", tags, async ({ browser }) => {
+  const page = await openTenant(browser, "signoutclose", "Closed window");
+  const context = page.context();
+  await signOut(page);
+  await page.close();
+  const next = await context.newPage();
+  await next.goto("/account");
+  await expect(signInButton(next)).toBeVisible();
+  await expect(next).toHaveURL(/\/login\?/);
+});
+
+test("a sign-out pressed without a connection keeps this browser out until the server has ended the session", tags, async ({ browser, request }) => {
+  const page = await openTenant(browser, "signoutcut", "Cut line");
+  const context = page.context();
+  const cookies = (await context.cookies()).map(({ name, value }) => `${name}=${value}`).join("; ");
+  const origin = new URL(page.url()).origin;
+  await context.route("**/api/**", route => route.abort());
+  await signOut(page);
+  const owed = page.getByRole("status").filter({ hasText: bootKo["auth.login.signOut.failed"] });
+  await expect(owed).toBeVisible();
+  await page.goto("/account");
+  await expect(page).toHaveURL(/\/login\?/);
+  await expect(owed).toBeVisible();
+
+  await context.unroute("**/api/**");
+  await owed.getByRole("button", { name: bootKo["auth.login.signOut.retry"], exact: true }).click();
+  await expect(owed).toHaveCount(0);
+  await expect(signInButton(page)).toBeVisible();
+  // The old cookie itself, sent as the browser would.
+  const renewal = await request.post(`${origin}/api/v1/auth/token/refresh`, {
+    headers: { cookie: cookies, "x-auth-transport": "cookie", origin, "sec-fetch-site": "same-origin" }, data: {},
+  });
+  expect((await renewal.json()).error.code).toBe("session_signed_out_elsewhere");
 });
 
 test("an assertion already being verified completes sign-in exactly once", tags, async ({ browser }) => {

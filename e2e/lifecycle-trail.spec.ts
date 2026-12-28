@@ -125,7 +125,8 @@ test("a solo hire and exit share their filings and show every administrative leg
   // Below the desktop width the form is the sheet that previews the filings.
   await admin.setViewportSize({ width: 1000, height: 1000 });
   await go(admin, "/people/new");
-  await fillRegister(admin, { name: "한기록", number: "TRAIL-1", hired: kstDate(), unit: "본사" });
+  // The login lives until the last working day is over: with that day behind, the confirmation ends it at once.
+  await fillRegister(admin, { name: "한기록", number: "TRAIL-1", hired: kstDate(-1), unit: "본사" });
   const hirePreview = registerSheet(admin).locator('[data-composer-section="deadlines"] [data-trail-preview-item]');
   await expect(hirePreview).toHaveCount(4);
   for (const row of await hirePreview.all()) {
@@ -194,7 +195,7 @@ test("a solo hire and exit share their filings and show every administrative leg
   await go(admin, `/people/${person}`);
   await admin.getByRole("button", { name: "퇴직 보고", exact: true }).click();
   const report = admin.getByRole("dialog");
-  await fillDate(report, kstDate(), "마지막 근무일");
+  await fillDate(report, kstDate(-1), "마지막 근무일");
   await report.getByLabel("퇴직 경위").fill("개인 사정으로 퇴직");
   await report.getByRole("radiogroup", { name: /^퇴직 사유/ }).getByText("개인 사정", { exact: true }).click();
   await expect(report.locator("[data-trail-preview-item]").first()).toBeVisible();

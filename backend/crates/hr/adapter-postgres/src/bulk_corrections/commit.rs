@@ -28,6 +28,7 @@ use crate::corrections::{
     CorrectionHolders, LedgerMeta, apply_fields_in_tx, in_setup, reason_in_phase, refusal,
 };
 use crate::idempotency::idempotency_key_reused;
+use crate::own_record::own_record_guard_many;
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
 use crate::{HrError, HrService};
@@ -136,6 +137,11 @@ impl HrService {
                 if fresh.counts.change + fresh.counts.pending == 0 {
                     return Err(HrError::validation("no selected employee changes; nothing to write"));
                 }
+                let written: Vec<Uuid> = fresh.rows.iter().zip(&records)
+                    .filter(|(_, record)| !record.writes.is_empty())
+                    .map(|(row, _)| row.employee_id)
+                    .collect();
+                own_record_guard_many(tx, org, actor, &written, Feature::EmployeeDirectoryManage).await?;
                 let sole = fresh.step_up_required;
                 let mut assertion = None;
                 if sole {

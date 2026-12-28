@@ -169,6 +169,9 @@ pub struct EmployeeExitCaseResponse {
     /// SCHEDULED until an exit dated after the confirmation takes effect.
     pub exit_lifecycle_event_id: Option<Uuid>,
     pub exit_event_state: Option<String>,
+    /// The exit took the ops account from the person (the case read only); taking it back does not return that.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ops_holding_ended: bool,
     pub next_actions: Vec<ExitCaseNextAction>,
     /// The settlement deadlines from the statutory register (the case read only).
     #[serde(skip_serializing_if = "Option::is_none")]

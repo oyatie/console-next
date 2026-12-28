@@ -53,9 +53,14 @@ pub(crate) async fn principal(
         .await
         .map_err(|_| SupportError::Refused("internal"))?;
     tx.commit().await.map_err(SupportError::from)?;
-    let mut principal = Principal::new(user, org, BTreeSet::new(), BranchScope::none());
+    let mut principal = without_access(user, org);
     principal.support = Some(facts);
     Ok(principal)
+}
+
+/// Somebody whom no role, branch or grant opens anything.
+pub(crate) fn without_access(user: UserId, org: OrgId) -> Principal {
+    Principal::new(user, org, BTreeSet::new(), BranchScope::none())
 }
 
 pub fn with_support_gate<S: Clone + Send + Sync + 'static>(

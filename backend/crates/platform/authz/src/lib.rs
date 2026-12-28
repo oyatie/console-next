@@ -25,7 +25,8 @@ pub use equipment::{
     visible_feature_scope,
 };
 pub use operational::{
-    feature_branches, permit_branch, permit_capability, permit_consulting, permit_organization,
+    feature_branches, permit_branch, permit_capability, permit_company_wide, permit_consulting,
+    permit_organization,
 };
 mod feature;
 mod grants;

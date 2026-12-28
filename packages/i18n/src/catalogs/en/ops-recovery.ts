@@ -26,6 +26,7 @@ export const enOpsRecovery = {
   "opsRecovery.openFor": "Request ops account recovery · {name}",
   "opsRecovery.approve": "Approve recovery",
   "opsRecovery.issue": "Issue recovery code",
+  "opsRecovery.issueAgain": "Issue a new recovery code",
   "opsRecovery.cancel": "Cancel recovery",
   "opsRecovery.waiting": "Waiting for a second vendor operator to approve.",
   "opsRecovery.otherOperator": "Another operator must approve.",
@@ -66,5 +67,5 @@ export const enOpsRecovery = {
   "opsRecovery.inactive": "Activate the customer account first.",
   "opsRecovery.codeTitle": "Ops account recovery code",
   "opsRecovery.codeFor": "{name}, {org} · valid until {at}",
-  "opsRecovery.codeLost": "If the code is lost or expires, request ops account recovery again. Both operator checks and the hold apply again.",
+  "opsRecovery.codeLost": "If the code is lost or expires, issue a new one on the same screen. A new code ends the last one.",
 } as const;

@@ -18,6 +18,7 @@ mod bulk;
 mod cancel;
 mod company_names;
 mod events;
+pub(crate) mod leaver_logins;
 pub mod normalize;
 pub mod requests;
 

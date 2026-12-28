@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use console_entity_application::{
-    LegalEntityState, LegalEntityView, ReadOptions, ReadPoint, RegularWorkers,
+    LegalEntityState, LegalEntityView, Personal, ReadOptions, ReadPoint, RegularWorkers,
 };
 use console_entity_domain::codes::{
     BizKind, CloseReason, RepresentationMode, VatUnitBasis, VatUnitMode,
@@ -45,14 +45,14 @@ pub(crate) async fn entities(
     personal: bool,
 ) -> Result<Vec<LegalEntityView>, PgEntityError> {
     let point = ReadPoint::new(today_kst(tx).await?, ReadOptions::default());
-    entities_at(tx, only, granted, personal, point).await
+    entities_at(tx, only, granted, &personal.into(), point).await
 }
 
 pub(crate) async fn entities_at(
     tx: &mut Tx<'_>,
     only: Option<Uuid>,
     granted: Option<&[Uuid]>,
-    personal: bool,
+    personal: &Personal,
     point: ReadPoint,
 ) -> Result<Vec<LegalEntityView>, PgEntityError> {
     let mut entities = entity_records_at(tx, only, granted, personal, point).await?;
@@ -65,7 +65,7 @@ pub(crate) async fn entity_records_at(
     tx: &mut Tx<'_>,
     only: Option<Uuid>,
     granted: Option<&[Uuid]>,
-    personal: bool,
+    personal: &Personal,
     point: ReadPoint,
 ) -> Result<Vec<LegalEntityView>, PgEntityError> {
     let heads = sqlx::query(
@@ -85,9 +85,9 @@ pub(crate) async fn entity_records_at(
         .iter()
         .map(|r| r.try_get("id"))
         .collect::<Result<_, _>>()?;
-    let mut states = entity_states(tx, &ids, point, personal).await?;
+    let mut states = entity_states(tx, &ids, point, personal.entity).await?;
     let mut registrations =
-        crate::asof::registrations::registrations(tx, &ids, point, personal).await?;
+        crate::asof::registrations::registrations(tx, &ids, point, personal.entity).await?;
     let mut workplaces =
         crate::workplace_views::views_at(tx, &ids, granted, point, personal).await?;
     let mut entities = heads
@@ -127,7 +127,7 @@ pub(crate) async fn entity_records_at(
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()
         .map_err(PgEntityError::from)?;
-    let mut reviews = if personal {
+    let mut reviews = if personal.entity {
         crate::name_review::open(tx, &ids).await?
     } else {
         HashMap::new()

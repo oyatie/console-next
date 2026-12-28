@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { LegalEntity, Workplace } from "@console/api/pending";
 import { t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
+import { INSURANCE_STATUS, INSURER, label } from "../../../lib/labels";
 import { phoneE164, toDomestic, validEmail } from "../../../lib/pure/formats";
 import { lacksDistrict } from "../../../reference/entity/domain/address";
 import { todayKst } from "../../../lib/pure/today";
@@ -10,6 +12,7 @@ import { Button, Form } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
+import { ChangeRows } from "../../../ui/change-rows/change-rows";
 import { Dialog } from "../../../ui/dialog";
 import { ENTITY_READS, readVersion, reviseInsurance, reviseWorkplace, stepKey, unserved } from "../api";
 import { openingOf, workplaceInput } from "../domain/view";
@@ -17,9 +20,24 @@ import { toAddr, toKr } from "../domain/record-values";
 import { InfoField, type InfoDraft, type InfoKey } from "./workplace-edit-fields";
 import { INFO_LABEL } from "../present";
 import { PathNote } from "../../../ui/record-actions/record-actions";
-import { emptyWorkplace, insuranceProblems, insurers, type WorkplaceDraft } from "../domain/workplace";
+import { changedRows, insuranceProblems, insurerChange, reachesUntil, recordedRows, type WorkplaceDraft } from "../domain/workplace";
 import { editedState } from "../domain/workplace-change";
 import { InsuranceFields } from "./insurance-fields";
+
+/** The insurance changes already planned: the fields below stand for today, and a change dated later builds on these. */
+function ScheduledInsurance({ w }: { w: Workplace }) {
+  const planned = [...w.insurance.filter((r) => r.before_first_record), ...(w.insurance_scheduled ?? [])];
+  return planned.length > 0 && (
+    <ChangeRows
+      label={t("entityRecord.history.scheduledWhat")}
+      items={planned.map((r) => ({
+        id: `${r.insurer}${r.effective_from}`,
+        subject: t("entityOps.insurance.from", { date: fmtDate(r.effective_from), insurer: label(INSURER, r.insurer) }),
+        after: [label(INSURANCE_STATUS, r.status), r.mgmt_no?.display].filter(Boolean).join(" · "),
+      }))}
+    />
+  );
+}
 
 const REASONS = ["RENAME", "CONTACT_CHANGE", "INSURANCE_ESTABLISHED", "INSURANCE_NUMBER", "ENTRY_CORRECTION"] as const;
 
@@ -64,16 +82,17 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const asEntered = firstEntry || (props.setup && field !== "insurance");
   // Once recorded, the opening date is when the place opened: a different one is a correction, never a change.
   const openedFixed = Boolean(base?.opened_on && d.openedOn !== base.opened_on);
-  const before = w.insurance.map((r) => ({ insurer: r.insurer, status: r.status === "ENDED" ? null : r.status, mgmtNo: r.mgmt_no?.value ?? "", establishedOn: r.established_on ?? "" }));
-  const [ins, setIns] = useState<Pick<WorkplaceDraft, "insurance" | "rows">>(() => ({ insurance: "PER_INSURER", rows: before.length ? before : emptyWorkplace().rows }));
+  const before = recordedRows(w.insurance);
+  const [ins, setIns] = useState<Pick<WorkplaceDraft, "insurance" | "rows">>({ insurance: "PER_INSURER", rows: before });
   const [from, setFrom] = useState("");
   const [reason, setReason] = useState<string | null>(null);
-  const problems = insuranceProblems(ins, true);
+  const changed = changedRows(before, ins, from, w.insurance_scheduled);
+  const problems = insuranceProblems({ ...ins, rows: changed }, true);
   const contact = Boolean(base && info && JSON.stringify({ ...info, mail_address: info.mail_address ?? null }) !== JSON.stringify({ ...base, mail_address: base.mail_address ?? null }));
   // The insurance revision is a requested path: where the server does not serve it, the numbers are not offered as
   // an edit (they would not be recorded), and the other fields still save on their own.
   const [insuranceUnserved, setInsuranceUnserved] = useState(false);
-  const insured = field === "insurance" && !insuranceUnserved && JSON.stringify(ins.rows) !== JSON.stringify(before);
+  const insured = field === "insurance" && !insuranceUnserved && changed.length > 0;
   const save = useCommand({
     run: async (_: undefined, key: string) => {
       const dated = {
@@ -84,7 +103,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
       };
       // Insurance first: when it cannot be recorded, nothing else is half-saved.
       if (insured)
-        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: Math.max(0, ...w.insurance.map((r) => r.version)), insurers: insurers(ins) }).catch((x: unknown) => {
+        await reviseInsurance(stepKey(key, 1), w.id, { ...dated, expected_version: w.insurance_version ?? 0, insurers: changed.map((r) => insurerChange(before, r, from)) }).catch((x: unknown) => {
           if (unserved(x)) setInsuranceUnserved(true);
           throw x;
         });
@@ -99,6 +118,8 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   });
   const valid = name.trim() !== "" && !lacksDistrict(d.mail) && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
   const ready = (contact || insured) && valid && (asEntered || (from !== "" && reason !== null)) && (asEntered || !openedFixed || reason === "ENTRY_CORRECTION");
+  const until = insured ? reachesUntil(changed, from) : undefined;
+  const note = !(contact || insured) ? t("entity.edit.nothing") : until && t("entityOps.insurance.until", { date: fmtDate(until) });
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
   return (
     <Dialog open title={t("uiRecordActions.of", { field: field === "insurance" ? t("workplace.field.insurance") : INFO_LABEL[field](), verb: t(clear ? "uiRecordActions.end.clear" : firstEntry ? "composer.verb.enter" : field === "openedOn" ? "uiRecordVerbs.verb.correct" : "uiRecordActions.edit") })} onClose={onClose}>
@@ -108,7 +129,10 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
         ) : insuranceUnserved ? (
           <p className="alert" role="status">{t("workplace.edit.insuranceNotKept")}</p>
         ) : (
-          <InsuranceFields d={ins} set={(k, v) => setIns((x) => ({ ...x, [k]: v }))} problem={(k) => problems[k]} today={today} />
+          <>
+            <ScheduledInsurance w={w} />
+            <InsuranceFields d={ins} set={(k, v) => setIns((x) => ({ ...x, [k]: v }))} problem={(k) => problems[k]} today={today} />
+          </>
         )}
         {!asEntered && (
           <div className="grid-3">
@@ -116,7 +140,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
             <ChoiceField label={t("entity.edit.reason")} required options={REASONS.map((r) => ({ value: r, label: t(`workplace.reason.${r}`) }))} value={reason} onChange={setReason} />
           </div>
         )}
-        {!(contact || insured) && <p className="muted">{t("entity.edit.nothing")}</p>}
+        {note && <p className="muted">{note}</p>}
         {openedFixed && !asEntered && reason !== "ENTRY_CORRECTION" && <p className="notice">{t("entityOps.info.openedIsCorrection")}</p>}
         <PathNote path={firstEntry ? props.setup ? "setup" : "revision" : field === "openedOn" ? "correction" : props.setup ? "setup" : openedFixed ? "correction" : "revision"} />
         {!unserved(save.error) && <EntityError error={save.error} />}

@@ -43,6 +43,9 @@ properties:
     $ref: '#/components/schemas/Timestamp'
   updated_at:
     $ref: '#/components/schemas/Timestamp'
+  ops_handover_due:
+    type: boolean
+    description: The last holder of the company's ops account leaves and nobody else is named yet.
   removable:
     type: boolean
     description: The guarded removal predicate, identical to the command.

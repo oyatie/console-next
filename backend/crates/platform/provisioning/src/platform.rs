@@ -47,6 +47,8 @@ pub struct OrganizationSummary {
     pub slug: String,
     pub domain_aliases: Vec<String>,
     pub pending_domain: Option<String>,
+    /// Every active holder of the ops account leaves; the last one has nobody to hand over to yet.
+    pub ops_handover_due: bool,
     pub removable: bool,
     pub removal_refusal: Option<String>,
     pub erase_notice: Option<String>,

@@ -12,12 +12,12 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use console_kernel_core::{AuditAction, AuditEvent, TraceContext, UserId};
+use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
 use console_platform_db::DbError;
 use console_platform_db::with_audits;
 use console_platform_db::with_org_conn;
 use serde::Deserialize;
-use sqlx::Row;
+use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -196,4 +196,35 @@ pub(crate) async fn delete_self_passkey(
     .await?;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The name a person gave a passkey while registering it.
+pub(super) async fn name_new_passkey_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    passkey: Uuid,
+    label: String,
+    now: OffsetDateTime,
+) -> Result<(), RestError> {
+    sqlx::query("UPDATE auth_webauthn_credentials SET label = $1 WHERE id = $2 AND user_id = $3 AND org_id = $4")
+        .bind(&label)
+        .bind(passkey)
+        .bind(user)
+        .bind(*org.as_uuid())
+        .execute(tx.as_mut())
+        .await
+        .map_err(DbError::Sqlx)?;
+    let audit = AuditEvent::new(
+        Some(UserId::from_uuid(user)),
+        AuditAction::new("auth.passkey.rename").map_err(RestError::from_kernel)?,
+        "auth_webauthn_credential",
+        passkey.to_string(),
+        TraceContext::generate(),
+        now,
+    )
+    .with_org(org)
+    .with_snapshots(None, Some(serde_json::json!({"label": label})));
+    console_platform_db::insert_audit_event(tx, &audit).await?;
+    Ok(())
 }

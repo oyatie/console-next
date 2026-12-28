@@ -28,6 +28,6 @@ export const unknownOutcome = (e: unknown) => {
 };
 
 /** What an account holds once each unkeyed command was recorded: the account read again decides, never a re-send. */
-type Held = Pick<components["schemas"]["UserSummary"], "employee_id" | "is_active">;
+type Held = Pick<components["schemas"]["UserSummary"], "employee_id" | "is_active" | "former_until">;
 export const holdsLink = (employeeId: string | null) => (u: Held) => (u.employee_id ?? null) === employeeId;
-export const holdsActive = (active: boolean) => (u: Held) => u.is_active === active;
+export const holdsActive = (active: boolean) => (u: Held) => u.is_active === active && !u.former_until;

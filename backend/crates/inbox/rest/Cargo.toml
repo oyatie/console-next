@@ -13,6 +13,7 @@ axum = { workspace = true }
 console-kernel-core = { workspace = true }
 console-inbox-adapter-postgres = { workspace = true }
 console-inbox-application = { workspace = true }
+console-inbox-domain = { workspace = true }
 console-platform-auth = { path = "../../platform/auth" }
 console-platform-authz = { path = "../../platform/authz" }
 console-platform-request-context = { workspace = true }
@@ -23,7 +24,6 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 http = { workspace = true }
-console-inbox-domain = { workspace = true }
 console-platform-db = { workspace = true }
 console-platform-test-support = { workspace = true }
 p256 = { workspace = true, features = ["ecdsa", "pkcs8", "pem"] }

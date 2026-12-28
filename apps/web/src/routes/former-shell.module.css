@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+.root {
+  min-height: 100dvh;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+  border-block-end: 1px solid var(--border);
+}
+
+.bar > :first-child {
+  margin-inline-end: auto;
+}

@@ -115,7 +115,7 @@ pub(crate) async fn fetch_org_tx(
         r#"
         SELECT
             id, slug, name, status, created_at, updated_at,
-            group_id, group_slug, group_name, platform_organization_domain_aliases(id) AS domain_aliases, platform_organization_pending_domain(id) AS pending_domain,
+            group_id, group_slug, group_name, platform_organization_domain_aliases(id) AS domain_aliases, platform_organization_pending_domain(id) AS pending_domain, platform_ops_handover_due(id) AS ops_handover_due,
             notice.*, late.*, facts.*
         FROM platform_get_organization($1) CROSS JOIN LATERAL platform_tenant_facts(id) facts
             LEFT JOIN LATERAL platform_organization_erase_notice(id) notice ON TRUE
@@ -132,6 +132,7 @@ pub(crate) async fn fetch_org_tx(
         slug: row.try_get("slug")?,
         domain_aliases: row.try_get("domain_aliases")?,
         pending_domain: row.try_get("pending_domain")?,
+        ops_handover_due: row.try_get("ops_handover_due")?,
         removable: row.try_get("removable")?,
         removal_refusal: row.try_get("removal_refusal")?,
         erase_notice: row.try_get("erase_notice")?,

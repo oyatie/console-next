@@ -7,7 +7,7 @@ use console_platform_authz::{Feature, resolve_effective_feature_grants_in_org};
 
 impl Fixture {
     /// The person's login shows payroll in `place` through a role of the older kind and a membership.
-    async fn older_role(&self, login: Uuid, place: &Place) -> Uuid {
+    pub(super) async fn older_role(&self, login: Uuid, place: &Place) -> Uuid {
         let role = Uuid::new_v4();
         self.run("INSERT INTO policy_roles (org_id, id, role_key, display_name, status) VALUES ($1, $2, 'older_' || replace($2::text, '-', ''), 'Older role', 'ACTIVE')", &[role]).await;
         self.run("INSERT INTO policy_role_permissions (org_id, role_id, feature_key, permission_level) VALUES ($1, $2, 'payroll_run_read', 'allow')", &[role]).await;

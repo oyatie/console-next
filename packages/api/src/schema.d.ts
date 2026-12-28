@@ -1244,6 +1244,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/accounts/{accountId}/keep-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the roles somebody had before they left one of their jobs
+         * @description Somebody who leaves one job here and works on in another keeps every role. This records that they were looked at and stay; a role that should end is revoked like any other. Needs access management edit over the whole tenant, or ops, and never one's own account (`self_grant_forbidden`). Given twice, or without an open question, it changes nothing.
+         */
+        post: operations["keepAccountRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/catalog": {
         parameters: {
             query?: never;
@@ -1508,7 +1528,7 @@ export interface paths {
         put?: never;
         /**
          * Designate a second ops account holder (at most 2 per tenant)
-         * @description Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. Requires a fresh passkey step-up assertion.
+         * @description Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. After their last working day the last holder may also designate an account that holds role grants. Requires a fresh passkey step-up assertion.
          */
         post: operations["designateOpsAccountHolder"];
         delete?: never;
@@ -3082,6 +3102,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/lost-phone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say that the phone of a login is gone
+         * @description Pre-authentication. Every well-formed sign-in ID gets the same empty answer after the same time, so it never tells whether the login exists. A report on a login with a passkey reaches the action inbox of whoever hands out logins and is written down; it changes nothing about the login. While one report is open, further ones add nothing.
+         */
+        post: operations["reportLostPhone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/otp/redeem": {
         parameters: {
             query?: never;
@@ -3093,7 +3133,7 @@ export interface paths {
         put?: never;
         /**
          * First sign-in by redeeming a one-time code
-         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the third uses the code up. The right code after its use answers 401 `code_used` with `details.used_at`. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
+         * @description First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one reads like a wrong code, and the third uses the code up. The right code answers 401 `code_used` with `details.used_at` after its use and 401 `code_expired` after its time. Rate-limited per client (IP and optional device). `requires_passkey_setup` is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
          */
         post: {
             parameters: {
@@ -3627,7 +3667,7 @@ export interface paths {
         get?: never;
         /**
          * Register or update the ops holder recovery contact
-         * @description Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled.
+         * @description Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled. Every save sends one mail to the address.
          */
         put: operations["upsertRecoveryContact"];
         post?: never;
@@ -16044,6 +16084,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/account-link-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee-link requests that wait for a second person
+         * @description Requests about logins inside the caller's login management scope, oldest first. A request whose starting point has changed since is left out.
+         */
+        get: operations["listAccountLinkRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/account-link-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a waiting employee-link request
+         * @description Anybody with login management over the login may take the request back, except the person it is about. The link stays as it is; who took the request back is audited, and the requester and the account are told.
+         */
+        post: operations["cancelAccountLinkRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/employee-link-attestations/{id}/review": {
         parameters: {
             query?: never;
@@ -17746,6 +17826,12 @@ export interface components {
             /** @enum {string} */
             phase: "SETUP" | "OPERATING";
             as_of: components["schemas"]["Timestamp"];
+            /** @description The person left this job and works on in another, and nobody has looked at the roles from before. Only for a caller who administers access in the whole company; `keepAccountRoles` answers it. */
+            former_job?: {
+                company: string;
+                /** Format: date */
+                last_day: string;
+            };
             /** @description One row per grant × domain × level, Cedar-checked; ENFORCED rows are what counts now. */
             entries: components["schemas"]["AccessEffectiveEntry"][];
         };
@@ -18461,6 +18547,8 @@ export interface components {
             user_id: components["schemas"]["Uuid"];
             otp: string;
             expires_at: components["schemas"]["Timestamp"];
+            /** @description The person types their birth date (`YYMMDD`) beside this code. */
+            asks_birth_date?: boolean;
             delivered_to_recovery_contact?: boolean;
             masked_contact?: string | null;
         };
@@ -23422,11 +23510,18 @@ export interface components {
             roles: string[];
             branch_ids: components["schemas"]["Uuid"][];
             is_active: boolean;
+            /** @description On a login that is off, until when it still opens the leaver's own pay slips and certificates. Absent when it opens nothing. */
+            former_until?: components["schemas"]["Timestamp"];
             /** @description The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or given a role. */
             is_tenant_ops: boolean;
             /** @description Whether the user has at least one enrolled passkey. A user can only sign in once this is true; until then the account is pending setup. */
             has_passkey: boolean;
             account_status: components["schemas"]["AccountStatus"];
+            /**
+             * Format: date-time
+             * @description When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
+             */
+            login_closed_at?: string;
             created_at: components["schemas"]["Timestamp"];
         };
         DispatchCandidatePage: {
@@ -24013,6 +24108,8 @@ export interface components {
              * @enum {string|null}
              */
             exit_event_state: "SCHEDULED" | "APPLIED" | "APPLY_FAILED" | "CANCELLED" | null;
+            /** @description Present and true when this exit took the ops account from the person and nobody has named them its holder again. Rejecting the case gives back the login and the roles, not this. Only in the read of one case, for a reader who may reject it. */
+            ops_holding_ended?: boolean;
             next_actions: components["schemas"]["ExitCaseNextAction"][];
             /** @description GET /api/v1/hr/exit-cases/{id} only. What the leaving employer settles and by when, from the statutory register (Labor Standards Act §36 final settlement of money and valuables, Employee Retirement Benefit Security Act §9 severance pay). */
             settlement_deadlines?: components["schemas"]["ExitSettlementDeadline"][];
@@ -24276,7 +24373,7 @@ export interface components {
         EmployeeImportCrewPerson: {
             employee_id: components["schemas"]["Uuid"];
             name: string;
-            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters) or crew_unplaced (not placed at a workplace today). */
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another person who uploaded, planned or applied the file); somebody else puts these two in a crew. */
             reason: string;
         };
         EmployeeImportCrews: {
@@ -24475,15 +24572,15 @@ export interface components {
             staged_facts?: string[];
             /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
             staged_kept?: string[];
-            /** @description Roster fact targets whose cell could not be read, that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's own record; nothing is recorded for them and the row still imports. */
+            /** @description Roster fact targets whose cell could not be read or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences import never writes for an existing person, with the flow that does them. */
+            /** @description Differences this import does not write for an existing person, with the flow that does them. On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or makers_record. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
+                /** @description own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
                 route: string;
             }[];
             new_person?: {
@@ -24553,6 +24650,7 @@ export interface components {
                 /** @description Non-blocking gaps the person comes in with, to fill in later. */
                 data_health_flags?: string[];
             };
+            /** @description same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time. */
             refusal_code?: string;
             refusal_field?: string;
             /** @enum {string} */
@@ -24683,6 +24781,23 @@ export interface components {
                 outcome: string;
                 reason_code?: string | null;
             }[];
+            /** @description Differences of applied rows that the import did not write, with the flow that does them; read with the report, so they stay readable later. */
+            held_rows?: {
+                sheet: string;
+                row: number;
+                source_key: string;
+                name: string;
+                employee_number?: string;
+                /** @enum {string} */
+                outcome: "insert" | "update" | "unchanged";
+                deferred: {
+                    field: string;
+                    from?: string | null;
+                    to?: string | null;
+                    /** @description As a planned row's; makers_record for the own line of anybody who made this import. */
+                    route: string;
+                }[];
+            }[];
         };
         EmployeeImportReviewItem: {
             /** @description Original header of the imported company cell. */
@@ -24762,17 +24877,9 @@ export interface components {
             window_days: number;
             preview_digest: string;
             allowed: string[];
-            rows: {
-                employee_id: components["schemas"]["Uuid"];
-                employee_number: string | null;
-                inserted: boolean;
-                fields: {
-                    field: string;
-                    current: string | null;
-                    before: string | null;
-                }[];
-                effects: string[];
-            }[];
+            rows: components["schemas"]["EmployeeImportRollbackRow"][];
+            /** @description The own line of whoever asks for the rollback. It stays as it is and somebody else changes it; absent where there is none. With no other row the caller cannot roll the run back. */
+            own_rows?: components["schemas"]["EmployeeImportRollbackRow"][];
             blockers: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number: string | null;
@@ -24782,7 +24889,7 @@ export interface components {
                 record: string;
                 since: string;
             }[];
-            /** @description During setup, the legal entities, workplaces and departments the run created that still stand. The rollback removes them with its people; one someone else is placed in stays. */
+            /** @description During setup, the legal entities, workplaces and departments the run created that the rollback removes with its people. One somebody who stays is placed in stays and is not named. */
             removes?: {
                 legal_entities: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 workplaces: components["schemas"]["EmployeeImportRollbackRemoval"][];
@@ -24799,6 +24906,17 @@ export interface components {
             reason_code?: string | null;
             note?: string | null;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+        };
+        EmployeeImportRollbackRow: {
+            employee_id: components["schemas"]["Uuid"];
+            employee_number: string | null;
+            inserted: boolean;
+            fields: {
+                field: string;
+                current: string | null;
+                before: string | null;
+            }[];
+            effects: string[];
         };
         EmployeeImportRun: {
             /** @description A restricted receipt counts only confirmed new registrations authorized at import and today. File name is blank, actors and notes are withheld, and no rollback actions are offered. */
@@ -24849,6 +24967,11 @@ export interface components {
                         message: string;
                     } | null;
                 } | null;
+                /** @description The people whose own line stayed when the run was rolled back, because they asked for it or decided it. Somebody else changes these; absent where there are none. */
+                left?: {
+                    id: components["schemas"]["Uuid"];
+                    name: string | null;
+                }[];
                 refusal_code: string | null;
                 /** @enum {string} */
                 mode: "SETUP" | "GOVERNED";
@@ -27704,11 +27827,12 @@ export interface components {
             main_workplace_id?: string | null;
         };
         InsuranceRevisionRequest: {
-            /** @description The highest four-social-insurance revision version of the workplace the client read (0 when it has none). A change since is 409 stale_revision, with error.current_version. */
+            /** @description The workplace's `insurance_version` the client read (0 when it has none). A change since, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /** Format: date */
             effective_from: string;
             reason_code: string;
+            /** @description One row per insurer that changes. A field a row leaves out stays as that insurer's row in force on `effective_from` has it (dated before its first row, as that first row has it); an explicit null clears it. A row that names a new value does not take over what belonged to the old one - `main_workplace_id` belongs to `unit_mode`, the label and year to `iaci_business_type_code`, the term to `iaci_business_form`; ESTABLISHED_NUMBER_PENDING drops the number, NOT_ESTABLISHED the number and date. Insurance started again on a later day than its end is a new relation and takes nothing over. */
             insurers: components["schemas"]["InsurerInput"][];
         };
         InsuranceSetupInput: {
@@ -28939,6 +29063,10 @@ export interface components {
         /** @description Wire form of the logistics pilot datetime fields (dueAt, confirmedAt, settledAt): the time-crate default serde tuple [year, ordinal-day, hour, minute, second, nanosecond, offsetHours, offsetMinutes, offsetSeconds]. The deployed rest crate deserializes these as plain OffsetDateTime without rfc3339 serde, so an RFC3339 string is rejected with 422. Encode in UTC (offsets 0). Divergence recorded in docs/evidence/console/CAP-LOGISTICS-PILOT/manifests/openapi-applied-notes.md. */
         LogisticsTimeTuple: number[];
         LogoutRequest: components["schemas"]["RefreshTokenRequest"];
+        LostPhoneRequest: {
+            /** @description The sign-in ID `<login>@<company domain>`. */
+            identifier: string;
+        };
         /** @description The write-only view of a configured mailbox. It NEVER contains a password; has_smtp_password / has_imap_password signal whether a credential is on file. */
         MailAccountView: {
             id: components["schemas"]["Uuid"];
@@ -29900,6 +30028,12 @@ export interface components {
             display_name: string;
             max_holders: number;
             holders: components["schemas"]["OpsHolderSummary"][];
+            /** @description Who the only holder can name as the second one. Absent for anybody else and when there are two. */
+            candidates?: {
+                account_id: components["schemas"]["Uuid"];
+                display_name: string;
+                sign_in_id: string | null;
+            }[];
         };
         OpsEquipmentStatus: {
             /** Format: int32 */
@@ -30490,6 +30624,8 @@ export interface components {
             as_of?: string;
             known_at?: string | null;
             read_only?: boolean;
+            /** @description Whether the reader may change the whole chart (legal entities, setup batches, the order of departments); absent from a server that does not say it. */
+            can_manage?: boolean;
         };
         OrgStructureNode: {
             /** @enum {string} */
@@ -30534,6 +30670,10 @@ export interface components {
             children: components["schemas"]["OrgStructureNode"][];
             scheduled_by?: components["schemas"]["StructureScheduledBy"];
             changed_after?: boolean;
+            /** @description Whether the reader may change this record directly, by where it lies; absent from a server that does not say it. */
+            can_manage?: boolean;
+            /** @description Whether the reader may propose a change of this record once the company is live. True wherever can_manage is, and at or under a department their right names, which opens no direct change. Absent from a server that does not say it. */
+            can_propose?: boolean;
         };
         /**
          * @description Org-tree node kind. COMPANY is the tenant itself (id = the tenant org id), projected as the root; the others are OrgUnit kinds.
@@ -30731,7 +30871,7 @@ export interface components {
             refresh_expires_at: components["schemas"]["Timestamp"];
             /** @description The company the code belongs to, for the page that follows; only a good code answers it. */
             company_name?: string;
-            /** @description True when the signed-in user has no passkey yet and should enroll one in initial settings. */
+            /** @description True when the caller should enroll a passkey in initial settings, because there is none yet or because the code came from the caller's own signed-in device for a further one. */
             requires_passkey_setup: boolean;
             otp_expires_at?: components["schemas"]["Timestamp"];
             /** @description True for first-sign-in codes valid until passkey registration or expiry; false for single-use recovery codes. */
@@ -33036,6 +33176,8 @@ export interface components {
             group_name: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+            /** @description The last holder of the company's ops account leaves and nobody else is named yet. */
+            ops_handover_due?: boolean;
             /** @description The guarded removal predicate, identical to the command. */
             removable?: boolean;
             /** @enum {string|null} */
@@ -35180,6 +35322,13 @@ export interface components {
              */
             expected_recorded_at?: string | null;
         };
+        SelfBindingConflict: {
+            error: {
+                /** @enum {string} */
+                code: "account_link.refuse.employee_taken" | "account_link.refuse.employee_left";
+                message: string;
+            };
+        };
         SelfBindingError: {
             error: {
                 /** @enum {string} */
@@ -37134,11 +37283,18 @@ export interface components {
             roles: string[];
             branch_ids: components["schemas"]["Uuid"][];
             is_active: boolean;
+            /** @description On a login that is off, until when it still opens the leaver's own pay slips and certificates. Absent when it opens nothing. */
+            former_until?: components["schemas"]["Timestamp"];
             /** @description The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or given a role. */
             is_tenant_ops: boolean;
             /** @description Whether the user has at least one enrolled passkey. A user can only sign in once this is true; until then the account is pending setup. */
             has_passkey: boolean;
             account_status: components["schemas"]["AccountStatus"];
+            /**
+             * Format: date-time
+             * @description When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
+             */
+            login_closed_at?: string;
             created_at: components["schemas"]["Timestamp"];
         };
         UserTenant: {
@@ -37242,6 +37398,24 @@ export interface components {
             posted_at?: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description A requested change of the employee record a login belongs to, waiting for a second person. */
+        WaitingAccountLink: {
+            request_id: components["schemas"]["Uuid"];
+            user_id: components["schemas"]["Uuid"];
+            user_name: string;
+            /** Format: uuid */
+            previous_employee_id: string | null;
+            /**
+             * Format: uuid
+             * @description The record to link; null takes the link away.
+             */
+            employee_id: string | null;
+            employee_name: string | null;
+            requested_by: components["schemas"]["Uuid"];
+            requester_name: string;
+            /** Format: date-time */
+            requested_at: string;
         };
         WithdrawRecruitOfferRequest: {
             reason: string;
@@ -37872,6 +38046,10 @@ export interface components {
             /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
             scheduled?: components["schemas"]["WorkplaceState"][];
             insurance: components["schemas"]["InsuranceRelation"][];
+            /** @description Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent. */
+            insurance_scheduled?: components["schemas"]["InsuranceRelation"][];
+            /** @description The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An insurance change names it as `expected_version`. */
+            insurance_version?: number;
             withholding: components["schemas"]["WithholdingTarget"];
             /** Format: int64 */
             headcount: number;
@@ -38132,6 +38310,7 @@ export interface components {
             mail_address?: components["schemas"]["KrAddress"] | null;
             /** Format: date */
             opened_on?: string | null;
+            /** @description The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace. */
             representative_name?: string | null;
             main_product?: string | null;
             phone?: components["schemas"]["FormattedValue"] | null;
@@ -41368,6 +41547,34 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AccessEffective"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    keepAccountRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles stay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        account_id: components["schemas"]["Uuid"];
+                        as_of: components["schemas"]["Timestamp"];
+                    };
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -44689,6 +44896,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    reportLostPhone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LostPhoneRequest"];
+            };
+        };
+        responses: {
+            /** @description Received; says nothing about the login. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description sign_in_id_invalid — the identifier is not `<login>@<company domain>` (syntax only). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     startMobilePasskeyStepUp: {
         parameters: {
             query?: never;
@@ -44918,6 +45157,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationError"];
             428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     redeemRecoveryCode: {
@@ -73437,6 +73677,54 @@ export interface operations {
             };
         };
     };
+    listAccountLinkRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The waiting requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WaitingAccountLink"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    cancelAccountLinkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     reviewSelfAccountBinding: {
         parameters: {
             query?: never;
@@ -73631,13 +73919,13 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description account_link.refuse.employee_taken */
+            /** @description account_link.refuse.employee_taken or account_link.refuse.employee_left */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SelfBindingError"];
+                    "application/json": components["schemas"]["SelfBindingConflict"];
                 };
             };
             422: components["responses"]["ValidationError"];
@@ -73692,13 +73980,13 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
-            /** @description account_link.refuse.employee_taken */
+            /** @description account_link.refuse.employee_taken or account_link.refuse.employee_left */
             409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SelfBindingError"];
+                    "application/json": components["schemas"]["SelfBindingConflict"];
                 };
             };
             422: components["responses"]["ValidationError"];

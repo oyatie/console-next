@@ -61,6 +61,12 @@ test("in setup a department with people is dissolved with them: they keep their 
   expect(state.blocked).toBeUndefined();
 });
 
+test("who may only propose changes there is handed to the proposal at once", () => {
+  // The server closes this read to somebody whose rights name departments only.
+  state.end = undefined;
+  expect(render(false, { ...place, node: { ...dept, can_manage: false, can_propose: true } })).toBe("");
+});
+
 test("a transfer scheduled into it still holds it", () => {
   state.end = crowded("SETUP");
   state.people = { people: 2, former_in_register: 0, scheduled_in: 1 };

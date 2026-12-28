@@ -1,5 +1,7 @@
 use super::*;
 use console_kernel_core::Timestamp;
+use console_platform_auth::Login;
+use console_platform_authz::access::{only_hands_over_tx, work_day};
 use sqlx::{Postgres, Transaction};
 
 /// Validate current authority at the request boundary.
@@ -98,11 +100,16 @@ async fn validate_in_tx(
         .execute(tx.as_mut())
         .await
         .map_err(authority_unavailable)?;
-    if console_platform_auth::lock_account_tx(tx, home, *user.as_uuid())
+    let former = match console_platform_auth::lock_login_tx(tx, home, *user.as_uuid())
         .await
         .map_err(authority_unavailable)?
-        != Some(true)
     {
+        Some(Login::Open) => None,
+        Some(Login::Former(until)) if !delegated && !claims.enrollment => Some(until),
+        _ => return Err(RequestContextError::InvalidToken),
+    };
+    // A token from before the exit, or from before the end moved, is not this session any more.
+    if former.map(|until| until.unix_timestamp()) != claims.former_until {
         return Err(RequestContextError::InvalidToken);
     }
     // Hold existing freshness rows against revocation until the protected read commits.
@@ -124,12 +131,14 @@ async fn validate_in_tx(
         Option<i32>,
         Timestamp,
         bool,
+        bool,
     );
     let row = sqlx::query_as::<_, Row>(
             "SELECT u.is_active, u.roles, o.status, COALESCE(v.version,0), COALESCE(v.session_generation,0), \
                     f.last_activity_at, f.idle_timeout_minutes, clock_timestamp(), \
                     f.session_purpose IS NOT DISTINCT FROM 'enrollment' \
-                    OR EXISTS (SELECT 1 FROM auth_legacy_otp_family_sources s WHERE s.family_id=f.id) \
+                    OR EXISTS (SELECT 1 FROM auth_legacy_otp_family_sources s WHERE s.family_id=f.id), \
+                    u.is_tenant_ops AND u.employee_id IS NOT NULL \
              FROM users u JOIN organizations o ON o.id=u.org_id \
              JOIN auth_refresh_token_families f ON f.user_id=u.id AND f.org_id=u.org_id AND f.id=$3 AND f.revoked_at IS NULL \
              LEFT JOIN subject_authz_versions v ON v.org_id=u.org_id AND v.user_id=u.id \
@@ -146,11 +155,12 @@ async fn validate_in_tx(
         snapshot,
         now,
         otp_family,
+        holder,
     ) = row;
     // An OTP-bound family mints only enrollment tokens and nothing else does:
     // a token whose marker disagrees with its family (a pre-marker OTP token,
     // or a delegation sourced from an enrollment session) is not a session.
-    if !active
+    if active == former.is_some()
         || otp_family != claims.enrollment
         || (delegated && claims.enrollment)
         || (home != OrgId::platform() && status != "ACTIVE")
@@ -181,5 +191,19 @@ async fn validate_in_tx(
     claims
         .validate_expiry()
         .map_err(|_| RequestContextError::InvalidToken)?;
+    if former.is_some() {
+        crate::former::admit(crate::access::request_line())?;
+    }
+    // Only the last holder's login is still open then; the daily run closes any other.
+    // A sign-in by code opens only the registering of a passkey, which our recovery of a company needs.
+    if holder
+        && !delegated
+        && !otp_family
+        && only_hands_over_tx(tx, *home.as_uuid(), *user.as_uuid(), work_day(now))
+            .await
+            .map_err(|error| RequestContextError::EffectivePolicy(error.message))?
+    {
+        crate::handover::admit(crate::access::request_line())?;
+    }
     Ok((user, target, write_back))
 }

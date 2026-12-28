@@ -1,6 +1,10 @@
 import type { components } from "./schema";
+import { decode, type Claims } from "./claims";
+import { interactionHeaders, MAX_TIMER_MS, noteServerDate, RENEW_LEAD_MS, serverDelay } from "./interaction";
 import { platform } from "./platform";
 import { requestDeadline } from "./request-deadline";
+
+export type { Claims };
 
 export type TokenPair = components["schemas"]["TokenPairResponse"];
 type ErrorBody = components["schemas"]["ErrorBody"]["error"] & { operation_id?: string; original_operation_id?: string; refusals?: Refusal[]; details?: Record<string, unknown>; last_change?: LastChange | null };
@@ -93,6 +97,7 @@ export class ApiError extends Error {
     const e = (body as { error?: ErrorBody } | null)?.error;
     const request = requests.get(res);
     if (res.status === 403 && e?.code === "privacy_consent_required" && (!request || request.principal === session.principal)) session.setConsentAccepted(false);
+    if (res.status === 403 && e?.code === "owner_handover_only" && (!request || request.principal === session.principal)) session.setHandover();
     return new ApiError(res.status, e?.code ?? `http_${res.status}`, e?.message ?? res.statusText, e?.reasons, e?.operation_id ?? res.headers.get("operation-id") ?? undefined, Boolean(e?.message), e?.refusals, {
       traceId: e?.trace_id,
       supportRef: e?.support_ref,
@@ -107,8 +112,6 @@ export class ApiError extends Error {
   }
 }
 
-/** A timer holds at most 2^31 - 1 ms (about 24.8 days) and fires at once past it: uncapped, a far wait runs in a loop. */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 /** Shared read/renewal backoff, honoring the server's Retry-After before the capped exponential delay. */
 const retryDelayMs = (attempt: number, error: unknown) =>
   error instanceof ApiError && error.retryAfterMs !== undefined ? Math.min(error.retryAfterMs, MAX_TIMER_MS) : Math.min(1000 * 2 ** attempt, 30_000);
@@ -122,82 +125,17 @@ export const setAcceptLanguage = (tag: string) => void (acceptLanguage = tag);
 export const languageHeader = () => acceptLanguage;
 let passkeySetupRequired = false;
 let privacyConsentAccepted = false;
+let handoverOf: string | null = null;
+let held = false;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/** Routing hints decoded from the access token. The server re-verifies every request. */
-export type Claims = {
-  sub: string;
-  org: string;
-  name?: string;
-  roles: string[];
-  platform: boolean;
-  read_only: boolean;
-  /** A one-time-code session: the server lets it reach only consent, passkey registration, refresh and sign-out. */
-  enrollment?: boolean;
-  /** Expiry, Unix seconds on the server's clock. */
-  exp?: number;
-};
-function decode(token: string | null): Claims | null {
-  const part = token?.split(".")[1];
-  if (!part) return null;
-  try {
-    const bytes = Uint8Array.from(atob(part.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-    return JSON.parse(new TextDecoder().decode(bytes)) as Claims;
-  } catch {
-    return null;
-  }
-}
 let claims: Claims | null = null;
 /** The session ended without a sign-out (idle timeout, revoked family): the app keeps its screens for re-auth. */
 let lost = false;
 /** Why the server ended the session (the refused refresh's code, e.g. `session_idle_expired`), until the next sign-in. */
 let ended: string | null = null;
 
-// INF-03: the server advances a session's activity only from `X-Last-Interaction` (the last real user input),
-// so polls never keep an idle session alive. `skew` (server minus client clock, from responses' `Date`) keeps a
-// slow PC clock from reading as idle.
-let lastInteraction: { localTime: number; serverTime: number } | null = null;
-let skew = 0;
-/** Record both clocks at input, so a later response cannot move an earlier interaction. */
-export const touch = (at = Date.now()) => void (lastInteraction = { localTime: at, serverTime: at + skew });
-/** This context's last recorded input, on the client clock. */
-export const lastTouch = () => lastInteraction?.localTime ?? null;
-/** Learn the server clock from a response's `Date` header (second precision; the server clamps to its own now). */
-export function noteServerDate(res: Response) {
-  const at = Date.parse(res.headers.get("date") ?? "");
-  if (!Number.isNaN(at)) skew = at - Date.now();
-}
-/** When a request last carried the input to the server (client clock), or 0: the activity ping's throttle. */
-let reportedAt = 0;
-export const lastReported = () => reportedAt;
-/** The header for authenticated requests; none before the first input (a missing header never advances activity). */
-export function interactionHeaders(): Record<string, string> {
-  if (lastInteraction === null) return {};
-  reportedAt = Date.now();
-  return { "x-last-interaction": new Date(lastInteraction.serverTime).toISOString() };
-}
-
-/** How long before the access token expires it is renewed: past a hidden tab's throttled timers (up to a minute). */
-export const RENEW_LEAD_MS = 2 * 60_000;
-/**
- * Milliseconds from `now` (client clock) until the token expiring at `expSec` (server clock) is renewed, `lead` before
- * its expiry; null when it lives no longer than that (a family near its absolute cap, where renewing gains nothing:
- * the next request refreshes as before).
- */
-export function renewDelay(expSec: number | undefined, now: number, skewMs: number, lead = RENEW_LEAD_MS): number | null {
-  if (expSec === undefined) return null;
-  const left = expSec * 1000 - skewMs - now;
-  return left > lead ? left - lead : null;
-}
-/**
- * A timer's wait from now until `lead` before `atSec`, an instant on the server's clock (a PC clock minutes fast or weeks
- * slow would otherwise fire at once, in a loop); null when that is already past.
- */
-export function serverDelay(atSec: number | undefined, lead: number): number | null {
-  const delay = renewDelay(atSec, Date.now(), skew, lead);
-  return delay === null ? null : Math.min(delay, MAX_TIMER_MS);
-}
 let renewal: ReturnType<typeof setTimeout> | undefined;
 /**
  * Renews the access token before it expires, so the event stream (closed by the server at expiry) and the next request
@@ -228,6 +166,14 @@ export const session = {
     privacyConsentAccepted = accepted;
     emit();
   },
+  /** The server admits this session to naming the next holder of the ops account and to nothing else. */
+  get handover() {
+    return handoverOf !== null && handoverOf === session.principal;
+  },
+  setHandover() {
+    handoverOf = session.principal;
+    emit();
+  },
   /** Tenant and account together own drafts and interrupted writes. */
   get principal() {
     return claims ? JSON.stringify([claims.org, claims.sub]) : null;
@@ -237,6 +183,10 @@ export const session = {
   },
   get claims() {
     return claims;
+  },
+  /** This page has held a session: without one now somebody signed out, and its address is not for whoever signs in next. */
+  get held() {
+    return held;
   },
   /**
    * Where this session belongs, from the token's own authority and the server's passkey state.
@@ -253,11 +203,11 @@ export const session = {
     return ended;
   },
   get stage(): "enroll" | "app" | "stale" {
-    const enrolling = Boolean(claims?.enrollment);
-    return enrolling !== passkeySetupRequired ? "stale" : enrolling ? "enroll" : "app";
+    return Boolean(claims?.enrollment) !== passkeySetupRequired ? "stale" : passkeySetupRequired ? "enroll" : "app";
   },
   set(pair: TokenPair | null) {
     accessToken = pair?.access_token ?? null;
+    held ||= pair !== null;
     claims = decode(accessToken);
     passkeySetupRequired = pair?.requires_passkey_setup ?? false;
     privacyConsentAccepted = pair?.privacy_consent_accepted === true;
@@ -331,6 +281,8 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
       headers,
       credentials: p.refresh.kind === "cookie" ? "same-origin" : "omit",
       signal: requestDeadline(),
+      // Whoever signs out and closes the window at once is signed out all the same.
+      keepalive: path.startsWith("/api/v1/auth/logout"),
       body: JSON.stringify(body ?? {}),
     });
   };
@@ -350,6 +302,22 @@ export async function authPost<T>(path: string, body?: unknown, bearer = false):
   return data;
 }
 
+export const signOutOwed = () => platform().owedSignOut?.get() ?? false;
+let finishing: Promise<boolean> | null = null;
+/**
+ * Sends the sign-out this browser still owes, if any: the cookie outlives a request that was cut off and would sign the
+ * same person in again. False while the server has not answered it; a 401 says that the session is over already.
+ */
+export function finishSignOut(): Promise<boolean> {
+  if (!signOutOwed()) return Promise.resolve(true);
+  return (finishing ??= authPost("/api/v1/auth/logout")
+    .then(() => true, (e: unknown) => e instanceof ApiError && e.status === 401)
+    .then((done) => (done && platform().owedSignOut?.set(false), done))
+    .finally(() => (finishing = null)));
+}
+/** A sign-in's answer: its cookie took the place of the old one, so nothing is owed here any more. */
+export const signedInWith = (pair: TokenPair) => { platform().owedSignOut?.set(false); session.set(pair); };
+
 let inflight: Promise<boolean> | null = null;
 /**
  * Single-flight refresh: concurrent 401s share one rotation, and the platform lock serializes it
@@ -359,34 +327,34 @@ let inflight: Promise<boolean> | null = null;
  */
 export function refresh({ resumed = false } = {}): Promise<boolean> {
   if (lost && !resumed) return Promise.resolve(false);
+  const token = accessToken, person = claims;
+  // Somebody signed out or in meanwhile: a late answer is about a session that this page has left.
+  const left = () => accessToken !== token || claims !== person;
   inflight ??= (async () => {
     const p = platform();
+    const signedOut = async () => {
+      if (!signOutOwed()) return false;
+      await finishSignOut();
+      if (session.principal) session.expire("session_signed_out_elsewhere");
+      return true;
+    };
     const rotate = async () => {
       const t = p.refresh;
+      if (await signedOut()) return false;
       const refresh_token = t.kind === "body" ? await t.load() : undefined;
       if (t.kind === "body" && !refresh_token) return false;
-      session.set(await authPost<TokenPair>("/api/v1/auth/token/refresh", { refresh_token }));
+      const pair = await authPost<TokenPair>("/api/v1/auth/token/refresh", { refresh_token });
+      if (await signedOut() || left()) return false; // pressed while the renewal was under way
+      session.set(pair);
       return true;
     };
     return p.withRefreshLock ? p.withRefreshLock(rotate) : rotate();
   })()
     .catch((e: unknown) => {
       if (!(e instanceof ApiError && (e.status === 401 || e.code === "tenant_inactive"))) throw e;
-      session.expire(e.code);
+      if (!left()) session.expire(e.code);
       return false;
     })
     .finally(() => (inflight = null));
   return inflight;
-}
-
-/** Native transport: the stored refresh token, so logout can revoke its family server-side. */
-export async function storedRefresh(): Promise<string | undefined> {
-  const t = platform().refresh;
-  return t.kind === "body" ? ((await t.load()) ?? undefined) : undefined;
-}
-
-/** Sign-out clears the native keystore copy too. */
-export async function clearStoredRefresh() {
-  const t = platform().refresh;
-  if (t.kind === "body") await t.save(null);
 }

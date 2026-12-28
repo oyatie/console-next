@@ -4,7 +4,6 @@ import { api, lastReported, lastTouch, refresh, session, touch } from "@console/
 import { foreignEntry, ownDocument, recoveryDraftText, stampEntry, syncDraftPrincipal } from "../lib/react/draft-owner";
 import { clearRecentDestinations } from "../shell/recent-destinations";
 import { opened } from "../lib/chunk-guard";
-import { mayCopy, shutOut } from "./session-recovery";
 
 export const IDLE_KEY = "auth.idle_timeout_minutes";
 /** The server remains authoritative for expiry. */
@@ -33,6 +32,11 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
   const at = last + timeoutMs;
   return now >= at ? "ended" : now >= at - lead ? at : null;
 }
+
+/** Each session reports to a route it may call: one that refuses it records nothing. */
+const reportActivity = () => session.claims?.platform ? api.GET("/api/platform/users/me")
+  : session.claims?.former_until ? api.GET("/api/v1/me/certificates")
+  : session.handover ? api.GET("/api/v1/access/ops") : api.GET("/api/v1/users/me");
 
 const holding = new Set<"locked" | "asking">();
 const shut = new Set<HTMLElement>();
@@ -115,6 +119,11 @@ async function ask(): Promise<boolean> {
   }
 }
 
+/** Only a closed company lets its people take along what they typed: a blocked person must not leave with colleagues' data. */
+export const mayCopy = (reason: string | null) => reason === "tenant_inactive";
+/** Nobody signs in here again. The words for it load with the sign-in page (session-recovery.ts), not with every first page. */
+export const isShutOut = (reason: string | null) => reason === "session_deactivated" || mayCopy(reason);
+
 /** Keep the same user's drafts after expiry; reload after another user signs in so cached data and recent destinations cannot cross accounts. */
 export function watchSession(qc: QueryClient, signedOut: () => void, empty: (elsewhere: boolean) => void = () => undefined) {
   const channel = typeof window !== "undefined" && typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("console.session") : null;
@@ -140,9 +149,8 @@ export function watchSession(qc: QueryClient, signedOut: () => void, empty: (els
     if (!e.isTrusted) return;
     const now = Date.now();
     touch(now);
-    // Each tier reports to its own route: a tenant route refuses a platform token and records nothing.
     if (session.token && session.stage === "app" && !session.lost && now - lastReported() >= ACTIVITY_REPORT_MS)
-      void (session.claims?.platform ? api.GET("/api/platform/users/me") : api.GET("/api/v1/users/me")).catch(() => undefined);
+      void reportActivity().catch(() => undefined);
     if (now - shared < SHARE_EVERY_MS) return;
     shared = now;
     try {
@@ -167,7 +175,7 @@ export function watchSession(qc: QueryClient, signedOut: () => void, empty: (els
   });
   session.subscribe(() => {
     // Shut out for good: nothing of the screen stays, except where typed text can still be copied (auth/ReAuth.tsx).
-    if (session.lost && shutOut(session.ended) && !(mayCopy(session.ended) && recoveryDraftText())) return session.leave();
+    if (session.lost && isShutOut(session.ended) && !(mayCopy(session.ended) && recoveryDraftText())) return session.leave();
     if (session.lost) {
       open = false;
       if (!wasLost && session.principal) channel?.postMessage({ lost: session.principal, reason: session.ended });

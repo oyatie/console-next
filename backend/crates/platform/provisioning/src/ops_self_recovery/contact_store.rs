@@ -8,6 +8,7 @@ use console_platform_crypto::{
     open_v3, seal_v3,
 };
 use console_platform_db::with_audits;
+use console_platform_email::{EmailSender, RenderedEmail};
 use secrecy::{ExposeSecret, SecretString};
 use sqlx::{PgPool, Postgres, Row, Transaction};
 use time::OffsetDateTime;
@@ -228,4 +229,30 @@ pub async fn upsert_recovery_contact(
         })
     })
     .await
+}
+
+/// One mail to an address just saved: a typing error would otherwise show only on the day the phone is gone.
+///
+/// # Errors
+/// An address the save refuses too, or a mail server that does not take the message.
+pub async fn send_recovery_contact_check(
+    sender: &dyn EmailSender,
+    channel: RecoveryChannel,
+    raw_value: &str,
+) -> Result<(), ProvisioningError> {
+    let (subject, text) = crate::catalog::RECOVERY_CONTACT_CHECK
+        .split_once('\n')
+        .unwrap_or_default();
+    let mail = RenderedEmail {
+        to: normalize_and_validate_contact(channel, raw_value)?,
+        from_name: None,
+        subject: subject.to_owned(),
+        text: text.to_owned(),
+        html: None,
+        headers: vec![("Auto-Submitted".to_owned(), "auto-generated".to_owned())],
+    };
+    sender.send_rendered(&mail).await.map_err(|_| {
+        tracing::warn!("recovery contact check transport failed");
+        ProvisioningError::Conflict("recovery contact check was not sent".to_owned())
+    })
 }

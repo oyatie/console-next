@@ -34,9 +34,10 @@ impl BootstrapCredentialStore {
     ///   OTP cannot mint a session.
     ///
     /// A code that was used says when ([`ProvisioningError::UsedBootstrapCredential`]), so that whoever
-    /// holds the slip notices a stranger's sign-in. All other failures collapse to
+    /// holds the slip notices a stranger's sign-in, and one that came too late is
+    /// [`ProvisioningError::ExpiredBootstrapCredential`]. All other failures collapse to
     /// [`ProvisioningError::InvalidBootstrapCredential`], so a guess never learns whether a token was
-    /// unknown, expired or revoked.
+    /// unknown or revoked.
     pub async fn redeem_otp(
         &self,
         pool: &PgPool,
@@ -162,7 +163,14 @@ impl BootstrapCredentialStore {
         let now = authentication_time_tx(tx, now).await?;
         let expires: OffsetDateTime = source.try_get("expires_at")?;
         if expires <= now {
-            return Err(refused_tx(tx, credential_id, issuance_version).await?);
+            return Err(
+                match refused_tx(tx, credential_id, issuance_version).await? {
+                    ProvisioningError::InvalidBootstrapCredential => {
+                        ProvisioningError::ExpiredBootstrapCredential
+                    }
+                    used => used,
+                },
+            );
         }
         if let Some(start) = source.try_get::<Option<OffsetDateTime>, _>("starts_at")?
             && start > now

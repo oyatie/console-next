@@ -96,6 +96,7 @@ pub(super) async fn read(
                 window_until: None,
                 pending_request: None,
                 job: None,
+                left: Vec::new(),
             },
             allowed: Vec::new(),
         })

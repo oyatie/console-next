@@ -2,6 +2,7 @@
 //! Project command guards using the request's live Cedar grant and placement snapshot.
 use std::collections::{BTreeMap, BTreeSet};
 
+use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_platform_authz::{
     Feature, Principal,
     access::{
@@ -18,7 +19,7 @@ use uuid::Uuid;
 use super::types::EmployeeLifecycleEventResponse;
 use crate::{
     HrError,
-    authz::{APPOINTMENT_KEYS, HrCaseFacts},
+    authz::{APPOINTMENT_KEYS, HrCaseFacts, authorize_hr_place_any},
 };
 
 pub(super) enum VoidAction {
@@ -45,6 +46,20 @@ pub(super) async fn require_permission(
         return Ok(allowed);
     }
     Err(permission_denied())
+}
+
+/// The place `transition` moves the person to lies inside a personnel order grant of `principal`
+/// (403 `out_of_scope`); the person themselves is asked for apart.
+pub(super) async fn authorize_target(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    transition: &NormalizedEmployeeLifecycleTransition,
+) -> Result<(), HrError> {
+    let place = (None, transition.to_workplace_id, transition.to_org_unit_id);
+    if place == (None, None, None) {
+        return Ok(());
+    }
+    authorize_hr_place_any(tx, principal, &APPOINTMENT_KEYS, place).await
 }
 
 pub(super) fn permission_denied() -> HrError {

@@ -7,6 +7,7 @@
 //! effect is marked superseded by itself. A row cut short by a successor keeps the end it had
 //! in its own right in `prior_valid_to`, which withdrawing that successor gives back.
 
+use console_entity_application::Actor;
 use console_entity_domain::head_appointments::HeadTargetKind;
 use time::Date;
 use uuid::Uuid;
@@ -36,6 +37,20 @@ pub(crate) async fn lock_target(
         .bind(target)
         .execute(tx.as_mut())
         .await?;
+    Ok(())
+}
+
+/// [`lock_target`], and refuses a department outside `actor`'s right by the place it then has.
+pub(crate) async fn lock_target_in_reach(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    kind: HeadTargetKind,
+    target: Uuid,
+) -> Result<(), PgEntityError> {
+    lock_target(tx, kind, target).await?;
+    if kind == HeadTargetKind::OrgUnit {
+        crate::org_tree::require_reach(tx, actor, &[target]).await?;
+    }
     Ok(())
 }
 

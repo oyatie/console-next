@@ -215,13 +215,21 @@ async fn ops_recovery_foreign_tenant_and_third_vendor_are_refused(pool: PgPool) 
     h.refusal(third, id, C::Issue, "forbidden").await;
 }
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn ops_recovery_concurrent_issue_mints_exactly_one_secret(pool: PgPool) {
+async fn ops_recovery_concurrent_issues_leave_one_live_code(pool: PgPool) {
     let h = Harness::new(pool, true, true).await;
     let id = h.approved().await;
     h.force_hold_elapse(id).await;
     let (a, b) = tokio::join!(h.vendor(h.a, id, C::Issue), h.vendor(h.b, id, C::Issue));
-    assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
+    let codes = [a.unwrap().otp.unwrap(), b.unwrap().otp.unwrap()];
     assert_eq!(h.recovery_codes().await, 1);
+    let mut opened = 0;
+    for code in codes {
+        let redeemed = BootstrapCredentialStore::default()
+            .redeem_otp(&h.runtime, &code, OffsetDateTime::now_utc())
+            .await;
+        opened += usize::from(redeemed.is_ok());
+    }
+    assert_eq!(opened, 1);
 }
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn ops_recovery_code_expires_at_the_configured_ttl(pool: PgPool) {

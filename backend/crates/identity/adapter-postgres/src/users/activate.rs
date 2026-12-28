@@ -5,14 +5,15 @@ use console_identity_application::{
     ActivateUserCommand, UserSummary, policy_account_audit_event, user_audit_event,
 };
 use console_kernel_core::KernelError;
+use console_platform_authz::access::sweep_credentials_tx;
 use console_platform_authz::{hold_person_tx, manages_account_tx};
 use console_platform_db::{insert_audit_event, with_audit};
 use console_platform_request_context::current_org;
 
 impl PgOrgStore {
     /// Reactivate an archived user. This reverses only the lifecycle flag; it
-    /// never recreates passkeys or sessions, so an account with no credential
-    /// returns as `PENDING_SETUP`.
+    /// never recreates passkeys or sessions, and ends the ones a leaver kept for
+    /// their own papers, so the account returns as `PENDING_SETUP`.
     pub async fn activate_user(
         &self,
         command: ActivateUserCommand,
@@ -72,6 +73,20 @@ impl PgOrgStore {
                     )));
                 }
 
+                let sweep = sweep_credentials_tx(
+                    tx,
+                    org,
+                    Some(actor),
+                    user_id,
+                    &trace,
+                    occurred_at,
+                    "user_activated",
+                )
+                .await?;
+                if sweep.revoked_credentials + sweep.revoked_families > 0 {
+                    insert_audit_event(tx, &sweep.credential_event).await?;
+                    insert_audit_event(tx, &sweep.session_event).await?;
+                }
                 bump_subject_version_tx(tx, org_uuid, *user_id.as_uuid(), occurred_at).await?;
                 let summary = fetch_user_tx(tx, user_id).await?;
                 let policy_event = policy_account_audit_event(

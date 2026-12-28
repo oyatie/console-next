@@ -15,9 +15,9 @@ export const normalizeOtp = (text: string) => {
   return `${folded.slice(0, OTP_GROUP_LENGTH)}-${folded.slice(OTP_GROUP_LENGTH)}`;
 };
 
-/** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
+/** Where to turn after a failed sign-in: a rejected code (an expired one has its own whole sentence), or no passkey on this device. */
 export type Recovery = "code" | "passkey" | null;
-export const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && !datedCode(e) ? "code" : null);
+export const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && e.code !== "code_expired" && !datedCode(e) ? "code" : null);
 /** The right code on the wrong day: used before, so that whoever holds the slip notices somebody else's sign-in, or its first day is still ahead. */
 export const datedCode = (e: unknown) => {
   if (!(e instanceof ApiError)) return null;

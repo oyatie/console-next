@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { inviteAccount } from "./access-flows";
 import { faultNext, sent } from "./chaos";
-import { chooseRadio, firstSignIn, go } from "./flows";
+import { chooseRadio, firstSignIn, go, reloadAndWait } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { acceptSetupTerms, setupCompany } from "./setup-flows";
 
@@ -56,7 +56,7 @@ test("BL-010 a lost go-live response checks the original APPLIED outcome without
   await expect(admin.getByText(outcome.id, { exact: true })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "처리 결과", exact: true })).toBeVisible();
   await expectAccessible(admin, "BL-010 APPLIED go-live outcome");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("status").filter({ hasText: t("requestOutcome.APPLIED") })).toBeVisible();
   expect(commands.count()).toBe(1);
 });

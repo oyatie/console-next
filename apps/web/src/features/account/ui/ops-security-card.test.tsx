@@ -38,6 +38,7 @@ vi.mock("@tanstack/react-query", () => ({
     return { data: [], isPending: false };
   },
 }));
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<object>()), useNavigate: () => vi.fn() }));
 vi.mock("../../../lib/react/command", () => ({
   useCommand: () => ({ mutate: vi.fn(), isPending: false, error: null }),
 }));

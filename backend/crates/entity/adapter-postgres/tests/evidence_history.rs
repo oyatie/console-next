@@ -5,8 +5,8 @@
 mod common;
 
 use common::*;
-use console_entity_application::{InsuranceChange, InsuranceRevision, LegalEntityRevision};
-use console_entity_domain::insurance::InsurerInput;
+use console_entity_application::{InsuranceRevision, LegalEntityRevision};
+use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -83,14 +83,14 @@ async fn history_lists_what_each_revision_changed_and_hides_restricted_names(own
     assert_eq!(missing, "legal_entity_not_found");
 }
 
-fn nps_established() -> InsurerInput {
-    InsurerInput {
-        insurer: Some("NPS".into()),
-        status: Some("ESTABLISHED".into()),
-        mgmt_no: Some("12345678901".into()),
-        established_on: Some("2020-03-02".into()),
-        ..InsurerInput::default()
-    }
+fn nps_established(expected: i32, number: Option<&str>) -> InsuranceRevision {
+    serde_json::from_value(json!({
+        "expected_version": expected, "effective_from": "2026-11-01",
+        "reason_code": "INSURANCE_ESTABLISHED",
+        "insurers": [{ "insurer": "NPS", "status": "ESTABLISHED", "mgmt_no": number,
+                       "established_on": "2020-03-02" }],
+    }))
+    .unwrap()
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -117,14 +117,7 @@ async fn insurance_changes_are_dated_versioned_and_in_the_workplace_history(owne
     assert_eq!(wp.regular_workers.value, None);
     let read = wp.insurance.iter().map(|i| i.version).max().unwrap();
 
-    let change = |expected| InsuranceRevision {
-        expected_version: Some(expected),
-        effective_from: Some("2026-11-01".into()),
-        reason_code: Some("INSURANCE_ESTABLISHED".into()),
-        input: InsuranceChange {
-            insurers: vec![nps_established()],
-        },
-    };
+    let change = |expected| nps_established(expected, Some("12345678901"));
     let key = cmd(&actor);
     let saved = store
         .revise_insurance(&key, wp.id, change(read))
@@ -151,8 +144,7 @@ async fn insurance_changes_are_dated_versioned_and_in_the_workplace_history(owne
     );
     assert_eq!(stale, "stale_revision");
     // A field issue names the insurer row.
-    let mut bad = change(read + 1);
-    bad.input.insurers[0].mgmt_no = None;
+    let bad = nps_established(read + 1, None);
     let (_, fields, _) = code(
         store
             .revise_insurance(&cmd(&actor), wp.id, bad)

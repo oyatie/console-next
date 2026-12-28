@@ -61,3 +61,25 @@ test.each([{ platform: "Win32", mod: "Ctrl+" }, { platform: "MacIntel", mod: "�
   for (const key of ["K", "/", "Z"]) await element(map.getByText(`${mod}${key}`, { exact: true })).toBeVisible();
   await element(map.getByText(/⌘|Ctrl/)).toHaveCount(3);
 }, 60_000);
+
+test("the search is fetched once the page stands, and a ⌘K pressed sooner opens it as soon as it is there", async () => {
+  const held = Promise.withResolvers<void>();
+  const file = /people-search\.tsx/;
+  let asked = 0;
+  await page.route(file, async route => { asked++; await held.promise; await route.continue(); });
+  try {
+    await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}people-jump-test?platform=MacIntel`, page.getByText(t("people.title"), { exact: true }));
+    // Nobody has pressed anything yet: it comes by itself, and the page has not waited for it.
+    await expect.poll(() => asked).toBe(1);
+    await page.keyboard.press("ControlOrMeta+k");
+    const search = page.getByRole("dialog", { name: t("peopleJump.label"), exact: true });
+    expect(await search.count()).toBe(0);
+    held.resolve();
+    await element(search.getByRole("searchbox")).toBeFocused();
+    await page.keyboard.type("Kim");
+    await element(search.getByRole("searchbox")).toHaveValue("Kim");
+    // Pressed again it starts empty, as before.
+    await page.keyboard.press("ControlOrMeta+k");
+    await element(search.getByRole("searchbox")).toHaveValue("");
+  } finally { held.resolve(); await page.unroute(file); }
+}, 60_000);

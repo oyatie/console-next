@@ -42,7 +42,8 @@ test("a loaded list leads to a slip for everybody, and a slip with the date of b
 
   const phone = await (await newContext(browser)).newPage();
   await virtualAuthenticator(phone);
-  await phone.goto("/login");
+  // The link somebody sent them, opened before there is a login on this phone.
+  await phone.goto("/account/privacy");
   await phone.getByRole("textbox", { name: bootKo["auth.login.id"], exact: true }).fill(/[a-z0-9.]+@[a-z0-9-]+/.exec(paper)![0]);
   await phone.getByRole("button", { name: bootKo["auth.login.continue"], exact: true }).click();
   const box = phone.getByRole("textbox", { name: bootKo["auth.login.code"], exact: true });
@@ -62,7 +63,7 @@ test("a loaded list leads to a slip for everybody, and a slip with the date of b
   await expect(phone.getByRole("main")).toContainText("Synthetic Bakery");
   await acceptConsent(phone);
   await phone.getByRole("button", { name: bootKo["auth.setup.register"], exact: true }).click();
-  await expect(phone).not.toHaveURL(/setup-passkey|login/);
+  await expect(phone).toHaveURL(/\/account\/privacy$/);
   await expect(phone.getByRole("main")).toBeVisible();
 
   await codes.getByRole("button", { name: t("uiSheet.close") }).last().click();

@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::import::apply_job::{ApplyJob, progress_audit};
+use crate::import::apply_report::held_rows;
 
 pub(super) async fn reset(
     tx: &mut Transaction<'_, Postgres>,
@@ -72,6 +73,9 @@ pub(super) async fn overlay(
                 job.state = "settling".into();
             }
         }
+    }
+    if let Some(report) = &mut job.report {
+        report.held_rows = held_rows(tx, org, job.run_id).await?;
     }
     Ok(job)
 }

@@ -229,13 +229,14 @@ export function DayConsoleBody({
                 onClose: () => onSetSave(false),
                 children: (
                   <DaySavePaneBody
+                    key={store.scope}
                     drafts={store.drafts}
                     rows={people}
                     kindOf={kindOf}
                     month={date.slice(0, 7)}
                     onClose={() => onSetSave(false)}
-                    onSaved={(r, keys) => {
-                      store.saved(keys);
+                    onSaved={(r, settled) => {
+                      store.saved(settled);
                       onSetSave(false);
                       onSetNote([t("attendanceRecords.receipt.saved", { saved: r.saved, opens: r.opens.blocking + r.opens.decision }), ...adjustedText(r.adjusted, (id) => people.find((row) => row.employee_id === id)?.name)].join(" · "));
                     }}

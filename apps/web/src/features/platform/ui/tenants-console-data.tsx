@@ -3,6 +3,7 @@ import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { TENANT_LIFECYCLE, TENANT_STATUS } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
+import { Chip } from "../../../ui/chip";
 import { daysBetween } from "../../../ui/date/days";
 import { EnumValue } from "../../../ui/enum-value";
 import type { Column } from "../../../ui/table";
@@ -48,6 +49,7 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
             </strong>
           ) : o.audit_rows_late_days ? <strong className="t-danger">{t("tenants.auditRows.late")}</strong>
           : o.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={o.lifecycle} /> : null}
+          {o.ops_handover_due ? <Chip tone="warn">{t("tenants.panel.handoverDue")}</Chip> : null}
         </div>
       ),
     },
@@ -68,7 +70,7 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
       card: "omit",
       wide: true,
       fit: true,
-      cell: (o) => <bdi className={`num ${s.nowrap}`}>{fmtDate(health.get(o.id)?.last_activity_at)}</bdi>,
+      cell: (o) => <bdi className={`num ${s.lateDate}`}>{fmtDate(health.get(o.id)?.last_activity_at)}</bdi>,
     },
     {
       header: t("tenants.col.created"),

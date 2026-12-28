@@ -5,11 +5,12 @@
 
 use std::collections::HashSet;
 
+use console_identity_adapter_postgres::PgOrgError;
 use console_identity_adapter_postgres::sign_in_id::parse_login;
 use console_identity_adapter_postgres::users::create::create_user_in_tx;
 use console_identity_application::CreateUserCommand;
-use console_kernel_core::{OrgId, TraceContext};
-use console_platform_authz::{Principal, custom_role_features_tx};
+use console_kernel_core::TraceContext;
+use console_platform_authz::Principal;
 use console_platform_db::with_audits;
 use console_platform_provisioning::{FirstCodeLife, ProvisioningError};
 use serde::Deserialize;
@@ -25,13 +26,12 @@ use crate::error::{AccessError, AccessResult};
 use crate::invites::{INVITE_OTP_TTL_HOURS, require_invite_authority};
 use crate::ops_holders::map_org_err;
 
+mod people;
+use people::people;
+
 /// One transaction stays well inside the request's 30 seconds.
 pub const MAX_EMPLOYEES: usize = 1000;
 const LOGIN_MAX: usize = 32;
-/// How far back a lost answer can lie when the same person presses again.
-const UNANSWERED: Duration = Duration::minutes(10);
-/// How long before the first working day a slip may be handed out.
-const AHEAD_DAYS: i32 = 7;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -59,44 +59,6 @@ pub enum Renew {
     All,
     /// The codes of the last minutes only: the answer that held them never came.
     Unanswered,
-}
-
-#[derive(sqlx::FromRow)]
-struct Person {
-    id: Uuid,
-    name: Option<String>,
-    employee_number: Option<String>,
-    workplace: Option<String>,
-    org_unit: Option<String>,
-    employment_status: Option<String>,
-    /// The first working day of somebody who starts within the next [`AHEAD_DAYS`].
-    starts_at: Option<OffsetDateTime>,
-    account: Option<Uuid>,
-    active: bool,
-    has_access: bool,
-    signed_in_at: Option<OffsetDateTime>,
-    code_issued_at: Option<OffsetDateTime>,
-}
-
-impl Person {
-    /// Why this person gets no code here, if so.
-    fn left_out(&self, renew: Option<Renew>, now: OffsetDateTime) -> Option<&'static str> {
-        let kept = |issued: OffsetDateTime| match renew {
-            None => true,
-            Some(Renew::Unanswered) => issued < now - UNANSWERED,
-            Some(Renew::All) => false,
-        };
-        match self.employment_status.as_deref() {
-            None => Some("NOT_FOUND"),
-            Some("EXITED") => Some("LEFT"),
-            Some("PRE_HIRE") if self.starts_at.is_none() => Some("NOT_STARTED"),
-            _ if self.signed_in_at.is_some() => Some("SIGNED_IN"),
-            _ if !self.active => Some("STOPPED"),
-            _ if self.has_access => Some("HAS_ACCESS"),
-            _ if self.code_issued_at.is_some_and(kept) => Some("HAS_CODE"),
-            _ => None,
-        }
-    }
 }
 
 /// Codes for everybody named who never signed in and holds no open one; the others come back with why not, those who
@@ -175,9 +137,17 @@ pub async fn create(
                             trace: TraceContext::generate(),
                             occurred_at: now,
                         };
-                        let (user, event) = create_user_in_tx(tx, org, &command)
-                            .await
-                            .map_err(map_org_err)?;
+                        let (user, event) = match create_user_in_tx(tx, org, &command).await {
+                            Ok(made) => made,
+                            // The last working day is over and the exit not carried out yet.
+                            Err(PgOrgError::Domain(why))
+                                if why.code == Some("account_link.refuse.employee_left") =>
+                            {
+                                left_out.push(skip("LEFT"));
+                                continue;
+                            }
+                            Err(error) => return Err(map_org_err(error)),
+                        };
                         events.push(event);
                         *user.id.as_uuid()
                     }
@@ -197,7 +167,7 @@ pub async fn create(
                     .await
                 {
                     Ok(issue) => issue,
-                    // Signed in or stopped since they were read above.
+                    // Signed in since they were read above, or blocked by somebody.
                     Err(ProvisioningError::UserAlreadyHasPasskey) => {
                         left_out.push(skip("SIGNED_IN"));
                         continue;
@@ -233,57 +203,6 @@ pub async fn create(
         })
     })
     .await
-}
-
-/// The people named, by workplace, team and name: the order the slips are handed out in.
-async fn people(
-    tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
-    wanted: &[EmployeeLoginIn],
-    now: OffsetDateTime,
-) -> AccessResult<Vec<Person>> {
-    let ids: Vec<Uuid> = wanted.iter().map(|e| e.employee_id).collect();
-    let mut people: Vec<Person> = sqlx::query_as(
-        "SELECT w.id, e.name, e.employee_number, e.org_unit, \
-                COALESCE((SELECT r.name FROM workplace_revisions r \
-                     WHERE r.org_id = $1 AND r.workplace_id = a.workplace_id \
-                     ORDER BY r.effective_from > entity_today(), abs(r.effective_from - entity_today()), r.version DESC \
-                     LIMIT 1), e.worksite_name) AS workplace, \
-                entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS employment_status, \
-                CASE WHEN e.hire_on > entity_today() AND e.hire_on <= entity_today() + $4 \
-                     THEN e.hire_on::timestamp AT TIME ZONE 'Asia/Seoul' END AS starts_at, \
-                u.id AS account, \
-                COALESCE(u.is_active, true) AS active, \
-                COALESCE(u.is_tenant_ops OR cardinality(u.roles) > 0, false) OR EXISTS ( \
-                    SELECT 1 FROM access_grants g WHERE g.org_id = $1 AND g.account_id = u.id \
-                       AND g.status <> 'REVOKED' AND (g.valid_to IS NULL OR g.valid_to > $3)) AS has_access, \
-                (SELECT min(c.created_at) FROM auth_webauthn_credentials c WHERE c.user_id = u.id) AS signed_in_at, \
-                (SELECT max(c.issued_at) FROM auth_bootstrap_credentials c WHERE c.user_id = u.id \
-                    AND c.redeemed_at IS NULL AND c.consumed_at IS NULL AND c.revoked_at IS NULL \
-                    AND c.expires_at > $3) AS code_issued_at \
-           FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) id) w \
-           LEFT JOIN person_employees_current e ON e.org_id = $1 AND e.id = w.id \
-                AND e.voided_at IS NULL AND e.merged_into_employee_id IS NULL \
-           LEFT JOIN employment_resolved_assignments a ON a.org_id = $1 AND a.employee_id = e.id \
-           LEFT JOIN users u ON u.org_id = $1 AND u.employee_id = e.id \
-          ORDER BY workplace NULLS LAST, e.org_unit NULLS LAST, e.name, w.id",
-    )
-    .bind(org)
-    .bind(ids)
-    .bind(now)
-    .bind(AHEAD_DAYS)
-    .fetch_all(tx.as_mut())
-    .await?;
-    for person in &mut people {
-        if let (Some(account), None, false) =
-            (person.account, person.signed_in_at, person.has_access)
-        {
-            person.has_access = !custom_role_features_tx(tx, OrgId::from_uuid(org), account)
-                .await?
-                .is_empty();
-        }
-    }
-    Ok(people)
 }
 
 /// `wanted`, or the first of `wanted2`, `wanted3`… nobody holds or held.

@@ -6,6 +6,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Composer } from "../../../ui/composer/composer";
 import { applySetup, STRUCTURE_READS } from "../../../reference/org/api";
 import { mergePlan } from "../domain/structure-plans";
+import { changeable } from "../../../reference/org/domain/reader-rights";
 import { descendants, direct, type Place } from "../../../reference/org/domain/structure";
 import { useEiUnit } from "../../../reference/entity/ui/use-ei-unit";
 import { GovernFields } from "./govern-fields";
@@ -68,7 +69,7 @@ export function DeptMergeSheet({ place: initialPlace, places: initialPlaces, set
           label={t("orgUnit.merge.where")}
           entity={place.entity}
           show={() => true}
-          why={(n) => (n.id === a.id ? t("orgUnit.merge.self") : own.has(n.id) ? t("orgUnit.merge.own") : n.id === place.workplace?.id ? t("orgUnit.target.here") : undefined)}
+          why={(n) => (n.id === a.id ? t("orgUnit.merge.self") : own.has(n.id) ? t("orgUnit.merge.own") : n.id === place.workplace?.id ? t("orgUnit.target.here") : !changeable(n) ? t("structure.drop.outOfReach") : undefined)}
           right={(n) => (n.kind === "DEPARTMENT" ? t("orgStructure.peopleCount", { count: n.headcount }) : "")}
           workplaces={false}
           value={to}

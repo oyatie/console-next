@@ -214,6 +214,11 @@ for (const locale of ["ko", "en"] as const) test.each([
   } finally { i18n.set("ko"); }
 });
 
+test("a full list of reported phones says that there may be more", () => {
+  const more = item("lost_phone:more", { kind: "lost_phone", links: [], context: { review_count: 20 } });
+  expect(html([more])).toContain(t("home.inbox.atLeast", { count: 20 }));
+});
+
 test("folded org-change rows use the same inbox reason path", () => {
   const markup = html(["NEW", "REORG"].map((reason, index) => item(`draft-${index}`, {
     kind: "org_change_draft", fold_key: "org-change-drafts", context: { reason },
@@ -236,8 +241,8 @@ test("every registered operational source kind has Korean and English task and v
     HrExit: ["hr_exit_confirm", "hr_exit_confirm_hq", "hr_exit_settle"], HrLifecycle: ["lifecycle_apply_failed"], HrRequests: ["hr_request"], HrRegister: ["register_review"], HrInsurance: ["insurance_filing"],
     HrIdentity: ["identity_review"], HrUnplaced: ["unplaced"], HrContract: ["contract_renewal"], HrContractPay: ["contract_pay"], HrResidence: ["residence_ending"], PeriodUnlock: ["period_unlock"],
     Setup: [], // Setup work is rendered by the checklist, never as selectable queue rows.
-    GrantNotice: ["grant_notice", "account_security"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
-    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"], LoginCodeFailed: ["login_code_failed"],
+    GrantNotice: ["grant_notice", "account_security", "ops_handover", "former_job_roles"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
+    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"], LoginCodeFailed: ["login_code_failed"], LostPhone: ["lost_phone"],
     // To-do requests are served only in the full build; their kinds gain labels with the ask sheet.
     TodoAssigned: [], TodoRequested: [],
   };

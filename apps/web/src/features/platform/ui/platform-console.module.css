@@ -37,6 +37,13 @@
   flex-shrink: 0;
 }
 
+/* The date comes after the list: its width stands there before, or the names beside it wrap anew. */
+.lateDate {
+  display: inline-block;
+  min-inline-size: 10ch;
+  white-space: nowrap;
+}
+
 .cellGroup {
   display: inline-flex;
   align-items: center;
@@ -62,6 +69,13 @@
 
   .cellGroup > bdi {
     flex-shrink: 1000;
+  }
+}
+
+/* Beside an open record, which shows both dates itself, the last two columns make room for the customers' names. */
+@container list-table (480px < width < 720px) {
+  .customers :is(th, td):is(:nth-child(5), :nth-child(6)) {
+    display: none;
   }
 }
 

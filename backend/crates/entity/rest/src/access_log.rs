@@ -199,6 +199,8 @@ mod tests {
             current: Some(state(1, None)),
             scheduled: vec![state(2, Some("Hong Gildong")), state(3, None)],
             insurance: Vec::new(),
+            insurance_scheduled: Vec::new(),
+            insurance_version: 0,
             withholding: WithholdingTarget::SelfUnit { basis: "test" },
             headcount: 0,
             org_unit_id: None,

@@ -38,6 +38,32 @@ pub struct EmployeeImportReport {
     /// Unresolved rows left out when `skip_unresolved` was set on apply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_rows: Vec<SkippedImportRow>,
+    /// Differences of the applied rows the import did not write; read with the report, never stored in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_rows: Vec<HeldImportRow>,
+}
+
+/// A row with differences left to another procedure, or to somebody else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldImportRow {
+    pub sheet: String,
+    pub row: i32,
+    pub source_key: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
+    pub outcome: String,
+    pub deferred: Vec<HeldImportChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldImportChange {
+    pub field: String,
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+    pub route: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

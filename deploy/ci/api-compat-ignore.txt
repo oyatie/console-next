@@ -113,6 +113,18 @@ POST /api/v1/employees/{id}/contracts the response property `pay_unit` became op
 POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `200`
 POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `201`
 
+# Reviewed response change: linking one's own account to the employee record of somebody who has left is
+# refused with a code of its own; the released server made that link. A page opened before the release
+# does not know the code and shows the server's message for it (in Korean a general sentence), with the
+# code under the reason; the name typed stays and the button can be pressed again. Pressing the button
+# on such a page is refused before the passkey is asked for. A record opened after the release is not
+# offered the link. Creating one's own record can answer the code too, when it returns a record made
+# earlier whose job is over; its list does not name it.
+# backend/crates/identity/rest/tests/org_setup/leaver_login.rs covers both paths. Remove when no
+# supported released baseline declares the list without the code.
+POST /api/v1/users/me/employee-link added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`
+POST /api/v1/users/me/employee-link/prepare added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`
+
 # Reviewed response change: days a pay run asks about can now carry 0 planned minutes: days before a company's
 # attendance began have no schedule. Until now such days were left out of the question and paid nothing without a word.
 # Released web clients print the number as hours ("0 h") and calculate nothing with it.

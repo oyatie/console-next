@@ -218,6 +218,10 @@ pub struct WorkplaceView {
     /// Revisions dated after today (KST), oldest first.
     pub scheduled: Vec<WorkplaceState>,
     pub insurance: Vec<InsuranceView>,
+    /// Insurance changes dated after the row of their insurer in `insurance`, by date.
+    pub insurance_scheduled: Vec<InsuranceView>,
+    /// The newest insurance change, whatever its date (0: none): the next one names it.
+    pub insurance_version: i32,
     pub withholding: WithholdingTarget,
     /// Active people assigned here today (KST).
     pub headcount: i64,

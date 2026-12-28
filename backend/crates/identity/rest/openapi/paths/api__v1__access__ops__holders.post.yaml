@@ -3,7 +3,7 @@ tags:
 - access
 operationId: designateOpsAccountHolder
 summary: Designate a second ops account holder (at most 2 per tenant)
-description: Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. Requires a fresh passkey step-up assertion.
+description: Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. After their last working day the last holder may also designate an account that holds role grants. Requires a fresh passkey step-up assertion.
 security:
 - bearerAuth: []
 requestBody:

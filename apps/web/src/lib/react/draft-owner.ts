@@ -8,7 +8,7 @@ const OWNER = "console.draft.principal";
 export const DEVICE_KEYS: ReadonlySet<string> = new Set([
   "console.theme", "console.locale", "console.experience", "console.experience.source", "console.singleKeys", "console.hidePay",
   "console.roster.columns", "console.roster.density", "console.signIn.domains", "console.signIn.autofillPaused",
-  "console.lastInteraction", "console.clock.server-ahead",
+  "console.lastInteraction", "console.clock.server-ahead", "console.signOut.owed",
 ]);
 /** That this build was already loaded anew (public/chunk-guard.js), not the form's step beside it: forgotten, a missing part would load the page once more. */
 const RELOADED = /^console\.chunk-reload:(?!state$)/;
@@ -37,6 +37,8 @@ export function syncDraftPrincipal(principal: string | null) {
   if (principal) browserHandsOver(principal);
   try {
     for (const key of Object.keys(sessionStorage)) if (key.startsWith(LEGACY_ATTENDANCE_PREFIX)) sessionStorage.removeItem(key);
+    const before = sessionStorage.getItem(OWNER);
+    replaced ||= principal !== null && before !== null && before !== principal;
     handOver(sessionStorage, principal);
     return null;
   } catch {
@@ -45,6 +47,9 @@ export function syncDraftPrincipal(principal: string | null) {
   }
 }
 
+let replaced = false;
+/** Whether this tab was somebody else's when this document opened: the address it stood on may carry what they typed. */
+export const ownerReplaced = () => replaced;
 /** Apart from this tab's own keys: a browser that blocks the one may still hold the other. */
 function browserHandsOver(principal: string) {
   try {
