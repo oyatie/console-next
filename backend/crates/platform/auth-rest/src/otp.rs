@@ -163,9 +163,10 @@ pub(crate) async fn redeem_otp(
 ///   guard only a `SUPER_ADMIN` — who is authorized org-wide for this feature —
 ///   can ever reach here; `caller_is_super_admin` is re-asserted as defense in
 ///   depth so a future refactor of that guard cannot open a hole.
-/// * a roleless account (governance-01: no title; it carries no access of its own)
-///   → `None` when the caller manages accounts (`caller_manages_roleless`): the
-///   place of work was asked before, and an old membership says nothing beside it.
+/// * an account without a title (governance-01) → `None` when the caller manages
+///   accounts (`caller_manages_roleless`): the place of work was asked before, and
+///   an old membership says nothing beside it. What the account may do is compared
+///   behind the locks: its access grants, and a custom role of the older kind.
 /// * otherwise an empty branch set, and any other scope, is 403 (nothing issuable).
 ///
 /// Shared by `issue_admin_otp` and `admin_credential_reset` so the two cannot

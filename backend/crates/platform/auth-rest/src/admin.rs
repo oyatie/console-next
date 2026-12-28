@@ -1,6 +1,7 @@
 use crate::context::load::load_user_auth_context_in_org;
 use crate::context::request::principal_from_headers;
 use crate::context::request::resolve_otp_ttl;
+use crate::credential_authority::require_credential_authority_tx;
 use crate::dto::admin::AdminCredentialResetRequest;
 use crate::dto::admin::AdminCredentialResetResponse;
 use crate::dto::admin::AdminIssueOtpRequest;
@@ -18,78 +19,16 @@ use crate::util::parse_roles;
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use console_kernel_core::{BranchId, BranchScope, OrgId, UserId};
+use console_kernel_core::BranchId;
 use console_platform_authz::Action;
 use console_platform_authz::Feature;
 use console_platform_authz::Role;
-use console_platform_authz::access::{
-    AccessSlice, load_access_ceiling_subject, load_access_subject, lock_access_subject,
-};
 use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
-use console_platform_authz::authorize_capability;
+use console_platform_authz::authorize_account_management;
 use console_platform_authz::resolve_branch_scope_in_org;
-use console_platform_authz::{account_reach_tx, hold_person_tx};
 use console_platform_request_context::reach_login;
-use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
-use uuid::Uuid;
-
-async fn require_credential_authority_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
-    scope: &BranchScope,
-    target: Uuid,
-) -> Result<OffsetDateTime, RestError> {
-    hold_person_tx(tx, org, scope, target)
-        .await
-        .map_err(RestError::from_kernel)?;
-    let actor_id = *actor.as_uuid();
-    let mut accounts = [actor_id, target];
-    accounts.sort_unstable();
-    for account in accounts {
-        let active = console_platform_auth::lock_account_tx(tx, org, account)
-            .await
-            .map_err(console_platform_db::DbError::Sqlx)?;
-        if active != Some(true) {
-            return Err(RestError::credential_reset_authority_required());
-        }
-    }
-    ensure_managed(
-        account_reach_tx(tx, org, scope, target)
-            .await
-            .map_err(RestError::from_kernel)?,
-    )?;
-    for account in accounts {
-        if !lock_access_subject(tx, org, account)
-            .await
-            .map_err(RestError::from_kernel)?
-        {
-            return Err(RestError::credential_reset_authority_required());
-        }
-    }
-    let now = console_platform_auth::authentication_time_tx(tx, OffsetDateTime::now_utc())
-        .await
-        .map_err(console_platform_db::DbError::Sqlx)?;
-    let actor_access = load_access_subject(tx, org, actor_id, now)
-        .await
-        .map_err(RestError::from_kernel)?;
-    let target_access = load_access_ceiling_subject(tx, org, target, now)
-        .await
-        .map_err(RestError::from_kernel)?;
-    let authorized = AccessSlice::compile(&actor_access)
-        .and_then(|slice| slice.can_grant_subject(&target_access))
-        .map_err(|error| {
-            tracing::warn!(%error, "credential authority Cedar decision refused");
-            error
-        })
-        .unwrap_or(false);
-    if !authorized {
-        return Err(RestError::credential_reset_authority_required());
-    }
-    Ok(now)
-}
 
 /// IDOR hardening: authorization is bound to the TARGET user's real branch/role
 /// resolved from the database, NOT to the client-supplied `body.branch_id`. The
@@ -156,10 +95,10 @@ pub(crate) async fn issue_admin_otp(
         resolve_branch_scope_in_org(&state.pool, principal.org_id, target.user_id, &target_roles)
             .await
             .map_err(|err| RestError::internal(err.to_string()))?;
-    // governance-01: a roleless account (no title, no branch) is issued for by whoever
-    // manages accounts; it carries no access of its own.
-    let caller_manages_roleless = target_roles.is_empty()
-        && authorize_capability(&principal, Action::new(Feature::UserManage)).is_ok();
+    // governance-01: an account without a title is issued for by whoever manages it. Its access grants, and a custom
+    // role it may still hold, are compared behind the locks in `require_credential_authority_tx`.
+    let caller_manages_roleless =
+        target_roles.is_empty() && authorize_account_management(&principal).is_ok();
     let target_branches =
         authorizable_target_branches(target_scope, caller_is_super_admin, caller_manages_roleless)?;
 
@@ -325,10 +264,10 @@ pub(crate) async fn admin_credential_reset(
         resolve_branch_scope_in_org(&state.pool, principal.org_id, target.user_id, &target_roles)
             .await
             .map_err(|err| RestError::internal(err.to_string()))?;
-    // governance-01: a roleless account (no title, no branch) is issued for by whoever
-    // manages accounts; it carries no access of its own.
-    let caller_manages_roleless = target_roles.is_empty()
-        && authorize_capability(&principal, Action::new(Feature::UserManage)).is_ok();
+    // governance-01: an account without a title is issued for by whoever manages it. Its access grants, and a custom
+    // role it may still hold, are compared behind the locks in `require_credential_authority_tx`.
+    let caller_manages_roleless =
+        target_roles.is_empty() && authorize_account_management(&principal).is_ok();
     let target_branches =
         authorizable_target_branches(target_scope, caller_is_super_admin, caller_manages_roleless)?;
 
