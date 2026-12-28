@@ -20,8 +20,8 @@ import {
   type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
 } from "../domain/run-register";
 
-// Only for whoever starts in the run's month.
-const FirstMonthPension = lazy(() => chunk(import("./first-month-pension")).then(m => ({ default: m.FirstMonthPension })));
+// Only for whoever starts in the run's month or is over 60.
+const PensionWish = lazy(() => chunk(import("./pension-wish")).then(m => ({ default: m.PensionWish })));
 
 const DEDUCTION_LABEL_KEY = {
   NATIONAL_PENSION: "enum.insurer.NPS",
@@ -160,15 +160,18 @@ export function RunPayslipPreview({
     if (amt == null) return [];
     const basis = deductionRateBasis(code, line, rates, rateDate(code));
     // A premium that is not taken has a reason, not a rate.
-    const none = amt === 0 ? line.deductions?.find(row => row.code === code)?.none_because : undefined;
+    const row = line.deductions?.find(deduction => deduction.code === code);
+    const none = amt === 0 ? row?.none_because : undefined;
+    const after60 = none === "OVER_60" || row?.by_wish === "AFTER_60";
+    const maySay = code === "NATIONAL_PENSION" && onRecordPay && line.employee_id && (after60 || row?.by_wish || none === "NEXT_MONTH" || none === "UNDER_A_MONTH");
     const detailText = pensionReason(none)
-      ?? (basis && (amt !== 0 || code !== "NATIONAL_PENSION") ? t(`payroll.run.rateNote.${basis.kind}`, { rate: "rate" in basis ? basis.rate : "" }) : undefined);
-    const mayAsk = code === "NATIONAL_PENSION" && onRecordPay && line.employee_id && (line.pension_first_month || none === "NEXT_MONTH" || none === "UNDER_A_MONTH");
+      ?? (row?.by_wish === "AFTER_60" ? (maySay ? undefined : t("payrollRun.pension.after60"))
+        : basis && (amt !== 0 || code !== "NATIONAL_PENSION") ? t(`payroll.run.rateNote.${basis.kind}`, { rate: "rate" in basis ? basis.rate : "" }) : undefined);
     return [
       {
         key: code,
         label: t(DEDUCTION_LABEL_KEY[code]),
-        detail: mayAsk ? <>{detailText}<Suspense fallback={null}><FirstMonthPension key={line.id} run={detail.run.id} employee={line.employee_id!} wished={line.pension_first_month ?? false} /></Suspense></> : detailText,
+        detail: maySay ? <>{detailText}<Suspense fallback={null}><PensionWish key={line.id} run={detail.run.id} employee={line.employee_id!} after60={after60} wished={Boolean(row?.by_wish)} /></Suspense></> : detailText,
         amount: fmtNumber(amt),
         numericValue: amt,
       },

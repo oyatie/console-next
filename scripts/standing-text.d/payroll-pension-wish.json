@@ -1,10 +1,10 @@
 {
   "baseline": {
-    "apps/web/src/features/payroll/ui/first-month-pension.tsx#FirstMonthPension": 8
+    "apps/web/src/features/payroll/ui/pension-wish.tsx#PensionWish": 9
   },
   "newScreens": {
-    "apps/web/src/features/payroll/ui/first-month-pension.tsx#FirstMonthPension": {
-      "FACT": 0,
+    "apps/web/src/features/payroll/ui/pension-wish.tsx#PensionWish": {
+      "FACT": 1,
       "REFUSAL": 8,
       "EMPTY": 0,
       "LEGAL": 0,

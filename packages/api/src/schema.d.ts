@@ -13198,6 +13198,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payroll/runs/{id}/pension-wish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record whether people pay a pension they do not owe, and calculate the run with it
+         * @description Hired after the 1st, or hired on it and gone before the last day, somebody owes no pension for the month, and from the month after their 60th birthday none at all, unless they ask to pay it. In the month they start in that is the usual half, after 60 the whole premium. The run keeps the answer through every new calculation; the one after 60 also holds in later runs until another one is recorded or the person is hired again. Where the pension is owed anyway the answer changes nothing. One answer holds for everybody named, or for nobody if one of them is not on the run.
+         */
+        post: operations["recordPayrollPensionWish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/payroll/runs/{id}/professional-validation": {
         parameters: {
             query?: never;
@@ -30812,8 +30832,15 @@ export interface components {
             /** Format: int64 */
             amount_won: number;
             source_url: string;
-            /** @description On a NATIONAL_PENSION of 0, the reason a date on file gives. NEXT_MONTH, hired after the 1st and so insured from the next month on; OVER_60, the 60th birthday was in an earlier month. */
+            /** @description The reason the dates on file give for taking nothing. The month's pension, health and long-term care premiums are owed by who employed the person on the 1st, so NEXT_MONTH, hired after it; OTHER_EMPLOYER, moved within the group after it; LEFT, left in an earlier month. On NATIONAL_PENSION alone UNDER_A_MONTH, hired on the 1st and left before the last day, and OVER_60, 60 in an earlier month. */
             none_because?: string;
+            /** @description On NATIONAL_PENSION, that it is not owed and taken because the person asked to pay it. AFTER_60 is the whole premium, which nobody shares. */
+            by_wish?: string;
+            /**
+             * Format: int64
+             * @description On NATIONAL_PENSION, what somebody over 60 pays if they go on, while their pay states a pension base and nobody has said whether they do. The run asks then, and nothing is taken.
+             */
+            continues_won?: number;
         };
         PayrollClosePreflight: {
             checks: components["schemas"]["PayrollPreflightCheck"][];
@@ -31010,8 +31037,13 @@ export interface components {
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
-                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over, and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won) and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then. */
+                /** @description On ABSENCE_DEDUCTION, true while the pay states a pension base of 0 and no date on file says why, or continues_won asks: nothing is taken for the pension. CONFIRM with one of the reasons OVER_60, NEXT_MONTH (insured from the next month on), LEAVE, SHORT_HOURS, UNDER_A_MONTH, PUBLIC_PENSION (another one, or early old-age pension), FOREIGN or OPTED_OUT answers it; anything else is refused with 422 pension_reason_needed. OVER_60 is refused with 422 pension_under_60 where the birth date on file says the month of the 60th birthday is not over, and holds while there is none, LEAVE in the months a leave on file covers, OPTED_OUT until the person turns 18, and it, PUBLIC_PENSION and FOREIGN are otherwise asked again in the first run of a year; the others in the next run. SHORT_HOURS is refused with 422 pension_income_insured where the income is insured all the same (error.details.insured_from_won) and asked again once such an income is stated; UNDER_A_MONTH is refused with 422 pension_month_over where the hire date, or the answer of the month before, says more. error.details.names says whose. Nothing is stored then. */
                 pension_not_insured?: boolean;
+                /**
+                 * Format: int64
+                 * @description Beside pension_not_insured, what somebody over 60 whose pay states a pension base pays if they go on. It asks whether they do, which only POST /api/v1/payroll/runs/{id}/pension-wish answers.
+                 */
+                continues_won?: number | null;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
             } & {
@@ -66739,6 +66771,40 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    recordPayrollPensionWish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    employee_ids: components["schemas"]["Uuid"][];
+                    wished: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The run detail after the calculation, including the latest calculation summary. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollRunDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
         };
     };
     readProfessionalPayrollValidation: {

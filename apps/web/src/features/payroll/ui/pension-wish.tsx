@@ -1,23 +1,45 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
+import { fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { Check } from "../../../ui/button/button";
-import { recordFirstMonthPension } from "../api";
+import { Button, Check } from "../../../ui/button/button";
+import { recordPensionWish } from "../api";
 import { payrollLifecycleError } from "../present";
 
-/** Whether somebody pays the pension of the month they start in: ticking it calculates the run with it. */
-export function FirstMonthPension({ run, employee, wished }: { run: string; employee: string; wished: boolean }) {
-  const ask = useCommand({
-    run: (next: boolean, key: string) => recordFirstMonthPension(run, { employee_id: employee, wished: next }, key),
-    invalidates: ["/api/v1/payroll"],
-    awaitFirstRead: true,
-    announce: () => t("payrollRun.calculate.done"),
-  });
+/** Notes whether these people pay a pension they do not owe, and calculates the run once with it. */
+const useWish = (run: string, employees: readonly string[]) => useCommand({
+  run: (wished: boolean, key: string) => recordPensionWish(run, { employee_ids: [...employees], wished }, key),
+  invalidates: ["/api/v1/payroll"],
+  awaitFirstRead: true,
+  announce: () => t("payrollRun.calculate.done"),
+});
+
+/** The wish of one person on their pay: the pension of the month they start in, or going on after 60. */
+export function PensionWish({ run, employee, after60, wished }: { run: string; employee: string; after60: boolean; wished: boolean }) {
+  const wish = useWish(run, [employee]);
   return (
     <>
-      <Check switch checked={ask.isSending ? !wished : wished} disabled={ask.isPending} onChange={ask.mutate}>{t("payrollRun.pension.firstMonth")}</Check>
-      <CommandError error={ask.error} own={payrollLifecycleError} />
+      <Check switch checked={wish.isSending ? !wished : wished} disabled={wish.isPending} onChange={wish.mutate}>{t(after60 ? "payrollRun.pension.after60" : "payrollRun.pension.firstMonth")}</Check>
+      {wished && <span className="muted">{t("payrollRun.pension.report")}</span>}
+      <CommandError error={wish.error} own={payrollLifecycleError} />
+    </>
+  );
+}
+
+/** Over 60 with a pension base on their pay: whether they go on, for one person with what it costs or for several. */
+export function PensionQuestion({ run, employees, won, blocked }: { run: string; employees: readonly string[]; won?: number; blocked: boolean }) {
+  const wish = useWish(run, employees);
+  const off = blocked || wish.isPending, count = employees.length;
+  return (
+    <>
+      <Button size="sm" disabled={off} onClick={() => wish.mutate(true)}>
+        {won == null ? t("payrollRun.pension.continueSelected", { count }) : t("payrollRun.pension.continue", { amount: fmtNumber(won) })}
+      </Button>
+      <Button size="sm" disabled={off} onClick={() => wish.mutate(false)}>
+        {won == null ? t("payrollRun.pension.stopSelected", { count }) : t("payrollRun.pension.stop")}
+      </Button>
+      <CommandError error={wish.error} own={payrollLifecycleError} />
     </>
   );
 }
