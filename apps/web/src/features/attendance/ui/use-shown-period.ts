@@ -24,7 +24,7 @@ const useRemembered = (month?: string) => useEffect(() => { if (month) remember(
 const shownAt = new Map<string, string>();
 
 /** The period named, else what this very entry showed before, so that going back shows it again, else `otherwise`. */
-function useKept(kind: "month" | "date", named: string | undefined, otherwise: string): string {
+function useKept(kind: string, named: string | undefined, otherwise: string): string {
   const entry = `${kind} ${useLocation({ select: (l) => l.state["__TSR_key"] })}`;
   const shown = named ?? shownAt.get(entry) ?? otherwise;
   // A moment after the entry has changed the address is still the one left.
@@ -46,5 +46,6 @@ export function useShownDate(usual: string): string {
   const search = route.useSearch();
   const month = monthNamed(search) ?? stored() ?? thisMonth();
   const usually = month === usual.slice(0, 7) || month === thisMonth();
-  return useKept("date", search.date, usually ? usual : addDays(`${shiftMonth(month, 1)}-01`, -7));
+  // A day kept under another month than the one the address names is not this entry's.
+  return useKept(`date ${search.month ?? ""}`, search.date, usually ? usual : addDays(`${shiftMonth(month, 1)}-01`, -7));
 }
