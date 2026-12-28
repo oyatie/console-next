@@ -124,7 +124,9 @@ const copied = () => mounted!.page.evaluate(() => (window as unknown as { copied
 test("a chat app's own browser says where to go before anything fails, and hands over the whole address with its code", async () => {
   const page = await mount({ search: link, hash: "#otp=ABCDE-00001&birth=1", before: userAgent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 25.1.0") + copies });
   await expect(page.getByRole("main")).toContainText("Signing in doesn’t work inside a chat app");
-  const open = await page.getByRole("link", { name: "Open in browser" }).getAttribute("href");
+  const out = page.getByRole("link", { name: "Open in browser" });
+  await expect(out).not.toHaveAttribute("target");
+  const open = await out.getAttribute("href");
   const address = new URL(new URL(open!).searchParams.get("url")!);
   expect(address.pathname + address.search + address.hash).toBe(`/login${link}#otp=ABCDE-00001&birth=1`);
   await page.getByRole("button", { name: "Copy address" }).click();
@@ -183,7 +185,9 @@ test("without a reported outage a sign-in the server does not answer still links
 
 test("before signing in the page leads to the privacy policy and to the status page", async () => {
   const page = await mount();
-  await expect(page.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "https://cosskorea.com/privacy");
+  const policy = page.getByRole("link", { name: "Privacy policy" });
+  await expect(policy).toHaveAttribute("href", "https://cosskorea.com/privacy");
+  await expect(policy).toHaveAttribute("target", "_blank");
   await expect(page.getByRole("link", { name: "View status page" })).toHaveCount(1);
 });
 
