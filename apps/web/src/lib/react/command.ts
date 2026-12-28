@@ -144,8 +144,9 @@ export function useCommand<I, O>(opts: {
     if ((checking.current === undefined && !read && !(failed.current !== undefined && opts.verify)) || !intent.current || sending.current || recovery.current) return;
     const original = intent.current;
     const requestKey = key.current!;
-    // A refused lookup does not resolve the original command.
-    const readFailure = (error: unknown) => checking.current ?? failed.current ?? error;
+    // A refused lookup does not resolve the original command; the answer that it has ended does.
+    const settled = (error: unknown) => error instanceof ApiError && error.code === "command_settled";
+    const readFailure = (error: unknown) => settled(error) ? error : checking.current ?? failed.current ?? error;
     const readOutcome = read ?? (opts.verify ? (k: string) => opts.verify!(original.input, k) : undefined);
     recovery.current = readOutcome ? async () => {
       let result: O | typeof COMMAND_NOT_APPLIED;

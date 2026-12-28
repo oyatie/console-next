@@ -27,9 +27,10 @@ export async function savedSetting(key: string, entityId: string | null, request
     throw error;
   });
   if (!outcome) return COMMAND_NOT_APPLIED;
-  if (outcome.state !== "APPLIED") throw new Error("outcome_not_applied");
-  const row = (await settingHistoryQuery(key, entityId).queryFn()).items.find((item) => item.command_id === outcome.id);
-  if (!row) throw new Error("outcome_record_not_found");
+  if (outcome.state === "PROCESSING") throw new ApiError(409, "command_processing", "");
+  const row = outcome.state === "APPLIED" ? (await settingHistoryQuery(key, entityId).queryFn()).items.find((item) => item.command_id === outcome.id) : undefined;
+  // Refused, run out, or taken back since: the request has ended and nothing of it stands.
+  if (!row) throw new ApiError(409, "command_settled", "", [], outcome.id);
   return { ...row, key };
 }
 

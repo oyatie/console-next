@@ -39,7 +39,7 @@ beforeAll(async () => {
 afterAll(async () => { await h?.close(); });
 
 /** A company after go-live: a loosening starts a day later, on that day as early as it may, and a day before is refused. */
-async function serve(query = "", plan: { ends?: object[]; worker_consent?: boolean; lost?: boolean } = {}) {
+async function serve(query = "", plan: { ends?: object[]; worker_consent?: boolean; lost?: "APPLIED" | "REFUSED"; late?: boolean } = {}) {
   const { page } = h;
   const sent: { plans: Record<string, unknown>[]; bindings: Record<string, unknown>[]; changes: Record<string, unknown>[]; keys: string[] } = { plans: [], bindings: [], changes: [], keys: [] };
   await dropRoutes(page);
@@ -52,7 +52,7 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
       sent.bindings.push(route.request().postDataJSON().binding);
       return route.fulfill({ json: { ceremony_id: "ceremony", challenge: { publicKey: { challenge: "c" } } } });
     }
-    if (url.pathname.endsWith(`/requests/${sent.keys[0]}`)) return route.fulfill({ json: { id: "command", state: "APPLIED", command: "POST /api/v1/settings/{key}", idempotency_key: sent.keys[0], masked: false } });
+    if (url.pathname.endsWith(`/requests/${sent.keys[0]}`)) return route.fulfill({ json: { id: "command", state: plan.lost, command: "POST /api/v1/settings/{key}", idempotency_key: sent.keys[0], masked: false } });
     if (url.pathname.endsWith("/history")) return route.fulfill({ json: { items: [
       { id: "earlier", command_id: "another", value: 60, effective_from: TOMORROW, direction: "loosen" }, { id: "id", command_id: "command", value: 60, effective_from: TOMORROW, direction: "loosen" }] } });
     if (!url.pathname.includes("/settings/")) return route.fulfill({ json: { items: [] } });
@@ -68,6 +68,7 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
     sent.changes.push(body);
     sent.keys.push(route.request().headers()["idempotency-key"]!);
     if (plan.lost) return route.abort();
+    if (plan.late) return route.fulfill({ status: 409, json: { error: { code: "setting_loosening_too_soon", message: "", earliest_effective_from: LATER } } });
     return route.fulfill({ status: 201, json: { id: "id", key: "k", value: body.value, effective_from: start, direction: "loosen" } });
   });
   await page.goto(`${h.url}${query}`);
@@ -164,7 +165,7 @@ test("holding overtime is not promised for a day before the work rules are confi
 }, 30_000);
 
 test("after a lost answer the saved change is found by its request, not saved a second time", async () => {
-  const { sheet, sent } = await serve("", { lost: true });
+  const { sheet, sent } = await serve("", { lost: "APPLIED" });
   await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
   await sheet.locator('button[type="submit"]').click();
@@ -173,6 +174,31 @@ test("after a lost answer the saved change is found by its request, not saved a 
   await expect.poll(() => h.page.evaluate(() => document.title)).toBe("closed id");
   expect(sent.changes).toHaveLength(1);
   expect(sent.bindings, "the passkey is asked once").toHaveLength(1);
+}, 30_000);
+
+test("after a lost answer to a change that was refused the form opens again", async () => {
+  const { sheet, sent } = await serve("", { lost: "REFUSED" });
+  const value = sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") });
+  await value.fill("60");
+  await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
+  await sheet.locator('button[type="submit"]').click();
+  await sheet.getByRole("button", { name: t("requestOutcome.check") }).click();
+  await expect(sheet).toContainText(t("requestOutcome.code.command_settled"));
+  await value.fill("45");
+  await expect(sheet.locator('button[type="submit"]')).toBeEnabled();
+  expect(sent.changes).toHaveLength(1);
+}, 30_000);
+
+test("a day that has become too early since the effect was shown is refused where it is entered", async () => {
+  const { sheet, sent } = await serve("", { late: true });
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
+  await sheet.getByRole("textbox", { name: t("settingsHub.policy.effectiveFrom") }).fill("2026-12-29");
+  await sheet.getByRole("button", { name: t("settingsHub.policy.dryRun") }).click();
+  await expect(sheet.getByText(t("settingsHub.policy.startsAt", { date: fmtDateTime(TOMORROW) }))).toBeVisible();
+  await sheet.locator('button[type="submit"]').click();
+  await expect(sheet.getByText(t("settingsHub.error.setting_loosening_too_soon", { earliest: fmtDateTime(LATER) }))).toBeVisible();
+  expect(sent.changes).toHaveLength(1);
 }, 30_000);
 
 test("an hour of the day is picked as a time, not typed as a number of hours", async () => {

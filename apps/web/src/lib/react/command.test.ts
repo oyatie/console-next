@@ -46,6 +46,21 @@ test.each([new ApiError(403, "forbidden", "denied"), new Error("outcome_not_appl
   expect(run).toHaveBeenCalledTimes(1);
   client.clear();
 });
+
+test("a verification that finds the original ended without a result allows a new command", async () => {
+  const lost = new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey: transportKey });
+  const run = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValueOnce(lost).mockResolvedValue("second result");
+  const verify = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(new ApiError(409, "command_settled", ""));
+  const { command, client } = capture(run, verify);
+  await expect(command.mutateAsync("original")).rejects.toBe(lost);
+  command.check();
+  await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)!.state.error).toMatchObject({ code: "command_settled" }));
+  expect(run).toHaveBeenCalledTimes(1);
+  await expect(command.mutateAsync("corrected")).resolves.toBe("second result");
+  expect(run.mock.calls[1]![1]).not.toBe(transportKey);
+  client.clear();
+});
+
 const unanswered = [
   ["network", new TypeError("Failed to fetch")],
   ["transport network", new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey: transportKey })],

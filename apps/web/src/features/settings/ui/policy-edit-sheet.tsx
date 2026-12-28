@@ -140,9 +140,10 @@ export function PolicyEditSheet({
   });
 
   const currentError = save.error ?? preview.error;
-  // A day refused as too early is said at the date field, where it is corrected, and only there.
   const refusedUntil = currentError instanceof ApiError ? currentError.earliest : undefined;
-  const earliest = plan?.earliest_effective_from ?? refusedUntil;
+  const earliest = refusedUntil ?? plan?.earliest_effective_from;
+  // The date field says it itself, where it is corrected.
+  const saidAtDay = Boolean(refusedUntil && day && day < (kstDayIso(refusedUntil) ?? ""));
 
   const options = entry.kind.type === "bool"
     ? [
@@ -158,6 +159,7 @@ export function PolicyEditSheet({
     return isMessageId(id) ? t(id, { earliest: fmtDateTime(earliest) }) : undefined;
   };
   const runPreview = () => {
+    save.reset();
     preview.mutate(undefined);
   };
 
@@ -172,7 +174,7 @@ export function PolicyEditSheet({
       onClose={onClose}
       pending={save.isPending || preview.isPending}
       error={currentError}
-      notice={!refusedUntil && <CommandError error={currentError} own={own} />}
+      notice={!saidAtDay && <CommandError error={currentError} own={own} />}
       consequence={plan ? t(`settingsHub.policy.direction.${plan.direction}`) : undefined}
       dirty={rawValue !== initialRaw || reason !== null || note.trim() !== "" || day !== ""}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
