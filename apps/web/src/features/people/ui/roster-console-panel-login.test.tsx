@@ -6,7 +6,9 @@ import { loadCatalog, t } from "@console/i18n";
 import { RosterPanelTabBody } from "./roster-console-panel-tabs";
 
 vi.mock("./account-login", () => ({ LoginActs: ({ u, left }: { u: { id: string }; left: boolean }) => `acts on ${u.id}, left: ${left}` }));
-vi.mock("@tanstack/react-router", () => ({ Link: () => null }));
+vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<object>(), useQuery: () => ({ data: undefined }) }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true, useMayInvite: () => true }));
 beforeAll(() => loadCatalog("en"));
 
 const body = (linked: object | undefined, status = "ACTIVE") => renderToStaticMarkup(<RosterPanelTabBody
