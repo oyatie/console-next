@@ -165,7 +165,7 @@ impl HrService {
                 if write {
                     let joins = |id: &Uuid| plan.crews.iter().any(|crew| crew.joined.contains(id));
                     let flagged = own.passed.into_iter().filter(|(_, id)| joins(id)).collect();
-                    flag_own_lines(tx, principal_org, flagged).await?;
+                    flag_own_lines(tx, principal_org, run_id, flagged).await?;
                 }
                 let left: Vec<Uuid> = own.left.into_iter().collect();
                 let mine = own_lines(tx, principal_org, [actor].into(), &left).await?.left;

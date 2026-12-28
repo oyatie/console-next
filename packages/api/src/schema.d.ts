@@ -24495,17 +24495,9 @@ export interface components {
             window_days: number;
             preview_digest: string;
             allowed: string[];
-            rows: {
-                employee_id: components["schemas"]["Uuid"];
-                employee_number: string | null;
-                inserted: boolean;
-                fields: {
-                    field: string;
-                    current: string | null;
-                    before: string | null;
-                }[];
-                effects: string[];
-            }[];
+            rows: components["schemas"]["EmployeeImportRollbackRow"][];
+            /** @description The own line of whoever asks for the rollback. It stays as it is and somebody else changes it; absent where there is none. With no other row the caller cannot roll the run back. */
+            own_rows?: components["schemas"]["EmployeeImportRollbackRow"][];
             blockers: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number: string | null;
@@ -24532,6 +24524,17 @@ export interface components {
             reason_code?: string | null;
             note?: string | null;
             step_up?: components["schemas"]["MobilePasskeyStepUpEnvelope"];
+        };
+        EmployeeImportRollbackRow: {
+            employee_id: components["schemas"]["Uuid"];
+            employee_number: string | null;
+            inserted: boolean;
+            fields: {
+                field: string;
+                current: string | null;
+                before: string | null;
+            }[];
+            effects: string[];
         };
         EmployeeImportRun: {
             /** @description A restricted receipt counts only confirmed new registrations authorized at import and today. File name is blank, actors and notes are withheld, and no rollback actions are offered. */

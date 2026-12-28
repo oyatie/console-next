@@ -28,14 +28,30 @@ pub(crate) async fn lift_serving_cap(
     Ok(())
 }
 
-/// The own lines a sole-holder operations account writes, each flagged for review.
+/// The own lines a sole-holder operations account writes, each flagged for review once per
+/// import, whichever of its steps comes first.
 pub(super) async fn flag_own_lines(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
+    run: Uuid,
     lines: Vec<(UserId, Uuid)>,
 ) -> Result<(), HrError> {
     for (who, employee) in lines {
-        record_break_glass(tx, org, who, employee, Feature::EmployeeDirectoryManage).await?;
+        let flagged: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM audit_events WHERE org_id = $1 AND target_type = 'employee' \
+               AND target_id = $2 AND actor = $3 AND action = 'authz.own_record.break_glass' \
+               AND after_snap->>'import_run_id' = $4)",
+        )
+        .bind(org.as_uuid())
+        .bind(employee.to_string())
+        .bind(who.as_uuid())
+        .bind(run.to_string())
+        .fetch_one(tx.as_mut())
+        .await?;
+        if !flagged {
+            let feature = Feature::EmployeeDirectoryManage;
+            record_break_glass(tx, org, who, employee, feature, Some(run)).await?;
+        }
     }
     Ok(())
 }

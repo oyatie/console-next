@@ -259,6 +259,8 @@ mod rollback_home_branch;
 mod rollback_jobs;
 #[path = "rollback_own.rs"]
 mod rollback_own;
+#[path = "rollback_own_names.rs"]
+mod rollback_own_names;
 #[path = "rollback_routed_job.rs"]
 mod rollback_routed_job;
 #[path = "rollback_setup.rs"]

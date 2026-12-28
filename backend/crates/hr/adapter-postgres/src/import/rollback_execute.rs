@@ -10,6 +10,7 @@ use uuid::Uuid;
 
 use super::{Loaded, RollbackOutcome, check_digest, enforce, event, job, plan};
 use crate::authz::authorize_hr_org_wide;
+use crate::own_record::record_break_glass;
 use crate::requests::ChangeRequestResponse;
 use crate::{
     HrError,
@@ -34,6 +35,11 @@ pub(super) async fn apply(
     let actor = *principal.user_id.as_uuid();
     let p = &loaded.preview;
     let mut audits = Vec::new();
+    let left: Vec<Uuid> = p.own_rows.iter().map(|r| r.employee_id).collect();
+    for (who, employee) in &loaded.flagged {
+        let feature = Feature::EmployeeDirectoryManage;
+        record_break_glass(tx, principal.org_id, *who, *employee, feature, None).await?;
+    }
     for row in p.rows.iter().filter(|r| !r.inserted) {
         let fields: Vec<_> = row
             .fields
@@ -64,11 +70,12 @@ pub(super) async fn apply(
         comment,reason_code,signoffs,created_by,voids_event_id) \
         SELECT l.org_id,l.employee_id,'RESCIND',l.to_status,COALESCE(l.from_status,'PRE_HIRE'),l.effective_date,NULL,'IMPORT_ROLLBACK','{}'::JSONB,$3,l.id \
         FROM import_run_effects f JOIN employee_lifecycle_events l ON l.org_id=f.org_id AND l.id=f.target_id \
-        WHERE f.org_id=$1 AND f.run_id=$2 AND f.effect IN ('setup_leave','onboard_scheduled') AND l.state='APPLIED'")
-        .bind(org).bind(run).bind(actor).execute(tx.as_mut()).await?;
+        WHERE f.org_id=$1 AND f.run_id=$2 AND f.effect IN ('setup_leave','onboard_scheduled') AND l.state='APPLIED' \
+          AND f.employee_id <> ALL($4)")
+        .bind(org).bind(run).bind(actor).bind(&left).execute(tx.as_mut()).await?;
     // Drop only actual run additions. Ledger, snapshots, source rows and audits remain append-only.
     console_ontology_canonical_adapter_postgres::employee_void::close_import_employments_in_tx(
-        tx, org, run,
+        tx, org, run, &left,
     )
     .await?;
     for row in p.rows.iter().filter(|r| r.inserted) {
@@ -100,7 +107,7 @@ pub(super) async fn apply(
         run,
         "data_import.rollback",
         json!({"inserted":p.rows.iter().filter(|r|r.inserted).count(),
-        "updated":p.rows.iter().filter(|r|!r.inserted).count(),"mode":p.mode,"requester":requested_by,
+        "updated":p.rows.iter().filter(|r|!r.inserted).count(),"left_own":left,"mode":p.mode,"requester":requested_by,
         "decider":actor,"reason_code":reason,"digest":p.preview_digest,"review_required":review}),
     )?;
     let trace = console_kernel_core::TraceContext::generate();
@@ -132,6 +139,10 @@ pub(super) async fn apply(
     )
     .await
     .map_err(|e| HrError::internal(e.to_string()))?;
+    sqlx::query("SELECT set_config('app.import_undo_left', $1::UUID[]::TEXT, true)")
+        .bind(&left)
+        .execute(tx.as_mut())
+        .await?;
     sqlx::query("SELECT import_api.remove_employee_import_effects($1,$2)")
         .bind(org)
         .bind(run)
@@ -196,7 +207,10 @@ pub async fn apply_requested_rollback_in_tx(
         tx,
         principal,
         request.subject_id,
-        Some((request.id, request.created_at)),
+        (
+            Some((request.id, request.created_at)),
+            Some(request.requested_by),
+        ),
         true,
     )
     .await?;

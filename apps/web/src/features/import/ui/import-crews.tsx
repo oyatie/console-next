@@ -44,11 +44,13 @@ export function ImportCrews({ runId }: { runId: string }) {
   const shown = done ?? preview.data;
   if (!shown) return <QueryState q={preview} compact failedTitle={t("importReview.crews.readFailed")}>{() => null}</QueryState>;
   if (shown.crews.length === 0 && shown.held.length === 0) return null;
+  // Nobody to assign: the held people are all there is to read.
+  const nobody = shown.crews.length === 0;
   const joining = shown.crews.reduce((n, c) => n + c.joined, 0);
   const held: Person[] = [...shown.crews.flatMap((c) => c.held), ...shown.held];
   return (
-    <Card titleId="import-crews" title={t(shown.applied ? "importReview.crews.assigned" : "importReview.crews.title", { count: shown.crews.length })}>
-      {shown.crews.length > 0 && <Table
+    <Card titleId="import-crews" title={nobody ? t("importReview.crews.list") : t(shown.applied ? "importReview.crews.assigned" : "importReview.crews.title", { count: shown.crews.length })}>
+      {!nobody && <Table
         label={t("importReview.crews.list")}
         rows={shown.crews}
         rowId={(c) => `${c.workplace_id}:${c.name}`}
@@ -71,7 +73,7 @@ export function ImportCrews({ runId }: { runId: string }) {
           ]}
         />
       )}
-      {!shown.applied && (
+      {!shown.applied && !nobody && (
         <Toolbar>
           {joining === 0
             ? <DisabledReason control={(p) => <Button {...p} variant="primary">{t("importReview.crews.assign", { count: 0 })}</Button>} reason={t("importReview.crews.noneJoining")} />

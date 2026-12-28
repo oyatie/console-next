@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [employee_id, employee_number, inserted, fields, effects]
+properties:
+  employee_id:
+    $ref: '#/components/schemas/Uuid'
+  employee_number:
+    type: string
+    nullable: true
+  inserted:
+    type: boolean
+  fields:
+    type: array
+    items:
+      type: object
+      description: A birth date is the reveal mask in `current` and `before`, never the value.
+      required: [field, current, before]
+      properties:
+        field:
+          type: string
+        current:
+          type: string
+          nullable: true
+        before:
+          type: string
+          nullable: true
+  effects:
+    type: array
+    items:
+      type: string

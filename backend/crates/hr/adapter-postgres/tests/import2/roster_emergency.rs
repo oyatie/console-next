@@ -13,6 +13,7 @@ use console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 
 use crate::harness::{Importer, decisions, importer, table};
+use crate::own_row_makers::sign_in;
 use crate::roster_facts::staged;
 use crate::roster_staged_ttl::{kept, ledger_rows};
 
@@ -152,7 +153,7 @@ async fn an_imported_contact_fills_an_empty_record_is_kept_after_and_rolls_back(
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_employees_save_confirms_an_imported_contact_and_holds_the_rollback(pool: PgPool) {
-    let i = importer(pool).await;
+    let mut i = importer(pool).await;
     let (first, plan) = run(&i, ("EC-2", "Blake Moon", "Hana Lee/SPOUSE/010-1234-5678")).await;
     i.apply(first, &plan.dry_run_digest).await.unwrap();
     let (id, _, _) = i.person("Blake Moon").await;
@@ -201,6 +202,7 @@ async fn the_employees_save_confirms_an_imported_contact_and_holds_the_rollback(
 
     // After go-live the employee's confirmation holds the run's rollback.
     i.operating().await;
+    sign_in(&mut i, "Undoing Clerk").await;
     let preview = roll_back(&i, first).await;
     assert!(
         preview.blockers.iter().any(|b| b.employee_id == id),

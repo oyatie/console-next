@@ -15,7 +15,7 @@ import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { Table } from "../../../ui/table";
 import { ApiError, assertBoundPasskey, NOTE_MAX, OTHER, rollbackPreviewQuery, requestRollback, ROLLBACK_REASONS, rollbackReasonsQuery, type ImportRun, type RollbackPreview } from "../api";
-import { fieldLabel, importError, reasonLabel, shown } from "../present";
+import { fieldLabel, importError, reasonLabel, routeLabel, shown } from "../present";
 import s from "./import.module.css";
 
 const label = (group: "effect" | "blocker", code: string) => {
@@ -83,7 +83,19 @@ export function Removes({ removes }: { removes: NonNullable<RollbackPreview["rem
   </ul>;
 }
 
-function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
+/** One person the undo puts back; their own line stays, and what it holds is named. */
+export function Restored({ row, own = false }: { row: RollbackPreview["rows"][number]; own?: boolean }) {
+  return <section aria-label={row.employee_number ?? row.employee_id}>
+    <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
+    <ul className={s.lines}>
+      {own && <li className={s.held}>{routeLabel("own_record")}</li>}
+      {row.fields.map((field) => <li key={field.field}>{t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
+      {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
+    </ul>
+  </section>;
+}
+
+export function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
   const reasons = useQuery({ ...rollbackReasonsQuery, enabled: plan.mode !== "SETUP" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
@@ -106,12 +118,15 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
   });
   if (send.error instanceof ApiError && send.error.status === 403) return <Denied error={send.error} />;
   const blocked = plan.blockers.length > 0;
+  const allowed = plan.allowed.includes("rollback");
   const voided = plan.rows.filter((r) => r.inserted);
   const restored = plan.rows.filter((r) => !r.inserted);
+  // Nothing but one's own line: somebody else takes the import back.
+  const onlyOwn = plan.rows.length === 0 && Boolean(plan.own_rows?.length);
   const reasonMissing = plan.mode !== "SETUP" && Boolean(reasonProblem(reason, OTHER));
-  const disabled = blocked || !plan.allowed.includes("rollback") || !acknowledged.includes("acknowledged") || reasonMissing || send.isPending;
+  const disabled = !allowed || !acknowledged.includes("acknowledged") || reasonMissing || send.isPending;
   return <>
-    <h3>{t("importRollback.counts", { inserted: voided.length, updated: restored.length })}</h3>
+    {!onlyOwn && <h3>{t("importRollback.counts", { inserted: voided.length, updated: restored.length })}</h3>}
     {/* A person the run registered is voided whole: one line for all, each one listed behind it. */}
     {voided.length > 0 && <details>
       <summary>{t("importRollback.voidList", { count: voided.length })}</summary>
@@ -119,13 +134,8 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
         {voided.map((row) => <li key={row.employee_id}><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></li>)}
       </ul>
     </details>}
-    {restored.map((row) => <section key={row.employee_id} aria-label={row.employee_number ?? row.employee_id}>
-      <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
-      <ul className={s.lines}>
-        {row.fields.map((field) => <li key={field.field}>{t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
-        {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
-      </ul>
-    </section>)}
+    {restored.map((row) => <Restored key={row.employee_id} row={row} />)}
+    {plan.own_rows?.map((row) => <Restored key={row.employee_id} row={row} own />)}
     {plan.removes && <Removes removes={plan.removes} />}
     {blocked && <>
       <p role="alert">{t("importRollback.blocked")}</p>
@@ -135,13 +145,13 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
         { header: t("importRollback.since"), cell: (b) => b.since ? fmtZonedDateTime(b.since) : t("import.rows.blank") },
       ]} />
     </>}
-    {!blocked && <>
+    {allowed && <>
       {plan.mode !== "SETUP" && <QueryState q={reasons}>
         {(data) => <ReasonField label={t("importRollback.reason")} codes={data.items.filter((r) => r.active).map((r) => ({ code: r.code, label: reasonLabel(ROLLBACK_REASONS, r) }))} other={OTHER} value={reason} onChange={setReason} memoMax={NOTE_MAX} />}
       </QueryState>}
       <Checks label={t("importRollback.acknowledge")} items={[{ id: "acknowledged", label: t("importRollback.acknowledged") }]} value={acknowledged} onChange={setAcknowledged} isDisabled={send.isPending} />
     </>}
     <CommandError error={send.error} own={importError} />
-    <div className={s.bar}><Button variant="primary" disabled={disabled} onClick={() => send.mutate(undefined)}>{t(plan.basis === "SECOND_PERSON" ? "importRollback.request" : plan.basis === "STEP_UP" ? "importRollback.stepUp" : "importRollback.execute")}</Button></div>
+    {!onlyOwn && <div className={s.bar}><Button variant="primary" disabled={disabled} onClick={() => send.mutate(undefined)}>{t(plan.basis === "SECOND_PERSON" ? "importRollback.request" : plan.basis === "STEP_UP" ? "importRollback.stepUp" : "importRollback.execute")}</Button></div>}
   </>;
 }

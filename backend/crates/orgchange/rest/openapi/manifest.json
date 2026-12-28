@@ -592,6 +592,7 @@
     "EmployeeImportRollbackPreview",
     "EmployeeImportRollbackRemoval",
     "EmployeeImportRollbackRequest",
+    "EmployeeImportRollbackRow",
     "EmployeeImportRun",
     "EmployeeImportRunPage",
     "EmployeeImportSheetReport",

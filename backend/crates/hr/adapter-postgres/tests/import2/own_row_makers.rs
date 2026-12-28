@@ -10,7 +10,7 @@ use crate::harness::{Importer, decisions, importer, table};
 use crate::own_row::{HELD, line, link, on_file, plan, record};
 
 /// Signs in somebody else who may import.
-async fn sign_in(i: &mut Importer, name: &str) {
+pub(crate) async fn sign_in(i: &mut Importer, name: &str) {
     i.f.principal.user_id =
         console_platform_test_support::seed_active_user(&i.owner, i.org(), "SUPER_ADMIN", name)
             .await;

@@ -13319,6 +13319,10 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
+        name: "EmployeeImportRollbackRow",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeImportRollbackRow.yaml"),
+    },
+    NamedYaml {
         name: "EmployeeImportRun",
         body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeImportRun.yaml"),
     },

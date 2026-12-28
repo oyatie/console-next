@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use console_hr_domain::import::plan::PlannedRow;
 use console_hr_domain::import::plan_own::{MAKERS_RECORD, OWN_RECORD};
+use console_hr_domain::import::rollback::{Blocker, InverseRow};
 use console_kernel_core::{OrgId, UserId};
 use console_platform_authz::Feature;
 use sqlx::{Postgres, Transaction};
@@ -86,4 +87,22 @@ pub(super) async fn say_whose(
         }
     }
     Ok(())
+}
+
+/// Takes the line of `who` out of the undo, with what would hold it, unless they are the
+/// operations account that is the only holder: that line is returned apart, to be flagged.
+pub(super) async fn leave_own(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    who: UserId,
+    (rows, blockers): &mut (Vec<InverseRow>, Vec<Blocker>),
+) -> Result<(Vec<InverseRow>, Vec<(UserId, Uuid)>), HrError> {
+    let people: Vec<Uuid> = rows.iter().map(|row| row.employee_id).collect();
+    let OwnLines { left, passed } = own_lines(tx, org, [who].into(), &people).await?;
+    blockers.retain(|blocker| !left.contains(&blocker.employee_id));
+    let (own, others) = std::mem::take(rows)
+        .into_iter()
+        .partition(|row| left.contains(&row.employee_id));
+    *rows = others;
+    Ok((own, passed))
 }

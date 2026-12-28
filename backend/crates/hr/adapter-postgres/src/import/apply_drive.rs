@@ -232,7 +232,7 @@ impl HrService {
                         if capability.is_none() {
                             return Err(conflict("apply_interrupted", "the apply stopped before it wrote anything; send it again", json!([])));
                         }
-                        flag_own_lines(tx, org, flagged).await?;
+                        flag_own_lines(tx, org, run_id, flagged).await?;
                         let (rows, created) = create_setup_org(tx, (org, actor, run_id), rows, &setup, org_units.as_deref()).await?;
                         audits.extend(created);
                         let trace = TraceContext::generate();

@@ -111,7 +111,7 @@ pub async fn assign_home_branches(
     let (tenant, writer) = (OrgId::from_uuid(org), UserId::from_uuid(actor));
     let who = makers(tx, tenant, run, writer).await?;
     let own = own_lines(tx, tenant, who, &people).await?;
-    flag_own_lines(tx, tenant, own.passed).await?;
+    flag_own_lines(tx, tenant, run, own.passed).await?;
     let trace = console_kernel_core::TraceContext::generate();
     for employee in people.into_iter().filter(|id| !own.left.contains(id)) {
         sqlx::query("SELECT import_api.set_employee_import_home_branch($1,$2,$3,$4,$5,$6)")
