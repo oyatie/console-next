@@ -49,6 +49,14 @@ test("a filter changes the numbers and not the rows: a place it empties stays at
   expect(lines(placeTree(entities, filtered, { legal_entity: [{ value: "a", count: 9 }], workplace: [] }))).toContain("Beta");
 });
 
+test("the chosen team stays under its department when a filter empties both", () => {
+  // The server keeps the chosen place at 0 and leaves the empty one above it out, so it answers the team without a parent.
+  const filtered = { legal_entity: [{ value: "a", count: 2 }], workplace: [{ value: "a2", count: 2 }], departments: [dept("d2", "Sales 1", null, "a1", 0), dept("d3", "Sales", null, "a2", 2)] };
+  const tree = placeTree(entities, filtered, facets);
+  expect(pathTo(tree, "d2").map(p => `${p.name} ${p.count}`)).toEqual(["Alpha 2", "Seoul 0", "Sales 0", "Sales 1 0"]);
+  expect(lines(tree).filter(line => line.endsWith("Sales 1 0"))).toHaveLength(1);
+});
+
 test("a typed name finds places, closest first, and two of one name say where they are", () => {
   const tree = placeTree(entities, facets);
   expect(placesNamed(tree, "sales").map(p => `${p.label} ${p.count}`)).toEqual(["Seoul › Sales 6", "Busan › Sales 2", "Sales 1 4"]);

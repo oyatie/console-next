@@ -10,11 +10,12 @@ type Department = NonNullable<Facets["departments"]>[number];
 /** `same`: the address of a place this one stands for as well. */
 export type Place = { id: string; same?: string; name: string; count?: number; children: Place[] };
 
-/** `whole`: the unfiltered list's counts. A place it holds stays when a filter leaves nobody there, at 0, so the rows below hold still. */
+/** `whole`: the counts of the list that at most a place narrows. A place it holds stays when a filter leaves nobody there, at 0, so the rows below hold still. */
 export function placeTree(entities: readonly Entity[], facets: Facets | undefined, whole: Facets | undefined = facets): Place[] {
-  const now = new Map(facets?.departments?.map(d => [d.id, d]));
-  const standing = (whole?.departments ?? []).map(d => now.get(d.id) ?? d);
-  const departments = [...standing, ...[...now.values()].filter(d => !standing.includes(d))];
+  const now = new Map(facets?.departments?.map(d => [d.id, d])), rows = new Map(whole?.departments?.map(d => [d.id, d]));
+  // An emptied department is answered without the one above it, which is empty too: its row in the whole list knows where it belongs.
+  for (const d of now.values()) if (d.count > 0 || !rows.has(d.id)) rows.set(d.id, d);
+  const departments = [...rows.values()];
   const at = (rows: Facets["workplace"] | undefined, id: string) => rows?.find(r => r.value === id)?.count;
   const count = (group: "legal_entity" | "workplace", id: string) => at(facets?.[group], id) ?? (facets && at(whole?.[group], id) !== undefined ? 0 : undefined);
   const drawn = new Set<string>();

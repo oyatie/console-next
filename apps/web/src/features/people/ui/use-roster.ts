@@ -63,8 +63,9 @@ export function useRoster(f: OrderedRoster, soonDays: number | undefined, window
   // redraw the filter chips under the pointer when the new ones land.
   const probeRead = get("/api/v1/employees/facets", { params: { query: facets.list } });
   const reviewRead = get("/api/v1/employees/facets", { params: { query: facets.review } });
-  // The unfiltered list's answer, where this visit has read it (never asked for on its own): the tree's rows.
-  const whole = useQuery({ ...get("/api/v1/employees/facets", { params: { query: facetQueries({ status: "current", review: [] }, today).list as FacetQuery } }), enabled: false }).data;
+  // The answer of the list that at most a place narrows, where this visit has read it (never asked for on its own): the
+  // tree's rows. A chosen place leaves the counts of the places as they are.
+  const whole = useQuery({ ...get("/api/v1/employees/facets", { params: { query: facetQueries({ status: "current", review: [], unit: f.unit, asOf: f.asOf }, today).list as FacetQuery } }), enabled: false, placeholderData: keepPreviousData }).data;
   const probe = useFreshOnArrival(useQuery({ ...probeRead, enabled: windowSettled }), probeRead);
   const review = useFreshOnArrival(useQuery({ ...reviewRead, enabled: windowSettled }), reviewRead);
   // The tree keeps its places while a new filter's counts load: rows leaving and coming back would move it under the pointer.
