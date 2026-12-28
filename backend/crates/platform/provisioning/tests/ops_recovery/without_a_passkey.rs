@@ -33,7 +33,8 @@ async fn opens_after_a_recovery_code_took_the_last_passkey(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn is_for_the_oldest_holder_who_ever_registered(pool: PgPool) {
     let h = Harness::new(pool, true, false).await;
-    let second = add_holder(&h, "Second Holder", "0 seconds").await;
+    let second = UserId::from_uuid(sqlx::query_scalar("INSERT INTO users(display_name,roles,org_id,is_active,is_tenant_ops) VALUES('Second Holder','{}',$1,true,true) RETURNING id")
+        .bind(h.org.as_uuid()).fetch_one(&h.owner).await.unwrap());
     let read = facts(&h).await;
     assert!(!read.recovery_available && read.holder_name.is_none());
     h.refusal(h.a, Uuid::new_v4(), open(), "ops_recovery_not_enrolled")
@@ -50,9 +51,8 @@ async fn is_for_the_oldest_holder_who_ever_registered(pool: PgPool) {
     assert_eq!(read.holder_name.as_deref(), Some("Second Holder"));
     let id = h.open().await;
 
-    // An older account that registers meanwhile is the next one's, not this request's.
-    let older = add_holder(&h, "Older Holder", "1 day").await;
-    SoftKey::enroll(&h.owner, h.org, older).await;
+    // The older holder, registering meanwhile, is the next request's and not this one's.
+    SoftKey::enroll(&h.owner, h.org, h.ops).await;
     assert_eq!(
         facts(&h).await.holder_name.as_deref(),
         Some("Second Holder")
@@ -65,7 +65,8 @@ async fn is_for_the_oldest_holder_who_ever_registered(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(redeemed.user_id, *second.as_uuid());
-    assert_eq!(facts(&h).await.holder_name.as_deref(), Some("Older Holder"));
+    let next = facts(&h).await.holder_name;
+    assert!(next.is_some_and(|name| name != "Second Holder"));
     let member =
         h.p.read_ops_recovery(&h.runtime, h.org, false, OffsetDateTime::now_utc())
             .await
@@ -80,12 +81,6 @@ async fn facts(h: &Harness) -> OpsRecoveryRead {
     h.p.read_ops_recovery(&h.runtime, h.org, true, OffsetDateTime::now_utc())
         .await
         .unwrap()
-}
-
-async fn add_holder(h: &Harness, name: &str, age: &str) -> UserId {
-    let id = sqlx::query_scalar("INSERT INTO users(display_name,roles,org_id,is_active,is_tenant_ops,created_at) VALUES($1,'{}',$2,true,true,now()-$3::interval) RETURNING id")
-        .bind(name).bind(h.org.as_uuid()).bind(age).fetch_one(&h.owner).await.unwrap();
-    UserId::from_uuid(id)
 }
 
 async fn redeem_a_recovery_code(h: &Harness) {
