@@ -5,8 +5,7 @@ use console_platform_authz::access::model::union_branches;
 use console_platform_authz::access::{AccessSlice, NodeKind, load_access_subject, scope_path};
 use console_platform_authz::cedar_pbac::actions::command_outcome;
 use console_platform_authz::{
-    Action, Feature, PermissionLevel, Principal, authorize, authorize_capability,
-    authorize_org_wide, permission_for,
+    Action, Feature, Principal, account_scope, authorize, authorize_capability, authorize_org_wide,
 };
 use console_platform_db::{DbError, with_org_conn};
 use serde_json::Value;
@@ -207,24 +206,6 @@ pub async fn all_readable(pool: &PgPool, p: &Principal, touched: &Value) -> bool
         }
     }
     true
-}
-
-fn account_scope(p: &Principal) -> BranchScope {
-    let mut scope = if p
-        .roles
-        .iter()
-        .any(|role| permission_for(*role, Feature::UserManage) == PermissionLevel::Allow)
-    {
-        p.branch_scope.clone()
-    } else {
-        BranchScope::none()
-    };
-    for grant in p.effective_feature_grants.iter().filter(|grant| {
-        grant.feature == Feature::UserManage && grant.permission == PermissionLevel::Allow
-    }) {
-        scope = union_branches(&scope, &grant.branch_scope);
-    }
-    scope
 }
 
 /// Apply the same sensitive-field omission as lifecycle history after access changes.

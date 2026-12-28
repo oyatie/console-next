@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod account_place;
 mod consent;
 mod credential_issue_access;
 mod credential_reset_access;

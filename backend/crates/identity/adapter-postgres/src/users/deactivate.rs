@@ -6,6 +6,7 @@ use console_identity_application::{
 };
 use console_kernel_core::{KernelError, OrgId, TraceContext, UserId};
 use console_platform_authz::access::{CredentialSweep, sweep_credentials_tx};
+use console_platform_authz::manages_account_tx;
 use console_platform_db::with_audits;
 use console_platform_request_context::current_org;
 use sqlx::{Postgres, Transaction};
@@ -33,6 +34,7 @@ impl PgOrgStore {
         let actor = command.actor;
         let trace = command.trace.clone();
         let occurred_at = command.occurred_at;
+        let scope = command.scope;
 
         // One tenant-armed transaction decides between a real transition and a
         // no-op replay, and COMMITS the credential sweep in both cases. On a
@@ -42,9 +44,12 @@ impl PgOrgStore {
         // minting a second transition row.
         let outcome = with_audits::<_, DeactivateOutcome, PgOrgError>(&self.pool, org, move |tx| {
             Box::pin(async move {
-                if console_platform_auth::lock_account_tx(tx, org, *user_id.as_uuid())
-                    .await?
-                    .is_none()
+                // Asked first, which holds the person's record, and again on the locked account.
+                if !manages_account_tx(tx, org, &scope, *user_id.as_uuid()).await?
+                    || console_platform_auth::lock_account_tx(tx, org, *user_id.as_uuid())
+                        .await?
+                        .is_none()
+                    || !manages_account_tx(tx, org, &scope, *user_id.as_uuid()).await?
                 {
                     return Err(PgOrgError::Domain(KernelError::not_found("user not found")));
                 }

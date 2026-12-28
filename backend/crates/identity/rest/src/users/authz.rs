@@ -60,16 +60,6 @@ pub(crate) fn authorize_user_write(
     Ok(())
 }
 
-/// The accounts a caller may list and open: where its access management (`UserManage`)
-/// authority holds — a role over the caller's scope, a tenant role grant over
-/// the grant's own scope (company-wide = every account) — never the data scope
-/// another grant gives (governance-02: a legal-entity HR grant must not hide the
-/// roleless accounts a company-wide access management grant manages).
-pub(crate) fn account_scope(principal: &Principal) -> BranchScope {
-    crate::me::authz::feature_capability(principal, Feature::UserManage)
-        .map_or_else(|| principal.branch_scope.clone(), |(_, scope)| scope)
-}
-
 /// governance-01 (#19, #18): no preset roles and no title-implied access. An
 /// invite creates an account with NO access, and an account never gains a
 /// legacy role or branch membership again; removing one stays allowed so legacy

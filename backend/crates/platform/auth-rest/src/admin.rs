@@ -13,20 +13,24 @@ use crate::rate_limit::rate_limit_caller;
 use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 use crate::util::forbidden_if_unauthorized;
+use crate::util::not_eligible;
 use crate::util::parse_roles;
 use axum::Json;
 use axum::extract::State;
 use axum::http::HeaderMap;
-use console_kernel_core::{BranchId, OrgId, UserId};
+use console_kernel_core::{BranchId, BranchScope, OrgId, UserId};
 use console_platform_authz::Action;
 use console_platform_authz::Feature;
 use console_platform_authz::Role;
 use console_platform_authz::access::{
     AccessSlice, load_access_ceiling_subject, load_access_subject, lock_access_subject,
 };
+use console_platform_authz::account_scope;
 use console_platform_authz::authorize;
 use console_platform_authz::authorize_capability;
+use console_platform_authz::manages_account_tx;
 use console_platform_authz::resolve_branch_scope_in_org;
+use console_platform_request_context::manages_login;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -35,8 +39,14 @@ async fn require_credential_authority_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     actor: UserId,
+    scope: &BranchScope,
     target: Uuid,
 ) -> Result<OffsetDateTime, RestError> {
+    // Asked first, which holds the person's record before the accounts as every writer does, and again on the locked
+    // account: a transfer meanwhile must not slip through.
+    let manages = manages_account_tx(tx, org, scope, target)
+        .await
+        .map_err(RestError::from_kernel)?;
     let actor_id = *actor.as_uuid();
     let mut accounts = [actor_id, target];
     accounts.sort_unstable();
@@ -47,6 +57,13 @@ async fn require_credential_authority_tx(
         if active != Some(true) {
             return Err(RestError::credential_reset_authority_required());
         }
+    }
+    if !manages
+        || !manages_account_tx(tx, org, scope, target)
+            .await
+            .map_err(RestError::from_kernel)?
+    {
+        return Err(not_eligible());
     }
     for account in accounts {
         if !lock_access_subject(tx, org, account)
@@ -121,6 +138,9 @@ pub(crate) async fn issue_admin_otp(
     let target = load_user_auth_context_in_org(&state.pool, principal.org_id, body.user_id)
         .await
         .map_err(forbidden_if_unauthorized)?;
+    if !manages_login(&state.pool, &principal, body.user_id, "auth.otp.issue").await? {
+        return Err(not_eligible());
+    }
     let target_roles = parse_roles(&target.roles)?;
 
     let caller_is_super_admin = principal.roles.contains(&Role::SuperAdmin);
@@ -196,9 +216,10 @@ pub(crate) async fn issue_admin_otp(
     let actor = principal.user_id;
     let target = body.user_id;
     let bootstrap_credentials = services.bootstrap_credentials.clone();
+    let scope = account_scope(&principal);
     let issue = console_platform_db::with_audits::<_, _, RestError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let now = require_credential_authority_tx(tx, org, actor, target).await?;
+            let now = require_credential_authority_tx(tx, org, actor, &scope, target).await?;
             bootstrap_credentials
                 .issue_for_zero_credential_user_tx(tx, Some(actor), target, org, now, ttl)
                 .await
@@ -281,6 +302,16 @@ pub(crate) async fn admin_credential_reset(
     let target = load_user_auth_context_in_org(&state.pool, principal.org_id, body.user_id)
         .await
         .map_err(forbidden_if_unauthorized)?;
+    if !manages_login(
+        &state.pool,
+        &principal,
+        body.user_id,
+        "auth.credential_reset",
+    )
+    .await?
+    {
+        return Err(not_eligible());
+    }
     let target_roles = parse_roles(&target.roles)?;
 
     let caller_is_super_admin = principal.roles.contains(&Role::SuperAdmin);
@@ -343,9 +374,10 @@ pub(crate) async fn admin_credential_reset(
     let actor = principal.user_id;
     let target = body.user_id;
     let bootstrap_credentials = services.bootstrap_credentials.clone();
+    let scope = account_scope(&principal);
     let issue = console_platform_db::with_audits::<_, _, RestError>(&state.pool, org, move |tx| {
         Box::pin(async move {
-            let now = require_credential_authority_tx(tx, org, actor, target).await?;
+            let now = require_credential_authority_tx(tx, org, actor, &scope, target).await?;
             bootstrap_credentials
                 .reset_credentials_for_user_tx(tx, actor, target, org, now, DEFAULT_OTP_TTL)
                 .await
