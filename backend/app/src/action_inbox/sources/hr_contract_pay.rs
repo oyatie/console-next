@@ -17,7 +17,7 @@ pub(crate) async fn page(
     let rows = HrService::new(pool.clone())
         .contracts_without_a_wage(principal.clone())
         .await
-        .map_err(|error| super::super::source_failure("hr_contract_pay", error))?;
+        .map_err(|error| super::super::source_failure("hr_contract_pay", error.message))?;
     let items: Vec<_> = rows
         .into_iter()
         .filter(|row| row.created_at <= query.as_of)
