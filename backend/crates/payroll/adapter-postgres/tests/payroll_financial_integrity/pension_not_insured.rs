@@ -14,13 +14,13 @@ pub async fn state(desk: &Desk, run: Uuid, who: Uuid, revision: i32, base: Optio
     desk.record(run, row).await;
 }
 
-async fn calculate(desk: &Desk, run: Uuid, revision: i32, base: Option<i64>) {
+pub async fn calculate(desk: &Desk, run: Uuid, revision: i32, base: Option<i64>) {
     state(desk, run, desk.employee, revision, base).await;
     desk.calculate(run).await;
 }
 
 /// What the last calculation takes for the pension.
-async fn pension(desk: &Desk, run: Uuid) -> i64 {
+pub async fn pension(desk: &Desk, run: Uuid) -> i64 {
     sqlx::query_scalar(
         "SELECT COALESCE(sum((d->>'amount_won')::bigint), 0)::bigint FROM payroll_current_line_calculations c, \
            jsonb_array_elements(c.deductions) d WHERE c.run_id = $1 AND d->>'code' = 'NATIONAL_PENSION'",
@@ -32,7 +32,7 @@ async fn pension(desk: &Desk, run: Uuid) -> i64 {
 }
 
 /// The question why no pension is taken, while it counts: its id, status and answer.
-async fn question(desk: &Desk, run: Uuid) -> Option<(Uuid, String, Option<String>)> {
+pub async fn question(desk: &Desk, run: Uuid) -> Option<(Uuid, String, Option<String>)> {
     sqlx::query_as(
         "SELECT id, status, resolved_reason FROM payroll_run_exceptions \
          WHERE run_id = $1 AND detail->'pension_not_insured' = 'true'",
@@ -191,35 +191,5 @@ async fn short_hours_are_refused_for_an_income_that_is_insured(pool: PgPool) {
         let asked = open(&desk, run).await;
         assert_eq!(asked.contains_key("Below"), again, "{taxable}");
         assert!(!asked.contains_key("Meals"));
-    }
-}
-
-/// A date on file says it by itself, and the line shows it: from the month after the 60th birthday on, and in the
-/// month somebody was hired in after its 1st.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn nobody_asks_what_a_date_on_file_says(pool: PgPool) {
-    let (desk, run) = Desk::new(&pool).await;
-    for (revision, (born, hired, said)) in (0..).zip([
-        ("1966-05-31", "2025-01-01", Some("OVER_60")),
-        ("1966-06-01", "2025-01-01", None),
-        ("1966-06-01", "2026-06-02", Some("NEXT_MONTH")),
-        ("1966-06-01", "2026-06-01", None),
-    ]) {
-        dates(&pool, desk.employee, Some(born), Some(hired)).await;
-        calculate(&desk, run, revision, Some(0)).await;
-        assert_eq!(
-            question(&desk, run).await.is_none(),
-            said.is_some(),
-            "{born} {hired}"
-        );
-        let because: Option<String> = sqlx::query_scalar(
-            "SELECT d->>'none_because' FROM payroll_current_line_calculations c, jsonb_array_elements(c.deductions) d \
-             WHERE c.run_id = $1 AND d->>'code' = 'NATIONAL_PENSION'",
-        )
-        .bind(run)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-        assert_eq!(because.as_deref(), said, "{born} {hired}");
     }
 }

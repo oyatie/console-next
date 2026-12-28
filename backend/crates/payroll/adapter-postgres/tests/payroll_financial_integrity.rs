@@ -17,6 +17,8 @@ mod overtime_question_open;
 mod pension_answers_last;
 #[path = "payroll_financial_integrity/pension_not_insured.rs"]
 mod pension_not_insured;
+#[path = "payroll_financial_integrity/premiums_by_date.rs"]
+mod premiums_by_date;
 #[path = "payroll_financial_integrity/retro_withholding_ledger.rs"]
 mod retro_withholding_ledger;
 #[path = "payroll_financial_integrity/wage_source_kind.rs"]

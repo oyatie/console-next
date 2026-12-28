@@ -174,7 +174,12 @@ pub async fn calculate_run_with_options_in_tx(
                 .as_ref()
                 .and_then(|a| a.overtime_pay_won)
                 .is_some_and(|won| won > 0);
-        if let Some(amounts) = amounts {
+        let no_pension: Option<String> = row.try_get("no_pension")?;
+        if let Some(mut amounts) = amounts {
+            // From 60 on only who asks to go on is insured, and a base states it.
+            if no_pension.as_deref() == Some("OVER_60") {
+                amounts.pension_standard_monthly_income_won.get_or_insert(0);
+            }
             let adjustments = employee_id
                 .and_then(|emp_id| retro_by_employee.get(&emp_id))
                 .copied()
@@ -208,7 +213,7 @@ pub async fn calculate_run_with_options_in_tx(
                         })
                         .collect();
                     if computed.pension_standard_monthly_income_won == Some(0)
-                        && let Some(because) = row.try_get::<Option<String>, _>("no_pension")?
+                        && let Some(because) = &no_pension
                     {
                         for pension in &mut deductions {
                             if pension["code"] == DeductionCode::NationalPension.as_str() {
