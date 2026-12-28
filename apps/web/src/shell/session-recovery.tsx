@@ -8,6 +8,10 @@ import { read } from "../lib/query";
 import { QueryState } from "../lib/react/query-state";
 import { streamReady } from "../lib/live/session-stream";
 
+/** A page that held a session and has none was signed out: its address is not for whoever signs in next. */
+let held = Boolean(session.token);
+session.subscribe(() => { held ||= Boolean(session.token); });
+
 /** No protected region mounts before restoration and the current principal's stream. */
 export function SessionRecovery({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -18,7 +22,7 @@ export function SessionRecovery({ children }: { children: ReactNode }) {
     ...read("/api/v1/auth/token/refresh", async () => {
       if (!(await refresh())) {
         const { href } = router.state.location;
-        await router.navigate({ to: "/login", search: href === "/" ? {} : { next: href } });
+        await router.navigate({ to: "/login", search: held || href === "/" ? {} : { next: href } });
         return false;
       }
       await streamReady();
