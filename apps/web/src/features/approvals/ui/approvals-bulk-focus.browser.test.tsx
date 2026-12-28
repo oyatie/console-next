@@ -42,6 +42,9 @@ beforeAll(async () => {
           const [items, setItems] = useState(start);
           const [checked, setChecked] = useState([]);
           const [pending, setPending] = useState(false);
+          const [notice, setNotice] = useState();
+          // Somebody else answers the ticked papers.
+          window.elsewhere = () => { setChecked([]); setNotice(h('span', null, 'Changed elsewhere')); };
           // A bulk approval answers after a moment and clears the selection, as the inbox does.
           const approve = () => { setPending(true); setTimeout(() => {
             setPending(false); setChecked([]);
@@ -49,7 +52,7 @@ beforeAll(async () => {
             if (settle) setTimeout(() => setItems(left => left.filter(i => !checked.includes(i.id))), 100);
           }, 200); };
           window.ticked = checked;
-          return h('div', null, h('input', { id: 'find', 'aria-label': 'Find' }), h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked,
+          return h('div', null, h('input', { id: 'find', 'aria-label': 'Find' }), h(ConsoleApprovalsTable, { items, onSelect: () => {}, emptyTitle: 'None', selectable: true, checkedIds: checked, notice,
             onToggleCheck: (id, on) => setChecked(c => on ? [...c, id] : c.filter(x => x !== id)),
             onToggleAll: on => setChecked(on ? items.map(i => i.id) : []),
             onBulkApprove: approve, onClearSelection: () => setChecked([]), bulkPending: pending,
@@ -102,6 +105,16 @@ test("when the bulk bar goes away under the keyboard, focus lands on select all"
   await page.keyboard.press("Space");
   await expect(clear).toHaveCount(0);
   await expect(first).toBeFocused();
+});
+
+test("when the ticked paper changes elsewhere, the bar says so and nothing else, and focus lands on select all", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test`);
+  await page.getByRole("checkbox", { name: t("approvals.select.row", { title: "Change 1" }), exact: true }).press("Space");
+  await page.getByRole("button", { name: t("approvals.bulk.approve"), exact: true }).focus();
+  await page.evaluate(() => (window as unknown as { elsewhere: () => void }).elsewhere());
+  await expect(page.getByText("Changed elsewhere", { exact: true })).toBeVisible();
+  await expect(page.getByText(t("approvals.bulk.selected", { count: 0 }), { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: t("approvals.select.all"), exact: true })).toBeFocused();
 });
 
 test("when an approval empties the list, focus lands on the search box", { timeout: 30_000 }, async () => {
@@ -174,4 +187,19 @@ test("the lowest paper in view keeps its tick and its focus in view as it is tic
   const covered = await paper(n).evaluate(box => box.closest("[data-id]")!.getBoundingClientRect().bottom - document.querySelector("[data-sticky]")!.getBoundingClientRect().top);
   same(Math.round(covered)).toBeLessThanOrEqual(0);
   await expect(paper(n)).toBeFocused();
+});
+
+test("a box or a link reached with the keyboard comes out above the bar", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}approvals-bulk-focus-test?many=1`);
+  await paper(1).press("Space");
+  await expect(approveBar()).toBeInViewport({ ratio: 1 });
+  const under = () => page.evaluate(() => document.activeElement!.getBoundingClientRect().bottom - document.querySelector("[data-sticky]")!.getBoundingClientRect().top);
+  const link = (n: number) => page.locator(`[data-id="approval-${n}"]`).getByRole("link").last();
+  // The first one that lies behind the bar, and those after it.
+  const n = await page.locator("[data-id]").evaluateAll(rows => rows.filter(row => row.getBoundingClientRect().bottom <= document.querySelector("[data-sticky]")!.getBoundingClientRect().top).length) + 1;
+  for (const target of [paper(n), link(n), paper(n + 1), link(n + 2)]) {
+    await target.focus();
+    await expect(target).toBeFocused();
+    same(Math.round(await under())).toBeLessThanOrEqual(0);
+  }
 });

@@ -267,12 +267,13 @@ export function ConsoleApprovalsTable({
         <ActionBar
           sticky
           notice={notice}
-          consequence={<>
+          consequence={checkedIds.length > 0 && <>
             <bdi>{t("approvals.bulk.selected", { count: checkedIds.length })}</bdi>
             {atCap ? <bdi data-bulk-cap="">{t("approvals.bulk.cap", { max: MAX_BULK_APPROVALS })}</bdi> : null}
           </>}
           actions={
-            <div ref={withBar} className={s.bulkActions} data-empty={checkedIds.length === 0 || undefined}>
+            // Emptied from elsewhere, the bar stays for what is said of it: its hidden buttons give the focus up as if gone.
+            <div key={String(checkedIds.length === 0)} ref={withBar} className={s.bulkActions} data-empty={checkedIds.length === 0 || undefined}>
               {onClearSelection ? (
                 <Button variant="ghost" size="sm" disabled={bulkPending} onClick={onClearSelection}>
                   {t("approvals.bulk.clear")}
