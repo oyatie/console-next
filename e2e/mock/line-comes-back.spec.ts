@@ -146,6 +146,27 @@ test("a page asked for without a line whose files a deployment took away meanwhi
   expect(new URL(documents[0]!).pathname).toBe("/org");
 });
 
+test("a page with a missing part stays without a line, until the page asked for can come", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setupConsoleSaeonPeople(page);
+  await page.goto("/people");
+  const row = page.getByRole("main").locator('[role="row"][data-row-id]').first();
+  await row.click();
+  const documents = reloads(page);
+  await page.route(url => ORG.test(url.pathname), route => documents.length ? route.fallback() : route.fulfill({ status: 404, body: "" }));
+  await (await org(page)).hover();
+  await expect(missing(page)).toHaveCount(1);
+  await context.setOffline(true);
+  await (await org(page)).click();
+  await expect(strips(page)).toHaveCount(1);
+  await expect(row).toBeVisible();
+  expect(new URL(page.url()).pathname).toMatch(/^\/people/);
+  expect(documents).toEqual([]);
+  await context.setOffline(false);
+  await expect(page.locator('[data-route-ready="/org"]')).toHaveCount(1);
+  expect(documents).toHaveLength(1);
+});
+
 for (const width of [1440, 390] as const) {
   test(`a part that a deployment took away from a page somebody types in waits for their press (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -156,6 +177,8 @@ for (const width of [1440, 390] as const) {
     const documents = reloads(page);
     await page.route(url => ORG.test(url.pathname), route => documents.length ? route.fallback() : route.fulfill({ status: 404, body: "" }));
     await (await org(page)).hover();
+    // The open menu of a phone keeps the page behind it from being read.
+    if (width === 390) await page.keyboard.press("Escape");
     await expect(missing(page)).toHaveCount(1);
     await fits(page, `a part is missing ${width}`);
     await expectAxe(page, `a part is missing ${width}`);

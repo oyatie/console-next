@@ -30,7 +30,7 @@ export function useHeldNavigation(missing: boolean) {
       off();
     };
   }, [held, hold, router]);
-  useEffect(() => { if (missing) held?.go(); }, [held, missing]);
+  useEffect(() => { if (missing && online) held?.go(); }, [held, missing, online]);
   useEffect(() => {
     if (online) return;
     return router.history.block({
