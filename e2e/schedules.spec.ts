@@ -39,7 +39,7 @@ const planned = (days: Day[]) => days.reduce((sum, d) => sum + (d.plan.kind === 
 /** D from 6, E from 14, N from 22, O without a shift. */
 const letter = (d: Day) => d.plan.shift ? { 360: "D", 840: "E", 1320: "N" }[d.plan.shift.start] : "O";
 /** Monday to Friday of a month, less the days the calendar names a holiday. */
-const workdays = (days: Day[]) => days.filter((d) => ![0, 6].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay()) && !/HOLIDAY|ELECTION|LABOR/.test(d.plan.kind));
+const workdays = (days: Day[]) => days.filter((d) => ![0, 6].includes(new Date(`${d.date}T00:00:00Z`).getUTCDay()) && !/(?<!WEEKLY_)HOLIDAY|ELECTION|LABOR/.test(d.plan.kind));
 
 /** The calendar of one department. */
 async function openDepartment(name: string) {
@@ -179,7 +179,10 @@ test("three crews take turns on day, evening and night over the end of a month",
 
 test("new hours from a date: the day before keeps the old ones, the day itself has the new ones", { tag: "@hr" }, async () => {
   test.setTimeout(300_000);
-  // 10 to 19 less one hour: 8:00 a day from the 16th of next month.
+  // From the first working day after the 9th that follows a working day, so both sides of the date are compared.
+  const free = workdays((await monthOf(DANA, nextMonth)).days).map((d) => d.date);
+  const from = free.find((date, i) => date >= `${nextMonth}-10` && free[i - 1] === day(nextMonth, Number(date.slice(8)) - 1))!;
+  // 10 to 19 less one hour: 8:00 a day.
   const form = await newPattern(admin, "Shop later", "WEEKLY");
   const monday = weekday(form, 0);
   await typeDay(monday, "10-19", "13-14");
@@ -187,10 +190,10 @@ test("new hours from a date: the day before keeps the old ones, the day itself h
   await addPattern(form, admin, "Shop later", "40:00");
   await openDepartment("Shop");
   await press(admin, t("attendanceSchedule.assign.open"));
-  await assign(admin, "Shop later", `${nextMonth}-16`, 2);
+  await assign(admin, "Shop later", from, 2);
 
   const { days } = await monthOf(DANA, nextMonth);
-  const before = workdays(days).filter((d) => d.date < `${nextMonth}-16`), after = workdays(days).filter((d) => d.date >= `${nextMonth}-16`);
+  const before = workdays(days).filter((d) => d.date < from), after = workdays(days).filter((d) => d.date >= from);
   expect([before.at(-1)!.plan.shift!.start, before.at(-1)!.plan.shift!.breaks.length, after[0]!.plan.shift!.start, after[0]!.plan.shift!.breaks.length]).toEqual([810, 3, 600, 1]);
   expect(planned(days)).toBe(before.length * 450 + after.length * 480);
   // Last month, already worked, is as it was.
