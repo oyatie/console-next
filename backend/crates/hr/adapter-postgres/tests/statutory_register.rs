@@ -127,8 +127,8 @@ async fn the_job_of_a_past_day_is_what_the_next_appointment_replaced(pool: PgPoo
             plant(
                 pool,
                 w,
-                "INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,effective_date,from_job,to_status,comment,created_by,state) \
-                 VALUES ($1,$2,$3,$4,NULLIF($5,''),'ACTIVE','x',$6::uuid,'APPLIED')",
+                "INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,effective_date,from_job,to_status,comment,created_by,state,contract_end_date) \
+                 VALUES ($1,$2,$3,$4,NULLIF($5,''),'ACTIVE','x',$6::uuid,'APPLIED',CASE $3 WHEN 'CONTRACT_RENEWAL' THEN DATE '2027-09-10' END)",
                 w.employee,
                 &[kind, on, from_job, &user],
             )
