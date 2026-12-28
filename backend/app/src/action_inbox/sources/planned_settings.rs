@@ -8,13 +8,21 @@ use console_action_inbox_application::{
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
 use console_settings_adapter_postgres::{PgSettingsError, planned_loosenings_in_tx};
-use console_settings_rest::authz::can_change;
+use console_settings_rest::authz::{authorize_somewhere, can_change};
 
 pub(crate) async fn page(
     pool: &sqlx::PgPool,
     principal: &Principal,
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
+    if authorize_somewhere(principal).is_err() {
+        return Ok(ActionInboxSourcePage {
+            items: Vec::new(),
+            total: 0,
+            total_is_exact: true,
+            has_more: false,
+        });
+    }
     let (org, reader) = (principal.org_id, *principal.user_id.as_uuid());
     let planned =
         console_platform_db::with_org_conn::<_, _, PgSettingsError>(pool, org, move |tx| {

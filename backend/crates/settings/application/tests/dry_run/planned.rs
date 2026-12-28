@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Planned changes: what a new value is measured against, what it takes back, and taking one back.
 use super::*;
+use console_settings_application::ChangeFacts;
 use time::macros::datetime;
 
 const DAY: Duration = Duration::days(1);
@@ -167,7 +168,9 @@ async fn a_planned_change_is_cancelled_without_a_signature_until_it_starts() {
     assert_eq!(events[0].action.as_str(), "settings.override_cancel");
 
     for id in [started.id, Uuid::new_v4()] {
-        let gone = cancel_planned(&mut store, |_| Ok(()), actor(), (key, id), audit())
+        // Too late is told as that, also to whoever holds a right for one place only.
+        let denied = |_: &ChangeFacts| Err(KernelError::forbidden("denied"));
+        let gone = cancel_planned(&mut store, denied, actor(), (key, id), audit())
             .await
             .unwrap_err();
         assert_eq!(refused(gone).code, Some("setting_planned_gone"));

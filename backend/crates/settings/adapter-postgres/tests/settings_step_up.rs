@@ -104,6 +104,33 @@ async fn a_signed_loosening_after_go_live_is_kept_with_its_signature(pool: PgPoo
     assert_eq!(json!(ceremony), envelope["assertion"]["ceremony_id"]);
     assert_eq!((kind.as_str(), object), ("SETTINGS_CHANGE", Uuid::nil()));
     assert_eq!(audited, ceremony.to_string());
+
+    // 45 days after the 60 are fewer than those, and still more than the 30 of today: the history says
+    // what the save said.
+    let envelope = sign(&pool, &mut passkey, actor, (None, KEY, 45)).await;
+    let later = Some(OffsetDateTime::now_utc() + Duration::days(3));
+    let view = store
+        .change_setting(
+            actor,
+            change(json!(45), later),
+            step_up(&envelope),
+            audit(),
+            needs_signature,
+        )
+        .await
+        .unwrap();
+    assert_eq!(view.direction, Direction::Loosen);
+    let history = store.history(actor.org, KEY.parse().unwrap(), None).await;
+    let said: Vec<_> = (history.unwrap().items.into_iter())
+        .map(|row| (row.value, row.direction))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (json!(45), Direction::Loosen),
+            (json!(60), Direction::Loosen)
+        ]
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

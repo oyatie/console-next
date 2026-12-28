@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What is stored for one key: its history, and taking back a change that has not started yet.
 
-use crate::authz::{authorize_change, can_change};
+use crate::authz::{authorize_change, authorize_somewhere, can_change};
 use crate::error::ApiError;
 use crate::{SettingsRestState, parse_key};
 use axum::Json;
@@ -60,6 +60,7 @@ pub(crate) async fn cancel(
     Path((key, id)): Path<(String, Uuid)>,
 ) -> Result<impl IntoResponse, ApiError> {
     parse_key(&key)?;
+    authorize_somewhere(&principal)?;
     let audit = current_audit_context()
         .ok_or_else(|| KernelError::internal("request audit context is missing"))?;
     let actor = Actor {

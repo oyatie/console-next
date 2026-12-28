@@ -55,7 +55,8 @@ impl Audit {
 }
 
 /// Takes back the planned change `id` of `key`. Whoever may change the setting may do so without a
-/// signature: what is in force stays in force.
+/// signature: what is in force stays in force. The caller has checked that the actor may change
+/// settings somewhere: a change that is gone has no place left to ask about.
 ///
 /// # Errors
 /// - `setting_unknown_key` (422) for a key the roster does not have;
@@ -74,8 +75,8 @@ where
 {
     let key: SettingKey = key.parse().map_err(|_| unknown_key(key))?;
     let facts = store.facts().await?;
-    let row = store.planned(key, id).await?;
-    let scope = row.and_then(|row| row.scope_entity_id);
+    let row = store.planned(key, id).await?.ok_or_else(planned_gone)?;
+    let scope = row.scope_entity_id;
     authorize_change(&ChangeFacts {
         resource_entities: store.rows(key, scope).await?.chain,
         key,
@@ -84,7 +85,6 @@ where
         scope_entity_id: scope,
         setup: facts.setup,
     })?;
-    let row = row.ok_or_else(planned_gone)?;
     store.cancel(&[id]).await?;
     let audit = Audit {
         actor,

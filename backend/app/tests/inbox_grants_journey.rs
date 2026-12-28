@@ -224,4 +224,6 @@ async fn a_planned_loosening_is_shown_to_whoever_may_take_it_back_until_somebody
             &serde_json::json!("setting_planned_gone")
         )
     );
+    let (status, body) = outsider.call("POST", &cancel, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
 }

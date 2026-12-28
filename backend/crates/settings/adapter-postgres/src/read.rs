@@ -232,6 +232,7 @@ pub(crate) async fn history_in_tx(
     rows.into_iter()
         .map(|row| {
             let direction: String = row.try_get("direction")?;
+            let step_up_assertion_id: Option<Uuid> = row.try_get("step_up_assertion_id")?;
             Ok(OverrideRecord {
                 actor_kind: row.try_get("actor_kind")?,
                 command_id: row.try_get("command_id")?,
@@ -239,13 +240,18 @@ pub(crate) async fn history_in_tx(
                 scope_entity_id: row.try_get("scope_entity_id")?,
                 value: row.try_get("value")?,
                 effective_from: row.try_get("effective_from")?,
-                direction: parse_direction(&direction),
+                // Only a loosening is signed. The stored direction compares with the value the row
+                // replaces, which another planned value may be, not with the one that held when it was made.
+                direction: match step_up_assertion_id {
+                    Some(_) => Direction::Loosen,
+                    None => parse_direction(&direction),
+                },
                 onboarding_exempt: row.try_get("onboarding_exempt")?,
                 set_by: row.try_get("set_by")?,
                 set_by_name: row.try_get("set_by_name")?,
                 reason_code: row.try_get("reason_code")?,
                 reason_note: row.try_get("reason_note")?,
-                step_up_assertion_id: row.try_get("step_up_assertion_id")?,
+                step_up_assertion_id,
                 created_at: row.try_get("created_at")?,
             })
         })
