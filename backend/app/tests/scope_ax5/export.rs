@@ -30,6 +30,18 @@ async fn csv_with(ctx: &Ctx, uri: &str, passkey: Option<&Value>) -> (StatusCode,
     (status, String::from_utf8(body.to_vec()).unwrap())
 }
 
+/// Why the downloads that were not given were refused, as the access log has it.
+async fn refusals(pool: &PgPool, org: uuid::Uuid) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT after_snap->>'code' FROM audit_events \
+         WHERE org_id = $1 AND action = 'employee.export_refused' ORDER BY 1",
+    )
+    .bind(org)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
 /// The employee numbers in one CSV export, in file order.
 async fn exported_numbers(ctx: &Ctx, layout: &str, passkey: Option<&Value>) -> Vec<String> {
     let uri =
@@ -143,6 +155,10 @@ async fn a_personal_column_is_clear_only_where_the_reader_edits(pool: PgPool) {
     }
     let after = support::count(&w.pool, "excel_export_logs", w.org).await;
     assert_eq!(after, logs, "a refused file was recorded as taken");
+    assert_eq!(
+        refusals(&w.pool, w.org).await,
+        ["passkey_step_up_failed", "step_up_required"]
+    );
     let passkey = key.step_up_for(&w.pool, user, file_binding(&file)).await;
     let (status, body) = csv_with(&reader, uri, Some(&passkey)).await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -232,6 +248,14 @@ async fn the_section_sheet_takes_the_export_level(pool: PgPool) {
         .await;
     w.grant(editor.user, &export, "TENANT", None).await;
     let (status, body) = editor.call("GET", uri, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "no passkey: {body}");
+    assert_eq!(body["error"]["code"], "step_up_required", "{body}");
+    assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 0);
+    assert_eq!(refusals(&w.pool, w.org).await, ["step_up_required"]);
+    let mut key = SoftKey::enroll(&w.pool, OrgId::from_uuid(w.org), editor.user).await;
+    let file = file_binding(&["employee-records", "family", "INTERNAL_REVIEW"]);
+    let passkey = key.step_up_for(&w.pool, editor.user, file).await;
+    let (status, body) = csv_with(&editor, uri, Some(&passkey)).await;
     assert_eq!(status, StatusCode::OK, "edit and export: {body}");
     assert_eq!(support::count(&w.pool, "excel_export_logs", w.org).await, 1);
 }

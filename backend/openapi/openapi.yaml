@@ -9771,7 +9771,7 @@ paths:
           type: integer
           format: int64
           minimum: 1
-          maximum: 1000
+          maximum: 50000
       - name: export_purpose
         in: query
         required: false
@@ -9779,6 +9779,15 @@ paths:
           type: string
           enum: [AUTHORITY_SUBMISSION, AUDIT_RESPONSE, INTERNAL_REVIEW, DISPUTE_RESPONSE, DATA_SUBJECT_REQUEST, OTHER]
         description: The download purpose (public notice 2023-6 §8②). Missing or unknown is 422 export_purpose_required.
+      - name: X-Passkey-Assertion
+        in: header
+        required: false
+        schema:
+          type: string
+        description: >-
+          A MobilePasskeyStepUpEnvelope as JSON, once per page, for the family section (401 step_up_required without it, 401
+          passkey_step_up_failed for a wrong or used one). Its binding is PII_REVEAL on the nil UUID with the SHA-256 of three
+          lines: employee-records, family and the export_purpose. The access log event records that it was given.
       responses:
         '200':
           description: One page of the sheet.
@@ -9976,7 +9985,27 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Uuid'
-        description: Only employees bound to this OrgUnit (direct members; child units are not included).
+        description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+      - name: include_sub_units
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also takes the people of every unit under org_unit_id.
+      - name: hired_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or later.
+      - name: hired_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or earlier.
       - name: legal_entity_id
         in: query
         required: false
@@ -10574,7 +10603,27 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Uuid'
-        description: Only employees bound to this OrgUnit (direct members; child units are not included).
+        description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+      - name: include_sub_units
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also takes the people of every unit under org_unit_id.
+      - name: hired_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or later.
+      - name: hired_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or earlier.
       - name: legal_entity_id
         in: query
         required: false
@@ -10736,7 +10785,8 @@ paths:
       operationId: getEmployeeFacets
       summary: Roster chip counts for the employee list filters
       description: Counts over the same rows GET /api/v1/employees would list. status is counted without the status filter;
-        review without the review and contract filters (one count per flag); total and employment_type with every filter.
+        review without the review and contract filters (one count per flag); legal_entity, workplace and departments without
+        the place filters (legal_entity_id, workplace_id, org_unit_id); total and employment_type with every filter.
       security:
       - bearerAuth: []
       parameters:
@@ -10810,7 +10860,33 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Uuid'
-        description: Only employees bound to this OrgUnit (direct members; child units are not included).
+        description: Only employees bound to this OrgUnit (direct members, unless include_sub_units is true).
+      - name: include_sub_units
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also takes the people of every unit under org_unit_id.
+      - name: hired_from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or later.
+      - name: hired_to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+        description: Only employees hired on this day or earlier.
+      - name: with_departments
+        in: query
+        required: false
+        schema:
+          type: boolean
+        description: true also answers departments.
       - name: legal_entity_id
         in: query
         required: false
@@ -46676,7 +46752,7 @@ components:
             before anything is recorded.
         query:
           type: object
-          description: The GET /api/v1/employees filters as JSON (company, search, org_unit_id, legal_entity_id, workplace_id, status, employee_number,
+          description: The GET /api/v1/employees filters as JSON (company, search, org_unit_id, include_sub_units, hired_from, hired_to, legal_entity_id, workplace_id, status, employee_number,
             home_branch_review_required, identity_review_required, department_missing, contract_ending_before, lifecycle_apply_failed),
             each written as in the query string (status "ACTIVE,ON_LEAVE"); paging fields are ignored.
           additionalProperties: true
@@ -52444,15 +52520,44 @@ components:
         legal_entity:
           type: array
           description: Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every
-            filter except legal_entity_id.
+            filter except the place filters, so a count is what choosing that place lists.
           items:
             $ref: '#/components/schemas/EmployeeFacetCount'
         workplace:
           type: array
           description: Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter
-            except workplace_id.
+            except the place filters.
           items:
             $ref: '#/components/schemas/EmployeeFacetCount'
+        departments:
+          type: array
+          description: With with_departments, each department in the reader's range that has people, counted with the units
+            under it and with every filter except the place filters.
+          items:
+            type: object
+            required: [id, name, parent_id, legal_entity_id, workplace_id, count]
+            properties:
+              id:
+                $ref: '#/components/schemas/Uuid'
+              name:
+                type: string
+              parent_id:
+                description: The nearest department above it in this list; null directly under a workplace.
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              legal_entity_id:
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              workplace_id:
+                description: The workplace it sits at today.
+                oneOf:
+                - $ref: '#/components/schemas/Uuid'
+                - type: 'null'
+              count:
+                type: integer
+                format: int64
         review:
           type: object
           required: [register_review_required, identity_review_required, home_branch_review_required, lifecycle_apply_failed, contract_ended,

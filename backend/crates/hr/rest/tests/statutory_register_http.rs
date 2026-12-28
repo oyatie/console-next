@@ -148,8 +148,14 @@ async fn register_masks_screen_but_exports_clear_personal_fields_and_logs_subjec
     assert_eq!(status, StatusCode::OK);
     // Clear XLSX cells are exercised by the adapter export test; PDF shares its source.
     assert_eq!(&bytes[..2], b"PK");
-    let reads: Vec<(String, Value)> = sqlx::query_as("SELECT action,after_snap FROM audit_events WHERE org_id=$1 AND after_snap->>'view'='worker_register'")
+    let reads: Vec<(String, Value)> = sqlx::query_as("SELECT action,after_snap FROM audit_events WHERE org_id=$1 AND after_snap->>'view'='worker_register' ORDER BY occurred_at")
         .bind(org).fetch_all(&pool).await.unwrap();
+    let (refused, reads): (Vec<_>, Vec<_>) = reads
+        .into_iter()
+        .partition(|(action, _)| action == "employee.export_refused");
+    let codes: Vec<_> = refused.iter().map(|(_, after)| &after["code"]).collect();
+    let failed = "passkey_step_up_failed";
+    assert_eq!(codes, ["step_up_required", failed, failed]);
     assert_eq!(reads.len(), 3);
     assert_eq!(
         reads

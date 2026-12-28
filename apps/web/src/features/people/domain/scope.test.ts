@@ -14,7 +14,7 @@ test("a scope travels in one param and asks the matching filter", () => {
   expect(scopeQuery(undefined)).toEqual({});
   expect(scopeQuery("le:e")).toEqual({ legal_entity_id: "e" });
   expect(scopeQuery("wp:w2")).toEqual({ workplace_id: "w2" });
-  expect(scopeQuery("t")).toEqual({ org_unit_id: "t" });
+  expect(scopeQuery("t")).toEqual({ org_unit_id: "t", include_sub_units: true });
 });
 
 test("a 부서 counts everything under it; dissolved units drop out", () => {

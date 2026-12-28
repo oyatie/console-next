@@ -9,7 +9,7 @@ use crate::directory::read_export::{
     EXPORT_PURPOSES, export_purpose_required, log_export, scope_key,
 };
 use crate::directory::read_export_register::{ExportLayout, REGISTER_SELECT, register_cells};
-use crate::file_passkey::FilePasskey;
+use crate::file_passkey::{FilePasskey, or_logged};
 use crate::{HrError, HrService};
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_platform_authz::{Feature, Principal};
@@ -148,7 +148,9 @@ impl HrService {
             return Err(HrError::validation("as_of cannot be later than today"));
         }
         let all = purpose.is_some();
-        with_audits::<_, _, HrError>(&self.pool, p.org_id, move |tx| Box::pin(async move {
+        let by = p.clone();
+        let view = json!({"view":"worker_register", "as_of":query.as_of, "workplace_id":query.workplace_id, "export_purpose":purpose});
+        let read = with_audits::<_, _, HrError>(&self.pool, p.org_id, move |tx| Box::pin(async move {
             if purpose.as_ref().is_some_and(|s| !EXPORT_PURPOSES.contains(&s.as_str())) {
                 let me = actor_employee_id(tx, &p).await?;
                 let event = access_event(&p, DirectoryAccess::DownloadRefused, &[], me, json!({"code":"export_purpose_required", "view":"worker_register"}))?;
@@ -219,7 +221,8 @@ impl HrService {
             let page = RegisterPage {as_of: query.as_of, workplace_id: query.workplace_id, workplace_name, departments,
                 headers: ExportLayout::Register.header().trim_end().split(',').map(str::to_owned).collect(), items, total, next};
             Ok((Ok(page), vec![event]))
-        })).await?
+        })).await.flatten();
+        or_logged(read, &self.pool, &by, view).await
     }
 }
 

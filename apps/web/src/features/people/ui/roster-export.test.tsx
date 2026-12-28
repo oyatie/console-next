@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { ALL_MATCHING, NO_SELECTION, type Selection } from "../../../ui/long-table/selection";
+import { RosterExport } from "./roster-export";
 import { RosterExportDialog } from "./roster-export-dialog";
 
 const state = vi.hoisted(() => ({ cursor: 0, layout: "directory", last: null as string | null, submit: undefined as undefined | (() => void), navigate: vi.fn(), mutate: vi.fn(), manage: true }));
@@ -35,15 +36,20 @@ test("the ticked people are chosen beforehand, the whole list stays one choice a
   expect(render()).not.toContain(t("roster.export.whom"));
   state.cursor = 0;
   const html = render({}, { kind: "ids", ids: new Set(["a", "b", "c"]) });
-  expect(html).toContain("선택한 3명 내려받기");
-  expect(html).toContain("목록 전체 2,054명");
+  expect(html).toContain(t("roster.export.ticked", { count: 3 }));
+  expect(html).toContain(t("roster.export.list", { count: 2054 }));
   state.cursor = 0;
-  expect(render({}, ALL_MATCHING)).toContain("선택한 2,054명 내려받기");
+  expect(render({}, ALL_MATCHING)).toContain(t("roster.export.ticked", { count: 2054 }));
 });
 test("more ticked people than one download names leave the whole list, with the reason", () => {
-  const html = render({}, { kind: "ids", ids: new Set(Array.from({ length: 501 }, String)) });
-  expect(html).toContain("한 번에 500명까지");
-  expect(html).toContain(">2,054명 내려받기<");
+  const html = render({}, { kind: "ids", ids: new Set(Array.from({ length: 201 }, String)) });
+  expect(html).toContain(t("roster.export.mostNamed", { count: 200 }));
+  expect(html).toContain(`>${t("roster.export.commit", { count: 2054 })}<`);
+});
+test("nothing is offered for download before the list is counted", () => {
+  const button = (total?: number) => renderToStaticMarkup(<RosterExport query={{}} total={total} sel={NO_SELECTION} shown={[]} exited={false} />);
+  expect(button()).toContain("disabled");
+  expect(button(2)).not.toContain("disabled");
 });
 test("the purpose given last is taken again without a question", () => {
   state.last = "AUDIT_RESPONSE";

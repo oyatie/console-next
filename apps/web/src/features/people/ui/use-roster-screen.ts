@@ -17,6 +17,7 @@ import { parseOrder, type RosterOrder } from "../domain/roster-order";
 import { useRoster } from "./use-roster";
 import { useRosterColumns } from "./use-roster-columns";
 import type { ExitView } from "./exit-tabs";
+import type { Hired } from "./roster-hired-filter";
 import type { EmpType } from "./roster-console-data";
 import { bulkReceipt, signedInAccount, type BulkBatch } from "../api/bulk-receipt";
 
@@ -45,14 +46,14 @@ export function useRosterScreen() {
   const review = parseReview(search.review);
   const inProbation = Boolean(search.inProbation);
   const addressMissing = Boolean(search.addressMissing);
-  const { unit } = search;
+  const { unit, hiredFrom, hiredTo } = search;
   const ids = parseIds(search.ids);
   const { sel: open, sel2: openUnit, select, selectRelated, full, expand, restore } = columnSelection(search, navigate);
   const unitTrigger = useRef<HTMLButtonElement | null>(null);
   const unitItems = useQuery({ ...unitsQuery, enabled: Boolean(openUnit) }).data?.items ?? [];
   const selectedUnit = openUnit ? unitItems.find((u) => u.id === openUnit) : undefined;
   const sort = parseOrder(search.sort);
-  const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, sort]);
+  const key = JSON.stringify([status, review, inProbation, addressMissing, unit ?? null, ids, hiredFrom, hiredTo, sort]);
   // The router moves its location to a page being opened before the roster leaves the screen: only the roster's own
   // location names its history entry.
   const path = route.useMatch({ select: (m) => m.pathname });
@@ -97,6 +98,8 @@ export function useRosterScreen() {
       sort,
       employmentTypes,
       chosung: activeChosung ?? undefined,
+      hiredFrom,
+      hiredTo,
       asOf,
     },
     soonDays,
@@ -129,6 +132,7 @@ export function useRosterScreen() {
     addressMissing?: boolean;
     unit?: string | null;
     ids?: string | null;
+    hired?: Hired;
     sort?: RosterOrder;
   }) => {
     // A select-all selection is a saved query: a new filter would silently mean other people.
@@ -145,6 +149,7 @@ export function useRosterScreen() {
         ...(f.addressMissing !== undefined && { addressMissing: f.addressMissing ? true : undefined }),
         ...(f.unit !== undefined && { unit: f.unit ?? undefined }),
         ...(f.ids !== undefined && { ids: f.ids ?? undefined }),
+        ...(f.hired && { hiredFrom: f.hired.from, hiredTo: f.hired.to }),
         ...(f.sort && { sort: f.sort === "name" ? undefined : f.sort }),
       }),
       replace: true,
@@ -155,6 +160,8 @@ export function useRosterScreen() {
   const find = (text: string, go = true) => {
     const v = text.trim();
     if (sel.kind === "all" && v !== q) setSel(NO_SELECTION);
+    // The letters are not drawn while a name is typed, so none may still be narrowing the list.
+    if (v) setActiveChosungState(null);
     setQ(v);
     setJump(go ? v || null : null);
     remember(key, q, { entry, q: v, top: 0 });
@@ -166,7 +173,7 @@ export function useRosterScreen() {
     setActiveChosungState(null);
     setAsOfState(undefined);
     find("");
-    setFilter({ status: "current", review: [], inProbation: false, addressMissing: false, unit: null, ids: null });
+    setFilter({ status: "current", review: [], inProbation: false, addressMissing: false, unit: null, ids: null, hired: {} });
     focusSoon("people-title");
   };
   // A saved view holds the URL filters; applying one starts over from them, as a reset does.
@@ -183,6 +190,7 @@ export function useRosterScreen() {
       addressMissing: false,
       unit: filters.unit ?? null,
       ids: null,
+      hired: {},
       sort: parseOrder(filters.sort),
     });
     focusSoon("people-title");
@@ -259,13 +267,13 @@ export function useRosterScreen() {
 
   const onRowFocus = (id: string) => remember(key, q, { entry, row: id });
 
-  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
-  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || empTypes.size > 0 || activeChosung || asOf);
+  const filtered = Boolean(q || unit || ids.length || status !== "current" || review.length || inProbation || addressMissing || hiredFrom || hiredTo || empTypes.size > 0 || activeChosung || asOf);
+  const customFilters = Boolean(q || unit || ids.length || !activeView(status, review) || inProbation || addressMissing || hiredFrom || hiredTo || empTypes.size > 0 || activeChosung || asOf);
   // People who share a name keep it as written: said once, and told apart by number, placement and dates.
   const sameName = q && r.rows.length > 1 && r.rows.every((e) => e.name === r.rows[0]!.name) ? r.rows.length : 0;
   return {
     contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate: asOf ?? today,
-    status, review, inProbation, addressMissing, unit, ids,
+    status, review, inProbation, addressMissing, unit, ids, hired: { from: hiredFrom, to: hiredTo },
     empTypes, setEmpTypes, activeChosung, setActiveChosung,
     open, openUnit, select, selectRelated, full, expand, restore, unitTrigger, unitItems, selectedUnit,
     sort, q, exitView, setExitView, findSlot, setFindSlot, sel, setSel,

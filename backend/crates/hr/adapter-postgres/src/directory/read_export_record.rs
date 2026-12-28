@@ -24,7 +24,8 @@ pub(super) async fn filter_words(
     let given = serde_json::to_value(query).map_err(|e| HrError::internal(e.to_string()))?;
     for (key, value) in given.as_object().into_iter().flatten() {
         let place = match key.as_str() {
-            "limit" | "offset" | "sort" | "cursor" | "with_roster_stamp" | "as_of" => continue,
+            "limit" | "offset" | "sort" | "cursor" | "as_of" => continue,
+            "with_roster_stamp" | "with_departments" => continue,
             _ if value.is_null() || value == "" => continue,
             "legal_entity_id" => Some("LEGAL_ENTITY"),
             "workplace_id" => Some("WORKPLACE"),

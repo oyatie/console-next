@@ -61,9 +61,10 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
         ))
         // EMP-RECORD HR record card sections (MR-31/33/35), behind the request context.
         .merge(console_platform_request_context::with_request_context(
-            console_hr_rest::record::router(console_hr_adapter_postgres::HrService::new(
-                pool.clone(),
-            )),
+            console_hr_rest::record::router(
+                console_hr_adapter_postgres::HrService::new(pool.clone()),
+                state.policy_step_up.clone(),
+            ),
             state.jwt_verifier.clone(),
             pool.clone(),
         ))

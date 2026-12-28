@@ -29,6 +29,7 @@ pub mod home_branch;
 mod next_payday;
 pub mod normalize;
 pub(crate) mod read_as_of;
+pub mod read_departments;
 pub mod read_detail;
 pub mod read_export;
 mod read_export_columns;

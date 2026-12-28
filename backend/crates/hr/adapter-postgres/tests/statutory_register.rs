@@ -264,10 +264,10 @@ async fn a_register_that_ends_at_a_department_says_so(pool: PgPool) {
                 .to_vec(),
         )
     };
-    let (read, file) = (Feature::EmployeeDirectoryManage, Feature::ExcelDownload);
+    let (read, download) = (Feature::EmployeeDirectoryManage, Feature::ExcelDownload);
     let whole = holder([
         (read, NodeKind::Workplace, w.site),
-        (file, NodeKind::Workplace, w.site),
+        (download, NodeKind::Workplace, w.site),
     ]);
     let page = printed(&pool, &w, whole).await;
     assert_eq!(
@@ -277,7 +277,7 @@ async fn a_register_that_ends_at_a_department_says_so(pool: PgPool) {
 
     let part = holder([
         (read, NodeKind::Department, above),
-        (file, NodeKind::Department, below),
+        (download, NodeKind::Department, below),
     ]);
     let query = register(w.site, "2026-09-02");
     let page = w
