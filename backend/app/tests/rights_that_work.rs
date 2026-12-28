@@ -14,6 +14,10 @@ mod go_live;
 mod rows;
 #[path = "support/http.rs"]
 mod support;
+#[path = "rights_that_work/where_a_move_ends.rs"]
+mod where_a_move_ends;
+#[path = "rights_that_work/where_a_unit_lies.rs"]
+mod where_a_unit_lies;
 #[path = "scope_ax5/world.rs"]
 mod world;
 
@@ -28,11 +32,24 @@ use support::{Ctx, add_user, app_config, keys, role_pool, token};
 use uuid::Uuid;
 use world::World;
 
-const RELEASED: &str = "integrity-findings,audit-export,payroll-exports,leave-approval-grants";
+const RELEASED: &str = "integrity-findings,audit-export,payroll-exports,leave-approval-grants,\
+     org-head-appointments,org-unit-reactivate";
 
 /// A new account holding `lines` in one role over `node`.
 async fn holder(w: &World, lines: &[&str], kind: &str, node: &str) -> UserId {
     let user = add_user(&w.pool, w.org, &[]).await;
+    also_holds(w, user, lines, kind, node).await;
+    user
+}
+
+/// One more role with `lines` for `user`, over `node`. `None` where the server offers none of them there.
+async fn also_holds(
+    w: &World,
+    user: UserId,
+    lines: &[&str],
+    kind: &str,
+    node: &str,
+) -> Option<Uuid> {
     let mut by_domain = BTreeMap::<&str, Vec<&str>>::new();
     for (domain, level) in lines.iter().filter_map(|line| line.split_once(':')) {
         let offered = serde_json::from_value::<Domain>(json!(domain))
@@ -48,7 +65,7 @@ async fn holder(w: &World, lines: &[&str], kind: &str, node: &str) -> UserId {
     }
     by_domain.retain(|_, levels| !levels.is_empty());
     if by_domain.is_empty() {
-        return user;
+        return None;
     }
     let (role, ops) = (Uuid::new_v4(), *w.ops.user.as_uuid());
     sqlx::query("INSERT INTO access_roles(org_id,id,name_ko,status,version,created_by) VALUES($1,$2,$2::text,'ACTIVE',1,$3)")
@@ -59,16 +76,22 @@ async fn holder(w: &World, lines: &[&str], kind: &str, node: &str) -> UserId {
         sqlx::query("INSERT INTO access_role_lines(org_id,role_id,version,domain,levels) VALUES($1,$2,1,$3,$4)")
             .bind(w.org).bind(role).bind(domain).bind(&levels).execute(&w.pool).await.unwrap();
     }
+    give(w, user, role, kind, node, false).await;
+    Some(role)
+}
+
+/// Gives `user` a stored role over `node`; `ended` an hour ago or with no end.
+async fn give(w: &World, user: UserId, role: Uuid, kind: &str, node: &str, ended: bool) {
     // rls-arming: ok the owner writes a scope the API refuses for some lines, to see what it opens.
     sqlx::query(
         "INSERT INTO access_grants(org_id,account_id,role_id,scope_kind,legal_entity_id,workplace_id,\
-         org_unit_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) \
+         org_unit_id,valid_from,valid_to,effective_in_setup,change_mode,reason_code,granted_by) \
          SELECT $1,$2,$3,$4,CASE $4 WHEN 'LEGAL_ENTITY' THEN $5::uuid END,CASE $4 WHEN 'WORKPLACE' THEN $5::uuid END,\
-         CASE $4 WHEN 'DEPARTMENT' THEN $5::uuid END,now()-interval '1 day',true,'SETUP','TEST',$6",
+         CASE $4 WHEN 'DEPARTMENT' THEN $5::uuid END,now()-interval '1 day',\
+         CASE WHEN $7 THEN now()-interval '1 hour' END,true,'SETUP','TEST',$6",
     )
-    .bind(w.org).bind(user.as_uuid()).bind(role).bind(kind).bind(node).bind(ops)
+    .bind(w.org).bind(user.as_uuid()).bind(role).bind(kind).bind(node).bind(w.ops.user.as_uuid()).bind(ended)
     .execute(&w.pool).await.unwrap();
-    user
 }
 
 /// The company, and a legal entity, a workplace and a department of it, each inside the one before.
@@ -103,9 +126,13 @@ impl Served {
     /// A new account holding `lines` over `node`, signed in.
     async fn holder(&self, w: &World, lines: &[&str], kind: &str, node: &str) -> Ctx {
         let user = holder(w, lines, kind, node).await;
+        self.signed_in(w, user, &[]).await
+    }
+
+    async fn signed_in(&self, w: &World, user: UserId, roles: &[&str]) -> Ctx {
         Ctx {
             service: self.service.clone(),
-            token: token(&w.pool, &self.keys, w.org, user, &[]).await,
+            token: token(&w.pool, &self.keys, w.org, user, roles).await,
             org: w.org,
             user,
             key: std::cell::Cell::new(Uuid::nil()),

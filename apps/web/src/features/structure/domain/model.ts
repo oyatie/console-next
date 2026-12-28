@@ -46,6 +46,8 @@ export type ChartNode = {
   code?: string;
   scheduledBy?: NonNullable<OrgStructureNode["scheduled_by"]>;
   changedAfter?: boolean;
+  /** The reader may not change it (the server says so by the record's own place), so no view offers to. */
+  locked?: boolean;
   diffMarks?: readonly ("new" | "moved" | "renamed" | "gone")[];
 };
 
@@ -86,6 +88,8 @@ export function buildStructure(s: OrgStructure, entities: readonly LegalEntity[]
   const byEntity = new Map(entities.map((e) => [e.id, e]));
   const byId = new Map<string, ChartNode>();
   const counts = { entities: 0, sites: 0, depts: 0 };
+  // In setup a department changes by batches, and those are for a company-wide right only.
+  const batches = s.phase === "SETUP" && s.can_manage === false;
   const walk = (src: OrgStructureNode, parent: ChartNode): ChartNode => {
     const kind = KIND[src.kind];
     const n: ChartNode = {
@@ -97,6 +101,7 @@ export function buildStructure(s: OrgStructure, entities: readonly LegalEntity[]
       version: src.version,
       scheduledBy: src.scheduled_by ?? undefined,
       changedAfter: src.changed_after ?? false,
+      locked: src.can_manage === false || (batches && kind === "dept"),
       unitId: kind === "dept" ? src.id : (src.org_unit_id ?? undefined),
       entityId: kind === "entity" ? src.id : parent.entityId,
       siteId: kind === "site" ? src.id : parent.siteId,
@@ -113,7 +118,7 @@ export function buildStructure(s: OrgStructure, entities: readonly LegalEntity[]
     n.children = src.children.map((c) => walk(c, n));
     return n;
   };
-  const root: ChartNode = { id: "tenant", kind: "tenant", name: s.tenant_name, headcount: 0, chips: [], depth: 0, children: [] };
+  const root: ChartNode = { id: "tenant", kind: "tenant", name: s.tenant_name, headcount: 0, chips: [], depth: 0, children: [], locked: s.can_manage === false };
   byId.set(root.id, root);
   root.children = s.entities.map((e) => walk(e, root));
   // People with no legal entity today count in the tenant and the tenant box says so (served to a tenant-wide caller only).

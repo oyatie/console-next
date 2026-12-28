@@ -16,7 +16,7 @@ import { UnitHistory } from "./unit-history";
 import { historyLines } from "../domain/tree";
 import { unitsQuery } from "../../../reference/org/api";
 import { depts, direct, type Place } from "../../../reference/org/domain/structure";
-import { DeptActions } from "./dept-actions";
+import { DeptActionSection } from "./dept-actions";
 import { DeptDetails } from "./dept-details";
 import { OrderButtons } from "../../../reference/org/ui/order-buttons";
 import { useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
@@ -36,8 +36,10 @@ const route = getRouteApi("/app/org");
 export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = false }: { place: Place; setup: boolean; onClose: () => void; as_of?: string; known_at?: string; readOnly?: boolean }) {
   const navigate = route.useNavigate();
   const orgChrome = useReleaseToggle("org-chrome");
-  const canEdit = useUnitEdit(setup, readOnly);
   const n = place.node;
+  // The server says by the department's own place whether its reader may change it.
+  const locked = readOnly || n.can_manage === false;
+  const canEdit = useUnitEdit(setup, locked);
   const detail = useQuery(get("/api/v1/org-units/{id}", { params: { path: { id: n.id } } }));
   const units = useQuery(unitsQuery);
   const scheduled = useQuery({ ...scheduledUnitChangesQuery(n.id), enabled: !known_at });
@@ -63,7 +65,7 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
       chips={<>{!orgChrome && <Chip>{t("orgUnit.kind")}</Chip>}{n.code && <bdi className={css.code}>{n.code}</bdi>}{as_of && <Chip>{t("orgStructure.asOf", { date: fmtDate(as_of) })}</Chip>}</>}
       anchors={[
         { id: "dept-basic", label: t("orgStructure.tab.basic") },
-        ...(!readOnly ? [{ id: "dept-actions", label: t("orgStructure.tab.actions") }] : []),
+        ...(!locked ? [{ id: "dept-actions", label: t("orgStructure.tab.actions") }] : []),
         { id: "dept-members", label: t("orgUnit.tab.members", { count: n.headcount }) },
         // org-17: the tab counts the lines its list shows (one per change), never raw revisions.
         { id: "dept-history", label: t("orgStructure.tab.history", { count: historyLines(revisions).length + (known_at ? 0 : scheduled.data?.length ?? 0) }) },
@@ -91,26 +93,25 @@ export function DeptPanel({ place, setup, onClose, as_of, known_at, readOnly = f
             { label: t("orgUnit.fact.place"), value: <>{place.entity.name} · {place.workplace?.name} <Muted>{t("orgUnit.fact.derived")}</Muted></> },
             {
               label: t("orgUnit.fact.head"),
-              value: h ? <>{h.name}{h.concurrent && ` ${t("orgUnit.head.concurrent")}`}{h.since && <Muted> · {t("orgUnit.head.since", { date: fmtDate(h.since) })}</Muted>}</> : <><Chip tone="warn">{t("structure.head.missing")}</Chip>{!readOnly && <Button variant="ghost" id="act-dept-head" onClick={() => void navigate({ search: s => ({ ...s, sel: n.id, act: "dept-head" }) })}>{t("structure.head.appoint")}</Button>}</>,
+              value: h ? <>{h.name}{h.concurrent && ` ${t("orgUnit.head.concurrent")}`}{h.since && <Muted> · {t("orgUnit.head.since", { date: fmtDate(h.since) })}</Muted>}</> : <><Chip tone="warn">{t("structure.head.missing")}</Chip>{!locked && <Button variant="ghost" id="act-dept-head" onClick={() => void navigate({ search: s => ({ ...s, sel: n.id, act: "dept-head" }) })}>{t("structure.head.appoint")}</Button>}</>,
             },
             { label: t("orgUnit.fact.code"), value: n.code ? <bdi className="num">{n.code}</bdi> : <Muted>{t("orgUnit.code.none")}</Muted> },
             { label: t("orgUnit.fact.since"), value: <><bdi className="num">{since ? fmtDate(since) : "—"}</bdi>{!readOnly && <> <Muted>{t("orgStructure.corOnly")}</Muted></>}</> },
           ]}
         />
       </Sec>
-      {!readOnly && <Sec id="dept-actions" title={t("orgStructure.tab.actions")}>
-        <DeptActions place={place} setup={setup} />
+      {!readOnly && <DeptActionSection place={place} setup={setup}>
         {details ? <DeptDetails node={n} onDone={() => setDetails(false)} /> : <Button variant="ghost" className={css.actBtn} id="act-dept-code" onClick={() => setDetails(true)}>{t("orgUnit.details.title")}</Button>}
-      </Sec>}
+      </DeptActionSection>}
       {sub.length > 0 && (
-        <Sec id="dept-sub" title={t("orgUnit.sub", { count: sub.length })} more={!readOnly && sub.length > 1 && <ToggleButton size="sm" pressed={ordering} onClick={() => setOrdering(!ordering)}>{t("orgStructure.order.field")}</ToggleButton>}>
+        <Sec id="dept-sub" title={t("orgUnit.sub", { count: sub.length })} more={!locked && place.whole !== false && sub.length > 1 && <ToggleButton size="sm" pressed={ordering} onClick={() => setOrdering(!ordering)}>{t("orgStructure.order.field")}</ToggleButton>}>
           <ul className={css.list}>
             {sub.map((c) => (
               <li key={c.id}>
                 <Network size={14} aria-hidden />
                 <Button variant="ghost" className="btn--sm" onClick={() => select(c.id)}>{c.name}</Button>
                 <bdi className={css.right}>{t("orgStructure.peopleCount", { count: c.headcount })}</bdi>
-                {!readOnly && <OrderButtons parent={n} node={c} kind="DEPARTMENT" editing={ordering} />}
+                {!locked && place.whole !== false && <OrderButtons parent={n} node={c} kind="DEPARTMENT" editing={ordering} />}
               </li>
             ))}
           </ul>

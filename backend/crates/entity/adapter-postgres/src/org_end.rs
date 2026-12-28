@@ -71,6 +71,27 @@ pub struct OrgUnitErased {
 }
 
 impl PgEntityStore {
+    /// Whether department `id` and every unit under it lie inside `actor`'s reach: the rule its
+    /// direct writes refuse by.
+    ///
+    /// # Errors
+    /// Database faults.
+    pub async fn unit_within(&self, actor: &Actor, id: Uuid) -> Result<bool, PgEntityError> {
+        let actor = actor.clone();
+        with_org_conn(&self.pool, actor.org, move |tx| {
+            Box::pin(async move {
+                let mut units = org_tree::subtree(tx, &[id]).await?;
+                units.push(id);
+                match org_tree::require_reach(tx, &actor, &units).await {
+                    Ok(()) => Ok(true),
+                    Err(PgEntityError::Refused(_)) => Ok(false),
+                    Err(fault) => Err(fault),
+                }
+            })
+        })
+        .await
+    }
+
     /// Which way the department `id` ends (deletion or abolition), and why the
     /// other is not offered.
     ///
@@ -158,6 +179,7 @@ impl PgEntityStore {
                 let mut lock = org_tree::subtree(tx, &[id]).await?;
                 lock.push(id);
                 org_tree::lock_units(tx, &lock).await?;
+                org_tree::require_reach(tx, &actor, &lock).await?;
                 let head = department(tx, id).await?;
                 let current = i32::try_from(head.version).unwrap_or(i32::MAX);
                 if current != expected_version {

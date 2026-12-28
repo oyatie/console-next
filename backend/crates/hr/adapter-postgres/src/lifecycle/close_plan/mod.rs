@@ -64,7 +64,7 @@ pub struct Planner {
     pub user: UserId,
     /// The request's Idempotency-Key.
     pub command: Uuid,
-    /// Their grants: a group transfer line is authorized on its receiving place.
+    /// Their grants: every line is authorized on its receiving place.
     pub principal: Principal,
 }
 
@@ -169,7 +169,7 @@ impl HrService {
                 let ids: Vec<Uuid> = scope.site_org_unit_id.into_iter().chain(units.iter().map(|u| u.org_unit_id)).collect();
                 let people = entity::people_at(tx, workplace, &ids, today).await.map_err(entity_error)?;
                 let at = Holdings { scope: &scope, units: &units, people: &people };
-                let mut lines = check(tx, who.org, &at, &body).await?;
+                let mut lines = check(tx, &who, &at, &body).await?;
                 let mut events = open_exits(tx, &who, on, &mut lines).await?;
                 events.extend(group::record_group_transfers(tx, &who, on, today, &mut lines).await?);
                 let job = NewJob { id: Uuid::new_v4(), workplace_id: workplace, legal_entity_id: scope.legal_entity_id, closed_on: on,

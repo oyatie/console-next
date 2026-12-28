@@ -76,3 +76,6 @@ properties:
     $ref: '#/components/schemas/StructureScheduledBy'
   changed_after:
     type: boolean
+  can_manage:
+    type: boolean
+    description: Whether the reader may change this record itself, by where it lies; absent from a server that does not say it.

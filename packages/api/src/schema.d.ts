@@ -30490,6 +30490,8 @@ export interface components {
             as_of?: string;
             known_at?: string | null;
             read_only?: boolean;
+            /** @description Whether the reader may change the whole chart (legal entities, setup batches, the order of departments); absent from a server that does not say it. */
+            can_manage?: boolean;
         };
         OrgStructureNode: {
             /** @enum {string} */
@@ -30534,6 +30536,8 @@ export interface components {
             children: components["schemas"]["OrgStructureNode"][];
             scheduled_by?: components["schemas"]["StructureScheduledBy"];
             changed_after?: boolean;
+            /** @description Whether the reader may change this record itself, by where it lies; absent from a server that does not say it. */
+            can_manage?: boolean;
         };
         /**
          * @description Org-tree node kind. COMPANY is the tenant itself (id = the tenant org id), projected as the root; the others are OrgUnit kinds.

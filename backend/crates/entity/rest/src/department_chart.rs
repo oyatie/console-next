@@ -37,7 +37,8 @@ pub(crate) async fn read(
         let (actor, _, gate) =
             auth::read_gate_for(state, principal, auth::Need::Read, Target::Tenant).await?;
         let options = crate::asof::validated(state, &actor, query.parse()).await?;
-        let tree = state.store.org_structure_at(&actor, options).await?;
+        let mut tree = state.store.org_structure_at(&actor, options).await?;
+        auth::mark_chart(&gate, &mut tree);
         return Ok((gate.principal, tree));
     }
     let actor = auth::actor_of(&principal);

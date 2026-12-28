@@ -9,6 +9,8 @@ pub struct OrgStructureNode {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scheduled_by: Option<crate::ScheduledBy>,
     pub changed_after: bool,
+    /// Whether the reader may change this record itself: its place, seen from their own right.
+    pub can_manage: bool,
     pub kind: &'static str,
     pub id: Uuid,
     pub name: String,
@@ -66,6 +68,9 @@ pub struct OrgUnitHeadRef {
 pub struct OrgStructure {
     #[serde(flatten)]
     pub read: crate::ReadStamp,
+    /// Whether the reader may change the whole chart: legal entities, a setup batch and the order
+    /// of departments are for a company-wide right only.
+    pub can_manage: bool,
     pub tenant_name: String,
     pub phase: String,
     pub entities: Vec<OrgStructureNode>,

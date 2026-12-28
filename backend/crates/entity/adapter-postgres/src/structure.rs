@@ -129,6 +129,7 @@ async fn build(
             wp_nodes.push(OrgStructureNode {
                 scheduled_by: None,
                 changed_after: false,
+                can_manage: false,
                 kind: "WORKPLACE",
                 id: w.id,
                 name: w
@@ -171,6 +172,7 @@ async fn build(
         nodes.push(OrgStructureNode {
             scheduled_by: None,
             changed_after: false,
+            can_manage: false,
             kind: "LEGAL_ENTITY",
             id: e.id,
             name,
@@ -216,6 +218,7 @@ async fn build(
         }
     }
     Ok(OrgStructure {
+        can_manage: false,
         read: point.stamp(),
         tenant_name,
         phase: phase.as_str().into(),

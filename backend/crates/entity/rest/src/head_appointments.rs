@@ -89,7 +89,7 @@ pub(crate) async fn list_org_unit_heads(
     Path(id): Path<Uuid>,
     Query(q): Query<HeadListQuery>,
 ) -> Result<Response> {
-    let (a, personal) = unit_reader(&s, &h).await?;
+    let (a, personal) = unit_reader(&s, &h, id).await?;
     let as_of = parse_optional_date("as_of", q.as_of.as_deref())?;
     let list = s
         .store
@@ -153,13 +153,10 @@ pub(crate) async fn end_head(
     Path(appointment_id): Path<Uuid>,
     Json(b): Json<EndHeadBody>,
 ) -> Result<Response> {
-    let (reader, _) = unit_reader(&s, &h).await?;
-    let (target_kind, target_id) = s
-        .store
-        .head_appointment_target(&reader, appointment_id)
-        .await?;
+    let a = unit_manager(&s, &h).await?;
+    let (target_kind, target_id) = s.store.head_appointment_target(&a, appointment_id).await?;
     let a = match target_kind {
-        HeadTargetKind::OrgUnit => unit_manager(&s, &h).await?,
+        HeadTargetKind::OrgUnit => a,
         HeadTargetKind::Workplace => manager(&s, &h, Target::Workplace(target_id)).await?,
     };
     let record = s

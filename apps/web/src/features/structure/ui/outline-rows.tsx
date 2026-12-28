@@ -88,10 +88,10 @@ export function OutlineRows(p: {
     else if (key === "ArrowRight") p.setCursor((n.children[0] ?? n).id);
     else if (key === "ArrowLeft" && opened) fold(false);
     else if (key === "ArrowLeft") p.setCursor(n.parentId && n.parentId !== s.root.id ? n.parentId : n.id);
-    else if (key === "Enter" && g.canEdit) {
+    else if (key === "Enter" && g.canEdit && !n.locked) {
       if (n.kind === "site") p.setEdit({ kind: "new", parent: n.id });
       else if (n.kind === "dept" && n.parentId) p.setEdit({ kind: "new", parent: n.parentId });
-    } else if (key === "F2" && g.canEdit && n.kind === "dept") p.setEdit({ kind: "rename", id: n.id });
+    } else if (key === "F2" && g.canEdit && movable(n)) p.setEdit({ kind: "rename", id: n.id });
     else if (key === " ") p.onSelect(new Set([n.id]));
     else if (key === "Escape" && p.sel.size > 0) p.onSelect(new Set());
     // By position, so a Korean layout moves too; in setup the picker asks where, after go-live the move page does.
@@ -162,12 +162,12 @@ export function OutlineRows(p: {
               <span className={css.name} ref={place({ "padding-left": (n.depth - 1) * 24 })}>
                 <GripVertical size={14} aria-hidden className={css.grip} />
                 {n.children.length ? (!p.closed.has(n.id) ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />) : <span className={css.sp} />}
-                {renaming ? input(s.byId.get(n.parentId!)!, n) : <span className={n.kind === "dept" ? undefined : css.strong} onDoubleClick={() => g.canEdit && n.kind === "dept" && p.setEdit({ kind: "rename", id: n.id })}>{n.kind === "entity" ? <EntityName name={n.name} alias={n.alias} /> : n.name}</span>}
+                {renaming ? input(s.byId.get(n.parentId!)!, n) : <span className={n.kind === "dept" ? undefined : css.strong} onDoubleClick={() => g.canEdit && movable(n) && p.setEdit({ kind: "rename", id: n.id })}>{n.kind === "entity" ? <EntityName name={n.name} alias={n.alias} /> : n.name}</span>}
                 {temporalLabel(n) && <Chip>{temporalLabel(n)}</Chip>}
               </span>
               <span className={css.level}>{t(`structure.level.${n.kind}`)}</span>
               <span className="num">{t("common.headcount", { count: n.headcount })}</span>
-              {g.canEdit && <AddUnit n={n} onAdd={g.canEdit ? () => { p.setCursor(n.id); p.setClosed(new Set([...p.closed].filter((id) => id !== n.id))); p.setEdit({ kind: "new", parent: n.id }); } : undefined} />}
+              {g.canEdit && !n.locked && <AddUnit n={n} onAdd={() => { p.setCursor(n.id); p.setClosed(new Set([...p.closed].filter((id) => id !== n.id))); p.setEdit({ kind: "new", parent: n.id }); }} />}
             </div>
             {lineAfter === n.id && over && <div className={css.insert} role="presentation" data-insert ref={place({ "margin-left": (reorder ? over.depth - 1 : over.depth) * 24 })} />}
             {newHere && (

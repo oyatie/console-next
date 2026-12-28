@@ -63,6 +63,21 @@ test("historical department facts offer no edit actions", () => {
   expect(html).not.toContain('id="act-dept-rename"');
 });
 
+test.each([true, false])("a department outside the reader's right offers no change (setup %s)", setup => {
+  const html = renderToStaticMarkup(<UnitEdit.Provider value><DeptPanel place={{ ...place, node: { ...node, can_manage: false } }} setup={setup} onClose={() => undefined} /></UnitEdit.Provider>);
+  expect(html.match(/id="act-dept-[a-z-]+"/g) ?? []).toEqual([]);
+  expect(html).not.toContain('id="dept-actions"');
+  expect(html).toContain("부서장 없음");
+});
+
+test("department order is offered with a right over the whole chart only", () => {
+  const more: Node = { ...child, id: "second", name: "생산팀" };
+  const at = (whole?: boolean) => renderToStaticMarkup(<UnitEdit.Provider value><DeptPanel place={{ ...place, whole, node: { ...node, can_manage: true, children: [child, more] } }} setup={false} onClose={() => undefined} /></UnitEdit.Provider>);
+  expect(at(true)).toContain(t("orgStructure.order.field"));
+  expect(at()).toContain(t("orgStructure.order.field"));
+  expect(at(false)).not.toContain(t("orgStructure.order.field"));
+});
+
 test.each([true, false])("department name edit preserves a refused server draft decision (setup %s)", setup => {
   expect(render(setup, false, false)).not.toContain('id="act-dept-rename"');
 });

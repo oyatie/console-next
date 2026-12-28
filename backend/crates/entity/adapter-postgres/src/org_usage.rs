@@ -203,6 +203,9 @@ pub(crate) async fn admit_direct(
     if routed {
         return Err(refuse("org_change_routed").into());
     }
+    let named: Vec<Uuid> = ops.iter().flat_map(crate::org_ops::named_units).collect();
+    org_tree::lock_units(tx, &named).await?;
+    org_tree::require_reach(tx, actor, &named).await?;
     for op in ops {
         if let OrgSetupOp::Dissolve {
             org_unit_id: Some(id),
@@ -210,7 +213,9 @@ pub(crate) async fn admit_direct(
         } = op
         {
             department(tx, *id).await?;
-            if let Some(code) = dissolve_refusal(&usage(tx, *id).await?, operating, false) {
+            let used = usage(tx, *id).await?;
+            org_tree::require_reach(tx, actor, &used.units).await?;
+            if let Some(code) = dissolve_refusal(&used, operating, false) {
                 let refusal = refuse(code);
                 return Err(if operating && code == "org_unit_has_members" {
                     refusal.with_remedy("submit_org_change").into()
@@ -220,11 +225,7 @@ pub(crate) async fn admit_direct(
             }
         }
     }
-    let named: Vec<String> = ops
-        .iter()
-        .flat_map(crate::org_ops::named_units)
-        .map(|u| u.to_string())
-        .collect();
+    let named: Vec<String> = named.iter().map(Uuid::to_string).collect();
     if operating && open_change(tx, &named).await? {
         return Err(refuse("org_unit_change_open").into());
     }

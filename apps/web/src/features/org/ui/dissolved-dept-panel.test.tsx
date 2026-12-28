@@ -5,6 +5,7 @@ import { beforeAll, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { get } from "../../../lib/query";
+import { unitEndQuery } from "../../../reference/org/api";
 import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DissolvedDeptPanel } from "./dissolved-dept-panel";
 
@@ -85,4 +86,15 @@ test("DissolvedDeptPanel exposes undo-dissolve button when editable and hides it
     </QueryClientProvider>,
   );
   expect(readOnlyHtml).not.toContain('id="act-dept-reactivate"');
+
+  // Its end options say that it lies outside the reader's right.
+  client.setQueryData(unitEndQuery(dissolvedUnit.id).queryKey, { can_manage: false });
+  const elsewhereHtml = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <UnitEdit value={true}>
+        <DissolvedDeptPanel unit={dissolvedUnit} units={[parentUnit, dissolvedUnit]} setup={false} onClose={() => {}} />
+      </UnitEdit>
+    </QueryClientProvider>,
+  );
+  expect(elsewhereHtml).not.toContain('id="act-dept-reactivate"');
 });

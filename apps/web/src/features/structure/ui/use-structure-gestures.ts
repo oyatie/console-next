@@ -7,7 +7,7 @@ import { SetupDelete, useUnitEdit } from "../../../reference/org/ui/use-unit-edi
 import { setupDated, type InlineUnitValues } from "../../../reference/org/api";
 import type { SetupOp } from "../api";
 import type { ChartNode, Structure } from "../domain/model";
-import { orderStep, reorderedByDrag } from "../domain/rules";
+import { movable, orderStep, reorderedByDrag } from "../domain/rules";
 import type { ChartState } from "./use-chart-state";
 import type { Commands } from "./use-structure-commands";
 import { useStructureGesturesBare } from "./use-outline-edit";
@@ -15,10 +15,10 @@ import { useStructureGesturesBare } from "./use-outline-edit";
 const route = getRouteApi("/app/org");
 const pin = (n: ChartNode) => ({ org_unit_id: n.id, expected_version: n.version ?? 1 });
 
-/** One server-derived draft decision, shared by the structure page's editing surfaces. */
-export function useStructureEdit(setup: boolean, readOnly = false) {
+/** One server-derived draft decision, shared by the structure page's editing surfaces. `locked`: the whole chart is (a setup batch takes a company-wide right). */
+export function useStructureEdit(setup: boolean, readOnly = false, locked = false) {
   const can = useCan();
-  return !readOnly && (setup || can("org_change_draft"));
+  return !readOnly && (setup ? !locked : can("org_change_draft"));
 }
 
 /**
@@ -35,7 +35,7 @@ export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands,
   const canEdit = useUnitEdit(setup, readOnly);
   const bare = useStructureGesturesBare(s, cmd);
   const propose = (n: ChartNode, act: "create" | "rename" | "move" | "dissolve") => {
-    if (readOnly) return;
+    if (readOnly || n.locked) return;
     if (act === "move") return void navigate({ to: "/org/move", search: { ids: n.id } });
     // The sheet names the selection: a workplace or a department by its own id.
     const sheet = { create: "dept-add", rename: "dept-rename", dissolve: n.kind === "site" ? (setup ? "wp-delete" : "wp-close") : "dept-delete" } as const;
@@ -43,7 +43,7 @@ export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands,
   };
 
   const add = (n: ChartNode) => {
-    if (!canEdit) return;
+    if (!canEdit || n.locked) return;
     if (n.kind === "tenant") return void navigate({ to: "/org/entities/new" });
     if (n.kind === "entity") return void navigate({ to: "/org/entities/$id/workplaces/new", params: { id: n.id } });
     c.toggle(n.id, true);
@@ -64,7 +64,7 @@ export function useStructureGestures(s: Structure, c: ChartState, cmd: Commands,
     const moves = c.moves.current;
     cmd.apply({ ops: [op], ...setupDated(t("structure.receipt.created", { name }), values.effectiveDate), onDone: (ids) => { done?.(); if (ids[0] && c.moves.current === moves) c.setCursor(ids[0]); } });
   };
-  const rename = (n: ChartNode) => (!canEdit || n.kind !== "dept" ? undefined : c.setRenaming(n.id));
+  const rename = (n: ChartNode) => (!canEdit || !movable(n) ? undefined : c.setRenaming(n.id));
   const saveName = (id: string, name: string, values: InlineUnitValues, at: number) => {
     if (!canEdit) return;
     const n = s.byId.get(id);

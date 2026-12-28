@@ -87,7 +87,7 @@ export function BulkMovePage() {
       entity={entity}
       show={showTarget}
       selectable={canDraft}
-      why={(n) => excluded.has(n.id) ? t("bulkMove.addTaken") : here(n) ? t("orgUnit.target.here") : undefined}
+      why={(n) => excluded.has(n.id) ? t("bulkMove.addTaken") : here(n) ? t("orgUnit.target.here") : n.can_manage === false ? t("structure.drop.outOfReach") : undefined}
       right={(n) => (n.kind === "WORKPLACE" ? t("orgUnit.target.depts", { count: descendants(n).length }) : "")}
       workplaces
       value={to}

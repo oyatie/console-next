@@ -10,6 +10,7 @@ import { Muted } from "../../../ui/muted/muted";
 import { place } from "../../../ui/org-canvas/place";
 import { HeadcountBasis } from "../../../reference/org/ui/headcount-basis";
 import { type ChartNode, type Structure } from "../domain/model";
+import { movable } from "../domain/rules";
 import { registryRows, vacantHeads, type Level, type ListFilter } from "../domain/registry";
 import { temporalLabel, unitCounts } from "../present";
 import { AddUnit } from "./add-unit";
@@ -69,7 +70,7 @@ export function RegistryView({ s, cmd, sel, onSelect, onVisibleRows, find: q = "
               </Button>
             ) : <span className={css.chev} />}
             {n.kind !== "dept" && <Icon size={14} aria-hidden />}
-            <span className={n.kind === "dept" ? undefined : css.strong} onDoubleClick={() => g.canEdit && n.kind === "dept" && setEdit({ kind: "rename", id: n.id })}>{n.kind === "entity" ? <EntityName name={n.name} alias={n.alias} /> : n.name}</span>
+            <span className={n.kind === "dept" ? undefined : css.strong} onDoubleClick={() => g.canEdit && movable(n) && setEdit({ kind: "rename", id: n.id })}>{n.kind === "entity" ? <EntityName name={n.name} alias={n.alias} /> : n.name}</span>
             {temporalLabel(n) && <Chip>{temporalLabel(n)}</Chip>}
             {(n.headOffice || n.primary) && <span className={css.siteFlags}>
               {n.headOffice && <Chip>{t("structure.node.headOffice")}</Chip>}
@@ -89,8 +90,8 @@ export function RegistryView({ s, cmd, sel, onSelect, onVisibleRows, find: q = "
       header: t("structure.list.head"),
       cell: (n) =>
         n.kind === "entity" ? (n.reps ? t("structure.node.reps", { name: n.reps.first, more: n.reps.more }) : none)
-        : n.kind === "site" ? <WorkplaceHeadCell n={n} readOnly={s.readOnly} quiet={compact} />
-        : n.kind === "dept" ? <HeadCell n={n} readOnly={s.readOnly} quiet={compact} />
+        : n.kind === "site" ? <WorkplaceHeadCell n={n} readOnly={s.readOnly || n.locked} quiet={compact} />
+        : n.kind === "dept" ? <HeadCell n={n} readOnly={s.readOnly || n.locked} quiet={compact} />
         : none,
     },
     { id: "people", card: "fact", width: 142, header: t("structure.list.people"), cell: (n) => <span className="num">{unitCounts(n)}</span> },
@@ -105,7 +106,7 @@ export function RegistryView({ s, cmd, sel, onSelect, onVisibleRows, find: q = "
       header: t("orgStructure.tab.actions"),
       cell: (n: ChartNode) => (
         <span className={css.orderCell}>
-          {g.canEdit && n.kind === "dept" && (
+          {g.canEdit && movable(n) && (
             <Button
               size="sm"
               icon
@@ -119,7 +120,7 @@ export function RegistryView({ s, cmd, sel, onSelect, onVisibleRows, find: q = "
               <PencilLine size={14} aria-hidden />
             </Button>
           )}
-          {g.canEdit && <AddUnit n={n} onAdd={() => { setClosed((o) => new Set([...o].filter((x) => x !== n.id))); setEdit({ kind: "new", parent: n.id }); }} />}
+          {g.canEdit && !n.locked && <AddUnit n={n} onAdd={() => { setClosed((o) => new Set([...o].filter((x) => x !== n.id))); setEdit({ kind: "new", parent: n.id }); }} />}
         </span>
       ),
     }] : []),

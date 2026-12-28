@@ -1,29 +1,39 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { CornerDownRight, GitMerge, Plus, Trash2, UserPlus } from "lucide-react";
 import { t } from "@console/i18n";
-import { focusSoon } from "../../../lib/react/announce";
 import { useCan } from "../../../reference/authz/ui/use-can";
+import { focusSoon } from "../../../lib/react/announce";
 import { Button } from "../../../ui/button/button";
 import type { Place } from "../../../reference/org/domain/structure";
 import { SetupDelete, useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DeptNameInline } from "../../../reference/org/ui/dept-name-inline";
-import { Actions } from "../../../reference/org/ui/panel-shell";
+import { Actions, Sec } from "../../../reference/org/ui/panel-shell";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { changesByStatusQuery, OPEN_CHANGE_STATUSES, unitEndQuery } from "../api";
 import css from "../../../reference/org/ui/structure.module.css";
 
 const route = getRouteApi("/app/org");
 
+/** The actions of a department with its details (`children`): all where its reader may change it, else only the registration, if theirs. */
+export function DeptActionSection({ place, setup, children }: { place: Place; setup: boolean; children: ReactNode }) {
+  const registers = useCan()("employee_directory_manage", "all");
+  const mine = place.node.can_manage !== false;
+  if (!mine && !registers) return null;
+  return <Sec id="dept-actions" title={t("orgStructure.tab.actions")}><DeptActions place={place} setup={setup} registers={registers} />{mine && children}</Sec>;
+}
+
 /**
  * A department's actions, each with what it does: add a department under it, register someone here, move it (S8), merge it into
  * another department, or end it: delete when it was never used, dissolution when it was (CRUD: the server decides by use, in either phase).
  * Setup applies at once; after go-live adding and renaming open a proposal.
  */
-export function DeptActions({ place, setup }: { place: Place; setup: boolean }) {
-  const can = useCan();
-  const canEdit = useUnitEdit(setup);
+export function DeptActions({ place, setup, registers }: { place: Place; setup: boolean; registers: boolean }) {
+  // What the server says of the department's own place; in setup moving and merging are batches, for a company-wide right.
+  const mine = place.node.can_manage !== false;
+  const canEdit = useUnitEdit(setup, !mine);
+  const moves = mine && (!setup || canEdit);
   const navigate = route.useNavigate();
   const [adding, setAdding] = useState(false);
   const n = place.node;
@@ -48,12 +58,14 @@ export function DeptActions({ place, setup }: { place: Place; setup: boolean }) 
       ) : (
         <div><Button variant="primary" id="act-dept-add" className={css.actBtn} onClick={() => setAdding(true)}><Plus size={16} aria-hidden />{t("orgUnit.add.child")}</Button></div>
       ))}
-      {can("employee_directory_manage", "all") && (
+      {registers && (
         <div><Link className={`btn btn--ghost ${css.actBtn}`} to="/people/new" search={{ unit: n.id }}><UserPlus size={16} aria-hidden />{t("orgTree.act.register", { name: n.name })}</Link></div>
       )}
+      {moves && <>
       <div><Button variant="ghost" id="act-dept-move-row" className={css.actBtn} onClick={() => navigate({ to: "/org/move", search: { ids: n.id } })}><CornerDownRight size={16} aria-hidden />{t("orgUnit.act.move")}</Button></div>
       <div><Button variant="ghost" id="act-dept-merge" className={css.actBtn} onClick={() => go("dept-merge")}><GitMerge size={16} aria-hidden />{t("orgUnit.act.merge")}</Button></div>
-      {!locked && <div>{end || ending.isError ? (
+      </>}
+      {mine && !locked && <div>{end || ending.isError ? (
         <Button variant="ghost" id="act-dept-delete" className={`${css.actBtn} ${css.danger}`} onClick={onEnd}>
           <Trash2 size={16} aria-hidden />{t(endLabel)}
         </Button>
