@@ -23,7 +23,7 @@ export function DiaryEditor({ original, confirm, onClose }: { original: Diary; c
   function update(id: string, key: keyof Action, value: string) {
     setActions(rows => rows.map(row => row.id === id ? { ...row, value: { ...row.value, [key]: value } } : row));
   }
-  return <Composer open title={confirm ? t("reports.confirm") : t("reports.edit")} action={{kind: "workDiary", mode: confirm ? "confirm" : "save"}}
+  return <Composer open title={confirm ? t("reports.confirm") : t("reports.edit")} action={{kind: "workDiary", mode: confirm ? "confirmDiary" : "save"}}
     onClose={onClose} pending={command.isPending} error={command.error} notice={<CommandError error={command.error} />}
     consequence={confirm ? t("reports.confirmQuestion", { date: original.date }) : original.date} incomplete={incomplete}
     onSubmit={() => { if (incomplete || command.isPending) return false; command.mutate({ original, body: confirm ? undefined : body }); }}>

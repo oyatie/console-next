@@ -210,7 +210,7 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   await admin.getByRole("option", { name: "국민은행", exact: true }).click();
   for (const [label, value] of [["number", "12345678901234"], ["holder", ARA.name]] as const)
     await account.getByRole("textbox", { name: new RegExp(`^${t(`identifiers.bank.${label}`)}\\s`) }).fill(value);
-  await account.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save", count: 1 }), exact: true }).click();
+  await account.getByRole("button", { name: commitLabel({ kind: "bankAccount", mode: "save" }), exact: true }).click();
   await expect(admin.getByText(t("identifiers.bank.unconfirmed"), { exact: true })).toBeVisible();
   await go(ara, "/account");
   await ara.getByRole("button", { name: t("account.selfEdit.bankConfirm"), exact: true }).click();

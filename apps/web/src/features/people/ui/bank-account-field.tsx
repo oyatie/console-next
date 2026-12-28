@@ -77,7 +77,7 @@ function SecondConfirmEntry({ employeeId, who, account: recorded }: { employeeId
       error={confirm.error}
       notice={<CommandError error={confirm.error} recover={false} own={bankError} />}
       consequence={t("identifiers.bank.secondConsequence", { who })}
-      action={{ kind: "profile", mode: "confirm", count: 1 }}
+      action={{ kind: "bankAccount", mode: "confirm" }}
       onSubmit={() => confirm.mutate(undefined)}
     >
       <div className="num">{[maskedAccount(opened.bank_name, opened.account_last4), opened.holder_name].join(" · ")}</div>
@@ -116,7 +116,7 @@ function SoleConfirmEntry({ employeeId, who, account, offer }: { employeeId: str
       error={confirm.error}
       notice={<CommandError error={confirm.error} recover={false} own={own} />}
       consequence={<>{t("identifiers.bank.soleRule", { who })} {review}</>}
-      action={{ kind: "profile", mode: "confirm", count: 1 }}
+      action={{ kind: "bankAccount", mode: "confirm" }}
       incomplete={!acknowledged}
       onSubmit={() => { if (acknowledged) confirm.mutate(undefined); }}
     >
@@ -171,7 +171,7 @@ function BankAccountSheet({ employeeId, who, account, onClose }: { employeeId: s
       error={command.error}
       notice={<CommandError error={command.error} recover={false} own={bankError} />}
       consequence={t("identifiers.bank.consequence", { who })}
-      action={{ kind: "profile", mode: "save", count: 1 }}
+      action={{ kind: "bankAccount", mode: "save" }}
       incomplete={!ready}
       onSubmit={() => { if (ready) command.mutate(undefined, { onError: opened.refused }); }}
     >

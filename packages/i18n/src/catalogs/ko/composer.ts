@@ -69,6 +69,7 @@ export const koComposer: Record<keyof typeof enComposer, string> = {
   "composer.action.payGroup": "급여 그룹",
   "composer.verb.approve": "승인",
   "composer.verb.complete": "완료",
+  "composer.verb.confirm": "확인",
   "composer.action.orgDetails": "부서 정보",
   "composer.action.orgAccess": "권한",
   "composer.action.orgSettlement": "폐지 후속 처리",
