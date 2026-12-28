@@ -136,7 +136,7 @@ function Sections({ u, admin, onIssued, onRecorded }: { u: User; admin: boolean;
                 <KeyRound size={16} aria-hidden /> {t("accounts.issueCode")}
               </Button>
             </div>
-            <PasskeyError error={issue.error} />
+            <PasskeyError error={issue.error} own={own} />
           </>
         )}
       </Section>

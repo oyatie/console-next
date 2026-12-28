@@ -202,7 +202,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
       {accountFields}
       {created && issue.error ? <Muted>{t("accounts.invite.created", { name: created.name })}</Muted> : null}
       <CommandError error={create.error} own={own} />
-      <PasskeyError error={issue.error} />
+      <PasskeyError error={issue.error} own={own} />
     </Sheet>
   );
 }

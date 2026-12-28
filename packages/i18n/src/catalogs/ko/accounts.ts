@@ -95,6 +95,7 @@ export const koAccounts: Record<keyof typeof enAccounts, string> = {
   "accounts.issued.grant": "전달하고 권한 부여로",
   "accounts.deactivate.ops": "운영 계정은 비활성화할 수 없습니다 · 고객 계정에 하나뿐인 운영 계정입니다",
   "accounts.deactivate.own": "내 계정은 비활성화할 수 없습니다 · 다른 권한 관리 담당자가 합니다",
+  "accounts.code.works_elsewhere_too": "다른 법인·사업장에서도 근무 중 · 계정은 전체 계정 담당자가 관리",
   "accounts.code.preset_role_refused": "미리 정해진 역할은 없습니다 · 권한 부여에서 직접 추가한 역할을 부여하십시오",
   "accounts.code.branch_membership_refused": "지점 소속으로는 권한을 주지 않습니다 · 권한 부여에서 범위를 선택하십시오",
   "accounts.code.ops_account_protected": "운영 계정은 비활성화하거나 역할을 변경할 수 없습니다 · 고객 계정에 하나뿐인 운영 계정입니다",

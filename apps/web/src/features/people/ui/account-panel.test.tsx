@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { AccountPanel } from "./account-panel";
 import { chromium, type Browser, type Page } from "../../../lib/browser-test";
@@ -12,6 +13,7 @@ type LinkCommand = {
 };
 const state = vi.hoisted(() => ({
   result: undefined as unknown, command: undefined as LinkCommand | undefined,
+  issueError: undefined as unknown,
   assertion: vi.fn(), patch: vi.fn(), recorded: vi.fn(),
 }));
 vi.mock("@console/api", async (original) => (await import("./account-link-test-api")).accountLinkApi(await original<object>(), state));
@@ -19,7 +21,7 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => children }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
 vi.mock("./binding-evidence", () => ({ BindingReviewChip: () => <span data-binding-review />, BindingEvidence: () => null }));
-vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({}) }));
+vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({ error: state.issueError }) }));
 vi.mock("./account-sign-in-id", () => ({ SignInId: () => null }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: (opts: LinkCommand) => {
   if (opts.invalidates.includes("/api/v1/employees")) state.command = opts;
@@ -53,6 +55,13 @@ beforeEach(() => {
   state.patch.mockReset().mockResolvedValue({});
 });
 
+test("a code refused for somebody who also works elsewhere says who manages the account", () => {
+  state.issueError = new ApiError(403, "works_elsewhere_too", "server text");
+  const html = renderToStaticMarkup(<AccountPanel id="account" row={{ ...row, has_passkey: false }} admin onClose={() => {}} onIssued={() => {}} onRecorded={state.recorded} />);
+  state.issueError = undefined;
+  expect(html).toContain(t("accounts.code.works_elsewhere_too"));
+  expect(html).not.toContain("server text");
+});
 test("unlink explains the passkey check before submission", () => {
   expect(panel()).toContain(t("uiOverrideSheet.stepUp", { action: t("accounts.employee.unlink") }));
 });
