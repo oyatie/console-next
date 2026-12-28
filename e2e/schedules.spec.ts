@@ -64,7 +64,7 @@ test("a working week with three breaks a day is drawn up once and given to a dep
   await go(admin, `/people/${ids[FINN]}`);
   await press(admin, t("accounts.invite"));
   await stepUp(admin.getByRole("dialog", { name: t("accounts.invite") }), t("uiOverrideSheet.stepUp", { action: t("accounts.invite") }), admin.getByLabel(bootKo["common.oneTimeCode"], { exact: true }));
-  finn = await firstSignIn(browser, await takeCode(admin));
+  finn = await firstSignIn(browser, await takeCode(admin), undefined, false, { birth: PEOPLE[2]!.birth });
   finnApi = apiOf(finn, bearerOf(finn));
   await startOperations(admin);
 
