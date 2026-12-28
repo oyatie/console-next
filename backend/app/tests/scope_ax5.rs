@@ -97,6 +97,7 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
         .person("A-003", &w.branch_a, &w.dept_y, Some((&w.le_a, &w.wp_a)))
         .await;
     let foreign = places::other_tenant(&w.pool).await;
+    let today = support::today_kst();
     for (kind, node) in [
         ("TENANT", None),
         ("LEGAL_ENTITY", Some(w.le_a.clone())),
@@ -124,11 +125,8 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
             );
         }
         for path in [
-            format!(
-                "/api/v1/attendance/month?month={}",
-                &support::today_kst()[..7]
-            ),
-            format!("/api/v1/attendance/days?date={}", support::today_kst()),
+            format!("/api/v1/attendance/month?month={}", &today[..7]),
+            format!("/api/v1/attendance/days?date={today}"),
             "/api/v1/attendance/schedule/tree".to_owned(),
         ] {
             let (status, body) = reader.call("GET", &path, None).await;
