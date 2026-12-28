@@ -62,9 +62,6 @@ export function TenantConsolePanel({
     onRemoved(r);
   };
 
-  const hasHealthStats = Boolean(
-    health && (health.user_count > 0 || health.open_work_orders > 0 || health.zero_legacy_release_cycles > 0),
-  );
   const overviewItems: KeyValueItem[] = [
     ...(org.pending_domain ? [{ key: "pending", label: t("account.domain.requested"), value: <code>{org.pending_domain}</code> }] : []),
     ...(org.group_name ? [{ key: "group", label: t("tenants.col.group"), value: org.group_name }] : []),
@@ -89,15 +86,10 @@ export function TenantConsolePanel({
     ...(org.code_issued_count !== undefined
       ? [{ key: "issued", label: t("tenants.accounts.codeIssued"), value: <bdi className="num">{fmtNumber(org.code_issued_count)}</bdi> }]
       : []),
-    ...(health?.last_activity_at
-      ? [{ key: "activity", label: t("tenants.col.activity"), value: <bdi className="num">{fmtDateTime(health.last_activity_at)}</bdi> }]
-      : []),
-    ...(hasHealthStats && health
-      ? [
-          { key: "work", label: t("tenants.panel.healthWorkOrders"), value: <bdi className="num">{fmtNumber(health.open_work_orders)}</bdi> },
-          { key: "legacy", label: t("tenants.panel.healthZeroLegacy"), value: <bdi className="num">{fmtNumber(health.zero_legacy_release_cycles)}</bdi> },
-        ]
-      : []),
+    // The figures come from a read of their own: their rows stand there before it, or everything below moves.
+    { key: "activity", label: t("tenants.col.activity"), value: <bdi className="num">{fmtDateTime(health?.last_activity_at)}</bdi> },
+    { key: "work", label: t("tenants.panel.healthWorkOrders"), value: <bdi className="num">{health ? fmtNumber(health.open_work_orders) : "—"}</bdi> },
+    { key: "legacy", label: t("tenants.panel.healthZeroLegacy"), value: <bdi className="num">{health ? fmtNumber(health.zero_legacy_release_cycles) : "—"}</bdi> },
   ];
 
   const recoveryState = <QueryState q={recovery} compact failedTitle={t("tenants.recoveryFailed")}>{() => null}</QueryState>;
