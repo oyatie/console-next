@@ -39,89 +39,130 @@ pub fn account_scope(principal: &Principal) -> BranchScope {
         })
 }
 
-/// Only accounts `u` (a row with `id`, `org_id` and `employee_id`) the holder of `scope` lists and opens. An employee's
-/// account belongs to the branch its person is at home in, since no invite writes a membership any more; the old
-/// memberships decide for an employee without a live home branch and for an account of no employee. What ends or
-/// replaces a login asks [`manages_account_tx`], which looks at every job of the person.
+/// The records of the person behind employee `$employee` in company `$org`, both SQL expressions.
+macro_rules! person_jobs {
+    ($org:literal, $employee:literal) => {
+        concat!(
+            "SELECT ", $employee, " AS id UNION SELECT other.employee_id FROM employee_person_bindings own
+               JOIN employee_person_bindings other ON other.org_id = own.org_id AND other.person_id = own.person_id
+              WHERE own.org_id = ", $org, " AND own.employee_id = ", $employee
+        )
+    };
+}
+
+/// The home branch of every job the person has, NULL for one without a live home. A login opens everything of its
+/// person, so with two jobs both places count; an ended job counts only when none goes on.
+macro_rules! person_places {
+    ($org:literal, $employee:literal) => {
+        concat!(
+            "ARRAY(SELECT home FROM (
+               SELECT b.id AS home, e.employment_status = 'EXITED' AS ended, bool_and(e.employment_status = 'EXITED') OVER () AS all_ended
+                 FROM (", person_jobs!($org, $employee), ") jobs
+                 JOIN employees e ON e.org_id = ", $org, " AND e.id = jobs.id
+                 LEFT JOIN branches b ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL
+                WHERE e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED') job
+              WHERE all_ended OR NOT ended)"
+        )
+    };
+}
+
+/// The places that say who manages the login, for a query over `users u`: where its person works; the old memberships
+/// only without such a place.
+macro_rules! account_places {
+    () => {
+        concat!(
+            "(SELECT CASE WHEN array_remove(work.places, NULL) <> '{}' THEN work.places
+                     ELSE ARRAY(SELECT m.branch_id FROM user_branches m WHERE m.org_id = u.org_id AND m.user_id = u.id) END
+                FROM (SELECT ", person_places!("u.org_id", "u.employee_id"), " AS places) work)"
+        )
+    };
+}
+
+/// Only logins `u` (rows of `users u`) the holder of `scope` sees and opens: at least one of the places is theirs.
 pub fn push_account_in_scope(builder: &mut QueryBuilder<Postgres>, scope: &BranchScope) {
     let BranchScope::Branches(branches) = scope else {
         builder.push("TRUE");
         return;
     };
-    let branches: Vec<Uuid> = branches.iter().map(|id| *id.as_uuid()).collect();
     builder
-        .push("COALESCE((SELECT b.id = ANY(")
-        .push_bind(branches.clone())
-        .push(
-            ") FROM employees e JOIN branches b \
-               ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL \
-             WHERE e.org_id = u.org_id AND e.id = u.employee_id), \
-             EXISTS (SELECT 1 FROM user_branches m WHERE m.user_id = u.id AND m.branch_id = ANY(",
-        )
-        .push_bind(branches)
-        .push(")))");
+        .push(concat!(account_places!(), " && "))
+        .push_bind(ids(branches));
 }
 
-/// The home branch of every job the person behind `employee` has, `None` for a job without a live one. A login opens
-/// everything of its person, so with two jobs both places count; an ended job counts only when none goes on. Holds the
-/// records until the transaction ends, so a transfer waits.
-async fn homes_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    employee: Uuid,
-) -> Result<Vec<Option<Uuid>>, KernelError> {
-    let jobs: Vec<(bool, Option<Uuid>)> = sqlx::query_as(
-        "SELECT e.employment_status = 'EXITED', b.id
-           FROM employees e LEFT JOIN branches b ON b.org_id = e.org_id AND b.id = e.home_branch_id AND b.deactivated_at IS NULL
-          WHERE e.org_id = $1 AND e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED'
-            AND (e.id = $2 OR e.id IN (
-              SELECT other.employee_id FROM employee_person_bindings own
-                JOIN employee_person_bindings other ON other.org_id = own.org_id AND other.person_id = own.person_id
-               WHERE own.org_id = $1 AND own.employee_id = $2))
-          ORDER BY e.id FOR SHARE OF e",
-    )
-    .bind(org.as_uuid())
-    .bind(employee)
-    .fetch_all(tx.as_mut())
-    .await
-    .map_err(db)?;
-    let works = jobs.iter().any(|(ended, _)| !ended);
-    Ok(jobs
-        .into_iter()
-        .filter(|(ended, _)| !(works && *ended))
-        .map(|(_, home)| home)
-        .collect())
+/// How far the caller's management of logins reaches to one login.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AccountReach {
+    /// Unknown, or everything it opens lies elsewhere: the answer must not say which.
+    Outside,
+    /// It also opens a place the caller does not manage: to be seen, not to be acted on.
+    Shared,
+    Managed,
 }
 
-/// Every place is known and inside; no place at all is outside.
-fn inside(branches: &BTreeSet<BranchId>, places: &[Option<Uuid>]) -> bool {
-    !places.is_empty()
-        && places
-            .iter()
-            .all(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id))))
+fn reach(branches: &BTreeSet<BranchId>, places: &[Option<Uuid>]) -> AccountReach {
+    let inside = places
+        .iter()
+        .filter(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id))))
+        .count();
+    match inside {
+        0 => AccountReach::Outside,
+        all if all == places.len() => AccountReach::Managed,
+        _ => AccountReach::Shared,
+    }
 }
 
-/// Whether the person behind `employee` works only where the caller manages logins. Without a place the person belongs
-/// to those who manage the whole company.
+/// How far the caller would reach to a login of the person behind `employee`, whether there is one or not. Without a
+/// place the person belongs to those who manage the whole company.
 ///
 /// # Errors
 /// A query failure.
-pub async fn manages_employee_tx(
+pub async fn employee_reach_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     scope: &BranchScope,
     employee: Uuid,
-) -> Result<bool, KernelError> {
-    match scope {
-        BranchScope::All => Ok(true),
-        BranchScope::Branches(branches) => {
-            Ok(inside(branches, &homes_tx(tx, org, employee).await?))
-        }
-    }
+) -> Result<AccountReach, KernelError> {
+    let BranchScope::Branches(branches) = scope else {
+        return Ok(AccountReach::Managed);
+    };
+    let places: Vec<Option<Uuid>> =
+        sqlx::query_scalar(concat!("SELECT ", person_places!("$1", "$2::uuid")))
+            .bind(org.as_uuid())
+            .bind(employee)
+            .fetch_one(tx.as_mut())
+            .await
+            .map_err(db)?;
+    Ok(reach(branches, &places))
 }
 
-/// Whether the caller manages the login `account`: where its person works decides. The branches it is a member of count
-/// only for a login without such a place, and one without either needs the whole company.
+/// How far the caller reaches to the login `account`. Where its person works decides, the old memberships only without
+/// such a place. The whole company reaches every login; a login without a place is reached by nobody else.
+///
+/// # Errors
+/// A query failure.
+pub async fn account_reach_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    scope: &BranchScope,
+    account: Uuid,
+) -> Result<AccountReach, KernelError> {
+    let BranchScope::Branches(branches) = scope else {
+        return Ok(AccountReach::Managed);
+    };
+    let places: Option<Vec<Option<Uuid>>> = sqlx::query_scalar(concat!(
+        "SELECT ",
+        account_places!(),
+        " FROM users u WHERE u.org_id = $1 AND u.id = $2"
+    ))
+    .bind(org.as_uuid())
+    .bind(account)
+    .fetch_optional(tx.as_mut())
+    .await
+    .map_err(db)?;
+    Ok(reach(branches, &places.unwrap_or_default()))
+}
+
+/// Whether the caller may end or replace the login: all of its places are theirs.
 ///
 /// # Errors
 /// A query failure.
@@ -131,26 +172,38 @@ pub async fn manages_account_tx(
     scope: &BranchScope,
     account: Uuid,
 ) -> Result<bool, KernelError> {
-    let BranchScope::Branches(branches) = scope else {
-        return Ok(true);
-    };
-    let row: Option<(Option<Uuid>, Vec<Option<Uuid>>)> = sqlx::query_as(
-        "SELECT u.employee_id, ARRAY(SELECT m.branch_id FROM user_branches m WHERE m.org_id = u.org_id AND m.user_id = u.id)
-           FROM users u WHERE u.org_id = $1 AND u.id = $2",
-    )
+    Ok(account_reach_tx(tx, org, scope, account).await? == AccountReach::Managed)
+}
+
+/// Holds the records of the person behind `account` until the transaction ends, so that a transfer waits. Call it
+/// before the account is locked, the order every writer keeps, and ask [`manages_account_tx`] after. The whole company
+/// has no place to lose, so it waits for nobody.
+///
+/// # Errors
+/// A query failure.
+pub async fn hold_person_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    scope: &BranchScope,
+    account: Uuid,
+) -> Result<(), KernelError> {
+    if scope.is_all() {
+        return Ok(());
+    }
+    sqlx::query(concat!(
+        "SELECT 1 FROM employees e WHERE e.org_id = $1 AND e.id IN (
+           SELECT jobs.id FROM users u, LATERAL (",
+        person_jobs!("u.org_id", "u.employee_id"),
+        ") jobs WHERE u.org_id = $1 AND u.id = $2) ORDER BY e.id FOR SHARE OF e"
+    ))
     .bind(org.as_uuid())
     .bind(account)
-    .fetch_optional(tx.as_mut())
+    .execute(tx.as_mut())
     .await
     .map_err(db)?;
-    let Some((employee, member_of)) = row else {
-        return Ok(false);
-    };
-    if let Some(employee) = employee {
-        let homes = homes_tx(tx, org, employee).await?;
-        if homes.iter().any(Option::is_some) {
-            return Ok(inside(branches, &homes));
-        }
-    }
-    Ok(inside(branches, &member_of))
+    Ok(())
+}
+
+fn ids(branches: &BTreeSet<BranchId>) -> Vec<Uuid> {
+    branches.iter().map(|branch| *branch.as_uuid()).collect()
 }

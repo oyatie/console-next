@@ -51183,6 +51183,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DirectoryPerson'
+        works_elsewhere:
+          type: boolean
+          description: Only with `employee_id`. The person works where the caller manages accounts and also where they do not, so whoever manages accounts in the whole company invites them.
         limit:
           type: integer
           format: int64

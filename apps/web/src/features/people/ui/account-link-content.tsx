@@ -12,6 +12,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { ROLE, label } from "../../../lib/labels";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Muted } from "../../../ui/muted/muted";
 import { directorySearch, useLinkedAccount } from "./use-linked-account";
 import { AccountLinkEditor } from "./account-link-editor";
 import { SelfAccountLink } from "./self-account-link";
@@ -40,7 +41,9 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
     announce: (result, { id }) => ("account_link" in result ? t("people.account.waiting") : id ? t("people.account.linked", { name: personName(candidates.find((p) => p.id === id)?.display_name) }) : t("people.account.unlinked")),
   });
   const pending = link.data && "account_link" in link.data && link.data.account_link?.status === "PENDING" ? link.data.account_link : undefined;
-  const canChange = manage && linked?.id !== mySub();
+  const elsewhere = mine.data?.works_elsewhere === true;
+  const manages = manage && linked?.id !== mySub();
+  const canChange = manages && !elsewhere;
   const shown = linked && t("person.account.linked", { name: personName(linked.display_name), roles: linked.roles.map((r) => label(ROLE, r)).join(", ") });
   return (
     <>
@@ -50,10 +53,11 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
       ) : !canChange || linked ? (
         <div className="row">
           <span className="grow">{shown || t("accounts.unlinked")}</span>
+          {manage && elsewhere && <Muted>{t("accounts.code.works_elsewhere_too")}</Muted>}
           {/* Roles and scopes live with the account (E11-access): the person view says what this account can do and why. */}
-          {canChange && linked && <>
+          {manages && linked && <>
             <Link className={buttonClass("ghost")} to="/access/people/$accountId" params={{ accountId: linked.id }}>{t("access.person.title")}</Link>
-            {!pending && <Button variant="ghost" disabled={link.isPending} onClick={() => link.mutate({ id: null })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.unlink") })}</Button>}
+            {!elsewhere && !pending && <Button variant="ghost" disabled={link.isPending} onClick={() => link.mutate({ id: null })}>{t("uiOverrideSheet.stepUp", { action: t("people.account.unlink") })}</Button>}
           </>}
         </div>
       ) : null}

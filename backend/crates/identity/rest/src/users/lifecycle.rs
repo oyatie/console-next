@@ -21,8 +21,8 @@ use console_kernel_core::KernelError;
 use console_kernel_core::TraceContext;
 use console_kernel_core::UserId;
 use console_platform_authz::account_scope;
-use console_platform_authz::{Feature, Principal};
-use console_platform_request_context::manages_login;
+use console_platform_authz::{AccountReach, Feature, Principal};
+use console_platform_request_context::{WORKS_ELSEWHERE, reach_login};
 use time::OffsetDateTime;
 
 pub(crate) async fn deactivate_user(
@@ -104,19 +104,24 @@ pub(crate) async fn activate_user(
 }
 
 /// The answer is the one for an unknown account, so it does not tell that this person has a login.
-async fn ensure_manages_login(
+pub(super) async fn ensure_manages_login(
     state: &IdentityRestState,
     principal: &Principal,
     account: uuid::Uuid,
     attempt: &'static str,
 ) -> Result<(), RestError> {
-    let managed = manages_login(state.pool(), principal, account, attempt)
+    let reach = reach_login(state.pool(), principal, account, attempt)
         .await
         .map_err(|error| RestError::from_store(error.into()))?;
-    if managed {
-        return Ok(());
+    match reach {
+        AccountReach::Managed => Ok(()),
+        AccountReach::Outside => Err(RestError::from_kernel(KernelError::not_found(
+            "user not found",
+        ))),
+        AccountReach::Shared => Err(works_elsewhere()),
     }
-    Err(RestError::from_kernel(KernelError::not_found(
-        "user not found",
-    )))
+}
+
+pub(super) fn works_elsewhere() -> RestError {
+    RestError::new(StatusCode::FORBIDDEN, WORKS_ELSEWHERE.0, WORKS_ELSEWHERE.1)
 }

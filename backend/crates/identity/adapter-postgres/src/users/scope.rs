@@ -1,10 +1,10 @@
 use crate::PgOrgError;
 use crate::users::rows::fetch_user_branch_uuid_ids_tx;
 use console_kernel_core::{BranchId, BranchScope, KernelError, UserId};
-use console_platform_authz::push_account_in_scope;
+use console_platform_authz::{AccountReach, account_reach_tx};
 use console_platform_db::with_org_conn;
 use console_platform_request_context::current_org;
-use sqlx::{PgPool, Postgres, QueryBuilder, Transaction};
+use sqlx::{PgPool, Postgres, Transaction};
 use std::collections::BTreeSet;
 
 /// Live BranchScope for the acting administrator, matching
@@ -106,15 +106,32 @@ pub(crate) async fn user_in_scope(
     scope: &BranchScope,
 ) -> Result<bool, PgOrgError> {
     let org = current_org().map_err(KernelError::from)?;
-    let mut found =
-        QueryBuilder::<Postgres>::new("SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = ");
-    found.push_bind(*user_id.as_uuid()).push(" AND ");
-    push_account_in_scope(&mut found, scope);
-    found.push(")");
-    with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
-        Box::pin(async move { Ok(found.build_query_scalar().fetch_one(tx.as_mut()).await?) })
-    })
-    .await
+    match scope {
+        BranchScope::All => {
+            let exists: Option<uuid::Uuid> =
+                with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
+                    Box::pin(async move {
+                        Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
+                            .bind(*user_id.as_uuid())
+                            .fetch_optional(tx.as_mut())
+                            .await?)
+                    })
+                })
+                .await?;
+            Ok(exists.is_some())
+        }
+        BranchScope::Branches(branches) if branches.is_empty() => Ok(false),
+        BranchScope::Branches(_) => {
+            let scope = scope.clone();
+            with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
+                Box::pin(async move {
+                    Ok(account_reach_tx(tx, org, &scope, *user_id.as_uuid()).await?
+                        != AccountReach::Outside)
+                })
+            })
+            .await
+        }
+    }
 }
 
 #[cfg(test)]

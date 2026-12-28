@@ -85,7 +85,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
       issue.mutate(target);
     },
   });
-  const block = inviteBlock({ created: created !== null, nonEmployee, who: who !== null, name: displayName, login: loginValue, existing: !!existing, checking: linked.isFetching });
+  const block = inviteBlock({ created: created !== null, nonEmployee, who: who !== null, name: displayName, login: loginValue, existing: !!existing, elsewhere: who !== null && linked.data?.works_elsewhere === true, checking: linked.isFetching });
   const blockedWhy = block ? t(block) : null;
 
   const accountFields = (
