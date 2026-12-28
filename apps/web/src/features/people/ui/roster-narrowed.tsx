@@ -18,7 +18,7 @@ export function RosterNarrowed({ unread, offers, onPlace, chips }: { unread: boo
   const place = (unit: string) => (onPlace(unit), focusSoon("people-title"));
   const remove = (id: string) => (chips.find(c => c.id === id)?.remove(), chips.length === 1 && focusSoon("people-title"));
   return (
-    <div className={s.narrowed} data-unread={unread || undefined}>
+    <div className={s.narrowed} data-narrowed="" data-unread={unread || undefined}>
       {offers.map(p => (
         <Button key={p.id} size="sm" onClick={() => place(p.id)}>
           <Users size={13} aria-hidden="true" />
