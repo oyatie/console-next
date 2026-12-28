@@ -178,7 +178,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
       onClose={onClose}
       pending={pending}
       consequence={<span>{consequence}</span>}
-      notice={<><CommandError error={create.error} own={own} /><PasskeyError error={issue.error} /></>}
+      notice={<><CommandError error={create.error} own={own} /><PasskeyError error={issue.error} own={own} /></>}
       action={{ kind: "account", mode: created ? "reissueCode" : "invite" }}
       blocked={blockedWhy ? { reason: blockedWhy, press: commit } : undefined}
       onSubmit={() => void commit()}
