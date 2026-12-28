@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeEach, expect, test, vi } from "vitest";
-import { exportRecordSheet } from "./record-import";
+import { exportRecordSheet } from "./api/record-import";
 
 const api = vi.hoisted(() => ({ GET: vi.fn(), passkey: vi.fn(async () => ({ "X-Passkey-Assertion": "proof" })) }));
 vi.mock("@console/api", async (original) => ({ ...await original<typeof import("@console/api")>(), api, filePasskey: api.passkey }));
