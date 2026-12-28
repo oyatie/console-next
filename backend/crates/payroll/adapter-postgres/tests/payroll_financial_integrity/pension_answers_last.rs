@@ -191,7 +191,7 @@ async fn an_own_wish_ends_when_somebody_turns_eighteen(pool: PgPool) {
     }
 }
 
-async fn move_to_december(desk: &Desk, run: Uuid) {
+pub async fn move_to_december(desk: &Desk, run: Uuid) {
     sqlx::query(
         "UPDATE payroll_draft_runs SET attribution_month = '2026-12-01', pay_date = '2026-12-24', period_start = '2026-12-01', \
            period_end = '2026-12-31', variable_period_start = '2026-12-01', variable_period_end = '2026-12-31' WHERE id = $1",

@@ -121,11 +121,13 @@ BEGIN
         END IF;
         EXECUTE patched;
     END LOOP;
-    -- These two keep an account in its company; an emptied one moves to the platform.
+    -- These two keep an account in its company; an emptied one moves to the platform. The table is asked for
+    -- first and alone: a condition is refused as a whole on a table without an id.
     FOREACH guard IN ARRAY ARRAY['enforce_org_id_immutable', 'auth_security.account_identity_guard'] LOOP
         patched := regexp_replace(pg_get_functiondef((guard || '()')::regprocedure), '\mBEGIN\M',
-            E'BEGIN\n    IF TG_OP = ''UPDATE'' AND TG_TABLE_NAME = ''users'' AND NEW.id = OLD.id AND NEW.org_id = ''00000000-0000-0000-0000-00000000face'''
-            ' AND public.tenant_erase_covers(OLD.org_id) THEN RETURN NEW; END IF;');
+            E'BEGIN\n    IF TG_OP = ''UPDATE'' AND TG_TABLE_NAME = ''users'' THEN\n'
+            '        IF NEW.id = OLD.id AND NEW.org_id = ''00000000-0000-0000-0000-00000000face'''
+            ' AND public.tenant_erase_covers(OLD.org_id) THEN RETURN NEW; END IF;\n    END IF;');
         IF patched NOT LIKE '%tenant_erase_covers%' THEN
             RAISE EXCEPTION 'guard % has no body to extend', guard;
         END IF;

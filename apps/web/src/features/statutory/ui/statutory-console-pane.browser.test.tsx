@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
@@ -56,6 +57,11 @@ test("a register that arrives after another workplace was opened keeps the name 
     const { workplace_id, as_of } = Object.fromEntries(new URL(route.request().url()).searchParams);
     return route.fulfill({ json: { workplace_id: workplace_id!.toLowerCase(), workplace_name, as_of, total, next: null, headers: [], items: [] } });
   };
+  const ceremonies: { binding: object }[] = [];
+  await page.route("**/api/v1/auth/passkey/step-up/start", route => {
+    ceremonies.push(route.request().postDataJSON() as { binding: object });
+    return route.fulfill({ json: { ceremony_id: "ceremony", challenge: { publicKey: {} } } });
+  });
   await page.route("**/api/v1/statutory/worker-register/export?**", route => void (asked = route));
   await page.route("**/api/v1/statutory/worker-register?**", route => {
     const site = new URL(route.request().url()).searchParams.get("workplace_id");
@@ -73,6 +79,12 @@ test("a register that arrives after another workplace was opened keeps the name 
   await purpose();
   await save.click();
   await element.poll(() => asked).toBeDefined();
+  // One passkey, bound to this very file, goes with it.
+  const { as_of } = Object.fromEntries(new URL(asked!.request().url()).searchParams);
+  const payload_hash = createHash("sha256").update(["statutory/worker-register", "a", as_of, "xlsx", "INTERNAL_REVIEW"].join("\n")).digest("hex");
+  element(ceremonies).toHaveLength(1);
+  element(ceremonies[0]!.binding).toMatchObject({ action_kind: "PII_REVEAL", payload_hash });
+  element(JSON.parse(asked!.request().headers()["x-passkey-assertion"]!)).toMatchObject({ binding: ceremonies[0]!.binding, assertion: { ceremony_id: "ceremony" } });
   await Promise.all([page.waitForResponse(/worker-register\?.*workplace_id=b/), open("b")]);
   const download = page.waitForEvent("download");
   await asked!.fulfill({ body: "synthetic", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });

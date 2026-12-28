@@ -3,6 +3,7 @@
 use super::fixture::{seed_employee, seed_line, seed_org_and_actor, seed_run};
 use console_payroll_adapter_postgres::PgPayrollError;
 use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
+use console_payroll_adapter_postgres::lifecycle::not_insured::wish_in_tx;
 use console_payroll_adapter_postgres::lifecycle::overtime::Reconciliation;
 use console_payroll_adapter_postgres::lifecycle::wage_sources::{
     WageFigures, WageSourceRow, Withholding, record_wage_sources_in_tx,
@@ -102,6 +103,24 @@ impl Desk {
         next
     }
 
+    /// The same month's run of another company, with the desk's person on it.
+    pub async fn elsewhere(&self, run: Uuid) -> Uuid {
+        let other = seed_run(&self.owner, self.org, "Elsewhere", "ATTENDANCE_CLOSED").await;
+        sqlx::query(
+            "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, \
+               employee_display_name, employee_company, gross_pay_source_present, nts_tax_row_status) \
+             SELECT org_id, $2, employee_id, employee_source_key, employee_display_name, employee_company, true, \
+               nts_tax_row_status FROM payroll_draft_lines WHERE run_id = $1 AND employee_id = $3",
+        )
+        .bind(run)
+        .bind(other)
+        .bind(self.employee)
+        .execute(&self.owner)
+        .await
+        .unwrap();
+        other
+    }
+
     /// Somebody else on the run.
     pub async fn join(&self, run: Uuid, name: &str) -> Uuid {
         let who = seed_employee(&self.owner, self.org, name, name).await;
@@ -150,6 +169,16 @@ impl Desk {
         })
         .await
         .unwrap();
+    }
+
+    /// Notes whether `who` pays a pension they do not owe.
+    pub async fn wish(&self, run: Uuid, who: Uuid, wished: bool) -> Result<(), String> {
+        with_org_conn::<_, _, PgPayrollError>(&self.rt, self.org, move |tx| {
+            Box::pin(async move { Ok(wish_in_tx(tx, run, &[who], wished).await) })
+        })
+        .await
+        .unwrap()
+        .map_err(|refused| refused.to_string())
     }
 
     /// The run's one question: its status and whether it asks for the overtime by item.

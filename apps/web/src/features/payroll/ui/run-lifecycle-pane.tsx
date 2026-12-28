@@ -32,6 +32,7 @@ import { daysByMonth } from "../domain/days-by-month";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
 import { ExceptionAbout, ExceptionSummary } from "./exception-about";
+import { PensionQuestion } from "./pension-wish";
 import { PreflightFinding } from "./preflight-finding";
 import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
@@ -78,9 +79,10 @@ export function RunLifecyclePane({
   const open = questions.rows.filter(exc => exc.status === "OPEN");
   const kinds = ([
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
-    { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && !exc.detail.last_reason) },
+    { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
+    { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },
     { label: "payrollRun.exceptions.selectUninsuredAgain", uninsured: true, again: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.last_reason) },
-  ] satisfies { label: Parameters<typeof t>[0]; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
+  ] satisfies { label: Parameters<typeof t>[0]; after60?: boolean; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
     const ticked = kind.rows.filter(exc => ticks.about[exc.id] != null);
     return {
       ...kind,
@@ -170,9 +172,10 @@ export function RunLifecyclePane({
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {kinds.map(({ label, uninsured, again, rows, selected, changed }) => {
+              {kinds.map(({ label, after60, uninsured, again, rows, selected, changed }) => {
                 const kept = again ? rows.filter(exc => !picked[exc.id]).map(exc => exc.id) : [];
                 return <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
+                  own={after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
                   keep={kept.length} onKeep={() => resolveSelected.mutate({ action: "CONFIRM", exception_ids: kept, expected_version: shown ?? undefined })}
                   open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
                   onSelect={ids => tick(label, ids)} pending={pending || moving}
@@ -212,7 +215,9 @@ export function RunLifecyclePane({
                               {t("payrollRun.exceptions.enterDays", { month: fmtMonth(month) })}
                             </Link>
                           ))}
-                          {exc.detail.pension_not_insured ? (
+                          {exc.detail.continues_won != null && exc.employee_id ? (
+                            <PensionQuestion run={detail.run.id} employees={[exc.employee_id]} won={exc.detail.continues_won} listed={Boolean(kind)} blocked={pending || moving} />
+                          ) : exc.detail.pension_not_insured ? (
                             <UninsuredAnswer last={exc.detail.last_reason} onPick={reason => setPicked({ ...picked, [exc.id]: reason !== exc.detail.last_reason })} blocked={pending || moving} onAnswer={reason =>
                               resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", reason, expected_version: deciding ?? undefined })} />
                           ) : <>

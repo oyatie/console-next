@@ -61,7 +61,7 @@ pub use dto::{CalculationOutcome, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
-mod not_insured;
+pub mod not_insured;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;

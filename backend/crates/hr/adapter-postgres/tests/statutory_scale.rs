@@ -4,7 +4,7 @@ mod support;
 mod world;
 use sqlx::PgPool;
 use support::principal;
-use world::{list, register, register_rules, world};
+use world::{file, list, register, register_rules, world};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn statutory_two_thousand_workers_have_exact_counts_and_untruncated_exports(pool: PgPool) {
@@ -76,17 +76,11 @@ async fn statutory_two_thousand_workers_have_exact_counts_and_untruncated_export
         .await
         .unwrap();
     assert_eq!((page.total, page.items.len()), (2001, 1));
+    let export = file(&pool, &w, &p, "pdf", "AUDIT_RESPONSE").await;
     let file = w
         .tenant
         .hr
-        .export_worker_register(
-            p,
-            register(w.site, "2026-09-02"),
-            console_hr_adapter_postgres::statutory::RegisterExport {
-                format: "pdf".into(),
-                export_purpose: Some("AUDIT_RESPONSE".into()),
-            },
-        )
+        .export_worker_register(p, register(w.site, "2026-09-02"), export)
         .await
         .unwrap();
     let print: serde_json::Value = serde_json::from_slice(&file.bytes).unwrap();

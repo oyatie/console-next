@@ -2,6 +2,8 @@
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+// oxlint-disable-next-line no-restricted-imports -- The harness stands in for the person's passkey; the app sets it up before any slice.
+import { configure, webPlatform } from "@console/api";
 import { loadCatalog } from "@console/i18n";
 import { todayKst } from "../../../lib/pure/today";
 import { filingsQuery, workplacesQuery, type FilingTask } from "../../../reference/statutory/api";
@@ -10,6 +12,7 @@ import { StatutoryConsole } from "./statutory-console";
 import "../../../app.css";
 
 await loadCatalog("ko");
+configure({ ...webPlatform, passkeys: { get: async () => ({ id: "test-passkey" }), create: async () => null } });
 document.documentElement.dataset.experience = "console";
 const task = filingTask as FilingTask & { filing_obligation_id: string };
 const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });

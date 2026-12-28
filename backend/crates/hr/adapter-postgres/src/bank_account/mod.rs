@@ -19,7 +19,7 @@ pub mod transfer;
 use console_hr_domain::personal::bank_account::{AccountNumber, bank_code, bank_name, holder_name};
 use console_platform_authz::{Principal, access::Level};
 use console_platform_db::with_audits;
-use console_refdata::bank::Doubt;
+use console_refdata_domain::bank::Doubt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::OffsetDateTime;

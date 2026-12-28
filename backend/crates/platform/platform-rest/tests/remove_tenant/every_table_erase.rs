@@ -12,7 +12,7 @@ const KEPT: [&str; 3] = [
 
 /// Every uuid of a company is the same one, so each reference points at the company's own rows.
 /// The checks of single tables go: what may be written there is not what this proves.
-const PREPARE: &str = r"
+pub(super) const PREPARE: &str = r"
 DO $$ DECLARE c record; BEGIN
   FOR c IN SELECT conrelid::regclass AS name, string_agg(format('DROP CONSTRAINT %I', conname), ',') AS drops
     FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace AND conrelid <> 0 GROUP BY 1

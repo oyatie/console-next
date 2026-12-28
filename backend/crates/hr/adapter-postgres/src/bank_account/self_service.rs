@@ -8,7 +8,7 @@
 use console_kernel_core::{AuditEvent, KernelError};
 use console_platform_auth::{MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
-use console_refdata::bank::Doubt;
+use console_refdata_domain::bank::Doubt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};

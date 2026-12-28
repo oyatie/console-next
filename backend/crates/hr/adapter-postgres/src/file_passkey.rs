@@ -13,8 +13,8 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::digest::sha256_hex;
-use crate::directory::read_export::log_refusal;
-use crate::rrn::govern::{required, verify_binding};
+use crate::directory::read_export_log::log_refusal;
+use crate::rrn::govern::{not_authorized, required, verify_binding};
 
 /// Holds the assertion as JSON: a file is read with a GET, which has no body.
 pub const FILE_PASSKEY_HEADER: &str = "x-passkey-assertion";
@@ -37,6 +37,16 @@ impl FilePasskey {
         Ok(Self { proof, passkeys })
     }
 
+    /// Refuses a download that brings no assertion for `file`, before anything is read for it.
+    pub(crate) fn expect(&self, file: &[&str]) -> Result<(), HrError> {
+        let proof = self.proof.as_ref().ok_or_else(required)?;
+        if proof.binding == file_binding(file) {
+            Ok(())
+        } else {
+            Err(not_authorized())
+        }
+    }
+
     /// Uses the assertion up in the transaction that records the download of `file`.
     pub(crate) async fn verify(
         self,
@@ -48,6 +58,31 @@ impl FilePasskey {
             return Err(required());
         };
         verify_binding(tx, principal, file_binding(file), proof, &passkeys).await
+    }
+
+    /// A page after the first of `file`: the assertion its first page used up holds for the rest.
+    pub(crate) async fn verify_next(
+        self,
+        tx: &mut Transaction<'_, Postgres>,
+        principal: &Principal,
+        file: &[&str],
+    ) -> Result<(), HrError> {
+        let proof = self.proof.ok_or_else(required)?;
+        let binding = file_binding(file);
+        let given: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM step_up_assertions WHERE ceremony_id = $1 AND org_id = $2 \
+               AND user_id = $3 AND action_kind = $4 AND object_id = $5 AND payload_hash = $6 \
+               AND asserted_at > now() - interval '10 minutes')",
+        )
+        .bind(proof.assertion.ceremony_id)
+        .bind(*principal.org_id.as_uuid())
+        .bind(*principal.user_id.as_uuid())
+        .bind(binding.action_kind.as_wire())
+        .bind(binding.object_id)
+        .bind(binding.payload_hash)
+        .fetch_one(tx.as_mut())
+        .await?;
+        if given { Ok(()) } else { Err(not_authorized()) }
     }
 }
 

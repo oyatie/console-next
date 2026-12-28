@@ -38,7 +38,7 @@ export type StatutoryPaths = {
   "/api/v1/statutory/workplaces": { get: Read<{id: string; name: string; entity_name: string | null}[], {as_of?: string}> };
   "/api/v1/statutory/insurance-filings": { get: Read<FilingPage, {workplace_id?: string; legal_entity_id?: string; search?: string; state?: string; after?: string; limit?: number; event_id?: string; filing_id?: string; kind?: string; insurer?: string}>; post: {parameters: {header: {"Idempotency-Key": string}}; requestBody: {content: {"application/json": {source_event_id: string; filing_kind: string; anchor_on: string}}}; responses: {200: {content: {"application/json": FilingPage}}}} };
   "/api/v1/statutory/worker-register": { get: Read<RegisterPage, RegisterQuery> };
-  "/api/v1/statutory/worker-register/export": { get: { parameters: {query: RegisterQuery & {format: "xlsx" | "pdf"; export_purpose: string} }; responses: {200: {content: {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string; "application/json": RegisterPage}}} } };
+  "/api/v1/statutory/worker-register/export": { get: { parameters: {query: RegisterQuery & {format: "xlsx" | "pdf"; export_purpose: string}; header?: {"X-Passkey-Assertion"?: string} }; responses: {200: {content: {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string; "application/json": RegisterPage}}} } };
   "/api/v1/statutory/insurance-filings/{event_id}/{kind}/{insurer}": {
     post: { parameters: {path: {event_id: string; kind: string; insurer: string}; header: {"Idempotency-Key": string} }; requestBody: { content: {"application/json": RecordFiling} }; responses: {200: {content: {"application/json": FilingTask}}} };
   };
