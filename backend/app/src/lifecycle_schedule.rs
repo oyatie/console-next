@@ -229,9 +229,10 @@ pub fn spawn(
                                 Err(error) => tracing::warn!(%error, "lifecycle case clock tick failed"),
                             }
                         }
-                        // Once per KST day, a run never applied loses its staged import values at the TTL, though
-                        // its tenant never previews again.
+                        // Once per KST day: company names against the placements; and a run never applied loses its
+                        // staged import values at the TTL, though its tenant never previews again.
                         if staged_ttl_day != Some(today) {
+                            console_hr_adapter_postgres::HrService::new(pool.clone()).compare_companies_with_placements().await;
                             match console_hr_adapter_postgres::HrService::new(pool.clone())
                                 .purge_expired_import_stages()
                                 .await

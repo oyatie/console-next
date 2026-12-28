@@ -25472,9 +25472,9 @@ export interface components {
         };
         EntityBusinessTypeInput: {
             is_main: boolean;
-            /** @description Business type as printed */
+            /** @description Business type as printed; blank only while the certificate is incomplete */
             sector: string;
-            /** @description Business item as printed */
+            /** @description Business item as printed; blank only while the certificate is incomplete */
             item: string;
             nts_code?: string | null;
             ksic?: components["schemas"]["CodeInput"] | null;
@@ -34526,7 +34526,7 @@ export interface components {
             }[];
             can_manage: boolean;
         };
-        /** @description One business registration certificate. brn, or brn_pending_reason when the number is not issued yet. */
+        /** @description One business registration certificate. A complete one has brn (or brn_pending_reason when the number is not issued yet), opened_on, business_address, business_types, unit_taxation, tax_office_label and tax_type. A create that leaves some of them out keeps what is given as a certificate awaiting confirmation (needs_confirmation), and so does each revision of it until none is missing; what is given is always checked. A complete certificate is not revised back into an incomplete one (422 required), and a certificate with none of them is refused. */
         RegistrationInput: {
             /** @description Sole proprietor: the trade name printed in item ① of the business registration certificate; ignored for a corporation. Absent on create defaults to the entity name; absent on revise preserves the stored value. */
             trade_name?: string | null;
@@ -34536,9 +34536,9 @@ export interface components {
             brn?: string | null;
             brn_pending_reason?: components["schemas"]["BrnPendingReason"] | null;
             /** Format: date */
-            opened_on: string;
-            business_address: components["schemas"]["KrAddress"];
-            business_types: components["schemas"]["EntityBusinessTypeInput"][];
+            opened_on?: string;
+            business_address?: components["schemas"]["KrAddress"];
+            business_types?: components["schemas"]["EntityBusinessTypeInput"][];
             production_factor?: string | null;
             issue_reason_kind?: components["schemas"]["EntityIssueReasonKind"] | null;
             issue_reason_sub?: components["schemas"]["EntityCorrectionReason"] | null;
@@ -34546,14 +34546,14 @@ export interface components {
             co_owners?: string[];
             liquor_license_no?: string | null;
             /** @description Whether the business applies business-unit taxation (⑩); no default. */
-            unit_taxation: boolean;
+            unit_taxation?: boolean;
             /** Format: email */
             e_invoice_email?: string | null;
             /** Format: date */
             cert_issued_on?: string | null;
             tax_office_code?: string | null;
-            tax_office_label: string;
-            tax_type: components["schemas"]["NtsTaxType"];
+            tax_office_label?: string;
+            tax_type?: components["schemas"]["NtsTaxType"];
         };
         RegistrationReissueRequest: {
             /**
@@ -37805,9 +37805,14 @@ export interface components {
         Workplace: {
             /**
              * Format: date
-             * @description First date both the workplace and its legal entity exist; earliest permitted placement date.
+             * @description First date both the workplace and its legal entity exist.
              */
             placement_opens_on?: string | null;
+            /**
+             * Format: date
+             * @description Earliest permitted placement date; an earlier one is refused (422 workplace_not_open_on_date). Null permits any date, as during setup while nobody entered an opening date.
+             */
+            placement_admits_from?: string | null;
             /** @description What the opening date rests on; a client ignores a value it does not know. ENTERED means a person entered it. When nobody did (a workplace saved during setup without one), EARLIEST_PLACEMENT means placement_opens_on is the earliest placement there and NOT_ENTERED means it is unknown; either stays after go-live until someone enters the date. */
             opened_on_basis?: string;
             /** Format: uuid */

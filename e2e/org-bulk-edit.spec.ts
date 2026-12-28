@@ -25,7 +25,6 @@ test("edit two 사업장 together: the row already established stays, the other 
   const addr = card.getByRole("group", { name: "주소", exact: true });
   await addr.getByLabel("도로명주소").fill("광주광역시 북구 첨단과기로 123");
   await addr.getByLabel("우편번호 (5자리)").fill("61005");
-  await addr.getByRole("button", { name: "이 주소로 저장" }).click();
   await fillDate(card, "2026-10-01", "개설일");
   await page.getByRole("button", { name: /개 추가$/ }).click();
   await expect(page.getByRole("status").filter({ hasText: "기록됨" })).toContainText("사업장 1곳 · 부서 1개를 추가했습니다");

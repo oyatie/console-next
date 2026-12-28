@@ -43,7 +43,7 @@ export function WorkplaceSheet({ act, at, setup, onClose, onSelect, onAct }: Wor
       return at.kind === "workplace" ? (
         <FreshEntity id={at.entity.id} title={t("workplace.head.appoint")} onClose={onClose}>{(e) => {
           const w = e.workplaces.find((x) => x.id === at.node.id);
-          return w ? <WorkplaceHeadSheet w={w} onClose={onClose} /> : null;
+          return w ? <WorkplaceHeadSheet w={w} setup={setup} onClose={onClose} /> : null;
         }}</FreshEntity>
       ) : null;
     default:

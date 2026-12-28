@@ -18,7 +18,14 @@ export type PlanRow = OutlineRow & {
   at: number;
   /** The row this one sits under (its `at`), or undefined at the first level. */
   parent?: number;
+  /** The head and code its own row names, where the unit does not have them already (the org sheet import). */
+  changes?: PlanChange[];
 };
+/** `from`: the present value, when there is one; `kept`: the person leaves it. */
+export type PlanChange = { field: "head" | "code"; from?: PlanValue; to: PlanValue; kept?: true };
+type PlanValue = { id: string; label: string };
+/** The changes the commit writes. */
+export const activeChanges = (r: PlanRow) => (r.changes ?? []).filter((c) => !c.kept);
 
 const units = (n: Node | undefined) => (n?.children ?? []).filter((c) => c.kind === "DEPARTMENT");
 const workplaces = (n: Node) => n.children.filter((c) => c.kind === "WORKPLACE");
@@ -52,13 +59,14 @@ export function planOutline(root: PlanRoot, rows: OutlineRow[], names: Record<nu
   return out;
 }
 
-/** Counts the screen states: new workplace, new department, links and clashes. */
+/** Counts the screen states: new workplace, new department, links with a new head or code, links as they are, and clashes. */
 export function planCounts(rows: PlanRow[]) {
   const n = (f: (r: PlanRow) => boolean) => rows.filter(f).length;
   return {
     workplaces: n((r) => r.status === "create" && r.level === "workplace"),
     depts: n((r) => r.status === "create" && r.level === "dept"),
-    links: n((r) => r.status === "link"),
+    changes: n((r) => r.status === "link" && activeChanges(r).length > 0),
+    links: n((r) => r.status === "link" && activeChanges(r).length === 0),
     fix: n((r) => r.status !== "link" && r.status !== "create"),
   };
 }

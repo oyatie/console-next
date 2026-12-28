@@ -314,7 +314,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `label` | yes | `string` |  |  |
-| `onChange` | yes | `(value: string) => void` |  |  |
+| `onChange` | yes | `(value: string, entered: boolean) => void` |  | `entered` is false for a complete date still being typed (see DateInput). |
 | `required` | yes | `boolean \| null` |  |  |
 | `today` | yes | `string` |  |  |
 | `value` | yes | `string` |  | `YYYY-MM-DD`, or "" while empty. |
@@ -344,7 +344,7 @@ phone rule of its own: in `date.module.css` the input's inline padding narrows t
 
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `onChange` | yes | `(value: string) => void` |  |  |
+| `onChange` | yes | `(value: string, entered: boolean) => void` |  | The date as soon as its text is complete, and again once it is entered (Enter, leaving the field, a calendar day). A caller that acts on the date at once (closes a popover, saves, navigates) waits for `entered`. |
 | `value` | yes | `string` |  |  |
 | `aria-describedby` | no | `string` |  |  |
 | `aria-invalid` | no | `true` |  |  |

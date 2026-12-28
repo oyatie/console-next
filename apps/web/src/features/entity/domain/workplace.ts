@@ -44,8 +44,17 @@ export const emptyWorkplace = (): WorkplaceDraft => ({
 
 export type WpKey = keyof WorkplaceDraft | `row.${Insurer}.status` | `row.${Insurer}.mgmtNo` | `row.${Insurer}.establishedOn`;
 export type WpProblem = "required" | "district" | "insuranceNoLength" | "subSerial" | "emailInvalid" | "phoneInvalid";
+/** What the chosen certificate, typed in part, does not say yet: then the workplace is asked for it. */
+type CertLacks = { address: boolean; openedOn: boolean };
 /** What the screen knows: whether the head office question applies (the entity's head office is not settled). */
-export type WpFacts = { askHeadOffice: boolean; showRequired: boolean };
+export type WpFacts = { askHeadOffice: boolean; showRequired: boolean; lacks?: CertLacks };
+/** Which of its place and opening date the workplace is asked for: a certificate of its own brings what it knows. */
+export function asksOf(d: Pick<WorkplaceDraft, "regMode" | "isAbstract">, lacks?: CertLacks): CertLacks {
+  if (d.regMode === "EXISTING") return lacks ?? { address: false, openedOn: false };
+  const own = d.regMode === "UNIT_TAXATION_SUB" || d.regMode === "LATER" || d.regMode === "NOT_REQUIRED";
+  // An abstract workplace has no address.
+  return { address: own && !(d.regMode === "NOT_REQUIRED" && d.isAbstract), openedOn: own };
+}
 
 export const abstractFromReason = (reason?: { isAbstract?: boolean }) => reason?.isAbstract ?? false;
 
@@ -88,16 +97,12 @@ export function workplaceProblems(d: WorkplaceDraft, f: WpFacts): Partial<Record
   if (d.regMode === "NOT_REQUIRED") {
     need("notRegisteredReason", d.notRegisteredReason !== null);
   }
-  // A certificate of its own brings the address and opening date; otherwise they are asked here.
-  // An abstract workplace has no address.
-  const abstract = d.regMode === "NOT_REQUIRED" && d.isAbstract;
-  if ((d.regMode === "UNIT_TAXATION_SUB" || d.regMode === "LATER" || d.regMode === "NOT_REQUIRED") && !abstract) {
+  const asks = asksOf(d, f.lacks);
+  if (asks.address) {
     need("address", d.address !== null);
     if (lacksDistrict(d.address)) out.address = "district";
   }
-  if (d.regMode === "UNIT_TAXATION_SUB" || d.regMode === "LATER" || d.regMode === "NOT_REQUIRED") {
-    need("openedOn", d.openedOn !== "");
-  }
+  if (asks.openedOn) need("openedOn", d.openedOn !== "");
   need("independentAccounts", d.independentAccounts !== null);
   if (f.askHeadOffice) need("headOffice", d.headOffice !== null);
   if (d.email && !validEmail(d.email)) out.email = "emailInvalid";
@@ -124,8 +129,8 @@ const rowCode = (r: InsuranceRow): Partial<InsurerInput> => (r.code && r.insurer
  * (NEW: the one just added; EXISTING: the one chosen) or the unit-taxation one it is a sub-workplace of.
  * `openedOn`: the certificate's opening date when the workplace takes its place from it.
  */
-export function planWorkplace(d: WorkplaceDraft, f: { corp: boolean; registrationId: string | null; openedOn?: string; headOffice: boolean | null }): CreateWorkplaceRequest {
-  const own = d.regMode === "NEW" || d.regMode === "EXISTING";
+export function planWorkplace(d: WorkplaceDraft, f: { corp: boolean; registrationId: string | null; openedOn?: string; headOffice: boolean | null; lacks?: CertLacks }): CreateWorkplaceRequest {
+  const asks = asksOf(d, f.lacks);
   const notReq = d.regMode === "NOT_REQUIRED";
   const abstract = notReq && d.isAbstract;
   return {
@@ -135,10 +140,10 @@ export function planWorkplace(d: WorkplaceDraft, f: { corp: boolean; registratio
     reg_mode: d.regMode ?? undefined,
     not_registered_reason: notReq && d.notRegisteredReason ? { code: d.notRegisteredReason.code, version: d.notRegisteredReason.version } : null,
     is_abstract: abstract,
-    same_address_as_registration: own,
-    address: own || abstract || !d.address ? null : krAddress(d.address),
+    same_address_as_registration: (d.regMode === "NEW" || d.regMode === "EXISTING") && !asks.address,
+    address: asks.address && d.address ? krAddress(d.address) : null,
     // A blank one is left out: during setup the server records it as not entered.
-    opened_on: own ? f.openedOn! : d.openedOn || undefined,
+    opened_on: asks.openedOn ? d.openedOn || undefined : f.openedOn,
     phone: d.phone ? phoneE164(d.phone) : null,
     email: d.email.trim() || null,
     // A corporation files at its head office by statute (s7(1)3), so only the exception is sent; anyone else says where.

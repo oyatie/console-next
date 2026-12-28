@@ -22,7 +22,7 @@ const required = (name: string) => [...schema(name).match(/^required:\n((?:- [^\
 const address = { road: "등록증 소재지", zip: "06236", detail: "", verified: true };
 const { primary: { brn: completeBrn } } = JSON.parse(readFileSync(new URL("../../../../../../e2e/registration-identifiers.json", import.meta.url), "utf8")) as { primary: { brn: string } };
 const draft = (kind: Draft["bizKind"]): Draft => ({ ...emptyDraft(), bizKind: kind, headOffice: "SAME", businessAddress: address, representatives: ["대표자"] });
-const render = (d: Draft, problems: CreateState["problems"] = {}) => renderToStaticMarkup(<CertForm c={{ draft: d, put: vi.fn(), problems, brnClasses: [], today: "2026-10-24", crnWarn: false, checkAvailability: { available: false } } as unknown as CreateState} />);
+const render = (d: Draft, problems: CreateState["problems"] = {}, setup = false) => renderToStaticMarkup(<CertForm c={{ draft: d, setup, put: vi.fn(), problems, brnClasses: [], today: "2026-10-24", crnWarn: false, checkAvailability: { available: false } } as unknown as CreateState} />);
 const markers = (html: string) => [...html.matchAll(/([^<>]+)<span\b[^>]*>필수<\/span>/g)].map((match) => match[1]!.trim()).sort();
 
 test.each(["entity", "registration"] as const)("%s pending entry hides the number field without a verification status", scope => {
@@ -33,31 +33,33 @@ test.each(["entity", "registration"] as const)("%s pending entry hides the numbe
   expect(html).not.toContain(t("nts.state.unavailable"));
 });
 
-test.each(["CORPORATION", "INDIVIDUAL"] as const)("%s certificate marks exactly the server-required fields", (kind) => {
+test.each(["CORPORATION", "INDIVIDUAL"] as const)("%s certificate marks only what stops the company's save", (kind) => {
   view.loaded = false;
   const fields: Record<string, Parameters<typeof t>[0]> = {
     name: kind === "CORPORATION" ? "entityCreate.field.corpName" : "entityCreate.field.tradeName",
     representatives: kind === "CORPORATION" ? "entityCreate.field.representative" : "entityCreate.field.ownerName",
     crn: "entityCreate.field.crn", head_office_address: "entityCreate.field.headOfficeSame",
-    brn: "entityCreate.field.brn", opened_on: "entityCreate.field.openedOn", business_address: "entityCreate.field.businessAddress",
-    business_types: "entityCreate.field.business", unit_taxation: "entityCreate.field.unitTaxation", tax_office_label: "entityCreate.field.taxOffice", tax_type: "entityCreate.field.taxType",
   };
   const corporation = schema("LegalEntityInput").match(/CORPORATION also requires (\w+) and (\w+)/)!;
   // Kind is chosen before this step; representation mode is supplied or asked on the registry step.
   const entity = required("LegalEntityInput").filter((field) => field !== "biz_kind" && field !== "representation_mode");
-  const server = [...entity, ...required("RegistrationInput"), "brn", ...(kind === "CORPORATION" ? [corporation[1]!, corporation[2]!] : [])];
+  const server = [...entity, ...(kind === "CORPORATION" ? [corporation[1]!, corporation[2]!] : [])];
   const expected = [...new Set(server.map((field) => t(fields[field]!)))].sort();
   expect(markers(render(draft(kind)))).toEqual(expected);
 });
 
-test("the tax-office picker and typed fallback carry the same required marker", () => {
+test.each(["CORPORATION", "INDIVIDUAL"] as const)("in setup a %s certificate marks the name alone: nothing else stops the save", (kind) => {
+  view.loaded = false;
+  const d = { ...draft(kind), headOffice: "OTHER" as const };
+  expect(markers(render(d, {}, true))).toEqual([t(kind === "CORPORATION" ? "entityCreate.field.corpName" : "entityCreate.field.tradeName")]);
+});
+
+test("the tax-office picker and typed fallback carry the same marker", () => {
   const d = draft("CORPORATION");
   view.loaded = false;
   const typed = markers(render(d));
   view.loaded = true;
-  const picker = markers(render(d));
-  expect(picker).toEqual(typed);
-  expect(picker).toContain(t("entityCreate.field.taxOffice"));
+  expect(markers(render(d))).toEqual(typed);
 });
 
 test("an additional representative remains optional and an alternate head office stays required", () => {
