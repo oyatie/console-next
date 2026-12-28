@@ -38,7 +38,7 @@ type Props = {
  */
 export function MonthBar({ children, onDay, drafts, online, saveOpen, onSave }: Props) {
   return (
-    <Band as="footer" edge="top" className={`${s.bar} t-xs`}>
+    <Band as="footer" edge="top" inset className={`${s.bar} t-xs`}>
       <div role="status" aria-atomic={false} className={s.barLines}>{children}</div>
       {onDay && <Button size="sm" className={s.nowrap} onClick={onDay}>{t("attendanceRecords.toolbar.day")} <Kbd keys="P" /></Button>}
       {drafts.count > 0 && (

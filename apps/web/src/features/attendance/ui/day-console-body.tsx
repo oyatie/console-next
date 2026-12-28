@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { Band } from "../../../ui/band/band";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
@@ -127,7 +128,7 @@ export function DayConsoleBody({
 
       <PaneGrid
         main={
-          <div className={s.dayGroups} role="region" aria-label={t("attendance.tab.day")}>
+          <Band as="section" edge="none" inset className={s.dayGroups} aria-label={t("attendance.tab.day")}>
             {feedback ? <div role="status" aria-live="polite" className="muted t-sm">{feedback}</div> : null}
             <OvertimeTold press={press} />
             <MonthStateBanner state={pageState(b.groups.flatMap(g => g.rows.map(r => r.month_state)))} month={date.slice(0, 7)} />
@@ -216,7 +217,7 @@ export function DayConsoleBody({
               onSetNote={onSetNote}
               onGoIssues={() => onGo({ issues: true, detail: undefined })}
             />
-          </div>
+          </Band>
         }
         record={
           save

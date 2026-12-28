@@ -18,7 +18,7 @@
 @media (--phone) { .phoneOnly { display: inline; } }
 /* The bar under the month table: one row high whatever it says. */
 .bar, .barLines, .barLine { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.bar { flex: none; box-sizing: border-box; block-size: var(--row-h); padding-inline: var(--space-4); }
+.bar { flex: none; box-sizing: border-box; block-size: var(--row-h); }
 .barLines { flex: 1; }
 .barLine + .barLine { flex-shrink: 9; }
 .barLine > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

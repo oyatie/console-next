@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { halfLeaveText } from "../../../lib/labels";
 import { QueryState } from "../../../lib/react/query-state";
+import { Band } from "../../../ui/band/band";
 import { SectionHead } from "../../../ui/card/section-head";
 import { addDays } from "../../../ui/date/days";
 import { EmptyState } from "../../../ui/empty-state";
@@ -54,12 +55,12 @@ export function DayMoment({ board, time, wp, entityId }: { board: DayBoard; time
   const before = useQuery(dayBoardQuery(addDays(board.date, -1), wp, undefined, undefined, undefined, "all", undefined, entityId));
   return (
     <div className={s.dayMain}>
-      <div className={s.dayGroups} role="region" aria-label={t("attendanceOverview.moment.total", { time })}>
+      <Band as="section" edge="none" inset className={s.dayGroups} aria-label={t("attendanceOverview.moment.total", { time })}>
         {/* A count without the night before would be too low, so it waits for both days. */}
         <QueryState q={before} own={refusalText} layout="list">
           {yesterday => <Duty groups={onDuty(board, yesterday, parseClock(time) ?? 0)} date={board.date} time={time} />}
         </QueryState>
-      </div>
+      </Band>
     </div>
   );
 }

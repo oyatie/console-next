@@ -90,7 +90,6 @@
   gap: var(--space-3);
   min-width: 0;
   min-height: 0;
-  padding-inline: var(--space-4);
   overflow-y: auto;
   scroll-padding-top: calc(var(--row-h) + var(--space-4));
   overscroll-behavior: contain;
