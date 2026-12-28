@@ -297,7 +297,7 @@ test("typing for 30 minutes with no other request reports itself once a minute; 
   vi.useRealTimers();
 });
 
-test("an operator's input reports itself on the platform tier, where a tenant route would only refuse the token", () => {
+test("each session reports its input to a route that it may call", () => {
   vi.useFakeTimers();
   vi.setSystemTime(Date.now() + 365 * 24 * 60 * MIN);
   const handlers: Record<string, (e: Event) => void> = {};
@@ -306,12 +306,18 @@ test("an operator's input reports itself on the platform tier, where a tenant ro
   const paths: string[] = [];
   const ping = vi.spyOn(api, "GET").mockImplementation((async (path: string) => void paths.push(path)) as never);
   watchSession({ clear: vi.fn(), invalidateQueries: vi.fn(async () => undefined) } as unknown as QueryClient, vi.fn());
-  for (const platform of [true, false]) {
-    session.set({ ...pair("op"), access_token: `h.${btoa(JSON.stringify({ sub: "op", org: "o1", roles: [], platform, read_only: false }))}.s` });
+  const report = () => {
     handlers.keydown!({ isTrusted: true } as Event);
     vi.advanceTimersByTime(ACTIVITY_REPORT_MS);
+  };
+  for (const kind of [{ platform: true }, {}, { former_until: "2027-03-31T00:00:00Z" }]) {
+    session.set({ ...pair("op"), access_token: `h.${btoa(JSON.stringify({ sub: "op", org: "o1", roles: [], read_only: false, ...kind }))}.s` });
+    report();
   }
-  expect(paths).toEqual(["/api/platform/users/me", "/api/v1/users/me"]);
+  session.set({ ...pair("op"), access_token: `h.${btoa(JSON.stringify({ sub: "op", org: "o1", roles: [], read_only: false }))}.s` });
+  session.setHandover();
+  report();
+  expect(paths).toEqual(["/api/platform/users/me", "/api/v1/users/me", "/api/v1/me/certificates", "/api/v1/access/ops"]);
   ping.mockRestore();
   session.set(null);
   vi.useRealTimers();

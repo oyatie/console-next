@@ -26,7 +26,7 @@ export const maskedAccount = (bankName: string, last4: string) => `${bankName} $
 export const personName = (name?: string | null, fallback = t("account.name.unset")) => name?.trim().normalize("NFC") || fallback;
 
 /** A login nobody can use now, with the day it was closed where that is known. */
-export const closedLogin = (a: { login_closed_at?: string | null }) =>
+export const closedLogin = (a: { is_active: boolean; login_closed_at?: string | null }) =>
   [t("accounts.inactive"), a.login_closed_at && fmtDate(a.login_closed_at)].filter(Boolean).join(" · ");
 
 const nameOf = (p: PersonIdentity) => (p.display_name?.trim() || p.name?.trim() || "").normalize("NFC");

@@ -253,6 +253,8 @@ export const enAccount = {
   "account.opsSecurity.designateTitle": "Designate ops account holder",
   "account.opsSecurity.designatePick": "Account to designate (passkey enrolled, no active role grants)",
   "account.opsSecurity.designateNone": "No eligible active account with a passkey and zero role grants.",
+  "account.opsSecurity.handoverPick": "Account to designate (passkey enrolled)",
+  "account.opsSecurity.handoverNone": "No other account has a passkey enrolled.",
   "account.opsSecurity.designateConsequence": "Grants full break-glass ops authority to {name}. Every action is logged.",
   "account.opsSecurity.designateCommit": "Confirm with passkey and designate",
   "account.opsSecurity.designated": "Designated {name} as an ops account holder",

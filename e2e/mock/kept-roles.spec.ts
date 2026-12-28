@@ -21,15 +21,15 @@ for (const width of [1440, 390]) test(`the roles from before a job ended are kep
     links: [{ kind: "account_access", id: person.id }] };
   await mockRoute(page, "get", "/api/v1/me/action-inbox", () => ({ status: 200, json: kept ? inbox(0) : { ...inbox(1), items: [line] } }));
   await mockRoute(page, "get", "/api/v1/access/accounts/{accountId}/effective", () => ({ status: 200, json: {
-    account_id: person.id, is_ops: false, phase: "OPERATING", as_of: AT, entries: [], ...(!kept && { former_job: job }),
+    account_id: person.id, is_ops: false, phase: "OPERATING" as const, as_of: AT, entries: [], ...(!kept && { former_job: job }),
   } }));
   await mockRoute(page, "post", "/api/v1/access/accounts/{accountId}/keep-roles", () => (kept++, { status: 200, json: { account_id: person.id, as_of: AT } }));
 
   await page.goto(`/inbox?sel=${encodeURIComponent(line.id)}`);
-  await expect(page.getByText(t("home.inbox.formerJobRoles"), { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(t("home.inbox.formerJobRoles"), { exact: true }).filter({ visible: true }).first()).toBeVisible();
   await page.locator(`a[href="/access/people/${person.id}"]`).last().click();
   const main = page.getByRole("main");
-  const question = main.getByText(t("access.former.check", { company: job.company, date: fmtDate(job.last_day) }), { exact: true });
+  const question = main.getByText(t("access.former.check", { company: job.company, date: fmtDate(job.last_day, { style: "iso" }) }), { exact: true });
   await expect(question).toBeVisible();
   await fits(page, "person access");
   await expectAxe(page, `person access ${width}`);

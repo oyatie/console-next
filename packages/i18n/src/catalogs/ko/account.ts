@@ -259,6 +259,8 @@ export const koAccount: Record<keyof typeof enAccount, string> = {
   "account.opsSecurity.designateTitle": "운영 계정 보유자 지정",
   "account.opsSecurity.designatePick": "지정할 계정 (패스키 등록됨 · 활성 권한 부여 없음)",
   "account.opsSecurity.designateNone": "패스키가 등록되어 있고 활성 권한 부여가 없는 계정이 없습니다.",
+  "account.opsSecurity.handoverPick": "지정할 계정 (패스키 등록됨)",
+  "account.opsSecurity.handoverNone": "패스키가 등록된 다른 계정이 없습니다.",
   "account.opsSecurity.designateConsequence": "{name}님을 운영 계정 보유자로 지정합니다. 역할 없이 모든 권한을 가지며 모든 사용이 기록됩니다.",
   "account.opsSecurity.designateCommit": "패스키로 확인하고 보유자 지정",
   "account.opsSecurity.designated": "{name}님을 운영 계정 보유자로 지정했습니다",

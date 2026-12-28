@@ -10,13 +10,14 @@ import { rememberedDomains } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 
 /** Whom to ask, and a report to them that a phone is gone. The answer is the same for every name and changes no login; it repeats the name, so a slip of the finger is seen. */
-export function SignInHelp({ defaultId }: { defaultId: string }) {
+export function SignInHelp({ defaultId, busy }: { defaultId: string; busy: boolean }) {
   const line = useId();
   const [typed, setTyped] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
   const field = useId();
   const id = typed ?? defaultId;
+  const held = busy || state === "sending";
   const send = async () => {
     const parsed = parseSignInId(id, rememberedDomains());
     if (parsed.kind !== "ok") return setProblem(parsed.kind === "invalid" ? t(parsed.nonAscii ? "auth.login.id.nonAscii" : "auth.login.id.invalid") : t("auth.login.id.needDomain"));
@@ -40,11 +41,11 @@ export function SignInHelp({ defaultId }: { defaultId: string }) {
           <Form className="form" onSubmit={() => void send()}>
             <Field id={field} label={t("auth.login.id")} required={null} error={problem ?? undefined}>
               {(p) => (
-                <TextInput {...p} readOnly={state === "sending"} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
+                <TextInput {...p} readOnly={held} autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email"
                   value={id} onChange={(e) => (setTyped(e.target.value), setProblem(null))} />
               )}
             </Field>
-            <Button type="submit" disabled={state === "sending"}>{t("auth.login.lost.send")}</Button>
+            <Button type="submit" disabled={held}>{t("auth.login.lost.send")}</Button>
           </Form>
         </details>
       )}

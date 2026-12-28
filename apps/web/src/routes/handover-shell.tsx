@@ -20,7 +20,7 @@ export function HandoverShell() {
         <Card title={t("account.opsSecurity.designateTitle")} titleId="ops-handover">
           <div className={s.pad}>
             <p role="status">{named ? t("accounts.ops.handover.done", { name: named }) : t("accounts.ops.handover")}</p>
-            {!named && <QueryState q={ops} compact>{(data) => <OpsDesignate candidates={data.candidates ?? []} onDone={setNamed} />}</QueryState>}
+            {!named && <QueryState q={ops} compact>{(data) => <OpsDesignate handover candidates={data.candidates ?? []} onDone={setNamed} />}</QueryState>}
           </div>
         </Card>
       </main>

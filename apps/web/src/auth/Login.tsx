@@ -262,7 +262,7 @@ export function Login() {
 
   const help = (
     <>
-      <SignInHelp defaultId={id} />
+      <SignInHelp defaultId={id} busy={busy} />
       <PublicLinks status={!down} />
     </>
   );

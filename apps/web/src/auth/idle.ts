@@ -36,7 +36,8 @@ export function idleCutoff(last: number | null, timeoutMs: number | null, now: n
 
 /** Each session reports to a route it may call: one that refuses it records nothing. */
 const reportActivity = () => session.claims?.platform ? api.GET("/api/platform/users/me")
-  : session.claims?.former_until ? api.GET("/api/v1/me/certificates") : api.GET("/api/v1/users/me");
+  : session.claims?.former_until ? api.GET("/api/v1/me/certificates")
+  : session.handover ? api.GET("/api/v1/access/ops") : api.GET("/api/v1/users/me");
 
 const holding = new Set<"locked" | "asking">();
 const shut = new Set<HTMLElement>();

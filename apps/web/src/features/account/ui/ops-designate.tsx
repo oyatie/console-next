@@ -18,8 +18,9 @@ export const ownCode = (code: string | undefined) => {
   return key && isMessageId(key) ? t(key) : undefined;
 };
 
-/** Names the second holder of the ops account: whom, what it gives them, one passkey. */
-export function OpsDesignate({ candidates, onDone, onBack }: { candidates: Candidate[]; onDone: (name: string) => void; onBack?: () => void }) {
+/** Names the second holder of the ops account, or in a handover the next one, who may hold roles: whom, what it gives them, one passkey. */
+export function OpsDesignate({ candidates, handover = false, onDone, onBack }: { candidates: Candidate[]; handover?: boolean; onDone: (name: string) => void; onBack?: () => void }) {
+  const pick = t(handover ? "account.opsSecurity.handoverPick" : "account.opsSecurity.designatePick");
   const [id, setId] = useState<string | null>(null);
   const chosen = candidates.find((c) => c.account_id === id);
   const designate = useCommand({
@@ -30,11 +31,11 @@ export function OpsDesignate({ candidates, onDone, onBack }: { candidates: Candi
   return (
     <div className="form">
       {candidates.length === 0 ? (
-        <p className="muted">{t("account.opsSecurity.designateNone")}</p>
+        <p className="muted">{t(handover ? "account.opsSecurity.handoverNone" : "account.opsSecurity.designateNone")}</p>
       ) : (
         <SelectField
-          label={t("account.opsSecurity.designatePick")}
-          placeholder={t("account.opsSecurity.designatePick")}
+          label={pick}
+          placeholder={pick}
           options={candidates.map((c) => ({
             id: c.account_id,
             label: c.sign_in_id ? `${personName(c.display_name)} (${c.sign_in_id})` : personName(c.display_name),
