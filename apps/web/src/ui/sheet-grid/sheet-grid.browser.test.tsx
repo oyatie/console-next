@@ -224,7 +224,6 @@ const syllables = [0, 1, 2].map((n) => String.fromCharCode(0xac00 + 588 * n));
 test("Korean typed beside a long option of a narrow column is kept as it was typed", async () => {
   const { page } = mounted, show = (...columns: string[]) => page.evaluate((keys) => (window as unknown as Harness).setShown(keys), columns);
   const ime = page.context().browser()!.browserType().name() === "chromium" ? await page.context().newCDPSession(page) : null;
-  // Above the phone's width, where a column does not grow with what it shows.
   await page.setViewportSize({ width: 820, height: 800 });
   await show("unit", "team", "sex");
   const id = await page.evaluate(() => new Promise<string>((done) => (window as unknown as Harness).setRows((all) => (done(all[1]!.id), all))));
