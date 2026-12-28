@@ -4,7 +4,7 @@ import { bootKo } from "../../packages/i18n/src/catalogs/boot";
 import { loadCatalog, t } from "@console/i18n";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../a11y";
-import { firstSignIn, go } from "../flows";
+import { firstSignIn, go, reloadAndWait } from "../flows";
 import { openTenant } from "../helpers/tenant";
 import { confirmImportColumns, chooseWorkbook } from "../helpers/import";
 import { rowRrn } from "../helpers/import-layouts";
@@ -131,7 +131,7 @@ test("merged workbook company cells: setup creates only the formal legal entity,
   expect((await confirmedReply).status()).toBe(200);
   await expect(reconcile.getByRole("row").filter({ hasText: "이직원" })).toContainText("맞음");
   await expectAccessible(p, "certificate-confirmed employer settles an imported source row");
-  await p.reload();
+  await reloadAndWait(p);
   await expect(reconcile.getByRole("row").filter({ hasText: "이직원" })).toContainText("맞음");
   await p.getByRole("link", { name: "다른 명부 가져오기" }).click();
   await expect(p.getByRole("button", { name: "명부 미리보기" })).toBeVisible();

@@ -12,6 +12,7 @@ use console_platform_request_context::error_i18n::korean_message;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
+use super::action_refusals::authorize_target;
 use super::events_page::{LifecycleEventsQuery, encode_events_cursor};
 use super::fixed_term::check_fixed_term_renewal;
 use super::group_transfer::{normalize_group_transfer, record_group_transfer_act};
@@ -23,8 +24,8 @@ use super::requests::{CreateEmployeeLifecycleEventRequest, EmployeeLifecycleEven
 use super::rows::employee_lifecycle_event_from_row;
 use super::title_reason::validate_lifecycle_reason;
 use crate::authz::{
-    APPOINTMENT_KEYS, authorize_hr_person, authorize_hr_person_any, authorize_hr_place_any,
-    hr_may_person, hr_reach, hr_reach_any,
+    APPOINTMENT_KEYS, authorize_hr_person, authorize_hr_person_any, hr_may_person, hr_reach,
+    hr_reach_any,
 };
 use crate::clock::today_kst;
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
@@ -164,10 +165,7 @@ impl HrService {
                 // AX-5: the person, and any place they move to, inside the
                 // grant set of a personnel order key.
                 authorize_hr_person_any(tx, &principal, &APPOINTMENT_KEYS, employee_id).await?;
-                if transition.to_workplace_id.is_some() || transition.to_org_unit_id.is_some() {
-                    let place = (None, transition.to_workplace_id, transition.to_org_unit_id);
-                    authorize_hr_place_any(tx, &principal, &APPOINTMENT_KEYS, place).await?;
-                }
+                authorize_target(tx, &principal, &transition).await?;
                 const OPERATION: &str = "employee.lifecycle.create";
                 match claim_idempotency_key(tx, OPERATION, &idempotency_key, &fingerprint).await? {
                     IdempotencyClaim::Replay(response) => return Ok((response, vec![])),

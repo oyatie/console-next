@@ -68,10 +68,7 @@ export function MyAccessLogBody({
               const when = shortKstDate(item.occurred_at);
               const summary = field && !item.emptied_at
                 ? t("account.accessLog.viewedField", { actor, field })
-                : t("account.accessLog.viewedAction", {
-                    actor,
-                    action: codeText(`accessLog.action.${item.action}`, item.action),
-                  });
+                : [actor, codeText(`accessLog.action.${item.action}`, item.action)].filter(Boolean).join(" · ");
               const meta = [reason, when].filter(Boolean).join(" · ");
               return (
                 <li key={item.event_id} className={s.logRow}>

@@ -68,7 +68,7 @@ function PathInput({ input, popover, placeholder, onSettle }: { input: RefObject
  * have loaded (they appear in it as they land) or when nothing matches (it says so). A place typed by its name is taken as
  * it is left; text that means no one place stays, marked, with no place chosen. Escape drops what was typed.
  */
-export function PathPicker({ id, options, value, onChange, onUnknown, names, placeholder, label, invalid, icon, openLabel, empty, dense }: {
+export function PathPicker({ id, options, value, onChange, onUnknown, names, placeholder, label, invalid, icon, openLabel, empty, dense, required }: {
   /** Its text box's, for a label beside it. */
   id?: string;
   options: readonly PathOption[];
@@ -80,6 +80,8 @@ export function PathPicker({ id, options, value, onChange, onUnknown, names, pla
   names?: Named;
   placeholder: string;
   label: string;
+  /** Its label carries the mark for it. */
+  required?: boolean;
   invalid?: boolean;
   icon?: ReactNode;
   openLabel: string;
@@ -107,7 +109,7 @@ export function PathPicker({ id, options, value, onChange, onUnknown, names, pla
   });
   // React Aria knows the options one step late, and gives a box that is already focused no text after that.
   return (
-    <ComboBox id={id} defaultInputValue={chosen?.text} defaultFilter={offers} onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isInvalid={invalid || unknown !== ""} data-dense={dense || undefined} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>
+    <ComboBox id={id} defaultInputValue={chosen?.text} defaultFilter={offers} onOpenChange={onOpenChange} className={s.picker} aria-label={label} selectedKey={value || null} onSelectionChange={(k) => onChange((k as string) ?? "")} onInputChange={() => { if (unknown) tell(""); }} defaultItems={options} allowsEmptyCollection allowsCustomValue isRequired={required} isInvalid={invalid || unknown !== ""} data-dense={dense || undefined} data-chosen={chosen ? true : undefined} data-form-value={value || unknown}>
       <div className={s.box} title={chosen?.text}>
         {icon != null && <span className={s.icon}>{icon}</span>}
         <PathInput input={input} popover={popover} placeholder={placeholder} onSettle={settle} />

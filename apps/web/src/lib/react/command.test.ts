@@ -148,8 +148,10 @@ test("an answered 4xx resets the key; network faults and 5xx keep it", () => {
   expect(keepsKey(new TypeError("Failed to fetch"))).toBe(true);
 });
 
-test("409 refreshes stale reads; other failures do not", () => {
+test("409 and an erased customer refresh stale reads; other failures do not", () => {
   expect(readsAreStale(new ApiError(409, "stale_revision", "newer revision"))).toBe(true);
+  expect(readsAreStale(new ApiError(404, "tenant_erased", "erased"))).toBe(true);
+  expect(readsAreStale(new ApiError(404, "not_found", "missing"))).toBe(false);
   expect(readsAreStale(new ApiError(422, "validation", "bad"))).toBe(false);
   expect(readsAreStale(new ApiError(500, "internal", "bad"))).toBe(false);
   expect(readsAreStale(new TypeError("Failed to fetch"))).toBe(false);

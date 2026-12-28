@@ -8,6 +8,7 @@
       "src/features/notifications/ui/bell-drawer.tsx",
       "src/lib/react/crash-console-extras.tsx",
       "src/lib/react/crash-details.tsx",
+      "src/routes/attendance-tabs.ts",
       "src/routes/not-found.tsx",
       "src/shell/console/operator-guide.tsx"
     ],
@@ -19,6 +20,7 @@
       "src/features/structure/ui/jump-palette.tsx",
       "src/lib/react/route-error.tsx",
       "src/lib/react/session.ts",
+      "src/routes/former-shell.tsx",
       "src/shell/console/console-account-menu.tsx",
       "src/shell/console/console-notifications-bell.tsx",
       "src/shell/console/console-phone-chrome.tsx",
@@ -167,6 +169,7 @@
       "src/features/payroll/ui/run-lifecycle-pane.tsx",
       "src/features/payroll/ui/run-lifecycle-sheets.tsx",
       "src/features/payroll/ui/run-retro-sheet.tsx",
+      "src/features/people/ui/people-search.tsx",
       "src/reference/bank/ui/bank-pick.tsx",
       "src/ui/external-url-host.tsx"
     ],
@@ -192,6 +195,7 @@
       "src/features/people/ui/exit-report.tsx",
       "src/features/people/ui/facts-form.tsx",
       "src/features/people/ui/fix-empno.tsx",
+      "src/features/people/ui/fix-host.tsx",
       "src/features/people/ui/lifecycle-trail-attest.tsx",
       "src/features/people/ui/notice-page.tsx",
       "src/features/people/ui/person-act.tsx",
@@ -240,10 +244,10 @@
       "src/features/people/ui/register-run-console.tsx",
       "src/features/people/ui/register-run-page.tsx",
       "src/features/people/ui/register-sheet.tsx",
-      "src/features/people/ui/register-toast.tsx",
       "src/features/people/ui/register-upcoming.tsx",
       "src/features/people/ui/renew-console.tsx",
-      "src/features/people/ui/renew-page.tsx"
+      "src/features/people/ui/renew-page.tsx",
+      "src/routes/handover-shell.tsx"
     ]
   },
   "pack": {

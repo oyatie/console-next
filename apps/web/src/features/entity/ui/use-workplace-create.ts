@@ -3,8 +3,9 @@ import { t } from "@console/i18n";
 import type { CreateWorkplaceRequest, LegalEntity } from "@console/api/pending";
 import { addRegistration, createWorkplace, readVersion, reviseEntity, stepKey } from "../api";
 import { krAddress, planRegistration } from "../domain/plan";
+import { entityPlace } from "../domain/record-values";
 import { entityInput, headOfficeSettled, samePlace, unheld, unitRegistration } from "../domain/view";
-import { emptyWorkplace, INSURERS, planWorkplace, workplaceProblems, type RegMode, type WorkplaceDraft } from "../domain/workplace";
+import { asksOf, emptyWorkplace, INSURERS, planWorkplace, workplaceProblems, type RegMode, type WorkplaceDraft } from "../domain/workplace";
 import { useEntityDraft } from "./use-entity-draft";
 import { useCommand } from "../../../lib/react/command";
 import { STRUCTURE_READS } from "../../../reference/org/api";
@@ -26,7 +27,13 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
   const free = unheld(e);
   const unit = unitRegistration(e);
   const fresh = (): WorkplaceDraft => (opts.setup ? emptyWorkplace() : { ...emptyWorkplace(), openedOn: todayKst() });
-  const [w, setW] = useState<WorkplaceDraft>(fresh);
+  // The first workplace is mostly where, and as old as, the legal entity itself: it starts from what was entered there.
+  const first = (): WorkplaceDraft => {
+    const draft = fresh();
+    const { address, openedOn } = entityPlace(e);
+    return { ...draft, address: draft.address ?? address, openedOn: openedOn || draft.openedOn };
+  };
+  const [w, setW] = useState<WorkplaceDraft>(() => (e.workplaces.length ? fresh() : first()));
   const [kind, setKind] = useState<string | null>(null);
   const [ins, setIns] = useState<InsuranceAnswer>(null);
   const [joint, setJoint] = useState<string | null>(null);
@@ -37,13 +44,15 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
 
   const mode: RegMode = w.regMode ?? "LATER";
   const chosen = free.find((r) => r.id === (free.length === 1 ? free[0]!.id : w.registrationId));
-  const place = mode === "EXISTING" ? chosen?.current?.business_address : mode === "NEW" && reg.draft.businessAddress ? krAddress(reg.draft.businessAddress) : mode === "NOT_REQUIRED" && w.isAbstract ? null : w.address ? krAddress(w.address) : null;
+  const lacks = { address: Boolean(chosen && !chosen.current?.business_address), openedOn: Boolean(chosen && !chosen.current?.opened_on) };
+  const asks = asksOf({ regMode: mode, isAbstract: w.isAbstract }, lacks);
+  const place = mode === "EXISTING" && !asks.address ? chosen?.current?.business_address : mode === "NEW" && reg.draft.businessAddress ? krAddress(reg.draft.businessAddress) : mode === "NOT_REQUIRED" && w.isAbstract ? null : w.address ? krAddress(w.address) : null;
   const evident = corp && samePlace(place, e.current?.head_office_address);
   const askHeadOffice = !headOfficeSettled(e) && !evident;
   const askVat = mode === "NEW" && e.current?.vat_unit_mode_basis !== "DECLARED" && reg.draft.unitTaxation === false && e.registrations.some((r) => !r.closed_on);
   const draft: WorkplaceDraft = { ...w, regMode: mode, registrationId: chosen?.id ?? null, insurance: ins === "JOINT" ? "ALL_ESTABLISHED_NUMBERS_LATER" : ins };
   // Only what the server needs is required: in setup the opening date may wait (recorded as not entered); a workplace with no certificate needs its address.
-  const problems = Object.fromEntries(Object.entries(workplaceProblems(draft, { askHeadOffice, showRequired: true })).filter(([k]) => !(opts.setup && k === "openedOn")));
+  const problems = Object.fromEntries(Object.entries(workplaceProblems(draft, { askHeadOffice, showRequired: true, lacks })).filter(([k]) => !(opts.setup && k === "openedOn")));
   const regOk = mode !== "NEW" || planRegistration(reg.draft, { today: reg.today, documentId: reg.doc?.id }).ok;
   const missing = {
     name: !w.name.trim(),
@@ -61,7 +70,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
     headOffice: problems.headOffice === "required",
     insurance: ins === null,
     address: problems.address === "required",
-    openedOn: Boolean(opts.setup) && mode !== "NEW" && mode !== "EXISTING" && !w.openedOn,
+    openedOn: Boolean(opts.setup) && asks.openedOn && !w.openedOn,
   };
   const waits = (k: string, p: unknown) => p === "required" && (k === "independentAccounts" || k in notEntered) && (k !== "insurance" || ins === null);
   const holds = Object.entries(problems).some(([k, p]) => !waits(k, p)) || (ins === "JOINT" && joint === null) || !regOk || (askVat && vat === null);
@@ -72,7 +81,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
 
   const headOffice = headOfficeSettled(e) ? false : evident ? true : w.headOffice;
   const body = (registrationId: string | null, openedOn?: string): CreateWorkplaceRequest & { kind_code?: string | null } => {
-    const { insurance: planned, ...plan } = planWorkplace(draft, { corp, registrationId, openedOn, headOffice });
+    const { insurance: planned, ...plan } = planWorkplace(draft, { corp, registrationId, openedOn, headOffice, lacks });
     // An insurance answer not given is left out: during setup the server records the workplace without one.
     const insurance: CreateWorkplaceRequest["insurance"] | undefined =
       ins === "JOINT" ? { shortcut: "PER_INSURER", insurers: INSURERS.map((insurer) => partOf(insurer)) } : ins === null ? undefined : planned;
@@ -119,6 +128,6 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
       opts.onSaved(out.id, out.another);
     },
   });
-  return { w, set, kind, setKind, ins, setIns, joint, setJoint, vat, setVat, reg, mode, free, unit, chosen, corp, askHeadOffice, askVat, evident, problems, missing, complete, notEntered, named, ready, save, today: reg.today };
+  return { w, set, asks, kind, setKind, ins, setIns, joint, setJoint, vat, setVat, reg, mode, free, unit, chosen, corp, askHeadOffice, askVat, evident, problems, missing, complete, notEntered, named, ready, save, today: reg.today };
 }
 export type WorkplaceCreate = ReturnType<typeof useWorkplaceCreate>;

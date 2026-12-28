@@ -25,7 +25,8 @@ const REASON_MAX = 1000;
  * scheduled exit withdraws it.
  */
 export function CloseForm({ c: opened, reject, onClose, onDone }: { c: Case; reject: boolean; onClose: () => void; onDone: (message: string, reference?: string) => void }) {
-  const query = useQuery({ ...caseQuery(opened.id), initialData: () => isRetiredRead(opened) ? undefined : opened });
+  // The case from a list shows at once and is read again: only the read of one case says what the exit took from an owner.
+  const query = useQuery({ ...caseQuery(opened.id), initialData: () => isRetiredRead(opened) ? undefined : opened, initialDataUpdatedAt: 0 });
   const { data, refetch } = query;
   const c = data ?? opened;
   // Sheets hold list refreshes; this decision must still follow its case's SSE changes.
@@ -43,7 +44,8 @@ export function CloseForm({ c: opened, reject, onClose, onDone }: { c: Case; rej
     onSuccess: () => onDone(t(reject ? "exit.rejected" : "exit.cancelled", { name }), c.id),
   });
   const exited = reject && (c.exit_event_state ? c.exit_event_state === "APPLIED" : Boolean(c.hr_confirmed_at));
-  const scheduled = reject && c.exit_event_state === "SCHEDULED";
+  // One that failed to apply was planned too, and its access may have ended with the plan.
+  const planned = reject && (c.exit_event_state === "SCHEDULED" || c.exit_event_state === "APPLY_FAILED");
   const missing = reason.trim() ? 0 : 1;
   const mode = exitUndoVerb(c, reject);
   const action = commitLabel({ kind: "exit", mode });
@@ -62,7 +64,10 @@ export function CloseForm({ c: opened, reject, onClose, onDone }: { c: Case; rej
       stale={unavailable ? { name: null } : null}
       employeeId={c.employee_id}
       draft={reason.trim()}
-      consequence={unavailable ? null : t(exited ? "exit.close.consequence.reverse" : scheduled ? "exit.close.consequence.scheduled" : "exit.close.consequence", { name, date: fmtDate(retirementDate(c.effective_exit_date)) })}
+      consequence={unavailable ? null : <>
+        {t(exited ? "exit.close.consequence.reverse" : planned ? "exit.close.consequence.scheduled" : "exit.close.consequence", { name, date: fmtDate(retirementDate(c.effective_exit_date)) })}
+        {reject && c.ops_holding_ended && <> {t("exit.close.consequence.ops")}</>}
+      </>}
       missing={tried ? missing : 0}
       action={{ kind: "exit", mode, count: 1 }}
       tone="danger"

@@ -140,7 +140,7 @@ test("a draft removed after rendering cannot copy an empty string or announce su
 
 test("reset opens code sign-in with the interrupted URL and no logout", () => {
   view.reason = "session_passkey_reset";
-  vi.stubGlobal("sessionStorage", { getItem: () => "kept", removeItem: () => undefined });
+  vi.stubGlobal("sessionStorage", { getItem: (key: string) => key.includes("exit.report") ? "kept" : null, removeItem: () => undefined });
   renderToStaticMarkup(<Draft text="작성 중인 퇴직 경위" />);
   const html = render();
   expect(html).toContain(t("idle.reauth.reset"));

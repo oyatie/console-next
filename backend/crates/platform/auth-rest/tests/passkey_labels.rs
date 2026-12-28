@@ -259,3 +259,5 @@ async fn invalid_passkey_labels_are_typed_and_write_nothing(owner: PgPool) {
 mod lost_phone;
 #[path = "passkey_labels/registration.rs"]
 mod registration;
+#[path = "passkey_labels/second_phone.rs"]
+mod second_phone;

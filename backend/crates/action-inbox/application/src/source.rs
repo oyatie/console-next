@@ -40,6 +40,8 @@ pub enum ActionInboxSource {
     AccessMoves,
     /// A loosening somebody else planned, for whoever may take it back, until it starts.
     PlannedSettings,
+    /// A phone reported lost from the sign-in page, for whoever hands out logins.
+    LostPhone,
     /// A first sign-in code that wrong birth dates used up, for whoever hands out logins.
     LoginCodeFailed,
     /// A to-do request the caller was asked to do, while it is open.
@@ -78,6 +80,7 @@ impl ActionInboxSource {
         Self::SoleHolderReview,
         Self::AccessMoves,
         Self::PlannedSettings,
+        Self::LostPhone,
         Self::LoginCodeFailed,
         Self::TodoAssigned,
         Self::TodoRequested,

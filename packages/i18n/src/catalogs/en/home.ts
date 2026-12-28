@@ -1,5 +1,7 @@
 export const enHome = {
   "home.inbox.privacyRequest": "Rights request",
+  "home.inbox.formerJobRoles": "Check roles after leaving a company",
+  "home.inbox.lostPhone": "Lost phone reported",
   "home.inbox.loginCodeFailed": "Wrong date of birth, 3 times",
   "home.inbox.correction.decide": "Review correction request",
   "home.requests.review": "Review request",
@@ -96,8 +98,10 @@ export const enHome = {
   "home.inbox.reason.setting_planned": "A looser rule is planned",
   "home.inbox.reason.period_unlock": "An unlock request is awaiting review",
   "home.inbox.reason.unplaced": "No workplace",
+  "home.inbox.reason.ops_handover": "The last holder is leaving",
   "home.inbox.open": "Open",
   "home.inbox.place": "Place",
+  "home.inbox.atLeast": "{count, number} or more",
   "home.inbox.foldCount": "{kind} · {count, number} items",
   "home.inbox.reviewCount": "{kind} {count, number}",
   "home.inbox.viewAll": "View all",

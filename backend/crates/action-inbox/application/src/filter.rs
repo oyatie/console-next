@@ -71,6 +71,7 @@ impl InboxFilter {
                     | S::Payroll
                     | S::Governance
                     | S::RegistrationChecks
+                    | S::LostPhone
                     | S::LoginCodeFailed
                     | S::TodoRequested
             ),

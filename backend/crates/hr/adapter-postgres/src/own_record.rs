@@ -78,16 +78,6 @@ pub(crate) async fn own_record_decisions_many(
     Ok(decisions)
 }
 
-pub(crate) async fn record_break_glass(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
-    employee: Uuid,
-    feature: Feature,
-) -> Result<(), HrError> {
-    break_glass(tx, org, actor, employee, feature).await
-}
-
 /// The same Cedar guard for a batch, loading self-record facts once.
 /// Each own record retains its live holder check and review audit.
 /// # Errors
@@ -114,7 +104,9 @@ pub(crate) async fn own_record_guard_many(
         {
             OwnRecord::NotOwn => {}
             OwnRecord::Refused => return Err(own_record_forbidden()),
-            OwnRecord::SoleHolderOps => break_glass(tx, org, actor, employee, feature).await?,
+            OwnRecord::SoleHolderOps => {
+                record_break_glass(tx, org, actor, employee, feature, None).await?;
+            }
         }
     }
     Ok(())
@@ -231,13 +223,14 @@ async fn decide_own_record(
     )
 }
 
-/// The sole-holder break-glass pass (#7): logged, flagged for review.
-async fn break_glass(
+/// The sole-holder break-glass pass (#7): logged, flagged for review, naming the import that made it.
+pub(crate) async fn record_break_glass(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     actor: UserId,
     employee: Uuid,
     feature: Feature,
+    import_run: Option<Uuid>,
 ) -> Result<(), HrError> {
     let event = AuditEvent::new(
         Some(actor),
@@ -255,6 +248,7 @@ async fn break_glass(
             "feature": feature.as_str(),
             "other_eligible_holders": 0,
             "review_required": true,
+            "import_run_id": import_run,
         })),
     );
     insert_audit_event(tx, &event)

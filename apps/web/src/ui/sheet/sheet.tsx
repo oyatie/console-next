@@ -29,7 +29,7 @@ type Props = {
   subtitle?: ReactNode;
   onClose: () => void;
   pending?: boolean;
-  /** An authoritative dirty state; without it, committed form values are compared with this opening. */
+  /** An authoritative dirty state; without it, committed form values are compared with this opening. False once what a sheet that stays open sent is in. */
   dirty?: boolean;
   /** The body is read-only (a lost response is being checked); the foot still acts. */
   locked?: boolean;

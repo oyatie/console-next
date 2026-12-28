@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
-import { tenantNameField, tenantOnboardSubmit, acceptConsent, firstSignIn, newContext, openCodeSignIn, takeCode, tenantSlugField, unique, vendorPage, go } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, acceptConsent, firstSignIn, newContext, openCodeSignIn, takeCode, tenantSlugField, unique, vendorPage, go, reloadAndWait, gotoAndWait } from "./flows";
 import { virtualAuthenticator } from "./auth";
 import { expectSignedIn } from "./shell";
+import { bootKo } from "../packages/i18n/src/catalogs/boot";
 
 // PV1: Privacy notice and consent before the first personal-data field (P0)
 // On first sign-in the privacy notice is shown and acknowledged before any personal-data field renders.
@@ -86,7 +87,7 @@ test("on /setup-passkey no personal-data input exists until notice acknowledged 
     return probe.exposed;
   });
   expect(exposed).toEqual([]);
-  await page.reload();
+  await reloadAndWait(page);
   await expect(privacyCheck).toBeVisible();
   await expect(page.locator(personalFields)).toHaveCount(0);
   await expect(commit).toBeDisabled();
@@ -152,7 +153,7 @@ test("fresh sign-in shows no false error on first visit (issue #44 regression)",
   await page.goto("/login");
   await refused;
   await page.waitForLoadState("domcontentloaded");
-  await expect(page.getByLabel("아이디", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: bootKo["auth.login.id"], exact: true })).toBeVisible();
 
   // Must not display any error banner
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -178,7 +179,7 @@ test("unpublished consent documents show operator action and allow sign out", { 
       };
     });
     await page.route("**/api/v1/onboarding/terms", (route) => route.fulfill(unavailable));
-    await page.goto("/people");
+    await gotoAndWait(page, "/people");
     await expect(page).toHaveURL(/\/setup-passkey/);
     await expect(page.getByRole("alert")).toContainText("공개된 이용약관이 없습니다. 운영사에 문의하십시오.");
     await expect(page.getByRole("button", { name: "동의하고 계속" })).toBeDisabled();
@@ -209,7 +210,7 @@ test("ten in-app navigations make no consent requests after first sign-in", { ta
     else await expect(page.getByRole("heading", { name: "회사 도메인", exact: true }).first()).toBeVisible();
   }
   expect(consentRequests).toEqual([]);
-  await page.reload();
+  await reloadAndWait(page);
   await expect(page.getByRole("heading", { name: "회사 도메인", exact: true }).first()).toBeVisible();
   expect(consentRequests).toEqual([]);
 

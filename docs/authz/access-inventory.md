@@ -205,7 +205,7 @@ Detector fixtures retain historical defects after the product fixes them.
 | matrix | backend/crates/identity/rest/src/cedar_shadow.rs | reference | 1 |
 | matrix | backend/crates/identity/rest/src/directory/routes.rs | reference | 2 |
 | matrix | backend/crates/identity/rest/src/me/authz.rs | reference | 2 |
-| matrix | backend/crates/identity/rest/src/users/authz.rs | reference | 3 |
+| matrix | backend/crates/identity/rest/src/users/authz.rs | reference | 1 |
 | matrix | backend/crates/inspection/rest/src/lib.rs | reference | 4 |
 | matrix | backend/crates/inventory/rest/src/lib.rs | reference | 14 |
 | matrix | backend/crates/leave/rest/src/lib.rs | reference | 5 |

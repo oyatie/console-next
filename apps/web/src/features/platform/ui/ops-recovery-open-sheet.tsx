@@ -32,7 +32,7 @@ export function OpsRecoveryOpenSheet({ org, data, onClose }: { org: Org; data: O
     setTried(true);
     if (role && name.trim() && method.trim() && evidence.trim()) open.mutate(undefined);
   };
-  return <Dialog open title={t("opsRecovery.open")} onClose={onClose} dismissable={!name && !method && !evidence && !open.isPending}>
+  return <Dialog open title={facts.holder_name ? t("opsRecovery.openFor", { name: facts.holder_name }) : t("opsRecovery.open")} onClose={onClose} dismissable={!name && !method && !evidence && !open.isPending}>
     <Form className="form" onSubmit={submit} noValidate>
       <p>{t("opsRecovery.consequence", { hours: facts.hold_hours })} {t("opsRecovery.evidenceHint")} {t("opsRecovery.proofingHint")} {facts.active_accounts <= 1 && t("opsRecovery.solo")}</p>
       <SelectField label={t("opsRecovery.authoriserRole")} placeholder={t("opsRecovery.pickRole")}

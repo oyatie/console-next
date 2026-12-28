@@ -7,6 +7,7 @@
 
 #[path = "../support/go_live.rs"]
 mod go_live;
+mod in_bulk;
 mod world;
 mod writes;
 

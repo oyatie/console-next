@@ -3,6 +3,7 @@
 //! without a role title in any other. A login is managed where its person works.
 use super::*;
 
+mod lost_phone;
 mod older_roles;
 
 const ROUTES: [(&str, &str); 4] = [

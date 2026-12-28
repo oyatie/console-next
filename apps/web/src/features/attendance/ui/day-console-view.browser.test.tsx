@@ -184,6 +184,18 @@ test("an arrow pressed right after a typed day steps from that day, although the
   await element(day).toHaveValue(fmtDate("2026-11-03", { weekday: "short" }));
 }, 60_000);
 
+test("a typed day opens on Enter, not while it is still typed", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true }), asked: string[] = [];
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, day);
+  page.on("request", request => { if (request.url().includes("date=2026-11-02")) asked.push(request.url()); });
+  await day.click();
+  await page.keyboard.type("2026-11-02");
+  await page.evaluate(() => new Promise(resolve => { setTimeout(resolve, 300); }));
+  expect(asked).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+}, 60_000);
+
 test("a day the calendar does not have is refused in words, and today stands there", async () => {
   const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
   await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&date=2026-02-30`, day);

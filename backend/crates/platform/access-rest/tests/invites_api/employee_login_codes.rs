@@ -114,7 +114,7 @@ async fn an_account_stopped_before_its_first_sign_in_loses_the_code_for_good(poo
     console_platform_authz::access::exit::sweep_credentials_tx(
         &mut tx,
         OrgId::from_uuid(w.org),
-        w.ops,
+        Some(w.ops),
         UserId::from_uuid(account),
         &TraceContext::generate(),
         OffsetDateTime::now_utc(),

@@ -88,13 +88,6 @@ pub(crate) async fn insert_insurance(
     d: &InsuranceDraft,
     m: &RevisionMeta<'_>,
 ) -> Result<(), PgEntityError> {
-    let version: i32 = sqlx::query_scalar(
-        "SELECT COALESCE(max(version), 0) + 1 FROM workplace_insurance_revisions WHERE workplace_id = $1 AND insurer = $2",
-    )
-    .bind(workplace)
-    .bind(d.insurer.as_str())
-    .fetch_one(tx.as_mut())
-    .await?;
     let no = |n: &Option<InsuranceMgmtNo>| n.as_ref().map(|n| n.as_str().to_owned());
     sqlx::query(
         "INSERT INTO workplace_insurance_revisions (org_id, workplace_id, insurer, version, effective_from, status, \
@@ -107,7 +100,7 @@ pub(crate) async fn insert_insurance(
     )
     .bind(workplace)
     .bind(d.insurer.as_str())
-    .bind(version)
+    .bind(m.version)
     .bind(m.effective_from)
     .bind(d.status.as_str())
     .bind(no(&d.mgmt_no))

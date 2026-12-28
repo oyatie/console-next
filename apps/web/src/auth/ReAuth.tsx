@@ -10,7 +10,8 @@ import { PasskeyError } from "../lib/react/passkey-error";
 import { hasPersistedSessionDraft } from "../experience/dirty-guard";
 import { recoveryDraftText } from "../lib/react/use-draft";
 import { rememberInterrupted } from "../lib/react/session";
-import { mayCopy, sessionRecovery } from "./session-recovery";
+import { mayCopy } from "./idle";
+import { sessionRecovery } from "./session-recovery";
 
 /** Sign in again over the screen the session ended on; signing out instead discards what was typed. */
 export default function ReAuth({ onCodeSignIn }: { onCodeSignIn: () => void }) {

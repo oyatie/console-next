@@ -39,6 +39,7 @@ pub(super) fn source_of(value: &str) -> Option<S> {
         "sole_holder_review" => S::SoleHolderReview,
         "access_move" => S::AccessMoves,
         "setting_planned" => S::PlannedSettings,
+        "lost_phone" => S::LostPhone,
         "login_code_failed" => S::LoginCodeFailed,
         "work" => S::WorkOrder,
         "payroll" => S::Payroll,
@@ -59,7 +60,7 @@ pub(super) fn source_of(value: &str) -> Option<S> {
         "period_unlock" => S::PeriodUnlock,
         "todo_assigned" => S::TodoAssigned,
         "todo_requested" => S::TodoRequested,
-        "grant_notice" | "account_security" => S::GrantNotice,
+        "grant_notice" | "account_security" | "ops_handover" | "former_job_roles" => S::GrantNotice,
         "setup_entity" | "setup_workplace" | "setup_org" | "setup_approval" | "setup_people"
         | "setup_passkey" | "setup_employees" | "setup_logins" | "setup_roles"
         | "setup_overtime" | "setup_golive" => S::Setup,

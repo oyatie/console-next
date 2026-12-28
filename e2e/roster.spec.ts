@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { ko } from "../packages/i18n/src/catalogs/ko";
-import { go } from "./flows";
+import { go, gotoAndWait } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { importRows } from "./helpers/roster-import";
 import { holdRead } from "./helpers/read";
@@ -46,7 +46,7 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
 
   // A fresh load, as the admin opening the app after the import: the roster this page showed before it is cached
   // as empty, and in-app the change would surface only as the "list changed" banner.
-  await admin.goto("/people");
+  await gotoAndWait(admin, "/people");
   const table = admin.getByRole("grid", { name: "직원" });
   await expect(count()).toBeVisible();
   // Idle moments read ahead with no scroll: soon more than the first page is drawn behind the scrollbar.

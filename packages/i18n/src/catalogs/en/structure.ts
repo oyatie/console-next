@@ -102,6 +102,7 @@ export const enStructure = {
   "structure.drop.ownSubtree": "A department cannot move under itself",
   "structure.drop.deptOtherEntity": "Departments never move to another legal entity · people transfer instead",
   "structure.drop.here": "Where it is now",
+  "structure.drop.outOfReach": "Your access does not let you change this place",
   "structure.drop.notMovable": "A workplace does not move; only its order within its legal entity changes",
   "structure.drop.siteOtherEntity": "A workplace cannot move to another legal entity",
   "structure.drop.siteOrderOnly": "A workplace only goes between its legal entity’s other workplaces",

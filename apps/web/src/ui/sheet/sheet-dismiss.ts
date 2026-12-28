@@ -163,6 +163,15 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     if (pending) armedRef.current = false;
   }, [pending]);
 
+  // Nothing in the form takes the focus while it is sent, so the browser drops it, and the next Escape would reach no sheet.
+  // One that stays open takes it back; a page that moves the focus itself still does.
+  const sending = useRef(false);
+  useLayoutEffect(() => {
+    if (sending.current && !pending && !page && isTop() && document.activeElement === document.body)
+      ref.current?.querySelector<HTMLElement>('[role="dialog"], h2')?.focus({ preventScroll: true });
+    sending.current = Boolean(pending);
+  }, [pending, page, isTop]);
+
   // The press that raised the warning lasts while its key is held, wherever the focus went, and a double click is one
   // press too: neither is the second one.
   useEffect(() => {

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { t } from "@console/i18n";
 import { resolveFilingNotApplicable } from "./helpers/statutory";
 import { expectAccessible } from "./a11y";
+import { virtualAuthenticator } from "./auth";
 import { fillRegister, openRegistered, pressRegister, receiptOf, registerSheet } from "./helpers/register";
 import { clickCounter } from "./clicks";
 import { tenantNameField, tenantOnboardSubmit, tenantSlugField, chooseRadio, firstSignIn, go, kstDate, routeReady, takeCode, unique, vendorPage, vendorStepUp } from "./flows";
@@ -35,13 +36,14 @@ test("a solo administrator goes from an empty tenant to operating", { tag: ["@fi
     expect(c.done("vendor: open the tenant and hand over the code")).toBeLessThanOrEqual(4);
     // Cancelling enrollment spends the code; the vendor issues a new one.
     const cancelled = await (await browser.newContext()).newPage();
+    await virtualAuthenticator(cancelled);
     await cancelled.goto("/login");
     await cancelled.locator("summary").filter({ hasText: "처음이면 로그인 코드" }).click();
     await cancelled.getByLabel("로그인 코드", { exact: true }).fill(code);
     await cancelled.getByRole("button", { name: "코드로 로그인" }).click();
     await cancelled.getByRole("button", { name: "로그인 취소" }).click();
     await expect(cancelled).toHaveURL(/cancelled=1/);
-    await expect(cancelled.getByRole("status").filter({ hasText: "등록을 취소했습니다" })).toHaveText("등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 관리자에게 새 코드를 요청하십시오");
+    await expect(cancelled.getByRole("status").filter({ hasText: "등록을 취소했습니다" })).toHaveText("등록을 취소했습니다 · 코드는 한 번만 쓸 수 있습니다 · 계정을 발급해 준 사람에게 새 코드를 요청하십시오");
     await cancelled.context().close();
     const replacement = await vendorStepUp(async () => {
       await c.click(v.getByRole("complementary", { name: "가나솔루션", exact: true }).getByRole("button", { name: "패스키로 확인하고 관리자 코드 재발급", exact: true }));

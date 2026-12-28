@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { createRequirements, entityGaps, registrationReady } from "./create";
+import { createRequirements, entityGaps, registrationGaps } from "./create";
 import { emptyDraft, type Draft } from "./draft";
 
 const schema = (name: string) => readFileSync(new URL(`../../../../../../backend/crates/entity/rest/openapi/schemas/${name}.yaml`, import.meta.url), "utf8");
@@ -14,27 +14,34 @@ const draft = (over: Partial<Draft> = {}): Draft => ({ ...emptyDraft(), bizKind:
 
 test("create field markers follow the server's required set and corporation rule", () => {
   const corporation = schema("LegalEntityInput").match(/CORPORATION also requires (\w+) and (\w+)/)!;
-  expect(createRequirements(draft()).entity.toSorted()).toEqual(mapped([...required("LegalEntityInput"), corporation[1]!, corporation[2]!]));
-  expect(createRequirements(draft({ bizKind: "INDIVIDUAL" })).entity.toSorted()).toEqual(mapped(required("LegalEntityInput")));
-  expect(createRequirements(draft({ founding: true })).entity.toSorted()).toEqual(mapped([...required("LegalEntityInput"), corporation[2]!]));
-  expect(createRequirements(draft({ representatives: ["한 대표"] })).entity).toContain("representationMode");
+  expect(createRequirements(draft()).toSorted()).toEqual(mapped([...required("LegalEntityInput"), corporation[1]!, corporation[2]!]));
+  expect(createRequirements(draft({ bizKind: "INDIVIDUAL" })).toSorted()).toEqual(mapped(required("LegalEntityInput")));
+  expect(createRequirements(draft({ founding: true })).toSorted()).toEqual(mapped([...required("LegalEntityInput"), corporation[2]!]));
+  expect(createRequirements(draft({ representatives: ["한 대표"] }))).toContain("representationMode");
 });
 
-test("certificate field markers follow its schema, number requirement and typed name", () => {
-  expect(schema("RegistrationInput")).toContain("brn, or brn_pending_reason");
-  expect(createRequirements(draft()).registration.toSorted()).toEqual([...mapped(required("RegistrationInput")), "brn", "name"].sort());
+test("in setup a company is recorded with its name alone, whatever else is missing", () => {
+  const d = { ...emptyDraft(), name: "Hanbit Bio", bizKind: "CORPORATION" as const, representatives: ["First", "Second"] };
+  expect(createRequirements(d, true)).toEqual(["name"]);
+  expect(entityGaps(d, true)).toEqual([]);
+  expect(entityGaps({ ...d, name: " " }, true)).toEqual(["name"]);
+});
+
+test("a complete certificate has what its schema says one has", () => {
+  const facts = schema("RegistrationInput").match(/A complete one has ([\s\S]*?)\. A create/)![1]!.match(/[a-z]+(?:_[a-z]+)*/g)!.filter((word) => word in fields || word === "brn");
+  expect(registrationGaps(emptyDraft()).toSorted()).toEqual([...mapped(facts.filter((word) => word !== "brn")), "brn"].sort());
 });
 
 test("entity gaps use the same field requirements and accept the single-representative default", () => {
   const d = draft({ representatives: ["한 대표"] });
-  expect(entityGaps(d)).toEqual(createRequirements(d).entity.filter((field) => !["kind", "representatives", "representationMode"].includes(field)));
+  expect(entityGaps(d)).toEqual(createRequirements(d).filter((field) => !["kind", "representatives", "representationMode"].includes(field)));
   expect(entityGaps(draft({ founding: true, representatives: ["한 대표"], name: "법인", headOfficeAddress: { road: "본점 주소", zip: "", detail: "", verified: false } }))).toEqual([]);
 });
 
-test("every certificate requirement affects readiness and optional fields do not", () => {
+test("each certificate fact left out is missing, and an optional one never is", () => {
   const complete = draft({ name: "법인", brn: "0000000029", openedOn: "2026-10-01", businessAddress: { road: "사업장 주소", zip: "", detail: "", verified: false }, businessTypes: [{ sector: "제조업", item: "제품", ntsCode: null, ksic: null }], unitTaxation: false, taxType: "01", taxOfficePrinted: "세무서장" });
-  expect(registrationReady(complete)).toBe(true);
+  expect(registrationGaps(complete)).toEqual([]);
   const empty = emptyDraft();
-  for (const field of createRequirements(complete).registration) expect(registrationReady({ ...complete, [field]: empty[field] }), field).toBe(false);
-  expect(registrationReady({ ...complete, representatives: [""], crn: "", certIssuedOn: "", issueReason: null })).toBe(true);
+  for (const field of registrationGaps(empty)) expect(registrationGaps({ ...complete, [field]: empty[field] }), field).toEqual([field]);
+  expect(registrationGaps({ ...complete, representatives: [""], crn: "", certIssuedOn: "", issueReason: null })).toEqual([]);
 });

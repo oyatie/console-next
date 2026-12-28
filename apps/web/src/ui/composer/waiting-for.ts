@@ -17,8 +17,10 @@ function waitingFor(form: Element) {
     const required = field.matches(':required, [aria-required="true"], [data-required]');
     const filled = field.dataset.formValue ?? (!input || /^(checkbox|radio)$/.test(input.type) ? field.matches(":checked") || field.querySelector(":checked") : input.value.trim());
     if (!wrong && !(required && !filled)) continue;
-    const label = input ? input.labels?.[0] : field.querySelector("label, span[id]");
-    const name = label ? labelText(label) : field.getAttribute("aria-label");
+    // The label of a picker can stand outside it, or be its box's own name.
+    const box = input ?? field.querySelector<HTMLInputElement>('[role="combobox"]');
+    const label = box?.labels?.[0] ?? field.querySelector("label, span[id]");
+    const name = label ? labelText(label) : (box ?? field).getAttribute("aria-label");
     if (name) names.add(name);
   }
   return [...names].join(", ");

@@ -208,3 +208,39 @@ async fn relink_is_stale_if_the_previous_employee_changes_before_approval(pool: 
     assert_eq!(employee_link(&pool, target).await, None);
     assert_eq!(refused_count(&pool, target, "account_link_stale").await, 1);
 }
+
+/// The passkeys of the person who left still open this login: they would open the certificates of whoever it is linked to.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_login_of_a_former_employee_is_not_handed_to_somebody_else(pool: PgPool) {
+    let (h, actor, target, left) = fixture(&pool).await;
+    people::bind_user_to_distinct_person(&pool, actor).await;
+    let approver = aged_noticed_approver(&pool).await;
+    people::bind_user_to_distinct_person(&pool, approver).await;
+    let other = available_employee(&pool).await;
+    let (status, asked) = request_relink(&h, actor, target, other, None).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{asked}");
+    // The time for the papers is over, but the daily run that takes the passkeys away has not come yet.
+    sqlx::query(
+        "UPDATE users SET is_active=false, former_until=now()-interval '1 hour' WHERE id=$1",
+    )
+    .bind(target.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let request = Some(proposal_id(&asked));
+    for (manager, request) in [(approver, request), (actor, None)] {
+        let (status, body) = request_relink(&h, manager, target, other, request).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body["error"]["code"], "account_link.refuse.former_login");
+    }
+    assert_eq!(employee_link(&pool, target).await, Some(left));
+    // Once the date is gone, and the passkeys with it, the login is one like any other.
+    sqlx::query("UPDATE users SET former_until=NULL WHERE id=$1")
+        .bind(target.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    let (status, body) = request_relink(&h, approver, target, other, request).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(employee_link(&pool, target).await, Some(other));
+}

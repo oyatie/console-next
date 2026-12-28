@@ -102,7 +102,7 @@ test("a year typed in full is taken, whole or pasted with its dashes", async () 
 test("a used code says when it was used and whom to tell, so a stranger's sign-in is noticed", async () => {
   const page = await mount([{ status: 401, body: { error: { code: "code_used", message: "used", details: { used_at: "2026-12-28T09:05:00+09:00" } } } }], "#otp=ABCDE-00001");
   await page.getByRole("button", { name: "Sign in with code" }).click();
-  await expect(page.getByRole("alert")).toContainText(/already used on .*2026.*09:05.*If that was not you, tell your HR team/);
+  await expect(page.getByRole("alert")).toContainText(/already used on .*2026.*09:05.*If that was not you, tell the person who made your account/);
   await expect(page.getByRole("alert")).not.toContainText("Check for a typing error");
 });
 

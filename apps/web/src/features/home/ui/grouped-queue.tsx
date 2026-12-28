@@ -8,6 +8,7 @@ import { APPROVAL_ROLE, INSURER, LIFECYCLE_EVENT, codeText, label } from "../../
 import { reasonLabel } from "../../../lib/reason-codes";
 import { refusedText } from "../../../reference/org/domain/found";
 import { domainText, periodText } from "../../../reference/periods/present";
+import { isOwnAccount } from "../../../lib/react/handover";
 import { OutcomeLink } from "../../../lib/react/outcome-link";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DeadlineChip } from "../../../ui/deadline-chip/deadline-chip";
@@ -28,6 +29,8 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
+  lost_phone: "home.inbox.lostPhone",
+  former_job_roles: "home.inbox.formerJobRoles",
   login_code_failed: "home.inbox.loginCodeFailed",
   account_binding_review: "people.account.bindingReview",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
@@ -39,13 +42,15 @@ export const KIND_TEXT: Record<string, MessageId> = {
   hr_exit: "home.part.exits", hr_exit_confirm: "home.part.exits", hr_exit_confirm_hq: "home.part.exits", hr_exit_settle: "home.part.exits",
   hr_lifecycle: "home.part.failedActions", lifecycle_apply_failed: "home.part.failedActions", hr_request: "home.part.requests",
   register_review: "home.review.register", identity_review: "home.review.identity", unplaced: "home.review.unplaced",
-  contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", contract_pay: "facts.pay.undetermined", residence_ending: "home.part.residence", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title",
+  contract_renewal: "people.lifecycle.action.CONTRACT_RENEWAL", contract_pay: "facts.pay.undetermined", residence_ending: "home.part.residence", insurance_filing: "home.part.insurance", period_unlock: "home.part.unlocks", grant_notice: "access.grant.title", account_security: "account.second.title", ops_handover: "account.opsSecurity.designateTitle",
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
 };
 const VERB_TEXT: Record<string, MessageId> = {
+  lost_phone: "home.inbox.open",
+  former_job_roles: "home.inbox.open",
   login_code_failed: "home.inbox.open",
   account_binding_review: "home.inbox.open",
-  approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
+  approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account", ops_handover: "account.opsSecurity.designate",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
   registration_check: "nts.inbox.review",
   identifier_correction_waiting: "entityRecord.corrections.track", identifier_correction_decide: "home.inbox.correction.decide", identifier_correction_apply: "entityRecord.corrections.apply", identifier_correction_review: "entityRecord.corrections.review",
@@ -67,7 +72,7 @@ const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
   employee: "people.title", payroll_employee: "accessCodes.domain.pay", access_grants: "access.grant.title", user: "accounts.title", exit_case: "people.title", change_request: "home.part.requests",
   access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
-  setting: "shell.link.settings", access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
+  setting: "shell.link.settings", access: "access.grant.title", account_access: "access.person.title", ops_holders: "account.opsSecurity.holders", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };
 
@@ -195,6 +200,7 @@ export function Subject({ item }: { item: InboxItem }) {
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export function personOrPeople(item: InboxItem): string {
   const people = groupedPeople(item);
+  if (item.kind === "lost_phone" && !item.links.length) return t("home.inbox.atLeast", { count: item.context?.review_count ?? 0 });
   return people ? t("home.worklist.personCount", { count: people }) : item.title;
 }
 
@@ -224,10 +230,11 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
       return <>{inline}<Link to="/org/changes/$id" params={{ id: link.id }} className={buttonClass(inline && !failed ? "ghost" : "secondary", { size: "sm" })}>{failed ? t("home.inbox.open") : inline && item.kind === "org_change_apply" ? t("home.decide.review") : text}</Link></>;
     }
     case "people_review": return review && <Link to="/people" search={review} className={className}>{text}</Link>;
-    case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "contract_pay" ? "s3" : item.kind === "residence_ending" ? "s1" : undefined} className={className}>{text}</Link>;
+    case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "lost_phone" ? { tab: "access" } : item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "contract_pay" ? "s3" : item.kind === "residence_ending" ? "s1" : undefined} className={className}>{text}</Link>;
     case "payroll_employee": return <Link to="/payroll/employees/$employeeId" params={{ employeeId: link.id }} search={{ period: undefined, pay_date: undefined }} className={className}>{text}</Link>;
     case "access_grants": return <Link to="/access/grants" search={{}} className={className}>{t("access.grant.title")}</Link>;
     case "user": return <Link to="/people" search={{ view: "accounts", sel: link.id }} className={className}>{text}</Link>;
+    case "account_access": return <Link to="/access/people/$accountId" params={{ accountId: link.id }} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;
@@ -236,6 +243,10 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "account": return <>{inline}<Link to="/account" className={buttonClass("ghost")}>{t(textId ?? "shell.account")}</Link></>;
     case "access_move": return inline;
     case "setting": return <Link to="/settings" search={settingOf(link.id)} className={className}>{text}</Link>;
+    // Only a holder can name the next one; whoever administers access here takes the roles off whom they want named.
+    case "ops_holders": return isOwnAccount(link.id)
+      ? <Link to="/account" hash="account-ops-security" className={className}>{text}</Link>
+      : <Link to="/access" className={className}>{t("home.inbox.open")}</Link>;
     case "access": return <GrantNotice id={link.id} role={item.title} entries={item.context?.grants ?? []} />;
     case "statutory": return <Link to="/statutory" search={{ event: link.id }} className={className}>{text}</Link>;
     default: return null;

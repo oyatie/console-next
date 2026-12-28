@@ -1,13 +1,12 @@
 /* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* As high as the room the shell gives it over the status bar (shell.module.css). */
 .stalenessBar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  min-height: var(--row-h);
-  padding: var(--space-1) var(--space-4);
-  border-block-end: 1px solid var(--border);
-  background: var(--surface-2);
+  block-size: 100%;
+  padding: 0 var(--space-4);
+  background: var(--warn-bg);
   color: var(--ink);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
@@ -19,8 +18,28 @@
 }
 
 .stalenessText {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On a phone it lies under the top bar, where the page scrolls beneath it, and says all of it. */
+@media (--phone) {
+  .stalenessBar {
+    flex-wrap: wrap;
+    block-size: auto;
+    min-height: var(--row-h);
+    padding: var(--space-1) var(--space-4);
+    border-block-end: 1px solid var(--border);
+    background: var(--surface-2);
+  }
+
+  .stalenessText {
+    flex: 1 1 auto;
+    white-space: normal;
+  }
 }
 
 .crashExtras {

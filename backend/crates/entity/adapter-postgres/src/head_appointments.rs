@@ -20,7 +20,7 @@ pub(crate) use crate::head_appointments_sync::{
 use crate::head_appointments_sync::{
     clear_legacy_if_matching, sync_legacy_primary, verify_writable_target,
 };
-use crate::head_timeline::{lock_target, place_primary, withdraw};
+use crate::head_timeline::{lock_target_in_reach, place_primary, withdraw};
 use crate::org_details::head_available;
 use crate::org_tree::{self, Head};
 use crate::org_units::OrgUnitSetupWritePort;
@@ -111,7 +111,7 @@ pub async fn appoint_head_in_tx(
         today,
     )?;
     // Locked first: a department batch queued on the same lock writes before this reads.
-    lock_target(tx, target_kind, target_id).await?;
+    lock_target_in_reach(tx, actor, target_kind, target_id).await?;
     let unit_head = verify_writable_target(tx, target_kind, target_id).await?;
     if !head_available(tx, cmd.employee_id).await? {
         return Err(Refusal::field("employee_id", "head_unavailable").into());
@@ -199,7 +199,7 @@ pub async fn end_head_in_tx(
     .await?
     .ok_or_else(|| Refusal::not_found("head_appointment_not_found"))?;
     if let Some(kind) = HeadTargetKind::parse(&kind) {
-        lock_target(tx, kind, target).await?;
+        lock_target_in_reach(tx, actor, kind, target).await?;
     }
     let row = sqlx::query(
         "SELECT target_kind, target_id, employee_id, head_role, valid_from, valid_to, \

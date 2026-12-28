@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, expect, test } from "vitest";
-import { chunk } from "./chunk-guard";
+import { chunk, followMoves } from "./chunk-guard";
 import { page, turn, type Guard } from "./chunk-guard.fixture";
 
 afterEach(() => { delete (globalThis as { consoleChunkGuard?: Guard }).consoleChunkGuard; });
@@ -187,4 +187,43 @@ test.each(["pointerdown", "keydown", "input"])("whoever stayed on the page when 
   p.listeners.online!({});
   await turn();
   expect(p.said).toEqual([true]);
+});
+
+test("an error screen stays when its page is asked for again by a press, until another page opens or somebody types", () => {
+  const tab = new Map<string, string>();
+  expect(page(tab).guard.recover()).toBe(true); // this build's one reload
+  const p = page(tab);
+  p.guard.start();
+  p.guard.tells(true);
+  expect(p.guard.recover()).toBe(false);
+  p.listeners.pointerdown!({});
+  p.listeners.keydown!({});
+  expect(p.guard.recover()).toBe(false);
+  p.guard.moving(true);
+  p.listeners.pointerdown!({});
+  expect(p.guard.recover()).toBe(true);
+  expect(p.navigations).toEqual([]);
+
+  const typed = page(tab);
+  typed.guard.start();
+  typed.guard.tells(true);
+  expect(typed.guard.recover()).toBe(false);
+  typed.listeners.input!({});
+  expect(typed.guard.recover()).toBe(true);
+  expect(typed.navigations).toEqual([]);
+});
+
+test("the page in view loaded again is no move: nobody has worked in it for that", () => {
+  const told: boolean[] = [], on: Record<string, (e: { pathChanged: boolean }) => void> = {};
+  (globalThis as { consoleChunkGuard?: Partial<Guard> }).consoleChunkGuard = { moving: go => void told.push(go) };
+  followMoves({ subscribe: (type, listener) => { on[type] = listener as (e: { pathChanged: boolean }) => void; return () => {}; } });
+  const load = (pathChanged: boolean) => on.onBeforeNavigate!({ pathChanged });
+  load(true); // the first page
+  on.onResolved!({ pathChanged: true });
+  load(false); // its session is restored
+  on.onResolved!({ pathChanged: false });
+  expect(told).toEqual([true]);
+  load(true);
+  load(false); // called off on the way
+  expect(told).toEqual([true, true, false]);
 });

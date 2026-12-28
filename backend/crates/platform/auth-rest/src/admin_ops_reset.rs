@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use crate::dto::admin::{AdminCredentialResetRequest, AdminCredentialResetResponse};
 use crate::error::RestError;
-use crate::limits::DEFAULT_OTP_TTL;
+use crate::limits::OPS_PEER_RESET_OTP_TTL;
 use crate::rate_limit::step_up_error;
 use crate::state::AuthRestState;
 
@@ -114,14 +114,14 @@ pub(crate) async fn reset_other_ops_holder(
                     return Err(RestError::unavailable("recovery contact delivery is unavailable"));
                 }
                 let (issue, events) = bootstrap
-                    .reset_credentials_for_user_tx(tx, actor, target, org, now, DEFAULT_OTP_TTL)
+                    .reset_credentials_for_user_tx(tx, actor, target, org, now, OPS_PEER_RESET_OTP_TTL)
                     .await
                     .map_err(RestError::from_provisioning)?;
                 // The target keeps their existing credentials if the transport refuses the code.
                 sender.send_otp(
                     dest.expose_secret(),
                     issue.token.as_str(),
-                    std::time::Duration::from_secs(DEFAULT_OTP_TTL.whole_seconds().unsigned_abs()),
+                    std::time::Duration::from_secs(OPS_PEER_RESET_OTP_TTL.whole_seconds().unsigned_abs()),
                 ).await.map_err(|_| RestError::unavailable("recovery email delivery failed"))?;
                 Ok(((issue, masked), events))
             })
@@ -132,6 +132,7 @@ pub(crate) async fn reset_other_ops_holder(
         user_id: issue.user_id,
         otp: String::new(),
         expires_at: issue.expires_at,
+        asks_birth_date: issue.asks_birth_date,
         delivered_to_recovery_contact: true,
         masked_contact: Some(masked),
     }))

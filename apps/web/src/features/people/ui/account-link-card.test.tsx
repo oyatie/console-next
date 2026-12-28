@@ -7,45 +7,43 @@ import { AccountLinkContent as AccountLinkCard } from "./account-link-content";
 const state = vi.hoisted(() => ({
   hasLinked: true,
   elsewhere: false,
-  linked: { id: "account", display_name: "김하나", roles: [] },
-  result: undefined as unknown,
+  linked: { id: "account", display_name: "김하나", is_active: true, roles: [] },
+  waiting: [] as object[],
   error: undefined as unknown,
-  run: undefined as undefined | ((input: { id: string | null; requestId?: string }) => Promise<unknown>),
+  run: undefined as undefined | ((input: { id: string; employeeId: string | null; requestId?: string }) => Promise<unknown>),
   assertion: vi.fn(), patch: vi.fn(),
 }));
 vi.mock("@console/api", async (original) => (await import("./account-link-test-api")).accountLinkApi(await original<object>(), state));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({}) }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: (target: object) =>
+  JSON.stringify(target).includes("/api/v1/users/account-link-requests") ? { data: { items: state.waiting } } : {} }));
 vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => vi.fn() }));
 vi.mock("./self-account-link", () => ({ SelfAccountLink: () => null }));
 vi.mock("./use-linked-account", () => ({
   directorySearch: () => ({}), useLinkedAccount: () => ({ mine: { isSuccess: true, data: { works_elsewhere: state.elsewhere } }, linked: state.hasLinked ? state.linked : undefined }),
 }));
 vi.mock("../../../lib/react/command", async (original) => ({ ...await original<object>(), useCommand: (opts: { run: typeof state.run }) => {
-  // The page's own command comes first; the block and the new code bring theirs after it.
+  // The page's own command comes first; the block, the menu and the waiting request bring theirs after it.
   state.run ??= opts.run;
-  return { data: state.result, error: state.error, mutate: vi.fn() };
+  return { error: state.error, mutate: vi.fn() };
 } }));
 const card = () => renderToStaticMarkup(<AccountLinkCard employee={{ id: "employee", name: "김하나" } as Parameters<typeof AccountLinkCard>[0]["employee"]} manage />);
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
-  state.hasLinked = true; state.elsewhere = false; state.linked.id = "account"; state.result = undefined; state.error = undefined; state.run = undefined;
+  state.hasLinked = true; state.elsewhere = false; state.linked.id = "account"; state.waiting = []; state.error = undefined; state.run = undefined;
   state.assertion.mockReset().mockResolvedValue({ ceremony_id: "ceremony", credential: {} });
   state.patch.mockReset().mockResolvedValue({});
 });
 
-test("link changes explain the passkey check before submission", () => {
-  expect(card()).toContain("패스키");
-});
-test("unlinking obtains a fresh assertion before calling PATCH", async () => {
+test("a link change obtains a fresh assertion before calling PATCH", async () => {
   card();
-  await state.run!({ id: null });
+  await state.run!({ id: "account", employeeId: null });
   expect(state.assertion).toHaveBeenCalledOnce();
   expect(state.patch).toHaveBeenCalledWith("/api/v1/users/{id}", expect.objectContaining({
     body: expect.objectContaining({ employee_id: null, step_up: { ceremony_id: "ceremony", credential: {} } }),
   }));
 });
 test("a waiting request is shown as pending rather than as an applied link", () => {
-  state.result = { display_name: "김하나", account_link: { status: "PENDING", request_id: "request", requested_by: "01a15d08-533d-780f-8624-5284d9060bf9", requester_name: "김요청", user_id: "account", employee_id: null } };
+  state.waiting = [{ request_id: "request", requested_by: "01a15d08-533d-780f-8624-5284d9060bf9", requester_name: "김요청", user_id: "account", user_name: "김하나", employee_id: null, employee_name: null }];
   const html = card();
   expect(html).toContain("확인 대기");
   expect(html).not.toContain("01a15d08-533d-780f-8624-5284d9060bf9");
@@ -61,12 +59,13 @@ test.each([true, false])("somebody who also works elsewhere (linked: %s): no lin
 });
 test("one cannot offer a change of the signed-in account's own link", () => {
   state.linked.id = "01a15d08-533d-780f-8624-5284d9060bf9";
-  expect(card()).not.toContain("계정 연결 해제</button>");
+  expect(card()).not.toContain("계정 더 보기");
+  expect(card()).not.toContain("로그인 차단");
 });
 
 test("approval sends the stored request reference with its own fresh assertion", async () => {
   card();
-  await state.run!({ id: null, requestId: "pending-request" });
+  await state.run!({ id: "account", employeeId: null, requestId: "pending-request" });
   expect(state.assertion).toHaveBeenCalledOnce();
   expect(state.patch).toHaveBeenCalledWith("/api/v1/users/{id}", expect.objectContaining({
     body: expect.objectContaining({ account_link_request_id: "pending-request", employee_id: null }),
@@ -76,17 +75,14 @@ test("approval sends the stored request reference with its own fresh assertion",
 test("a failed local passkey check never sends a link change", async () => {
   state.assertion.mockRejectedValue(new Error("passkey_cancelled"));
   card();
-  await expect(state.run!({ id: null })).rejects.toThrow("passkey_cancelled");
+  await expect(state.run!({ id: "account", employeeId: null })).rejects.toThrow("passkey_cancelled");
   expect(state.patch).not.toHaveBeenCalled();
 });
 
 test("a pending account absent from the search uses its returned name, never its id", () => {
   state.hasLinked = false;
   const userId = "01a15d08-533d-780f-8624-5284d9060bfa";
-  state.result = { display_name: "김계정", account_link: {
-    status: "PENDING", request_id: "request", requested_by: "other", requester_name: "김요청",
-    user_id: userId, employee_id: "employee",
-  } };
+  state.waiting = [{ request_id: "request", requested_by: "other", requester_name: "김요청", user_id: userId, user_name: "김계정", employee_id: "employee", employee_name: "김하나" }];
   const html = card();
   expect(html).toContain("김계정 → 김하나 · 요청자 김요청");
   expect(html).not.toContain('role="combobox"');

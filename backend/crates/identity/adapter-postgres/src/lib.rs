@@ -26,6 +26,7 @@ pub mod self_binding_review;
 pub mod users;
 
 pub use error::PgOrgError;
+pub use users::account_link_waiting;
 pub use users::sign_in_id;
 
 use sqlx::PgPool;

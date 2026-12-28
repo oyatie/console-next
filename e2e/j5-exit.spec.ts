@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { withLifecycleDate } from "./clock";
-import { go, kstDate, newContext, passkeyLogin, registerEmployee, routeReady, shownDate } from "./flows";
+import { go, gotoAndWait, kstDate, newContext, passkeyLogin, registerEmployee, routeReady, shownDate } from "./flows";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { cardVerbs, expectNoHrActs, openCard, openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
@@ -213,7 +213,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await expect(exitPanel(exec)).toContainText("이임원님이 퇴직을 반려했습니다");
   expect(c.done("J5 reject from Home (reverses the exit)")).toBeLessThanOrEqual(3);
 
-  await admin.goto(employeePage);
+  await gotoAndWait(admin, employeePage);
   await expect(head(admin, "문반려").getByText("재직", { exact: true })).toBeVisible();
   await openHistory(admin);
   await expect(admin.getByRole("region", { name: "인사 이력" })).toContainText("이임원님이 문반려의 퇴직 처리를 되돌렸습니다");

@@ -72,7 +72,7 @@ test.each([
   ["change request kind", schemas.ChangeRequest!.properties!.kind!, 9],
   ["change request subject_type", schemas.ChangeRequest!.properties!.subject_type!, 5],
   ["access domain", schemas.AccessDomain!, 46],
-  ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 58],
+  ["action inbox source", schemas.ActionInboxItem!.properties!.kind!, 61],
   ["payroll preflight check key", schemas.PayrollPreflightCheck!.properties!.key!, 5],
   ["setting entry source layer", schemas.SettingEntry!.properties!.source!.properties!.layer!, 7],
 ] as const)("%s permits future response values and retains every documented value", (_, schema, count) => {
@@ -106,6 +106,8 @@ test("org decision 409 is one object preserving the N-1 error and optional refus
   expect(schemas.ErrorBody!.properties!.error!.properties!.details).toEqual({ type: "object", properties: {
     current_version: { type: "string", description: "Current opaque decision version; re-read the document before deciding again." },
     latest: { type: "string", format: "date", description: "The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal." },
+    erased_at: { type: "string", format: "date-time", description: "When the customer's data was erased, present on a tenant_erased refusal." },
+    audit_rows_until: { type: "string", format: "date-time", description: "When the last of its audit rows loses its names, present on a tenant_erased refusal." },
   } });
   expect(schemas.ErrorBody!.properties!.error!.required).toEqual(["code", "message"]);
   expect(schemas.ErrorBody!.properties!.error!.properties!.current_version!.type).toBe("integer");

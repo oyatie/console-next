@@ -8,6 +8,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { queryView } from "../../../lib/react/query-view";
 import { useOnline } from "../../../lib/react/use-online";
 import { Button } from "../../../ui/button/button";
+import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EnumValue } from "../../../ui/enum-value";
 import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
@@ -61,12 +62,12 @@ export function TenantConsolePanel({
     onRemoved(r);
   };
 
-  const hasHealthStats = Boolean(
-    health && (health.user_count > 0 || health.open_work_orders > 0 || health.zero_legacy_release_cycles > 0),
-  );
   const overviewItems: KeyValueItem[] = [
     ...(org.pending_domain ? [{ key: "pending", label: t("account.domain.requested"), value: <code>{org.pending_domain}</code> }] : []),
     ...(org.group_name ? [{ key: "group", label: t("tenants.col.group"), value: org.group_name }] : []),
+    ...(org.audit_rows_late_days
+      ? [{ key: "auditRows", label: t("tenants.auditRows.title"), value: <strong className="t-danger">{t("tenants.auditRows.waits", { days: org.audit_rows_late_days, left: org.audit_rows_days_left ?? 1 })}</strong> }]
+      : []),
     { key: "created", label: t("tenants.panel.created"), value: <bdi className="num">{fmtDateTime(org.created_at)}</bdi> },
     { key: "updated", label: t("tenants.panel.updated"), value: <bdi className="num">{fmtDateTime(org.updated_at)}</bdi> },
     ...(org.passkey_registered_count !== undefined
@@ -85,15 +86,10 @@ export function TenantConsolePanel({
     ...(org.code_issued_count !== undefined
       ? [{ key: "issued", label: t("tenants.accounts.codeIssued"), value: <bdi className="num">{fmtNumber(org.code_issued_count)}</bdi> }]
       : []),
-    ...(health?.last_activity_at
-      ? [{ key: "activity", label: t("tenants.col.activity"), value: <bdi className="num">{fmtDateTime(health.last_activity_at)}</bdi> }]
-      : []),
-    ...(hasHealthStats && health
-      ? [
-          { key: "work", label: t("tenants.panel.healthWorkOrders"), value: <bdi className="num">{fmtNumber(health.open_work_orders)}</bdi> },
-          { key: "legacy", label: t("tenants.panel.healthZeroLegacy"), value: <bdi className="num">{fmtNumber(health.zero_legacy_release_cycles)}</bdi> },
-        ]
-      : []),
+    // The figures come from a read of their own: their rows stand there before it, or everything below moves.
+    { key: "activity", label: t("tenants.col.activity"), value: <bdi className="num">{fmtDateTime(health?.last_activity_at)}</bdi> },
+    { key: "work", label: t("tenants.panel.healthWorkOrders"), value: <bdi className="num">{health ? fmtNumber(health.open_work_orders) : "—"}</bdi> },
+    { key: "legacy", label: t("tenants.panel.healthZeroLegacy"), value: <bdi className="num">{health ? fmtNumber(health.zero_legacy_release_cycles) : "—"}</bdi> },
   ];
 
   const recoveryState = <QueryState q={recovery} compact failedTitle={t("tenants.recoveryFailed")}>{() => null}</QueryState>;
@@ -117,6 +113,7 @@ export function TenantConsolePanel({
           <>
             <EnumValue e={TENANT_STATUS} value={org.status} />
             {org.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={org.lifecycle} /> : null}
+            {org.ops_handover_due ? <Chip tone="warn">{t("tenants.panel.handoverDue")}</Chip> : null}
           </>
         }
         actions={

@@ -1,3 +1,4 @@
+
 export const enAccount = {
   "account.title": "My account",
   "account.profile": "Profile",
@@ -227,7 +228,6 @@ export const enAccount = {
   "account.accessLog.refused": "This account does not have permission to view your access history. Ask your access administrator if you need access.",
   "account.accessLog.empty": "No recent records of others viewing your information.",
   "account.accessLog.viewedField": "{actor} viewed your {field}",
-  "account.accessLog.viewedAction": "{actor} · {action}",
   "account.accessLog.field.RRN": "resident registration number",
   "account.accessLog.field.PHONE": "mobile phone",
   "account.accessLog.field.ADDRESS": "address",
@@ -241,10 +241,10 @@ export const enAccount = {
   "account.opsSecurity.holders": "Ops account holders",
   "account.opsSecurity.holdersCount": "{count, number} / max 2",
   "account.opsSecurity.contact": "Recovery contact",
+  "account.opsSecurity.contactTested": "Test email sent",
   "account.opsSecurity.contactUnset": "Not registered",
   "account.opsSecurity.contactEdit": "Update contact",
   "account.opsSecurity.contactSet": "Register contact",
-  "account.opsSecurity.contactSaved": "Updated the recovery contact",
   "account.opsSecurity.codes": "Recovery codes",
   "account.opsSecurity.codesRemaining": "{remaining, number} of {total, number} remaining",
   "account.opsSecurity.codesUnset": "Not issued",
@@ -253,6 +253,8 @@ export const enAccount = {
   "account.opsSecurity.designateTitle": "Designate ops account holder",
   "account.opsSecurity.designatePick": "Account to designate (passkey enrolled, no active role grants)",
   "account.opsSecurity.designateNone": "No eligible active account with a passkey and zero role grants.",
+  "account.opsSecurity.handoverPick": "Account to designate (passkey enrolled)",
+  "account.opsSecurity.handoverNone": "No other account has a passkey enrolled.",
   "account.opsSecurity.designateConsequence": "Grants full break-glass ops authority to {name}. Every action is logged.",
   "account.opsSecurity.designateCommit": "Confirm with passkey and designate",
   "account.opsSecurity.designated": "Designated {name} as an ops account holder",

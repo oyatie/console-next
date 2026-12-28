@@ -4,8 +4,8 @@ use axum::Json;
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use console_platform_access::{
-    GrantOut, RoleOut, effective, employee_logins, grants, invites, log_review::record, notice,
-    ops_holders, requests, roles,
+    GrantOut, RoleOut, effective, employee_logins, former_job, grants, invites, log_review::record,
+    notice, ops_holders, requests, roles,
 };
 use console_platform_authz::Principal;
 use serde_json::Value;
@@ -172,6 +172,14 @@ pub(crate) async fn account_effective(
     Path(id): Path<Uuid>,
 ) -> ApiResult<Json<Value>> {
     Ok(Json(effective::account(&s.service, p, id).await?))
+}
+
+pub(crate) async fn keep_roles(
+    State(s): S,
+    Extension(p): P,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<Value>> {
+    Ok(Json(former_job::keep(&s.service, p, id).await?))
 }
 
 pub(crate) async fn confirm_grant_notice(

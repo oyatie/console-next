@@ -76,6 +76,8 @@ fn every_home_kind_carries_its_lane_and_database_deadline_days() {
         ("grant_notice", "turn"),
         ("setting_planned", "turn"),
         ("account_security", "turn"),
+        ("ops_handover", "turn"),
+        ("former_job_roles", "turn"),
     ] {
         let page = merge_pages(
             vec![ActionInboxSourcePage {

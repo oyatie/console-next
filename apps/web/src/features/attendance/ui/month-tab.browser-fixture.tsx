@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
@@ -7,6 +8,7 @@ import { invalidatePaths } from "../../../lib/query";
 import { todayKst } from "../../../lib/pure/today";
 import { useKeys } from "../../../lib/react/use-keys";
 import { monthGridPages, treeQuery } from "../api";
+import { PersonPage } from "./attendance-page";
 import { MonthTab } from "./month-tab";
 import { OvertimeTab } from "./overtime-tab";
 import "../../../app.css";
@@ -32,15 +34,18 @@ const named = query.has("row") ? `&row=${query.get("row")}&from=${query.get("fro
 const root = createRootRoute();
 const app = createRoute({ getParentRoute: () => root, id: "app" });
 const attendance = createRoute({ getParentRoute: () => app, path: "/attendance", validateSearch: (s: Record<string, unknown>) => s, component: Screen });
+const elsewhere = createRoute({ getParentRoute: () => app, path: "/people", component: () => null });
 export function Screen() {
   // The window's search, which is not drawn here.
   useKeys({ "shell.search": () => { document.body.dataset.search = "asked"; } });
-  return attendance.useSearch().tab === "overtime" ? <OvertimeTab /> : <MonthTab />;
+  const { person, tab } = attendance.useSearch();
+  if (person) return <Suspense><PersonPage /></Suspense>;
+  return tab === "overtime" ? <OvertimeTab /> : <MonthTab />;
 }
 const router = createRouter({
-  routeTree: root.addChildren([app.addChildren([attendance])]),
+  routeTree: root.addChildren([app.addChildren([attendance, elsewhere])]),
   history: createMemoryHistory({ initialEntries: [today ? "/attendance?tab=month" : `/attendance?tab=month&month=2026-12${named}`] }),
 });
 // The top menu's link names no month.
-Object.assign(window, { openMenu: () => router.navigate({ to: "/attendance", search: {} }) });
+Object.assign(window, { openMenu: (search = {}) => router.navigate({ to: "/attendance", search }), leave: () => router.navigate({ to: "/people" }), go: (n: number) => router.history.go(n) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);

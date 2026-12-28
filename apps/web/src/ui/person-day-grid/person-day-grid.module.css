@@ -11,6 +11,8 @@
 .lead[data-w="name"]:has(+ .lead[data-w="code"]) > :is(a, span) { max-width: 80px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 .lead[data-w="name"]:has(+ .lead[data-w="code"]) > span { display: inline-block; }
 .lead[data-w="name"] + .lead[data-w="code"] { left: 96px; }
+/* So narrow that a month and its totals fit beside it on a laptop, in the system's wider font too (kept when the page's own comes late). */
+.lead[data-w="text"] { width: 80px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 .lead:nth-child(n + 3) { position: static; }
 .table thead .lead { z-index: 3; }
 .table thead .lead:nth-child(n + 3) { position: sticky; left: auto; z-index: 2; }

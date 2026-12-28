@@ -5,7 +5,7 @@ import { expectAxe, fits } from "./a11y";
 import { failure, id, structure } from "./mock/fixtures";
 import { mockRoute } from "./mock/route";
 import { mockEntityRecord } from "./states/entity-record";
-import { routeReady } from "./flows";
+import { routeReady, gotoAndWait } from "./flows";
 
 test.beforeAll(() => loadCatalog("ko"));
 const tabNav = (page: Page) => page.getByRole("navigation", { name: t("structure.tabs"), exact: true });
@@ -46,7 +46,7 @@ const redirects = [
 
 for (const [path, tab, search, hash] of redirects) test(`legacy ${path} reaches its view`, async ({ page }) => {
   await fixture(page);
-  await page.goto(path);
+  await gotoAndWait(page, path);
   await expect(tabLink(page, tab)).toHaveAttribute("aria-current", "page");
   const url = new URL(page.url());
   expect(url.pathname).toBe("/org");
@@ -63,7 +63,7 @@ test("redirect and tab switches replace history; other tabs' controls are droppe
   await fixture(page);
   await page.goto("/");
   await routeReady(page);
-  await page.goto("/org/entities");
+  await gotoAndWait(page, "/org/entities");
   await expect(tabLink(page, "entities")).toHaveAttribute("aria-current", "page");
   await page.goBack();
   await expect(page).toHaveURL(/\/$/);
@@ -84,11 +84,11 @@ test("redirect and tab switches replace history; other tabs' controls are droppe
 
 test("an unknown tab uses the chart; a no-grant legacy reader gets one refusal", async ({ page }) => {
   await fixture(page);
-  await page.goto("/org?tab=x");
+  await gotoAndWait(page, "/org?tab=x");
   await expect(tabLink(page, "chart")).toHaveAttribute("aria-current", "page");
   await routeReady(page);
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: id(1), is_ops: false, phase: "SETUP", as_of: "2026-10-27T00:00:00Z", entries: [] } });
-  await page.goto("/org/entities", { waitUntil: "commit" });
+  await gotoAndWait(page, "/org/entities");
   await expect(page.getByRole("region", { name: t("common.denied.title.plain"), exact: true })).toHaveCount(1);
   await expect(page).toHaveURL(/\/org\?tab=entities$/);
 });
@@ -108,7 +108,7 @@ test("record and creation deep links keep their existing screens", async ({ page
     await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveCount(1);
   }
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: id(1), is_ops: true, phase: "SETUP", as_of: "2026-10-27T00:00:00Z", entries: [] } });
-  await page.goto(`/org/entities/${id(4100)}/workplaces/new`);
+  await gotoAndWait(page, `/org/entities/${id(4100)}/workplaces/new`);
   await expect(page).toHaveURL(new RegExp(`/org\\?sel=${id(4100)}&act=wp-create$`));
   await expect(page.getByRole("dialog")).toBeVisible();
 });

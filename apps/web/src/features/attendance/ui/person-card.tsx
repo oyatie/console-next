@@ -4,7 +4,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { todayKst } from "../../../lib/pure/today";
 import { Chip } from "../../../ui/chip";
 import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
@@ -26,9 +25,8 @@ const route = getRouteApi("/app/attendance");
  * person card (A7-card): one person's month exactly as the close will take it (provisional until closed). Not a tab: it
  * opens from a name and its crumb goes back to the grid or board with the scope, month and selection as they were.
  */
-export function PersonCard({ id, month }: { id: string; month?: string }) {
-  const m = month ?? todayKst().slice(0, 7);
-  const q = useQuery(personMonthQuery(id, m));
+export function PersonCard({ id, month }: { id: string; month: string }) {
+  const q = useQuery(personMonthQuery(id, month));
   const search = route.useSearch();
   const back = { ...search, person: undefined };
   const p = q.data;
@@ -61,11 +59,11 @@ export function PersonCard({ id, month }: { id: string; month?: string }) {
           p.month_state.state === "OPEN" ? (
             p.provisional ? (
               <Chip tone={ATTENDANCE_MONTH_STATE.tone?.OPEN}>
-                {t("attendanceRecords.card.provisional", { month: monthText(m) })}
+                {t("attendanceRecords.card.provisional", { month: monthText(month) })}
               </Chip>
             ) : undefined
           ) : (
-            <MonthStateChip state={pageState([p.month_state])} month={m} />
+            <MonthStateChip state={pageState([p.month_state])} month={month} />
           )
         ) : undefined,
       }}
@@ -114,7 +112,7 @@ export function PersonCard({ id, month }: { id: string; month?: string }) {
                 tone: "strong",
                 content: t("attendance.personConsole.status", {
                   name: p.name,
-                  month: monthText(m),
+                  month: monthText(month),
                   recognised: duration(p.totals.recognised),
                 }),
               },

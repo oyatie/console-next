@@ -74,6 +74,10 @@ const list = async () => ({ data: await passkeysQuery.queryFn() });
 export const addPasskey = (before: number, label?: string) =>
   landed(() => registerPasskey({ stepUp: true, label }), list, (d) => d.length > before);
 
+/** A five-minute code that lets one further phone register; it costs an assertion here, which stands for the one that phone cannot give. */
+export const startFurtherPhone = async () =>
+  unwrap(api.POST("/api/v1/auth/passkey/enroll-handoff", { body: { step_up: await assertPasskey() } }));
+
 /** Display metadata only; credential changes still require the existing step-up flow. */
 export const renamePasskey = (id: string, label: string) =>
   unwrap(api.PATCH("/api/v1/auth/passkeys/{id}", { params: { path: { id } }, body: { label } }));
@@ -106,8 +110,6 @@ export const cancelTenantRecovery = async (orgId: string, id: string, reason: st
 
 export const recoveryStatusQuery = read("/api/v1/auth/recovery/status", recoveryStatus);
 export const opsHoldersQuery = { ...get("/api/v1/access/ops"), refetchOnMount: "always" as const };
-export const candidateUsersQuery = { ...get("/api/v1/users", { params: { query: { limit: 200 } } }), refetchOnMount: "always" as const };
-export const activeGrantsQuery = { ...get("/api/v1/access/grants"), refetchOnMount: "always" as const };
 
 export const saveMyRecoveryContact = (value: string) =>
   upsertRecoveryContact({ channel: "EMAIL", value, consentAccepted: true, stepUp: true });

@@ -2,11 +2,12 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
-import { KeyRound, Trash2 } from "lucide-react";
+import { KeyRound, Smartphone, Trash2 } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { focusSoon } from "../../../lib/react/announce";
 import { PasskeyError } from "../../../lib/react/passkey-error";
+import { passkeyExists } from "../../../lib/refusal";
 import { useCommand } from "../../../lib/react/command";
 import { QueryState } from "../../../lib/react/query-state";
 import { ActionBar } from "../../../ui/action-bar/action-bar";
@@ -17,13 +18,16 @@ import { EmptyState } from "../../../ui/empty-state";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Table } from "../../../ui/table";
-import { addPasskey, passkeyLabelPolicyQuery, removePasskey, renamePasskey } from "../api";
+import { addPasskey, passkeyLabelPolicyQuery, removePasskey, renamePasskey, startFurtherPhone } from "../api";
 import { passkeyRows, type PasskeyRow } from "../domain/passkeys";
 import s from "./account.module.css";
+import { FurtherPhone } from "./further-phone";
 
 const ADD = "acct-passkey-add";
 const RECEIPT = "acct-passkey-receipt";
 type NamedPasskey = PasskeyRow & { name: string };
+const named = (d: components["schemas"]["PasskeySummary"][]): NamedPasskey[] =>
+  passkeyRows(d).map((p, index) => ({ ...p, name: p.label ?? t("account.passkey.name", { n: index + 1 }) }));
 
 /** Shared passkey table + dialogs + add button controller for both baseline Card and Console PhoneHubSection. */
 export function usePasskeysContent({
@@ -67,6 +71,13 @@ export function usePasskeysContent({
       recorded(t("account.passkey.removed", { name: p.name }));
     },
   });
+  const [code, setCode] = useState<components["schemas"]["EnrollHandoffResponse"] | null>(null);
+  const further = useCommand({ run: startFurtherPhone, onSuccess: setCode, forget: true });
+  const phoneAdded = (id: string) => {
+    setCode(null);
+    const phone = named(passkeys.data ?? []).find(p => p.id === id);
+    recorded(phone ? t("accounts.phone.added", { name: phone.name, at: fmtDateTime(phone.created_at) }) : t("account.passkey.added"));
+  };
   const close = () => {
     setRemoving(null);
     remove.reset();
@@ -98,6 +109,11 @@ export function usePasskeysContent({
     return () => cancelAnimationFrame(raf);
   }, [naming, activeSending, activeUnknown, activeCommand.error]);
 
+  const furtherButton = (
+    <Button className={s.actionBtn} disabled={further.isPending || !passkeys.data?.length} onClick={() => { setReceipt(null); closeNaming(); further.mutate(undefined); }}>
+      <Smartphone size={16} aria-hidden /> {t("accounts.phone.add")}
+    </Button>
+  );
   const addButton = (
     <Button
       id={ADD}
@@ -116,7 +132,7 @@ export function usePasskeysContent({
     </Button>
   );
 
-  const showTopNote = (passkeys.data?.length === 1 && ops !== undefined) || Boolean(receipt);
+  const showTopNote = (passkeys.data?.length === 1 && ops !== undefined) || Boolean(receipt) || Boolean(further.error);
 
   const body = (
     <>
@@ -128,6 +144,7 @@ export function usePasskeysContent({
               <Receipt state="recorded" message={receipt} />
             </div>
           )}
+          <PasskeyError error={further.error} />
         </div>
       )}
       <QueryState
@@ -135,7 +152,7 @@ export function usePasskeysContent({
         empty={(d) => (d.length ? null : <EmptyState title={t("account.passkey.none.title")} reason={t("account.passkey.none.reason")} />)}
       >
         {(d) => {
-          const rows = passkeyRows(d).map((p, index) => ({ ...p, name: p.label ?? t("account.passkey.name", { n: index + 1 }) }));
+          const rows = named(d);
           const only = rows.length === 1;
           return (
             <Table
@@ -145,7 +162,7 @@ export function usePasskeysContent({
               mobileLayout={compact ? "compact" : undefined}
               columns={[
                 { header: t("account.passkey.col.name"), card: compact ? "fact" : undefined, cell: (p) => <span className="row">{p.name}{p.recent && <Chip tone="info">{t("account.passkey.recent")}</Chip>}</span> },
-                { header: t("account.passkey.col.created"), fit: true, wide: true, card: compact ? "omit" : undefined, cell: (p) => <span className={`num ${s.nowrap}`}>{fmtDateTime(p.created_at)}</span> },
+                { header: t("account.passkey.col.created"), fit: true, wide: true, card: compact ? "omit" : undefined, cell: (p) => <time className={`num ${s.nowrap}`} dateTime={p.created_at}>{fmtDateTime(p.created_at)}</time> },
                 { header: t("account.passkey.col.lastUsed"), fit: true, card: compact ? "title" : undefined, cell: (p) => <span className={`num ${s.nowrap}`}>{p.last_used_at ? fmtDateTime(p.last_used_at) : t("account.passkey.neverUsed")}</span> },
                 {
                   header: t("account.passkey.col.actions"),
@@ -171,6 +188,7 @@ export function usePasskeysContent({
           </Field>}
         </QueryState>
         <ActionBar notice={<PasskeyError error={editing ? rename.error : add.error} />} actions={<>
+          {passkeyExists(add.error) && furtherButton}
           <Button ref={dismissRef} disabled={activeSending} onClick={closeNaming}>{t("composer.dismiss")}</Button>
           <Button variant="primary" pending={activeSending} disabled={activeUnknown || policy.isError || max === undefined || invalidLabel || (!!editing && !label.trim())} onClick={() => {
             if (policy.isError || max === undefined || invalidLabel) return;
@@ -180,6 +198,7 @@ export function usePasskeysContent({
         </>} />
       </Dialog>
 
+      {code && <FurtherPhone code={code} onClose={() => setCode(null)} onAdded={phoneAdded} />}
       <Dialog open={removing !== null} title={removing ? t("account.passkey.removeOne", { name: removing.name }) : ""} onClose={close}>
         {removing && (
           <>
@@ -201,5 +220,5 @@ export function usePasskeysContent({
     </>
   );
 
-  return { addButton, body };
+  return { addButton, furtherButton, body };
 }

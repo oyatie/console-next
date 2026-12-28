@@ -7,7 +7,7 @@ import type { AsOf } from "../../reference/entity/api";
 import { get, type PathPrefix } from "../../lib/query";
 import { opsCorrectionLine } from "./domain/ops-cover";
 
-export { correctionRegisterQuery, type IdentifierCorrectionCase } from "../../reference/entity/api";
+export { correctionRegisterQuery, setWorkplaceCode, setWorkplaceHead, type IdentifierCorrectionCase } from "../../reference/entity/api";
 /** One field the server refused and why (the envelope's `errors`, codes from the entity domain). */
 export type FieldIssue = { field: string; code: string };
 
@@ -23,7 +23,7 @@ async function unwrap<T>(p: Promise<{ data?: T; error?: unknown; response: Respo
 /** The field errors a refused entity command carried (none for anything else). */
 /** A save refused because a newer revision was recorded since the one read (409 stale_revision). */
 export const isStale = (e: unknown) => e instanceof ApiError && e.code === "stale_revision";
-export const fieldIssues = (e: unknown): FieldIssue[] => (e instanceof ApiError && "fields" in e ? (e as ApiError & { fields: FieldIssue[] }).fields : []);
+export const fieldIssues = (e: unknown): FieldIssue[] => (e instanceof ApiError ? ("fields" in e ? (e as ApiError & { fields: FieldIssue[] }).fields : e.errors) : []);
 
 // Counts follow exits and moves; opening the list or a record reads them again.
 export const entitiesQuery = { ...get("/api/v1/legal-entities"), refetchOnMount: "always" as const };
@@ -179,12 +179,6 @@ export const updateKind = (key: string, code: string, body: { label?: string | n
 /** A workplace's kind (a label, direct in both phases). */
 export const setKind = (key: string, workplaceId: string, kind_code: string | null) =>
   unwrap(api.PUT("/api/v1/workplaces/{workplaceId}/kind", { params: { header: once(key), path: { workplaceId } }, body: { kind_code } }));
-/** A workplace's code (unique among open workplaces; a code a closed one held comes back with the warning code_reused). */
-export const setWorkplaceCode = (key: string, workplaceId: string, code: string | null) =>
-  unwrap(api.PUT("/api/v1/workplaces/{workplaceId}/code", { params: { header: once(key), path: { workplaceId } }, body: { code } }));
-/** Appoints or clears the head of an open workplace (direct in both phases, audited). */
-export const setWorkplaceHead = (key: string, workplaceId: string, head_employee_id: string | null) =>
-  unwrap(api.PUT("/api/v1/workplaces/{workplaceId}/head", { params: { header: once(key), path: { workplaceId } }, body: { head_employee_id } }));
 
 // --- lane: CRUD ---
 /** Whether a legal entity or workplace is deleted (never used) or closed, and why not the other (the server decides by use). */

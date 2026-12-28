@@ -11,6 +11,7 @@ use sqlx::PgPool;
 
 use crate::harness::synthetic_identity::synthetic_rrn;
 use crate::harness::{Importer, importer};
+use crate::own_row;
 use crate::setup_org::dry;
 use crate::unit_path::two_entities;
 
@@ -157,11 +158,15 @@ async fn the_list_on_screen_loads_again_without_a_question(pool: PgPool) {
     let on_day = json!({ "sort": "-hire_date", "as_of": today });
     assert_eq!(taken_out(&i, on_day, SCREEN, None).await.unwrap(), file);
 
+    // Whoever loads it stands in it too: an own line that changes nothing is nobody's question.
+    let own = i.person("Synthetic Person 0012").await.0;
+    own_row::link(&i, own).await;
     // The file as it is: the fixture must not put a registration number into it.
     i.add_identity = false;
     let (_, again) = dry(&i, "again.xlsx", &as_written(&file)).await;
     assert_eq!(again.review.count, 0, "{:?}", again.review.items);
     assert_eq!((again.unchanged_rows, again.candidate_rows), (4, 4));
+    assert_eq!(own_row::line(&again, own), ("unchanged", Vec::new()));
 
     // The record says who was taken out and which columns.
     let logged: Value = sqlx::query_scalar(

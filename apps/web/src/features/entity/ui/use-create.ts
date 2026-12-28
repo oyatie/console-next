@@ -4,9 +4,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
-import { entitiesRef } from "../../../reference/entity/api";
+import { checklistRef, entitiesRef } from "../../../reference/entity/api";
 import { addRegistration, createEntity, ENTITY_READS, registrationCheckAvailabilityQuery, stepKey, type CheckPreview } from "../api";
-import { createProblems, crnWarns, entityBody, entityGaps, registrationBody, takenBrn } from "../domain/create";
+import { createProblems, crnWarns, entityBody, entityGaps, registrationBody, registrationGaps, takenBrn } from "../domain/create";
 import type { Draft } from "../domain/draft";
 import { useEntityDraft } from "./use-entity-draft";
 import { entityName, legalNameTaken } from "../../../reference/entity/domain/names";
@@ -27,6 +27,7 @@ export function useCreate(seed?: Partial<Draft>, persist?: { key: string; entry:
   const d = st.draft;
   const [lastPreview, setPreview] = useState<CheckPreview | null>(null);
   const preview = lastPreview && lastPreview.values.brn === d.brn && lastPreview.values.opened_on === d.openedOn && lastPreview.values.representative === (d.representatives[0] ?? "").trim() ? lastPreview : null;
+  const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const checkAvailability = useQuery(registrationCheckAvailabilityQuery).data;
   const q = useQuery(entitiesRef);
   const entities = q.data?.items ?? [];
@@ -73,9 +74,11 @@ export function useCreate(seed?: Partial<Draft>, persist?: { key: string; entry:
     problems,
     crnWarn: crnWarns(d),
     clash,
-    gaps: entityGaps(d),
-    /** The certificate goes with the entity only once every value the server needs is typed. */
+    setup,
+    gaps: entityGaps(d, setup),
+    /** The certificate goes with the entity once anything of it is typed; what it still misses stays a to-do. */
     registers: registrationBody(d) !== null,
+    certGaps: registrationGaps(d),
     save,
   };
 }

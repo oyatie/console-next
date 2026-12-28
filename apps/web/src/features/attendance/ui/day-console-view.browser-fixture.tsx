@@ -4,7 +4,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog } from "@console/i18n";
 import { session } from "../api";
-import { cellKey } from "../domain/grid";
 import { DayConsoleView } from "./day-console-view";
 import { saveDrafts } from "./use-drafts";
 import "../../../app.css";
@@ -19,7 +18,7 @@ const asked = new URLSearchParams(location.search);
 const typed = asked.get("typed");
 if (typed) {
   session.set({ access_token: `local.${btoa(JSON.stringify({ sub: "reader", org: "tenant", roles: [] }))}.test`, token_type: "Bearer", refresh_expires_at: "2099-01-01T00:00:00Z", requires_passkey_setup: false, privacy_consent_accepted: true });
-  saveDrafts("day:2026-11-16:", { now: { [cellKey(typed, "2026-11-16")]: { value: "25", base: null } }, readProblem: null });
+  saveDrafts("day:2026-11-16:", { now: { [`${typed}|2026-11-16`]: { value: "25", base: null } }, readProblem: null });
 }
 // `slow`: how long the page takes to follow its address.
 const follow = () => new Promise<void>(done => setTimeout(done, Number(asked.get("slow") ?? 0)));

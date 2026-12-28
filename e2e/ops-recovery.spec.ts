@@ -5,7 +5,7 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 import { apiAs } from "./chaos";
 import type { Org, OpsRecoveryRead } from "../apps/web/src/features/platform/api";
 import { expectAccessible } from "./a11y";
-import { tenantNameField, tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantNameField, tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp, gotoAndWait } from "./flows";
 import { clearShifts, forgetResize, recordShifts } from "./stability";
 
 // A red here left nothing behind in CI, which runs each test once and keeps a trace only on a retry: keep a failed run's.
@@ -53,6 +53,7 @@ test("governed ops recovery: two operators, tenant veto, hold and once-only reen
   await expectAccessible(vendor, "ops recovery vendor section");
   await second.reload();
   const approval = await selectTenant(second, slug);
+  await expect(approval).toContainText(ko["opsRecovery.openedFor"].split("{name}")[0]!);
   await approval.getByRole("button", { name: "복구 요청 승인", exact: true }).click();
   await expect(approval).toContainText("대기 종료");
   await expect(first).toContainText("대기 종료");
@@ -92,7 +93,7 @@ test("governed ops recovery: two operators, tenant veto, hold and once-only reen
   expect((await request.post(`http://127.0.0.1:${PORTS.backend}/__e2e/ops-recovery/elapse`, { data: { org_id: org.id, id: read.request!.id } })).ok()).toBe(true);
   await vendor.reload();
   const ready = await selectTenant(vendor, slug);
-  const code = await vendorStepUp(async () => { await ready.getByRole("button", { name: "복구 코드 발급", exact: true }).click(); return takeCode(vendor, true); });
+  const code = await vendorStepUp(async () => { await ready.getByRole("button", { name: "복구 코드 발급", exact: true }).click(); await expect(vendor.getByRole("dialog")).toContainText(read.holder_name!, { timeout: test.info().timeout }); return takeCode(vendor, true); });
   const restored = await firstSignIn(browser, code, undefined, true);
   await expect(restored).toHaveURL(/\/$/);
   await restored.context().close();
@@ -112,7 +113,7 @@ test("regression: a tenant's late ops-recovery read keeps available panel button
   await tenantOnboardSubmit(vendor).click();
   await takeCode(vendor);
   // A fresh load with no tenant chosen (onboarding opened this one's panel), so its recovery read is not cached.
-  await vendor.goto("/platform");
+  await gotoAndWait(vendor, "/platform");
   const row = vendor.getByRole("row").filter({ has: vendor.getByRole("gridcell", { name: slug, exact: true }) });
   await expect(row).toBeVisible();
   // The vendor page is shared by the worker's tests: tall enough that the sections stay in view (a block pushed off

@@ -44,8 +44,8 @@ test("unapproved worked time is recognised immediately for a solo administrator"
   await chooseRadio(save, /출근부 \(종이\)/);
   await save.getByRole("button", { name: "1칸 저장", exact: true }).click();
   await expect(admin.getByRole("status").filter({ hasText: "1칸을 저장했습니다" })).toBeVisible();
-  // The cell names the whole recognised day and its mark, and shows the unapproved excess beyond the 8:00 schedule.
-  await expect(cellOf(admin, "윤하준", date)).toHaveAccessibleName(t("attendanceRecords.grid.cellLabel", { name: "윤하준", date, value: duration(600), marks: t("attendanceRecords.mark.UNAPPROVED_EXCESS"), blocking: 0 }));
+  // The cell names the shift, the whole recognised day and its mark, and shows the unapproved excess beyond the 8:00 schedule.
+  await expect(cellOf(admin, "윤하준", date)).toHaveAccessibleName(t("attendanceRecords.grid.cellLabel", { name: "윤하준", date, value: `${t("attendanceOverview.day.planned", { hours: "09:00–18:00" })} ${duration(600)}`, marks: t("attendanceRecords.mark.UNAPPROVED_EXCESS"), blocking: 0 }));
   await expect(cellOf(admin, "윤하준", date)).toHaveText(`+${hours(120)}`);
   await cellOf(admin, "윤하준", date).click();
   await admin.keyboard.press("p");

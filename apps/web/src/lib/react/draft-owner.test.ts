@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { globSync, readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
-import { draftKey, DEVICE_KEYS, syncDraftPrincipal } from "./draft-owner";
+import { draftKey, DEVICE_KEYS, ownerReplaced, syncDraftPrincipal } from "./draft-owner";
 
 const X = JSON.stringify(["o1", "x"]);
 const Y = JSON.stringify(["o1", "y"]);
@@ -33,6 +33,7 @@ const WRITERS: Record<string, Kept> = {
   "apps/web/src/shell/locale.ts": { device: ["console.locale"] },
   "apps/web/src/shell/phase-band.tsx": { browser: (p) => [`console.phase.dismissed.${p}`] },
   "apps/web/src/shell/theme.ts": { device: ["console.theme"] },
+  "packages/api/src/web.ts": { device: ["console.signOut.owed"] },
   "apps/web/src/ui/org-canvas/minimap.tsx": { browser: (p) => [`console.orgCanvas.minimap.${(JSON.parse(p) as string[])[1]}`] },
 };
 
@@ -80,6 +81,16 @@ test("another person finds nothing of the one before, and keeps what is the devi
   expect(Object.keys(tab).filter((key) => !DEVICE_KEYS.has(key))).toEqual([RELOADED, "console.draft.principal"]);
   expect(Object.keys(browser).filter((key) => !DEVICE_KEYS.has(key) && !key.includes(Y))).toEqual(["console.draft.principal"]);
   expect(Object.keys(browser)).toEqual(expect.arrayContaining([...device, `console.nav.${Y}`]));
+});
+
+test("a tab that was somebody else's is known as such while its document lives", () => {
+  vi.stubGlobal("sessionStorage", storage([]));
+  syncDraftPrincipal(X);
+  expect(ownerReplaced()).toBe(false);
+  syncDraftPrincipal(Y); // X's session ended, and the page was loaded anew before Y signed in
+  expect(ownerReplaced()).toBe(true);
+  syncDraftPrincipal(Y); // every renewal of the session comes by here
+  expect(ownerReplaced()).toBe(true);
 });
 
 /** regression: a sign-in forgot that the page had been loaded anew for a missing part, so it was loaded once more. */

@@ -40,7 +40,7 @@ export function StructureSheets() {
   if (a.startsWith("wp-")) return slots?.workplaceSheet({ act: a, at, setup: open.setup, onClose: close, onSelect: (id) => void select(id), onAct: (n) => void onAct(n) }) ?? null;
   switch (a) {
     case "dept-head":
-      return at.kind === "dept" && !open.readOnly ? <DeptDetails key={at.node.id} node={at.node} appoint onDone={close} /> : null;
+      return at.kind === "dept" && !open.readOnly ? <DeptDetails key={at.node.id} node={at.node} appoint setup={open.setup} onDone={close} /> : null;
     case "dept-add":
       return at.kind !== "entity" && !open.setup ? <DeptNameComposer key={`create:${at.node.id}`} mode="create" place={at} onClose={close} /> : null;
     case "dept-rename":

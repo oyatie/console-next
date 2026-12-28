@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../a11y";
-import { go, kstDate } from "../flows";
+import { go, kstDate, reloadAndWait } from "../flows";
 import { apiOf, bearerOf } from "../helpers/api";
 import { peopleWorld, pickBulk, registerAt } from "../helpers/people-fixes";
 import { hrAct } from "../record";
@@ -14,7 +14,7 @@ test("solo: identically named workplaces keep their entity IDs; typed warnings s
   const a = await registerAt(admin, "사람정밀", "경고인", "PF-0001", "1");
   expect(a.receipt).toContain("최저임금 미달");
   await expect(admin.getByRole("status").filter({ hasText: "최저임금 미달" })).toBeVisible();
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("status").filter({ hasText: "최저임금 미달" })).toContainText("급여와 계약의 근무시간");
   const b = await registerAt(admin, "사람기술", "경고인", "PF-0002", "1", "010-1234-0025");
   expect(b.receipt).toContain("이름과 입사일이 같은 직원");

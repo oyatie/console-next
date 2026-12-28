@@ -23,7 +23,7 @@ async fn blank(owner: &PgPool, w: &World) -> CreateWorkplace {
 }
 
 /// Revises the workplace's whole state as `input`, dated on its latest record.
-async fn revise(
+pub(super) async fn revise(
     owner: &PgPool,
     w: &World,
     id: Uuid,

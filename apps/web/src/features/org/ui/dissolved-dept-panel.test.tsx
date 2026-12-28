@@ -5,6 +5,7 @@ import { beforeAll, expect, test } from "vitest";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { get } from "../../../lib/query";
+import { unitEndQuery } from "../../../reference/org/api";
 import { UnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import { DissolvedDeptPanel } from "./dissolved-dept-panel";
 
@@ -32,6 +33,16 @@ const dissolvedUnit: components["schemas"]["OrgUnitHead"] = {
   updatedAt: "2026-12-02T00:00:00Z",
 };
 
+// What the server answers for a department that was dissolved.
+const ended = { allowed: false, refusal: "org_unit_not_found" };
+const answers = (client: QueryClient, can_manage: boolean) => client.fetchQuery({
+  ...unitEndQuery(dissolvedUnit.id),
+  queryFn: async () => ({
+    org_unit_id: dissolvedUnit.id, name: dissolvedUnit.name, version: 3, phase: "OPERATING" as const,
+    delete: ended, dissolve: ended, members: 0, people_ever: 1, units: 0, can_manage,
+  }),
+});
+
 test("DissolvedDeptPanel exposes undo-dissolve button when editable and hides it when read-only", async () => {
   const client = new QueryClient();
   await client.fetchQuery({
@@ -54,6 +65,16 @@ test("DissolvedDeptPanel exposes undo-dissolve button when editable and hides it
       }],
     }),
   });
+  const panel = () => renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <UnitEdit value={true}>
+        <DissolvedDeptPanel unit={dissolvedUnit} units={[parentUnit, dissolvedUnit]} setup={false} onClose={() => {}} />
+      </UnitEdit>
+    </QueryClientProvider>,
+  );
+  // Nothing is offered before the server has answered.
+  expect(panel()).not.toContain('id="act-dept-reactivate"');
+  await answers(client, true);
   const editableHtml = renderToStaticMarkup(
     <QueryClientProvider client={client}>
       <UnitEdit value={true}>
@@ -85,4 +106,8 @@ test("DissolvedDeptPanel exposes undo-dissolve button when editable and hides it
     </QueryClientProvider>,
   );
   expect(readOnlyHtml).not.toContain('id="act-dept-reactivate"');
+
+  // Its end options say that it lies outside the reader's right.
+  await answers(client, false);
+  expect(panel()).not.toContain('id="act-dept-reactivate"');
 });

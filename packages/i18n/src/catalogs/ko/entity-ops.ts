@@ -44,6 +44,8 @@ export const koEntityOps: Record<keyof typeof enEntityOps, string> = {
   "entityOps.info.none": "—",
   "entityOps.info.openedHint": "처음 기록 {date}",
   "entityOps.info.openedIsCorrection": "개설일은 사업장을 연 날이라 바뀌지 않습니다. 잘못 입력했다면 사유를 「입력 오류 정정」으로 선택하십시오.",
+  "entityOps.insurance.from": "{date}부터 {insurer}",
+  "entityOps.insurance.until": "{date}부터는 이미 기록된 값이 적용됩니다. 그 값도 변경하려면 적용일을 그날로 선택하십시오",
   "entityOps.withholding.headSelf": "본점 · 법인의 원천징수를 이 사업장에서 신고",
   "entityOps.status.since": "{since}부터",
   "entityOps.status.window": "{since}부터 {until}까지 예정",

@@ -6,7 +6,7 @@ import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expectAccessible } from "./a11y";
 import { todayKst } from "../apps/web/src/lib/pure/today";
-import { go, routeReady, vendorPage } from "./flows";
+import { go, routeReady, vendorPage, gotoAndWait } from "./flows";
 import { expectStable } from "./stability";
 import { setupCompany, startOperations, tenantBeforeSetup } from "./setup-flows";
 import { registerCommit } from "./helpers/register";
@@ -193,7 +193,7 @@ test.describe("one state contract across console routes", () => {
     const page = await context(path).newPage();
     // Keep shared references and grants real; only this record's read is missing.
     await page.route("**/api/**", route => route.request().method() === "GET" && new URL(route.request().url()).pathname === read ? route.fulfill(failure(404)) : route.continue());
-    await page.goto(path);
+    await gotoAndWait(page, path);
     await expect(page.getByRole("main").getByText("기록을 찾을 수 없습니다", { exact: true }).first()).toBeVisible();
     const list = path.startsWith("/org/entities") ? "/org/entities" : path.startsWith("/org/changes") ? "/org/changes" : path.startsWith("/people/exits") ? "/people/exits" : path.startsWith("/people/notices") ? "/people/notices" : path.startsWith("/access/roles") ? "/access/roles" : path.startsWith("/access/people") ? "/access/grants" : "/people";
     await expect(page.getByRole("main").locator(`a[href="${list}"]`).first()).toBeVisible();
@@ -204,7 +204,7 @@ test.describe("one state contract across console routes", () => {
   for (const { path, read } of routes.filter(route => route.path !== "/")) test(`${path.replaceAll(record, "$id")}: a refusal names who can grant access`, async () => {
     const page = await context(path).newPage();
     await page.route("**/api/**", route => route.request().method() === "GET" && new URL(route.request().url()).pathname === read ? route.fulfill(failure(403)) : route.continue());
-    await page.goto(path);
+    await gotoAndWait(page, path);
     const main = page.getByRole("main");
     await expect(main.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" })).toBeVisible();
     await expect(main.locator("form")).toHaveCount(0);
@@ -272,7 +272,7 @@ test.describe("one state contract across console routes", () => {
     });
     await page.route("**/api/v1/onboarding/terms", route => route.fulfill({ status: 409, json: { error: { code: "terms_not_published", message: "unpublished" } } }));
     try {
-      await page.goto("/people");
+      await gotoAndWait(page, "/people");
       await expect(page).toHaveURL(/\/setup-passkey$/);
       await expect(page.getByRole("button", { name: "로그아웃", exact: true })).toBeVisible();
     } finally { await page.close(); }
@@ -443,7 +443,10 @@ test.describe("cold-load layout stability", () => {
     });
     const receipt = page.getByRole("main").locator("header [data-phase-band]");
     try {
+      const asked = page.waitForRequest("**/api/v1/onboarding/checklist");
       await page.goto(entityPath);
+      // The page holds the record two seconds for this answer; the app's own start comes before that.
+      await asked;
       // The record is drawn (its readiness mark waits for every read, the held one too).
       const tabs = page.getByRole("main").getByRole("tablist", { name: ko["entityRecord.tabs"], exact: true });
       await expect(tabs).toBeVisible();

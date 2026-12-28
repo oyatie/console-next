@@ -168,6 +168,58 @@ test("the menu and the overtime tab keep the month last opened", async () => {
   // In the month under way it is this week.
   await overtime();
   await browserExpect.poll(() => weeks.at(-1)).toBe("2026-12-14");
+  // From the week on screen straight to a month: its own last week, not the one just left.
+  await page.evaluate(() => (window as unknown as { openMenu: (s: object) => Promise<void> }).openMenu({ tab: "overtime", month: "2026-11" }));
+  await browserExpect.poll(() => weeks.at(-1)).toBe("2026-11-23");
+});
+
+test("a name opens the person's month that the table shows, also where the address names none", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-16T09:00:00+09:00"));
+  const asked: string[] = [];
+  await open((m) => staff(m, 2));
+  page.on("request", (r) => { if (/\/attendance\/people\/[^/]+\/month/.test(r.url())) asked.push(new URL(r.url()).searchParams.get("month")!); });
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true }).click();
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { openMenu: () => Promise<void> }).openMenu());
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await grid().getByRole("link", { name: "Kim", exact: true }).click();
+  await browserExpect.poll(() => asked).toEqual(["2026-11"]);
+});
+
+test("going back shows the month and the week that stood there, also where the address names none", async () => {
+  await page.clock.setFixedTime(new Date("2026-12-02T09:00:00+09:00"));
+  await open((m) => staff(m, 2));
+  const go = (n: number) => page.evaluate((by) => (window as unknown as { go: (n: number) => void }).go(by), n);
+  const period = page.getByRole("group", { name: t("attendance.period.label"), exact: true });
+  const before = (unit: "attendance.week.prev" | "attendanceRecords.toolbar.prevMonth") => page.getByRole("button", { name: t(unit), exact: true });
+  await page.evaluate(() => (window as unknown as { openMenu: () => Promise<void> }).openMenu());
+  await before("attendanceRecords.toolbar.prevMonth").click();
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await go(-1);
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  // An address that names its month opens on it, whatever the entry before kept; over another page and back it stays so.
+  await go(1);
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { leave: () => Promise<void> }).leave());
+  await browserExpect(grid()).toHaveCount(0);
+  await go(-2);
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  await go(2);
+  await browserExpect(grid()).toHaveCount(0);
+  await go(-1);
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await go(-1);
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  // This week reaches into November; the one before lies whole in it.
+  await page.route("**/api/v1/attendance/week52?*", (route) =>
+    route.fulfill({ json: { week_start: new URL(route.request().url()).searchParams.get("week_start"), items: [] } }));
+  await page.getByRole("link", { name: t("attendance.tab.overtime"), exact: true }).click();
+  await browserExpect(before("attendance.week.prev")).toBeVisible();
+  const shown = await period.innerText();
+  await before("attendance.week.prev").click();
+  await browserExpect.poll(() => period.innerText()).not.toBe(shown);
+  await go(-1);
+  await browserExpect.poll(() => period.innerText()).toBe(shown);
 });
 
 test("the list under the table reaches the last exception by scrolling, the date first, and the head's count filters the table", async () => {

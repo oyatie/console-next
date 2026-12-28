@@ -228,6 +228,20 @@ fn db(error: sqlx::Error) -> KernelError {
     KernelError::internal(format!("Cedar facts unavailable: {error}"))
 }
 
+/// [`DecisionFacts::authorize_employee_self_read`] for somebody who has left: no active account, so no facts, but the
+/// same policy. `linked` says that the record is the one their login belongs to.
+///
+/// # Errors
+/// A Cedar compilation or evaluation failure.
+pub fn former_employee_self_read(
+    org: OrgId,
+    actor: Uuid,
+    linked: bool,
+) -> Result<bool, KernelError> {
+    super::actions::employee_self_read::decide(&actor.to_string(), &org.to_string(), linked)
+        .map_err(KernelError::internal)
+}
+
 /// Load the account, effective role/grant relationships and canonical org paths
 /// once. Reuses the existing grant and hierarchy loaders, with no scope SQL.
 ///

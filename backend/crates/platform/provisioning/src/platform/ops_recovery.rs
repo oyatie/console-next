@@ -119,20 +119,12 @@ impl PlatformProvisioner {
             if status.as_deref() != Some("ACTIVE") {
                 return Err(ProvisioningError::Conflict("tenant is not active".into()));
             }
-            let target: Option<Uuid> = sqlx::query_scalar(
-                "SELECT id FROM users WHERE org_id=$1 AND is_tenant_ops AND is_active ORDER BY created_at, id LIMIT 1 FOR NO KEY UPDATE",
-            )
-            .bind(org.as_uuid())
-            .fetch_optional(tx.as_mut())
-            .await?;
-            let target = target.ok_or_else(|| ProvisioningError::NotFound("ops account".into()))?;
-            let enrolled: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM auth_webauthn_credentials WHERE user_id=$1) OR EXISTS(SELECT 1 FROM ops_recovery_requests WHERE target_user_id=$1 AND issued_at IS NOT NULL)",
-            )
-            .bind(target)
-            .fetch_one(tx.as_mut())
-            .await?;
-            if !enrolled {
+            let holder = recovery_holder_tx(tx, org)
+                .await?
+                .ok_or_else(|| ProvisioningError::NotFound("ops account".into()))?;
+            let target = holder.id;
+            console_platform_auth::lock_account_tx(tx, org, target).await?;
+            if !holder.registered {
                 return Err(ProvisioningError::OpsRecovery("ops_recovery_not_enrolled"));
             }
             let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM ops_recovery_requests WHERE org_id=$1 AND cancelled_at IS NULL AND issued_at IS NULL)").bind(org.as_uuid()).fetch_one(tx.as_mut()).await?;
@@ -191,6 +183,7 @@ impl PlatformProvisioner {
                     },
                 ));
             }
+            let over = recovery_over_tx(tx, org, &row, now).await?;
             match &command {
                 OpsRecoveryCommand::Approve => {
                     if state != OpsRecoveryState::WaitingApproval {
@@ -215,17 +208,28 @@ impl PlatformProvisioner {
                         .bind(org.as_uuid()).bind(id).bind(actor.user.as_uuid()).bind(now).bind(now+Duration::hours(setting(SettingKey::OpsRecoveryHoldHours)?)).bind(actor.assertion).execute(tx.as_mut()).await?;
                 }
                 OpsRecoveryCommand::Cancel { reason } => {
-                    if matches!(
-                        state,
-                        OpsRecoveryState::Issued | OpsRecoveryState::Cancelled
-                    ) {
+                    if state == OpsRecoveryState::Cancelled {
                         return Err(ProvisioningError::OpsRecovery("ops_recovery_cancelled"));
+                    }
+                    if state == OpsRecoveryState::Issued {
+                        require_issue(state, over)?;
+                        // Its code may be out, or already have opened a session that has no passkey yet.
+                        let mut ended = console_platform_auth::end_own_sessions_tx(
+                            tx,
+                            org,
+                            row.target_user_id,
+                            None,
+                            now,
+                        )
+                        .await?;
+                        ended.actor = Some(actor.user);
+                        insert_audit_event(tx, &ended).await?;
                     }
                     sqlx::query("UPDATE ops_recovery_requests SET cancelled_by=$3,cancelled_at=$4,cancel_reason=$5 WHERE org_id=$1 AND id=$2").bind(org.as_uuid()).bind(id).bind(actor.user.as_uuid()).bind(now).bind(reason).execute(tx.as_mut()).await.map_err(write_error)?;
                     notified = notice(tx, org, "cancel").await?;
                 }
                 OpsRecoveryCommand::Issue => {
-                    require_issue(state).map_err(|error| match error {
+                    require_issue(state, over).map_err(|error| match error {
                         ProvisioningError::OpsRecovery("ops_recovery_hold_active") => {
                             ProvisioningError::OpsRecoveryHoldActive(row.hold_until)
                         }
@@ -264,7 +268,7 @@ impl PlatformProvisioner {
                     for event in events {
                         insert_audit_event(tx, &event).await?;
                     }
-                    sqlx::query("UPDATE ops_recovery_requests SET issued_by=$3,issued_at=$4,code_credential_id=$5 WHERE org_id=$1 AND id=$2").bind(org.as_uuid()).bind(id).bind(actor.user.as_uuid()).bind(now).bind(issue.credential_id).execute(tx.as_mut()).await?;
+                    sqlx::query("UPDATE ops_recovery_requests SET issued_by=COALESCE(issued_by,$3),issued_at=COALESCE(issued_at,$4),code_credential_id=$5 WHERE org_id=$1 AND id=$2").bind(org.as_uuid()).bind(id).bind(actor.user.as_uuid()).bind(now).bind(issue.credential_id).execute(tx.as_mut()).await?;
                     notified = notice(tx, org, "issue").await?;
                     outcome.otp = Some(issue.token.as_str().to_owned());
                     outcome.expires_at = Some(issue.expires_at);

@@ -35,7 +35,7 @@ pub enum ProvisioningError {
         branch: String,
     },
 
-    /// Generic OTP-redeem failure. Unknown, expired and revoked all collapse to
+    /// Generic OTP-redeem failure. Unknown and revoked both collapse to
     /// this single variant so the REST layer can surface one "invalid or expired"
     /// message without revealing which it was.
     #[error("invalid bootstrap credential")]
@@ -48,6 +48,10 @@ pub enum ProvisioningError {
     /// The code is good, but it opens nothing before the person's first working day.
     #[error("the code opens nothing before the first working day")]
     CodeNotStarted(time::OffsetDateTime),
+
+    /// The right code of an active account, too late. Only whoever holds the code learns it.
+    #[error("expired bootstrap credential")]
+    ExpiredBootstrapCredential,
 
     /// The code is good, but it opens only with the person's birth date and none came.
     #[error("the code also needs the birth date")]
@@ -66,6 +70,12 @@ pub enum ProvisioningError {
 
     #[error("not found: {0}")]
     NotFound(String),
+
+    #[error("tenant_erased")]
+    TenantErased {
+        erased_at: time::OffsetDateTime,
+        audit_rows_until: Option<time::OffsetDateTime>,
+    },
 
     #[error("conflict: {0}")]
     Conflict(String),

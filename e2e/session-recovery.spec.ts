@@ -133,7 +133,7 @@ test("exit-report draft survives close/reload, discards explicitly, and never cr
 
   // Expiry discovered on reload cannot name the account until the user signs in again.
   await admin.route(REFRESH, (r) => r.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: { code: "session_idle_expired", message: "expired" } }) }));
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin).toHaveURL(/\/login/);
   expect(await drafts(admin)).toHaveLength(1);
   await admin.unroute(REFRESH);
@@ -295,7 +295,7 @@ for (const different of [false, true]) {
       await user.reload();
       await expect(user.getByLabel("로그인 코드", { exact: true })).toBeFocused();
       // The code screen has more than one disclosure; none offers the first-time hint.
-      await expect(user.locator("summary").filter({ hasText: "처음이면" })).toHaveCount(0);
+      await expect(user.locator("summary").filter({ hasText: "처음이면 로그인 코드" })).toHaveCount(0);
       await recoveryScreenProof(user, "code-login");
     }
     await authenticatorOf(user).clear();

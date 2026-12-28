@@ -3,6 +3,7 @@ import { lazy, type ReactNode } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { chunk } from "../../../lib/chunk-guard";
 import type { ScopeKind } from "../api";
+import { useShownMonth } from "./use-shown-period";
 import styles from "./records.module.css";
 
 // A tab is a script of its own: the route asks for the one in the address while this page is still on its way.
@@ -60,8 +61,9 @@ export function LeavePage() {
 }
 
 export function PersonPage() {
-  const search = route.useSearch();
-  return <AttendanceLayout>{() => <PersonCard id={search.person!} month={search.month} />}</AttendanceLayout>;
+  const { person } = route.useSearch();
+  const month = useShownMonth();
+  return <AttendanceLayout>{() => <PersonCard id={person!} month={month} />}</AttendanceLayout>;
 }
 
 function AttendanceLayout({ children }: { children: () => ReactNode }) {

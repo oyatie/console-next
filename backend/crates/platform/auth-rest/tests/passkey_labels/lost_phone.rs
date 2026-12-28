@@ -4,13 +4,13 @@ use super::*;
 use console_platform_provisioning::{BootstrapCredentialStore, OtpHmacKey};
 use time::OffsetDateTime;
 
-const HANDOFF: &str = "/api/v1/auth/passkey/enroll-handoff";
-const REDEEM: &str = "/api/v1/auth/otp/redeem";
+pub(super) const HANDOFF: &str = "/api/v1/auth/passkey/enroll-handoff";
+pub(super) const REDEEM: &str = "/api/v1/auth/otp/redeem";
 const PASSKEYS: &str = "/api/v1/auth/passkeys";
 const EVERYWHERE: &str = "/api/v1/auth/logout-everywhere";
 const DEVICE: &str = "/api/v1/auth/device-login";
 
-async fn post(
+pub(super) async fn post(
     f: &Fixture,
     uri: &str,
     token: Option<&str>,
@@ -23,7 +23,7 @@ async fn post(
 }
 
 /// The code the signed-in phone shows for another one.
-async fn code(f: &mut Fixture) -> String {
+pub(super) async fn code(f: &mut Fixture) -> String {
     let proof = f.soft.step_up(&f.owner).await;
     let made = post(
         f,
@@ -36,7 +36,7 @@ async fn code(f: &mut Fixture) -> String {
     made["otp"].as_str().unwrap().to_owned()
 }
 
-async fn signed_in(f: &Fixture, token: &str) -> bool {
+pub(super) async fn signed_in(f: &Fixture, token: &str) -> bool {
     request(&f.app, "GET", PASSKEYS, Some(token), Value::Null)
         .await
         .0

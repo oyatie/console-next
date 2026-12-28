@@ -6,20 +6,25 @@ import { routeReady } from "../flows";
 const STREAM = "/api/v1/events";
 const isStream = (url: string) => new URL(url).pathname === STREAM;
 
-/** The shell's notice that what is shown may be out of date: its realtime stream was live and has been down too long. */
-async function staleNotice(page: Page) {
+/** The shell's one notice about its line: this computer has none, or it has one and only the realtime stream has been down too long. */
+async function lineNotice(page: Page, says?: "common.read.offline" | "live.status.stale") {
   await loadCatalog("ko");
-  return page.getByRole("region", { name: t("live.noticesLabel"), exact: true }).getByRole("status").filter({ hasText: t("live.status.stale") });
+  return page.getByRole("region", { name: t("live.noticesLabel"), exact: true }).getByRole("status").filter(says ? { hasText: t(says) } : {});
 }
 
-/** The cut of a stream that was live shows on screen. */
+/** A computer without a line says that it is offline. */
+export async function expectOffline(page: Page, timeout: number) {
+  await expect(await lineNotice(page, "common.read.offline")).toBeVisible({ timeout });
+}
+
+/** The cut of a stream that was live shows on screen, on a computer that has its line: what is shown may be out of date. */
 export async function expectStreamDown(page: Page, timeout: number) {
-  await expect(await staleNotice(page)).toBeVisible({ timeout });
+  await expect(await lineNotice(page, "live.status.stale")).toBeVisible({ timeout });
 }
 
-/** The stream is back: the notice leaves. */
+/** The line and the stream are back: the notice leaves. */
 export async function expectStreamBack(page: Page, timeout: number) {
-  await expect(await staleNotice(page)).toHaveCount(0, { timeout });
+  await expect(await lineNotice(page)).toHaveCount(0, { timeout });
 }
 
 /**

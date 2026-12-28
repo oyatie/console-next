@@ -40,6 +40,42 @@ test("a user command still exempts its own result", async () => {
   expect(await page.evaluate(() => window.__shifts)).toEqual([]);
 });
 
+test.each([["sends a command", "POST", false], ["only starts a read", "GET", true]] as const)("a slow drag that %s as it is let go: what moves with the answer is charged: %s", async (_, method, charged) => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(method => {
+    addEventListener("pointerup", async () => {
+      await fetch("/api/v1/order", { method });
+      await new Promise(resolve => setTimeout(resolve, 600));
+      document.getElementById("content")!.style.marginTop = "200px";
+    }, { once: true });
+  }, method);
+  await page.mouse.move(100, 200);
+  await page.mouse.down();
+  await page.mouse.move(100, 300, { steps: 4 });
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400)));
+  expect((await page.evaluate(() => window.__shifts!)).length > 0).toBe(charged);
+});
+
+test("what a read that answered during a press moves just after the mouse comes up is charged", async () => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(() => {
+    addEventListener("pointerdown", async () => {
+      await fetch("/api/v1/status");
+      document.title = "answered";
+    }, { once: true });
+    addEventListener("pointerup", () => setTimeout(() => { document.getElementById("content")!.style.marginTop = "200px"; }, 250), { once: true });
+  });
+  await page.mouse.move(100, 200);
+  await page.mouse.down();
+  await page.waitForFunction(() => document.title === "answered");
+  await page.mouse.up();
+  await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+  await expect.poll(() => page.evaluate(() => window.__shifts!.length)).toBeGreaterThan(0);
+});
+
 test.each(["GET", "POST"])("a command waits for its slow %s refresh before the rendering window", async method => {
   await page.goto("https://stability.test/");
   await page.route("**/api/v1/refresh", async route => {

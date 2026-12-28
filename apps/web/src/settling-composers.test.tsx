@@ -37,7 +37,7 @@ vi.mock("./ui/field/field", () => ({ Field: ({ warning }: { warning?: ReactNode 
 vi.mock("./ui/address-field/address-field", () => ({ AddressField: () => null }));
 vi.mock("./features/entity/ui/workplace-registration-choice", () => ({ RegistrationChoice: () => null }));
 vi.mock("./features/entity/ui/workplace-statutory-choices", () => ({ StatutoryChoices: () => null }));
-vi.mock("./features/entity/ui/use-workplace-create", () => ({ useWorkplaceCreate: () => ({ w: { name: "New", isAbstract: true }, mode: "NOT_REQUIRED", save: { isPending: state.pending }, missing: {}, problems: {} }) }));
+vi.mock("./features/entity/ui/use-workplace-create", () => ({ useWorkplaceCreate: () => ({ w: { name: "New", isAbstract: true }, asks: { address: true, openedOn: true }, mode: "NOT_REQUIRED", save: { isPending: state.pending }, missing: {}, problems: {} }) }));
 beforeAll(async () => {
   await loadCatalog("ko");
   const stream = await renderToReadableStream(<BulkMovePage />);

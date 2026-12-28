@@ -25,6 +25,7 @@ use console_kernel_core::BranchScope;
 use console_platform_db::DbError;
 use console_platform_db::insert_audit_event;
 use console_platform_provisioning::ProvisioningError;
+use console_platform_provisioning::adds_further_phone_tx;
 use console_platform_request_context::TrustedClientIp;
 use std::collections::BTreeSet;
 use time::OffsetDateTime;
@@ -144,6 +145,10 @@ pub(crate) async fn redeem_otp(
     if bound.rows_affected() != 1 {
         return Err(RestError::unauthorized("invalid or expired one-time code"));
     }
+    let requires_passkey_setup = redemption.requires_passkey_setup
+        || adds_further_phone_tx(&mut tx, redemption.org_id, tokens.family_id)
+            .await
+            .map_err(DbError::Sqlx)?;
     let company_name: String = sqlx::query_scalar("SELECT name FROM organizations WHERE id = $1")
         .bind(*redemption.org_id.as_uuid())
         .fetch_one(tx.as_mut())
@@ -155,7 +160,7 @@ pub(crate) async fn redeem_otp(
         "auth.otp.signin",
         serde_json::json!({
             "refresh_family_id": tokens.family_id,
-            "requires_passkey_setup": redemption.requires_passkey_setup,
+            "requires_passkey_setup": requires_passkey_setup,
         }),
     )?;
     insert_audit_event(&mut tx, &audit).await?;
@@ -172,7 +177,7 @@ pub(crate) async fn redeem_otp(
             refresh_token: None,
             token_type: "Bearer",
             refresh_expires_at: tokens.refresh_expires_at,
-            requires_passkey_setup: redemption.requires_passkey_setup,
+            requires_passkey_setup,
             otp_expires_at: redemption.expires_at,
             otp_reusable: redemption.reusable,
             privacy_consent_accepted: tokens.privacy_consent_accepted,
@@ -186,7 +191,7 @@ pub(crate) async fn redeem_otp(
             refresh_token: Some(tokens.refresh_token),
             token_type: "Bearer",
             refresh_expires_at: tokens.refresh_expires_at,
-            requires_passkey_setup: redemption.requires_passkey_setup,
+            requires_passkey_setup,
             otp_expires_at: redemption.expires_at,
             otp_reusable: redemption.reusable,
             privacy_consent_accepted: tokens.privacy_consent_accepted,

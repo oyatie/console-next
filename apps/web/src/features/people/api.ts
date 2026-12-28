@@ -159,6 +159,11 @@ export const cancelScheduledEvent = ({ x, reason }: { x: LifecycleEvent; reason:
 export const linkAccount = async (userId: string, employeeId: string | null, requestId?: string) =>
   unwrap(api.PATCH("/api/v1/users/{id}", { params: { path: { id: userId } }, body: { employee_id: employeeId, step_up: await assertPasskey(), account_link_request_id: requestId } }));
 
+/** Link requests that wait for a second person, and taking one back: the link stays as it is, so no passkey is asked. */
+export const waitingLinksQuery = get("/api/v1/users/account-link-requests");
+export const cancelLinkRequest = (id: string) =>
+  unwrap(api.POST("/api/v1/users/account-link-requests/{id}/cancel", { params: { path: { id } } }));
+
 export async function reviewSelfAttestedBinding(id: string, decision: components["schemas"]["SelfBindingReviewRequest"]["decision"]) {
   return unwrap(api.POST("/api/v1/users/employee-link-attestations/{id}/review", {
     params: { path: { id } }, body: { decision, step_up: await assertPasskey() },

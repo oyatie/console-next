@@ -21,6 +21,7 @@ mod enroll_handoff;
 mod error;
 mod group_admin;
 mod limits;
+mod lost_phone;
 mod otp;
 mod passkey;
 mod rate_limit;
@@ -48,6 +49,7 @@ use crate::enroll_handoff::enroll_handoff;
 use crate::group_admin::routes::exit_group_admin_tenant_context;
 use crate::group_admin::routes::list_group_admin_groups;
 use crate::group_admin::routes::start_group_admin_tenant_context;
+use crate::lost_phone::lost_phone;
 use crate::otp::redeem_otp;
 use crate::passkey::login::finish_login;
 use crate::passkey::login::start_login;
@@ -78,6 +80,7 @@ pub const PASSKEY_LOGIN_FINISH_PATH: &str = "/api/v1/auth/passkey/login/finish";
 pub const PASSKEY_STEP_UP_START_PATH: &str = "/api/v1/auth/passkey/step-up/start";
 pub const OTP_REDEEM_PATH: &str = "/api/v1/auth/otp/redeem";
 pub const ADMIN_OTP_ISSUE_PATH: &str = "/api/v1/auth/admin/otp/issue";
+pub const LOST_PHONE_PATH: &str = "/api/v1/auth/lost-phone";
 pub const ADMIN_CREDENTIAL_RESET_PATH: &str = "/api/v1/auth/admin/credential-reset";
 pub const AUTH_PASSKEY_LABEL_POLICY_PATH: &str = "/api/v1/auth/passkeys/policy";
 pub const AUTH_PASSKEYS_PATH: &str = "/api/v1/auth/passkeys";
@@ -113,6 +116,7 @@ pub const AUTH_ROUTE_PATHS: &[&str] = &[
     OTP_REDEEM_PATH,
     ADMIN_OTP_ISSUE_PATH,
     ADMIN_CREDENTIAL_RESET_PATH,
+    LOST_PHONE_PATH,
     AUTH_PASSKEYS_PATH,
     AUTH_PASSKEY_LABEL_POLICY_PATH,
     AUTH_PASSKEY_PATH_TEMPLATE,
@@ -165,6 +169,7 @@ pub fn router(state: AuthRestState) -> Router {
         .route(OTP_REDEEM_PATH, post(redeem_otp))
         .route(ADMIN_OTP_ISSUE_PATH, post(issue_admin_otp))
         .route(ADMIN_CREDENTIAL_RESET_PATH, post(admin_credential_reset))
+        .route(LOST_PHONE_PATH, post(lost_phone))
         .route(AUTH_PASSKEYS_PATH, get(list_self_passkeys))
         .route(
             AUTH_PASSKEY_LABEL_POLICY_PATH,

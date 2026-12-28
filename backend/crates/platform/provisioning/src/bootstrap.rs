@@ -1,12 +1,14 @@
 mod birth_date;
 mod cold_start;
 mod consume;
+mod further_phone;
 mod issue;
 mod issue_tx;
 mod redeem;
 mod reset;
 mod token;
 
+pub use further_phone::adds_further_phone_tx;
 pub use issue::FirstCodeLife;
 pub(crate) use issue::{ONE_DAY, work_ends_at_tx};
 pub(crate) use issue_tx::*;

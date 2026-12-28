@@ -2,7 +2,7 @@
 // The wheel, a finger and the Home key over a box in the page turn the page where the box itself has nowhere to go,
 // and a pop-up taller than the window turns inside its own edge.
 import { afterAll, beforeAll, expect, test } from "vitest";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { browserEngine, chromium, openBrowserTestPage, startHarness } from "../lib/browser-test";
 
 let harness: Awaited<ReturnType<typeof startHarness>>;
@@ -35,7 +35,8 @@ afterAll(async () => { await harness?.close(); });
 async function show(name: string, width: number, height: number) {
   const { page } = harness;
   await page.setViewportSize({ width, height });
-  await openBrowserTestPage(page, `${harness.url}?${name}`, page.locator("[data-ready]"));
+  // The dialog stands beside the page, whose own part is then empty and never counts as visible.
+  await openBrowserTestPage(page, `${harness.url}?${name}`, page.locator(name === "dialog" ? ".dialog" : "[data-ready]"));
   return page;
 }
 
@@ -49,6 +50,17 @@ async function pointIn(box: Locator) {
     const r = el.getBoundingClientRect();
     return { x: (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2, y: (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2 };
   });
+}
+
+/** Draws a finger up from `at`: DevTools' own scroll gesture moves nothing in a Chromium on Linux. */
+async function finger(page: Page, at: { x: number; y: number }, up: number) {
+  const devtools = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+    devtools.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: at.x, y }] });
+  await touch("touchStart", at.y);
+  for (let step = 1; step <= 8; step++) await touch("touchMove", at.y - (up * step) / 8);
+  await touch("touchEnd");
+  await devtools.detach();
 }
 
 // In a narrow window these stand in the page's one column; in a wide one the page turns behind a part that fits beside it.
@@ -82,9 +94,7 @@ test.skipIf(browserEngine() !== chromium).each(boxes)("a finger over a box that 
   const at = await pointIn(page.locator(box).first());
   const top = () => page.evaluate(() => scrollY);
   const before = await top();
-  const devtools = await page.context().newCDPSession(page);
-  await devtools.send("Input.synthesizeScrollGesture", { ...at, yDistance: -120, gestureSourceType: "touch" });
-  await devtools.detach();
+  await finger(page, at, 120);
   await expect.poll(top).toBeGreaterThan(before);
 });
 
@@ -97,9 +107,7 @@ test("the wheel, and a finger, over a box in a dialog that cannot turn turns the
   await expect.poll(top).toBeGreaterThan(0);
   if (browserEngine() !== chromium) return;
   await page.locator(".dialog").evaluate(el => { el.scrollTop = 0; });
-  const devtools = await page.context().newCDPSession(page);
-  await devtools.send("Input.synthesizeScrollGesture", { ...at, yDistance: -60, gestureSourceType: "touch" });
-  await devtools.detach();
+  await finger(page, at, 60);
   await expect.poll(top).toBeGreaterThan(0);
 });
 

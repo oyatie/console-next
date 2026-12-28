@@ -8,25 +8,29 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { BATCH_READS, undoCommitted, type Committed } from "../api/setup-batch";
+import { SiteNotes } from "./site-notes";
+
+type Left = Awaited<ReturnType<typeof undoCommitted>>;
+const undoneText = ({ changed, refused }: Left) => (changed.length + refused.length ? t("orgBulk.undoneInPart", { count: changed.length + refused.length }) : t("orgBulk.undone"));
 
 /**
  * The receipt of a setup batch (D18): what was made, kept until the user leaves, with one undo for the whole
  * commit and the links to the chart and to change history (the durable undo). `again` starts another list.
  */
 export function CommittedReceipt({ committed, message, again, againLabel }: { committed: Committed; message: string; again: () => void; againLabel?: string }) {
-  const [undone, setUndone] = useState(false);
+  const [undone, setUndone] = useState<Left | null>(null);
   const undo = useCommand({
     run: (_: undefined, key: string) => undoCommitted(key, committed),
     invalidates: BATCH_READS,
-    announce: () => t("orgBulk.undone"),
-    onSuccess: () => setUndone(true),
+    announce: undoneText,
+    onSuccess: setUndone,
   });
   if (undo.isPending) return <Receipt state="sending" message={t("orgBulk.undoing")} />;
   return (
     <>
       <Receipt
         state="recorded"
-        message={undone ? t("orgBulk.undone") : message}
+        message={undone ? undoneText(undone) : message}
         meta={t("orgBulk.doneMeta")}
         actions={
           <>
@@ -41,6 +45,8 @@ export function CommittedReceipt({ committed, message, again, againLabel }: { co
           </>
         }
       />
+      {undone && <SiteNotes writes={undone.changed} say="orgBulk.undoLeft.changed" />}
+      {undone && <SiteNotes writes={undone.refused} say="orgBulk.undoLeft.refused" />}
       {undo.error != null && <CommandError error={undo.error} />}
     </>
   );

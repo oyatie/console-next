@@ -181,6 +181,8 @@ export const enImportReview = {
   "importReview.hint.identity_mismatch.employee_number": "The employee found by this employee number has a different {field}. If it is the same person, correct their HR card; if not, check the number or exclude this row.",
   "importReview.hint.identity_mismatch.rrn": "The employee found by this registration number has a different {field}. If it is the same person, correct their HR card; if not, check the number or exclude this row.",
   "importReview.hint.identity_mismatch.pick": "The employee you picked has a different {field}. If it is the same person, correct their HR card; if not, exclude this row.",
+  "importReview.refusal.same_person_on_file": "Someone with the same name and date of birth is already on file",
+  "importReview.hint.same_person_on_file": "This is the record of whoever imports the file. Leave the row out; someone else handles it.",
   "importReview.hint.identity_conflict": "The employee number and resident registration number refer to different employees.",
   "importReview.hint.employee_number_taken": "Another employee holds or held this number. Change the number in the file.",
   "importReview.hint.duplicate_in_file": "Another row of this file has the same employee number or registration number. Leave one of them out.",

@@ -14,11 +14,13 @@ use webauthn_rs::prelude::{
 use crate::AuthError;
 
 mod identified;
+mod locks;
 mod login;
 mod step_up_binding;
 mod step_up_kind;
 mod step_up_record;
 
+use locks::{lock_assertion_account_tx, lock_assertion_login_tx};
 pub use step_up_binding::{MobilePasskeyStepUpBinding, MobileStepUpBindingError};
 use step_up_binding::{insert_mobile_step_up_binding_tx, load_mobile_step_up_binding_tx};
 pub use step_up_kind::MobileStepUpActionKind;
@@ -533,29 +535,6 @@ impl PasskeyService {
             org_id: OrgId::from_uuid(org_uuid),
         })
     }
-}
-
-// Resolve without child locks, then freeze the exact Account. The verifier
-// rereads this key identity after the wait; a replacement cannot change subject.
-async fn lock_assertion_account_tx(
-    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
-    credential: &PublicKeyCredential,
-) -> Result<(Uuid, Uuid, Uuid), AuthError> {
-    let id = serialize_to_string(&credential.raw_id, "authentication credential id")?;
-    let org = resolve_credential_org(tx, &id)
-        .await?
-        .ok_or_else(invalid_ceremony)?;
-    sqlx::query("SELECT set_config('app.current_org', $1, true)")
-        .bind(org.to_string())
-        .execute(tx.as_mut())
-        .await?;
-    let (key, user): (Uuid, Uuid) = sqlx::query_as(
-        "SELECT id, user_id FROM auth_webauthn_credentials WHERE credential_id = $1 AND org_id = $2")
-        .bind(id).bind(org).fetch_optional(tx.as_mut()).await?.ok_or_else(invalid_ceremony)?;
-    if crate::lock_account_tx(tx, OrgId::from_uuid(org), user).await? != Some(true) {
-        return Err(invalid_ceremony());
-    }
-    Ok((org, key, user))
 }
 
 struct CeremonyRow {

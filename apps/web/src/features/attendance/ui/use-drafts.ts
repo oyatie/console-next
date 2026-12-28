@@ -55,12 +55,10 @@ export function useDrafts(scope: string, people: People) {
   }, [put, principal, people]);
   const undo = useCallback(() => setState((s) => (s.past.length ? { ...s, now: s.past.at(-1)!, past: s.past.slice(0, -1), future: [s.now, ...s.future] } : s)), []);
   const redo = useCallback(() => setState((s) => (s.future.length ? { ...s, now: s.future[0]!, past: [...s.past, s.now], future: s.future.slice(1) } : s)), []);
-  /** Drop the cells a save wrote (they are no longer drafts). */
-  const saved = useCallback((keys: readonly string[]) => setState((s) => {
-    const now = { ...s.now };
-    for (const k of keys) delete now[k];
-    return { ...s, now, past: [], future: [] };
-  }), []);
+  /** Drop the drafts a save settled. What was typed while it was on its way stays a draft. */
+  const saved = useCallback((sent: Drafts) => setState((s) => ({
+    ...s, now: Object.fromEntries(Object.entries(s.now).filter(([k, d]) => sent[k]?.value !== d.value)), past: [], future: [],
+  })), []);
   return { scope, problem: state.readProblem ?? (storage.scope === scope ? storage.problem : null), drafts: state.now, set, put, keep, undo, redo, saved };
 }
 

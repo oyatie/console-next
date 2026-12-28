@@ -5,7 +5,7 @@ import { NodeActions } from "../../../ui/org-canvas/node-actions";
 import { NodeBadge, NodeMore, NodeTag, OrgNode, type NodeState } from "../../../ui/org-canvas/org-node";
 import type { Box } from "../domain/layout";
 import { drawnAt, type Structure } from "../domain/model";
-import type { DropReason } from "../domain/rules";
+import { movable, type DropReason } from "../domain/rules";
 import type { ChartState } from "./use-chart-state";
 import type { DragView } from "./use-drag-move";
 import { NodeContent } from "./node-content";
@@ -92,12 +92,12 @@ export function ChartBoxes({ s, c, g, canEdit, menu, onMenu, drag, moved, onActi
               onActivate(n.id, e.shiftKey || e.ctrlKey || e.metaKey ? "toggle" : "only");
             }}
             onDoubleClick={(e) => {
-              if ((e.target as HTMLElement).closest("button, a, [role=menu]") || !canEdit || n.kind !== "dept") return;
+              if ((e.target as HTMLElement).closest("button, a, [role=menu]") || !canEdit || !movable(n)) return;
               g.rename(n);
             }}
           >
             <NodeContent box={b} counts={s.counts} badge={inside != null && <NodeBadge>{inside}</NodeBadge>} quiet={s.phase === "SETUP"} />
-            {canEdit && n.kind !== "tenant" && (c.sel.has(n.id) || menu === n.id) && (
+            {canEdit && !n.locked && n.kind !== "tenant" && (c.sel.has(n.id) || menu === n.id) && (
               <NodeActions>
                 <ActionMenu label={t("structure.menu.label", { name: n.name })} trigger={<MoreHorizontal size={16} aria-hidden />} actions={menuActions(n, g)} open={menu === n.id} onOpenChange={(o) => onMenu(o ? n.id : undefined)} />
               </NodeActions>

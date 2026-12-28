@@ -4,7 +4,7 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 import { bootKo } from "../packages/i18n/src/catalogs/boot";
 import { fmtDateTime } from "@console/i18n/format";
 import { expectAccessible } from "./a11y";
-import { chooseRadio, firstSignIn, go, kstDate, routeReady, stepUp, takeCode } from "./flows";
+import { chooseRadio, firstSignIn, go, kstDate, routeReady, stepUp, takeCode, gotoAndWait } from "./flows";
 import { firstWorkplace, registerAt } from "./helpers/entity";
 import { apiOf, bearerOf } from "./helpers/api";
 import { todayKst } from "../apps/web/src/lib/pure/today";
@@ -148,9 +148,9 @@ for (const { key, scope } of [
       ["day", `/attendance/days?date=${todayKst()}`],
       ["schedule", "/attendance/schedule/tree"],
     ]) {
-      // A department's holder reads the monthly register on every tab: the day board and the schedule are planned for a
-      // whole workplace.
-      const drawn = key === "department" ? "/attendance/month" : read!.split("?")[0];
+      // A department's holder reads that department's month and its days. Every other tab, here the schedule, is about a
+      // whole workplace and shows them the month.
+      const drawn = key === "department" && tab === "schedule" ? "/attendance/month" : read!.split("?")[0];
       const response = hr.waitForResponse(r => r.request().method() === "GET" && new URL(r.url()).pathname === `/api/v1${drawn}`);
       await hr.goto(`/attendance?tab=${tab}`);
       await routeReady(hr);
@@ -317,7 +317,7 @@ test("an HR worker granted 인사 실무 over one 법인 works inside it and is 
 
   // Inside the 법인: the roster is its people; a colleague's record has 인사 조치 and its history (no 403).
   // A fresh load picks up the new grant (a live push of /me/authz is the realtime lane's, #27).
-  await hr.goto("/people");
+  await gotoAndWait(hr, "/people");
   await expect(hr.getByRole("rowheader", { name: "박담당", exact: true })).toBeVisible();
   await expect(hr.getByRole("rowheader", { name: "최물류", exact: true })).toHaveCount(0);
   // The top bar names the legal entity the grant reaches, not every legal entity.

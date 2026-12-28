@@ -1,9 +1,9 @@
 //! Login ceremonies, including the server binding for identifier-first challenges.
 use super::{
     AuthenticationCeremony, AuthenticationOutcome, PasskeyService, invalid_ceremony,
-    lock_assertion_account_tx, lock_ceremony_tx, persist_ceremony,
+    lock_assertion_account_tx, lock_assertion_login_tx, lock_ceremony_tx, persist_ceremony,
 };
-use crate::AuthError;
+use crate::{AuthError, Login};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -74,6 +74,33 @@ impl PasskeyService {
         credential: PublicKeyCredential,
     ) -> Result<AuthenticationOutcome, AuthError> {
         let locator = lock_assertion_account_tx(tx, &credential).await?;
+        self.finish_with_locator_in_tx(tx, ceremony_id, credential, locator)
+            .await
+    }
+
+    /// [`Self::finish_authentication_in_tx`] for the sign-in page alone, which also admits somebody who has left.
+    /// Approving another device, a step-up and every other proof keep refusing them.
+    pub async fn finish_sign_in_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ceremony_id: Uuid,
+        credential: PublicKeyCredential,
+    ) -> Result<AuthenticationOutcome, AuthError> {
+        let (locator, login) = lock_assertion_login_tx(tx, &credential).await?;
+        if login == Login::Closed {
+            return Err(invalid_ceremony());
+        }
+        self.finish_with_locator_in_tx(tx, ceremony_id, credential, locator)
+            .await
+    }
+
+    async fn finish_with_locator_in_tx(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        ceremony_id: Uuid,
+        credential: PublicKeyCredential,
+        locator: (Uuid, Uuid, Uuid),
+    ) -> Result<AuthenticationOutcome, AuthError> {
         let claim = lock_ceremony_tx(tx, ceremony_id, "authentication").await?;
         let challenge: RequestChallengeResponse =
             serde_json::from_value(claim.challenge_json.clone())?;

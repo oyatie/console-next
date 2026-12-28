@@ -22,6 +22,7 @@ use console_inbox_adapter_postgres::{PgInboxError, PgInboxStore};
 use console_inbox_application::{
     ConfirmReceiptCommand, GetInboxDocQuery, InboxDocFilter, ListInboxDocsQuery,
 };
+use console_inbox_domain::InboxDocKind;
 use console_kernel_core::{ErrorKind, InboxDocId, KernelError, TraceContext};
 use console_platform_auth::{JwtVerifier, PasskeyAuthenticationCredential, PasskeyService};
 use console_platform_authz::Principal;
@@ -110,7 +111,13 @@ async fn list_inbox_docs(
     Extension(principal): Extension<Principal>,
     Query(params): Query<ListParams>,
 ) -> Result<Response, RestError> {
-    let filter = InboxDocFilter::parse(params.filter.as_deref()).map_err(RestError::from_kernel)?;
+    let asked = InboxDocFilter::parse(params.filter.as_deref()).map_err(RestError::from_kernel)?;
+    // Somebody who has left keeps their pay slips, not the notices of the company.
+    let filter = if principal.former {
+        InboxDocFilter::Payslip
+    } else {
+        asked
+    };
     let page = state
         .store
         .list(ListInboxDocsQuery {
@@ -137,6 +144,11 @@ async fn get_inbox_doc(
         })
         .await
         .map_err(RestError::from_store)?;
+    if principal.former && detail.summary.kind != InboxDocKind::Payslip {
+        return Err(RestError::from_kernel(KernelError::not_found(
+            "inbox document not found",
+        )));
+    }
     Ok(Json(detail).into_response())
 }
 

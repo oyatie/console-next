@@ -40,9 +40,9 @@ function commandFailure(error: unknown, requestKey: string): unknown {
 /**
  * Whether `error` says the server has moved on from what this screen read (409: a stale revision, a record changed
  * or removed meanwhile). The command's reads are then refreshed, so the next attempt starts from the newest state
- * instead of being refused again on the same stale read.
+ * instead of being refused again on the same stale read. An erased customer answers 404 and is as stale.
  */
-export const readsAreStale = (error: unknown) => error instanceof ApiError && error.status === 409;
+export const readsAreStale = (error: unknown) => error instanceof ApiError && (error.status === 409 || error.code === "tenant_erased");
 
 /**
  * A server command. One idempotency key per user intent; an uncertain result stays pending until

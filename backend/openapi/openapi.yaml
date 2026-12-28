@@ -2014,6 +2014,9 @@ paths:
                     - $ref: '#/components/schemas/OpsRecoveryState'
                   recovery_available:
                     type: boolean
+                  holder_name:
+                    type: string
+                    description: Whom the code of the running request, or of the next one, is for. Absent when nobody ever registered a passkey.
                   ops_has_passkey:
                     type: boolean
                   ops_enrolled:
@@ -3522,6 +3525,44 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/access/accounts/{accountId}/keep-roles:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - access
+      operationId: keepAccountRoles
+      summary: Keep the roles somebody had before they left one of their jobs
+      description: >-
+        Somebody who leaves one job here and works on in another keeps every role. This records that they were looked at and
+        stay; a role that should end is revoked like any other. Needs access management edit over the whole tenant, or ops,
+        and never one's own account (`self_grant_forbidden`). Given twice, or without an open question, it changes nothing.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: The roles stay.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_id, as_of]
+                properties:
+                  account_id:
+                    $ref: '#/components/schemas/Uuid'
+                  as_of:
+                    $ref: '#/components/schemas/Timestamp'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/access/catalog:
     get:
       tags:
@@ -3946,7 +3987,7 @@ paths:
       - access
       operationId: designateOpsAccountHolder
       summary: Designate a second ops account holder (at most 2 per tenant)
-      description: Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. Requires a fresh passkey step-up assertion.
+      description: Only an active ops account holder may designate another active account (with an enrolled passkey and zero active role grants) as a second ops account holder. After their last working day the last holder may also designate an account that holds role grants. Requires a fresh passkey step-up assertion.
       security:
       - bearerAuth: []
       requestBody:
@@ -6441,6 +6482,33 @@ paths:
           description: Every session has ended.
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /api/v1/auth/lost-phone:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - auth
+      operationId: reportLostPhone
+      summary: Say that the phone of a login is gone
+      description: Pre-authentication. Every well-formed sign-in ID gets the same empty answer after the same time, so it
+        never tells whether the login exists. A report on a login with a passkey reaches the action inbox of whoever hands
+        out logins and is written down; it changes nothing about the login. While one report is open, further ones add nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LostPhoneRequest'
+      responses:
+        '204':
+          description: Received; says nothing about the login.
+        '422':
+          description: sign_in_id_invalid — the identifier is not `<login>@<company domain>` (syntax only).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/otp/redeem:
     post:
       tags:
@@ -6448,8 +6516,9 @@ paths:
       summary: First sign-in by redeeming a one-time code
       description: First sign-in for a pre-provisioned user. Redeems a single-use, expiring one-time code (admin-issued, or
         the cold-start secret) and mints a normal session token pair. The code is consumed atomically on success only; a wrong
-        or expired code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one
-        reads like a wrong code, and the third uses the code up. The right code after its use answers 401 `code_used` with `details.used_at`. Rate-limited per client (IP and optional device). `requires_passkey_setup`
+        code returns a single generic 401. A code made for a week also takes the person's birth date; a wrong one
+        reads like a wrong code, and the third uses the code up. The right code answers 401 `code_used` with `details.used_at`
+        after its use and 401 `code_expired` after its time. Rate-limited per client (IP and optional device). `requires_passkey_setup`
         is true when the user has no passkey yet, so the client should force passkey enrollment in initial settings.
       requestBody:
         required: true
@@ -6908,7 +6977,7 @@ paths:
       - auth
       operationId: upsertRecoveryContact
       summary: Register or update the ops holder recovery contact
-      description: Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled.
+      description: Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled. Every save sends one mail to the address.
       security:
       - bearerAuth: []
       requestBody:
@@ -6932,6 +7001,8 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '428':
           $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /api/v1/auth/recovery/redeem:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -37308,6 +37379,58 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/users/account-link-requests:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: listAccountLinkRequests
+      summary: Employee-link requests that wait for a second person
+      description: Requests about logins inside the caller's login management scope, oldest first. A request whose starting point has changed since is left out.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The waiting requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WaitingAccountLink'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/v1/users/account-link-requests/{id}/cancel:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [users]
+      operationId: cancelAccountLinkRequest
+      summary: Take back a waiting employee-link request
+      description: Anybody with login management over the login may take the request back, except the person it is about. The link stays as it is; who took the request back is audited, and the requester and the account are told.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /api/v1/users/employee-link-attestations/{id}/review:
     post:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -37491,11 +37614,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: account_link.refuse.employee_taken
+          description: account_link.refuse.employee_taken or account_link.refuse.employee_left
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SelfBindingError'
+                $ref: '#/components/schemas/SelfBindingConflict'
         '422':
           $ref: '#/components/responses/ValidationError'
         '428':
@@ -37539,11 +37662,11 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: account_link.refuse.employee_taken
+          description: account_link.refuse.employee_taken or account_link.refuse.employee_left
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/SelfBindingError'
+                $ref: '#/components/schemas/SelfBindingConflict'
         '422':
           $ref: '#/components/responses/ValidationError'
         '503':
@@ -41824,6 +41947,18 @@ components:
           - OPERATING
         as_of:
           $ref: '#/components/schemas/Timestamp'
+        former_job:
+          type: object
+          description: >-
+            The person left this job and works on in another, and nobody has looked at the roles from before. Only for a caller
+            who administers access in the whole company; `keepAccountRoles` answers it.
+          required: [company, last_day]
+          properties:
+            company:
+              type: string
+            last_day:
+              type: string
+              format: date
         entries:
           type: array
           description: One row per grant × domain × level, Cedar-checked; ENFORCED rows are what counts now.
@@ -43046,7 +43181,10 @@ components:
           - period_unlock
           - grant_notice
           - account_security
+          - ops_handover
+          - former_job_roles
           - account_binding_review
+          - lost_phone
           - login_code_failed
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
@@ -43590,6 +43728,9 @@ components:
           type: string
         expires_at:
           $ref: '#/components/schemas/Timestamp'
+        asks_birth_date:
+          type: boolean
+          description: The person types their birth date (`YYMMDD`) beside this code.
         delivered_to_recovery_contact:
           type: boolean
         masked_contact:
@@ -45744,7 +45885,7 @@ components:
               recognised: { type: boolean }
               settlement_state: { type: string, enum: [APPROVED, DISPUTED, EXCLUDED, OPEN, SCHEDULE_REQUIRED] }
               pay_components: { type: array, items: { type: string, enum: [OVERTIME, HOLIDAY, NIGHT] } }
-              evidence_kind: { type: [string, "null"], enum: [DECISION, EXCEPTION_RESOLUTION, null] }
+              evidence_kind: { type: [string, "null"], description: 'What approved or excluded these minutes. Known kinds; a client must tolerate kinds it does not know.', x-extensible-enum: [DECISION, EXCEPTION_RESOLUTION, SCHEDULE] }
               evidence_id: { type: [string, "null"], format: uuid }
               prior_rejection_id: { type: [string, "null"], format: uuid }
               prior_rejection_reason: { type: [string, "null"] }
@@ -51838,6 +51979,10 @@ components:
             $ref: '#/components/schemas/Uuid'
         is_active:
           type: boolean
+        former_until:
+          $ref: '#/components/schemas/Timestamp'
+          description: On a login that is off, until when it still opens the leaver's own pay slips and certificates.
+            Absent when it opens nothing.
         is_tenant_ops:
           type: boolean
           description: The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or
@@ -51848,6 +51993,10 @@ components:
             then the account is pending setup.
         account_status:
           $ref: '#/components/schemas/AccountStatus'
+        login_closed_at:
+          type: string
+          format: date-time
+          description: When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
         created_at:
           $ref: '#/components/schemas/Timestamp'
     DispatchCandidatePage:
@@ -52984,6 +53133,11 @@ components:
           description: That event's state. SCHEDULED while an exit confirmed ahead of its effective_exit_date waits for the
             date (exit scheduled); APPLIED once the employee is EXITED; APPLY_FAILED when it could not apply on the date (see the
             lifecycle event's failure_code); CANCELLED when the case was rejected or cancelled before the date.
+        ops_holding_ended:
+          type: boolean
+          description: Present and true when this exit took the ops account from the person and nobody has named them its
+            holder again. Rejecting the case gives back the login and the roles, not this. Only in the read of one case, for
+            a reader who may reject it.
         next_actions:
           type: array
           items:
@@ -53508,7 +53662,8 @@ components:
         reason:
           type: string
           description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
-            characters) or crew_unplaced (not placed at a workplace today).
+            characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another
+            person who uploaded, planned or applied the file); somebody else puts these two in a crew.
     EmployeeImportCrews:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -53941,21 +54096,26 @@ components:
             x-extensible-enum: [address, personal_email, emergency_contacts]
         facts_unread:
           type: array
-          description: Roster fact targets whose cell could not be read, that the person's record contradicts (a residence
-            status without a foreign nationality, a first hire date after the hire date), or that would change the uploader's
-            own record; nothing is recorded for them and the row still imports.
+          description: Roster fact targets whose cell could not be read or that the person's record contradicts (a residence
+            status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and
+            the row still imports.
           items:
             type: string
         deferred:
           type: array
-          description: Differences import never writes for an existing person, with the flow that does them.
+          description: Differences this import does not write for an existing person, with the flow that does them. On the
+            own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or
+            makers_record.
           items:
             type: object
             required: [field, route]
             properties:
               field:
                 type: string
-                x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date]
+                x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date,
+                  job, position, worksite_name, worksite_address, birth_date, nationality, residence_status, first_hire_date,
+                  leave_base_date, leave_settlement_basis, work_arrangement, qualifications, severance_interim_date, address,
+                  personal_email, register_note, emergency_contacts, rrn]
                 description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
               from:
                 type: [string, 'null']
@@ -53964,8 +54124,8 @@ components:
               route:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-                  employee_number_change, entity_transfer]
-                description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
+                  employee_number_change, entity_transfer, own_record, makers_record]
+                description: 'own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
                   personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.'
         new_person:
           type: object
@@ -54062,11 +54222,12 @@ components:
               description: Non-blocking gaps the person comes in with, to fill in later.
         refusal_code:
           type: string
+          description: 'same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time.'
           x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
             workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
             exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
             not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
-            id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
+            id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required, same_person_on_file]
         refusal_field:
           type: string
           x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,
@@ -54382,6 +54543,42 @@ components:
                 type: string
               reason_code:
                 type: [string, 'null']
+        held_rows:
+          type: array
+          description: Differences of applied rows that the import did not write, with the flow that does them; read with the
+            report, so they stay readable later.
+          items:
+            type: object
+            required: [sheet, row, source_key, name, outcome, deferred]
+            properties:
+              sheet:
+                type: string
+              row:
+                type: integer
+              source_key:
+                type: string
+              name:
+                type: string
+              employee_number:
+                type: string
+              outcome:
+                type: string
+                enum: [insert, update, unchanged]
+              deferred:
+                type: array
+                items:
+                  type: object
+                  required: [field, route]
+                  properties:
+                    field:
+                      type: string
+                    from:
+                      type: [string, 'null']
+                    to:
+                      type: [string, 'null']
+                    route:
+                      type: string
+                      description: As a planned row's; makers_record for the own line of anybody who made this import.
     EmployeeImportReviewItem:
       type: object
       required: [id, reason, blocking, sheet, rows]
@@ -54571,35 +54768,13 @@ components:
         rows:
           type: array
           items:
-            type: object
-            required: [employee_id, employee_number, inserted, fields, effects]
-            properties:
-              employee_id:
-                $ref: '#/components/schemas/Uuid'
-              employee_number:
-                type: string
-                nullable: true
-              inserted:
-                type: boolean
-              fields:
-                type: array
-                items:
-                  type: object
-                  description: A birth date is the reveal mask in `current` and `before`, never the value.
-                  required: [field, current, before]
-                  properties:
-                    field:
-                      type: string
-                    current:
-                      type: string
-                      nullable: true
-                    before:
-                      type: string
-                      nullable: true
-              effects:
-                type: array
-                items:
-                  type: string
+            $ref: '#/components/schemas/EmployeeImportRollbackRow'
+        own_rows:
+          type: array
+          description: The own line of whoever asks for the rollback. It stays as it is and somebody else changes it; absent
+            where there is none. With no other row the caller cannot roll the run back.
+          items:
+            $ref: '#/components/schemas/EmployeeImportRollbackRow'
         blockers:
           type: array
           items:
@@ -54624,8 +54799,8 @@ components:
         removes:
           type: object
           description: >-
-            During setup, the legal entities, workplaces and departments the run created that still
-            stand. The rollback removes them with its people; one someone else is placed in stays.
+            During setup, the legal entities, workplaces and departments the run created that the
+            rollback removes with its people. One somebody who stays is placed in stays and is not named.
           required: [legal_entities, workplaces, departments]
           properties:
             legal_entities:
@@ -54669,6 +54844,37 @@ components:
           nullable: true
         step_up:
           $ref: '#/components/schemas/MobilePasskeyStepUpEnvelope'
+    EmployeeImportRollbackRow:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [employee_id, employee_number, inserted, fields, effects]
+      properties:
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+        employee_number:
+          type: string
+          nullable: true
+        inserted:
+          type: boolean
+        fields:
+          type: array
+          items:
+            type: object
+            description: A birth date is the reveal mask in `current` and `before`, never the value.
+            required: [field, current, before]
+            properties:
+              field:
+                type: string
+              current:
+                type: string
+                nullable: true
+              before:
+                type: string
+                nullable: true
+        effects:
+          type: array
+          items:
+            type: string
     EmployeeImportRun:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -54791,6 +54997,18 @@ components:
                       type: string
                     message:
                       type: string
+            left:
+              type: array
+              description: The people whose own line stayed when the run was rolled back, because they asked for it or decided it. Somebody else changes these; absent where there are none.
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    $ref: '#/components/schemas/Uuid'
+                  name:
+                    type: string
+                    nullable: true
             refusal_code:
               type: string
               nullable: true
@@ -56093,11 +56311,11 @@ components:
         sector:
           type: string
           maxLength: 100
-          description: Business type as printed
+          description: Business type as printed; blank only while the certificate is incomplete
         item:
           type: string
           maxLength: 200
-          description: Business item as printed
+          description: Business item as printed; blank only while the certificate is incomplete
         nts_code:
           type:
           - string
@@ -57170,6 +57388,14 @@ components:
                   type: string
                   format: date
                   description: The last day an inbox item may be postponed to, present on a snooze_past_legal_due refusal.
+                erased_at:
+                  type: string
+                  format: date-time
+                  description: When the customer's data was erased, present on a tenant_erased refusal.
+                audit_rows_until:
+                  type: string
+                  format: date-time
+                  description: When the last of its audit rows loses its names, present on a tenant_erased refusal.
             code:
               type: string
             message:
@@ -60150,8 +60376,8 @@ components:
         expected_version:
           type: integer
           minimum: 0
-          description: The highest four-social-insurance revision version of the workplace the client read (0 when it has none). A
-            change since is 409 stale_revision, with error.current_version.
+          description: The workplace's `insurance_version` the client read (0 when it has none). A change since, whatever its date, is
+            409 stale_revision, with error.current_version.
         effective_from:
           type: string
           format: date
@@ -60161,6 +60387,11 @@ components:
         insurers:
           type: array
           minItems: 1
+          description: One row per insurer that changes. A field a row leaves out stays as that insurer's row in force on `effective_from`
+            has it (dated before its first row, as that first row has it); an explicit null clears it. A row that names a new value
+            does not take over what belonged to the old one - `main_workplace_id` belongs to `unit_mode`, the label and year to
+            `iaci_business_type_code`, the term to `iaci_business_form`; ESTABLISHED_NUMBER_PENDING drops the number, NOT_ESTABLISHED
+            the number and date. Insurance started again on a later day than its end is a new relation and takes nothing over.
           items:
             $ref: '#/components/schemas/InsurerInput'
     InsuranceSetupInput:
@@ -62484,6 +62715,16 @@ components:
         docs/evidence/console/CAP-LOGISTICS-PILOT/manifests/openapi-applied-notes.md.'
     LogoutRequest:
       $ref: '#/components/schemas/RefreshTokenRequest'
+    LostPhoneRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - identifier
+      properties:
+        identifier:
+          type: string
+          description: The sign-in ID `<login>@<company domain>`.
     MailAccountView:
       type: object
       description: The write-only view of a configured mailbox. It NEVER contains a password; has_smtp_password / has_imap_password
@@ -64692,6 +64933,24 @@ components:
           maxItems: 2
           items:
             $ref: '#/components/schemas/OpsHolderSummary'
+        candidates:
+          type: array
+          description: Who the only holder can name as the second one. Absent for anybody else and when there are two.
+          items:
+            type: object
+            required:
+            - account_id
+            - display_name
+            - sign_in_id
+            properties:
+              account_id:
+                $ref: '#/components/schemas/Uuid'
+              display_name:
+                type: string
+              sign_in_id:
+                type:
+                - string
+                - 'null'
     OpsEquipmentStatus:
       type: object
       required:
@@ -66034,6 +66293,10 @@ components:
           nullable: true
         read_only:
           type: boolean
+        can_manage:
+          type: boolean
+          description: Whether the reader may change the whole chart (legal entities, setup batches, the order of departments); absent
+            from a server that does not say it.
     OrgStructureNode:
       type: object
       required:
@@ -66113,6 +66376,13 @@ components:
           $ref: '#/components/schemas/StructureScheduledBy'
         changed_after:
           type: boolean
+        can_manage:
+          type: boolean
+          description: Whether the reader may change this record directly, by where it lies; absent from a server that does not say it.
+        can_propose:
+          type: boolean
+          description: Whether the reader may propose a change of this record once the company is live. True wherever can_manage is,
+            and at or under a department their right names, which opens no direct change. Absent from a server that does not say it.
     OrgTreeNodeKind:
       type: string
       description: Org-tree node kind. COMPANY is the tenant itself (id = the tenant org id), projected as the root; the
@@ -66530,7 +66800,8 @@ components:
           description: The company the code belongs to, for the page that follows; only a good code answers it.
         requires_passkey_setup:
           type: boolean
-          description: True when the signed-in user has no passkey yet and should enroll one in initial settings.
+          description: True when the caller should enroll a passkey in initial settings, because there is none yet or because
+            the code came from the caller's own signed-in device for a further one.
         otp_expires_at:
           $ref: '#/components/schemas/Timestamp'
         otp_reusable:
@@ -69355,7 +69626,7 @@ components:
                       from_minutes: { type: integer, minimum: 0, maximum: 2879 }
                       to_minutes: { type: integer, minimum: 1, maximum: 2880 }
                       entry_id: { type: string, format: uuid }
-                      evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION] }
+                      evidence_kind: { type: string, enum: [DECISION, EXCEPTION_RESOLUTION, SCHEDULE] }
                       evidence_id: { type: string, format: uuid }
     PeopleDataHealthResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -70673,6 +70944,9 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+        ops_handover_due:
+          type: boolean
+          description: The last holder of the company's ops account leaves and nobody else is named yet.
         removable:
           type: boolean
           description: The guarded removal predicate, identical to the command.
@@ -70686,6 +70960,14 @@ components:
         erase_notice_since:
           type: [string, 'null']
           format: date-time
+        audit_rows_late_days:
+          type: [integer, 'null']
+          format: int32
+          description: Days the oldest audit row past its retention has been waiting to be emptied, when more than two.
+        audit_rows_days_left:
+          type: [integer, 'null']
+          format: int32
+          description: Days the daily job still needs for this customer, with audit_rows_late_days.
         lifecycle:
           type: string
           enum: [OPENED, CODE_ISSUED, ENROLLED, SETUP, OPERATING]
@@ -74129,14 +74411,11 @@ components:
           type: boolean
     RegistrationInput:
       type: object
-      description: One business registration certificate. brn, or brn_pending_reason when the number is not issued yet.
-      required:
-      - opened_on
-      - business_address
-      - business_types
-      - unit_taxation
-      - tax_office_label
-      - tax_type
+      description: One business registration certificate. A complete one has brn (or brn_pending_reason when the number is not
+        issued yet), opened_on, business_address, business_types, unit_taxation, tax_office_label and tax_type. A create that
+        leaves some of them out keeps what is given as a certificate awaiting confirmation (needs_confirmation), and so does each
+        revision of it until none is missing; what is given is always checked. A complete certificate is not revised back
+        into an incomplete one (422 required), and a certificate with none of them is refused.
       properties:
         trade_name:
           type: [string, 'null']
@@ -75503,6 +75782,22 @@ components:
           type: [string, 'null']
           format: date-time
           description: The recorded_at of the account the employee saw (required to confirm or report); absent or null when they saw none. 409 bank_account_changed when it was replaced since.
+    SelfBindingConflict:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - account_link.refuse.employee_taken
+                - account_link.refuse.employee_left
+            message:
+              type: string
     SelfBindingError:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -79888,6 +80183,10 @@ components:
             $ref: '#/components/schemas/Uuid'
         is_active:
           type: boolean
+        former_until:
+          $ref: '#/components/schemas/Timestamp'
+          description: On a login that is off, until when it still opens the leaver's own pay slips and certificates.
+            Absent when it opens nothing.
         is_tenant_ops:
           type: boolean
           description: The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or
@@ -79898,6 +80197,10 @@ components:
             then the account is pending setup.
         account_status:
           $ref: '#/components/schemas/AccountStatus'
+        login_closed_at:
+          type: string
+          format: date-time
+          description: When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
         created_at:
           $ref: '#/components/schemas/Timestamp'
     UserTenant:
@@ -80137,6 +80440,34 @@ components:
           $ref: '#/components/schemas/Timestamp'
         updated_at:
           $ref: '#/components/schemas/Timestamp'
+    WaitingAccountLink:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: A requested change of the employee record a login belongs to, waiting for a second person.
+      required: [request_id, user_id, user_name, previous_employee_id, employee_id, employee_name, requested_by, requester_name, requested_at]
+      properties:
+        request_id:
+          $ref: '#/components/schemas/Uuid'
+        user_id:
+          $ref: '#/components/schemas/Uuid'
+        user_name:
+          type: string
+        previous_employee_id:
+          type: [string, "null"]
+          format: uuid
+        employee_id:
+          type: [string, "null"]
+          format: uuid
+          description: The record to link; null takes the link away.
+        employee_name:
+          type: [string, "null"]
+        requested_by:
+          $ref: '#/components/schemas/Uuid'
+        requester_name:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
     WithdrawRecruitOfferRequest:
       type: object
       required:
@@ -81635,7 +81966,12 @@ components:
         placement_opens_on:
           type: [string, 'null']
           format: date
-          description: First date both the workplace and its legal entity exist; earliest permitted placement date.
+          description: First date both the workplace and its legal entity exist.
+        placement_admits_from:
+          type: [string, 'null']
+          format: date
+          description: Earliest permitted placement date; an earlier one is refused (422 workplace_not_open_on_date). Null
+            permits any date, as during setup while nobody entered an opening date.
         opened_on_basis:
           type: string
           description: What the opening date rests on; a client ignores a value it does not know. ENTERED means a
@@ -81728,6 +82064,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/InsuranceRelation'
+        insurance_scheduled:
+          type: array
+          description: Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent.
+          items:
+            $ref: '#/components/schemas/InsuranceRelation'
+        insurance_version:
+          type: integer
+          description: The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An
+            insurance change names it as `expected_version`.
         withholding:
           $ref: '#/components/schemas/WithholdingTarget'
         headcount:
@@ -82321,6 +82666,7 @@ components:
           type:
           - string
           - 'null'
+          description: The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace.
         main_product:
           type:
           - string

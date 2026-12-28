@@ -1,5 +1,7 @@
 // The bundle's side of the chunk guard. public/chunk-guard.js (loaded before the entry) owns the decision: reload
 // once per build with a cache-busting navigation, then an error screen. This file routes lazy chunks through it.
+import type { AnyRouter } from "@tanstack/react-router";
+
 type ChunkGuard = { away?(): boolean; line?(): Promise<void>; missing?(): boolean; tells?(on: boolean): void; moving?(on: boolean): void; handled?(error: unknown): void; recover(): boolean; opened?(): void; reload(): void; loaded(): void; fail(): void; start(statusOrigin?: string): void };
 const guard = (): ChunkGuard | undefined => (globalThis as { consoleChunkGuard?: ChunkGuard }).consoleChunkGuard;
 
@@ -49,8 +51,15 @@ export const partMissing = {
     return () => { off(); guard()?.tells?.(false); };
   },
 };
-/** A move to another page began, or ended where it began: a page nobody has worked in yet may load the new files by itself. */
-export const moving = (on: boolean) => guard()?.moving?.(on);
+/**
+ * Tells the guard that a move to another page began, or ended where it began: a page nobody has worked in yet may load
+ * the new files by itself. The page in view loaded again (its session restored) is no move.
+ */
+export function followMoves(router: Pick<AnyRouter, "subscribe">) {
+  let going = false;
+  router.subscribe("onBeforeNavigate", ({ pathChanged }) => { if (pathChanged || going) guard()?.moving?.(going = pathChanged); });
+  router.subscribe("onResolved", () => { going = false; });
+}
 /** Asks whether the server answers; `lineAway` tells while it does not. */
 export const askLine = () => void guard()?.line?.();
 
