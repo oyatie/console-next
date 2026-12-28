@@ -74,8 +74,13 @@ for (const tab of ["day", "month"]) test.each([403, 404])(`Console ${tab}: a %s 
   search = { wp: "unavailable" };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
   // Whoever may not read the workplaces is offered none.
+<<<<<<< HEAD
   client.setQueryData(myAccessQuery.queryKey, { account_id: "ops", is_ops: true, phase: "OPERATING", as_of: "2026-12-28T00:00:00Z", entries: [] });
   const query = tab === "day" ? dayBoardQuery(todayKst(), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
+=======
+  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ account_id: "ops", is_ops: true, phase: "OPERATING" as const, as_of: "2026-12-28T00:00:00Z", entries: [] }) });
+  const query = tab === "day" ? dayBoardQuery(addDays(todayKst(), -1), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
+>>>>>>> ds/leader-decides
   await client.fetchQuery<never>({ ...query, initialPageParam: undefined, queryFn: async () => { throw new ApiError(status, "out_of_scope", ""); } }).catch(() => undefined);
   const router = createRouter({ routeTree: createRootRoute({ component: tab === "day" ? DayTab : MonthTab }), history: createMemoryHistory() });
   await router.load();
