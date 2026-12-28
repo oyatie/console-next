@@ -56,7 +56,6 @@ import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
 const RosterConsolePanel = lazy(() => chunk(import("./roster-console-panel")).then(m => ({ default: m.RosterConsolePanel })));
-const RegisterExport = lazy(() => chunk(import("./register-export")).then(m => ({ default: m.RegisterExport })));
 const route = getRouteApi("/app/people");
 
 type Employee = components["schemas"]["Employee"];
@@ -111,23 +110,15 @@ export function RosterConsole({
   const total = r.total;
   const firstOffset = (r.list.data?.pages[0] as { offset?: number } | undefined)?.offset ?? 0;
   // Continuous: the next pages are read in idle moments, so scrolling meets loaded rows (use-roster PREFETCH_ROWS);
-  // not while the register export stands in for the list, nor while people are picked: rows landing under a selection
-  // would change what its bar offers and move its buttons under the pointer.
+  // not while people are picked: rows landing under a selection would change what its bar offers and move its buttons
+  // under the pointer.
   const picking = sel.kind === "all" || sel.ids.size > 0;
   // A page already on its way at the pick is held back too (it would end the bar's offer of the whole filter); the
   // pages the reader asks for by scrolling to the end still join.
   const held = useHeldList(r.list, r.rows, picking);
   const displayedRows = held.rows;
   useBulkComposer(picking);
-  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading || search.export === "register", holding: picking || Boolean(cancelling) });
-
-  if (search.export === "register") {
-    return (
-      <Suspense fallback={<ReadSkeleton layout="form" />}>
-        <RegisterExport onClose={() => void navigate({ search: prev => ({ ...prev, export: undefined }), replace: true })} />
-      </Suspense>
-    );
-  }
+  const readingAhead = useIdlePrefetch(r.list, r.listRead, { loaded: r.rows.length, cap: PREFETCH_ROWS, settling: r.loading, holding: picking || Boolean(cancelling) });
 
   const voided = status === "EXITED" && exitView === "voided";
   // Until the jobs read answers, an empty roster may still be one this caller's cancel is emptying.

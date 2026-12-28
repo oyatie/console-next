@@ -208,7 +208,6 @@ export const enPeople = {
   "people.panel.summary.monthPay": "{month} payroll",
   "people.panel.summary.attDetail": "{work, number} work days · {ot} approved OT",
   "people.panel.summary.payDetail": "Gross {gross} · Insurance {ded}",
-  "people.panel.account.linked": "Linked",
   "people.panel.account.unlinked": "Not linked",
   "people.panel.tenure": "{years, plural, =0 {} other {#y }}{months, number}m service",
   "people.bulkHistory.title": "Bulk appointment history",

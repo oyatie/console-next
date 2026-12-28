@@ -214,7 +214,6 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.panel.summary.monthPay": "{month}월 급여",
   "people.panel.summary.attDetail": "근무일 {work, number}일 · 승인 연장 {ot}",
   "people.panel.summary.payDetail": "지급 {gross} · 4대보험 공제 {ded}",
-  "people.panel.account.linked": "계정 연결",
   "people.panel.account.unlinked": "미연결",
   "people.panel.tenure": "근속 {years, plural, =0 {} other {#년 }}{months, number}개월",
   "people.bulkHistory.title": "일괄 발령 이력",

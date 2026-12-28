@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { FieldError, Label, Radio, RadioGroup, Text } from "react-aria-components";
 import { Check, Plus } from "lucide-react";
 import { t } from "@console/i18n";
@@ -54,7 +55,8 @@ export function ChoiceField({ label, required, options, value, onChange, error, 
       className={s.group}
       // Always controlled: a caller's `undefined` would make React Aria switch from uncontrolled to controlled.
       value={value ?? null}
-      onChange={onChange}
+      // Drawn before React Aria moves the focus in the same press: a field saved as it is left would write the old choice back.
+      onChange={(v) => flushSync(() => onChange(v))}
       isRequired={required}
       validationBehavior="aria"
       isInvalid={error != null}

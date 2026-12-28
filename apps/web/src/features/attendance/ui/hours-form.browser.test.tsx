@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect, type Route } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { chromium, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
+import { chromium, holdDrawing, openBrowserTestPage, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
 import { pickerTestServer } from "../../../ui/server-picker/browser-test";
 import { dateText } from "../present";
 
@@ -182,4 +182,25 @@ test("a correction by hours carries the approval it showed", async () => {
   await commit("correct").click();
   await expect(page.locator("#done")).not.toBeEmpty();
   expect(sent).toEqual([{ path: `/api/v1/attendance/entries/${ENTRY}/correct`, body: expect.objectContaining({ hours: { plain: 600 }, approves_minutes: 120 }) }]);
+});
+
+test("hours typed while the preview's answer waits to be drawn are the hours sent", async () => {
+  const sent = await serve();
+  let answer!: () => void;
+  const asked = new Promise<void>((done) => { answer = done; });
+  await page.route("**/api/v1/attendance/entries/preview", async (route) => { await asked; await route.fallback(); });
+  const hold = await holdDrawing(page);
+  const answered = page.waitForResponse("**/api/v1/attendance/entries/preview");
+  await openBrowserTestPage(page, `${url}?correct`, amount());
+  await hold(true);
+  answer();
+  await (await answered).finished();
+  await amount().fill("10h");
+  await hold(false);
+  await expect(amount()).toHaveValue("10h");
+  await fillEvidence();
+  await page.getByRole("textbox", { name: new RegExp(`^${t("attendanceRecords.correct.reason")}`) }).fill("Paper sheet read again");
+  await commit("correct").click();
+  await expect(page.locator("#done")).not.toBeEmpty();
+  expect(sent).toMatchObject([{ body: { hours: { plain: 600 } } }]);
 });
