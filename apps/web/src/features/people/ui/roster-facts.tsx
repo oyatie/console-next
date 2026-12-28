@@ -60,7 +60,7 @@ export function RosterFacts({ facts, manage, quick }: { facts?: Facts; manage: b
   return (
     <>
       {pick("residence_status", t("rosterFacts.residenceStatus"), statuses)}
-      {facts?.residence_status && day("residence_end_date", t("rosterFacts.residenceEnd"))}
+      {(facts?.residence_status || facts?.residence_end_date) && day("residence_end_date", t("rosterFacts.residenceEnd"))}
       {day("first_hire_date", t("rosterFacts.firstHire"))}
       {day("leave_base_date", t("rosterFacts.leaveBase"))}
       {pick("leave_settlement_basis", t("rosterFacts.leaveBasis"), LEAVE_BASES.map((code) => ({ id: code, name: t(`rosterFacts.leaveBasis.${code}`) })))}
