@@ -2,7 +2,7 @@
 import { api, filePasskey, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import type { ExportPurpose } from "../../../reference/directory/domain/export";
-import { whenFree } from "../api";
+import { whenFree } from "./export";
 
 type RecordSegment = components["schemas"]["PersonRecordSectionSegment"];
 type RecordImportRequest = components["schemas"]["PersonRecordImportRequest"];

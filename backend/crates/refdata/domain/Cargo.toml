@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 [package]
 name = "console-refdata-domain"
 version = "0.1.0"
