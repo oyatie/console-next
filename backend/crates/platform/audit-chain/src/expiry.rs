@@ -305,8 +305,8 @@ pub async fn run_nightly(pool: &PgPool, signer: Option<&Arc<dyn SealSigner>>) {
     }
     for _ in 0..BATCHES_A_NIGHT {
         match sqlx::query_scalar::<_, i64>("SELECT audit_empty_erased_rows($1)")
-            // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
             .bind(BATCH)
+            // rls-arming: ok SECURITY DEFINER over rows that belong to no company any more
             .fetch_one(pool)
             .await
         {
