@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { atPhoneWidth, expectAccessible, fits } from "../a11y";
-import { go, registerEmployee } from "../flows";
+import { go, registerEmployee, reloadAndWait } from "../flows";
 import { staffedTenant } from "../setup-flows";
 import { forgetResize } from "../stability";
 
@@ -26,7 +26,7 @@ test("people cards at 390px keep sorting, selection, focus and the open record t
     await admin.getByRole("button", { name: "사번 · 오름차순", exact: true }).click();
     await expect(admin).toHaveURL(/sort=-employee_number/);
     await expect(grid.getByRole("rowheader").first()).toContainText("MOB-0002");
-    await admin.reload();
+    await reloadAndWait(admin);
     await expect(sort).toHaveValue("employee_number");
     await expect(admin.getByRole("button", { name: "사번 · 내림차순", exact: true })).toBeVisible();
     await expect(grid.getByRole("rowheader").first()).toContainText("MOB-0002");

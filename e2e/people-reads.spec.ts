@@ -3,7 +3,7 @@ import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expect, test } from "@playwright/test";
 import ExcelJS from "exceljs";
 import { expectAccessible } from "./a11y";
-import { go, kstDate, registerEmployee } from "./flows";
+import { go, kstDate, registerEmployee, reloadAndWait } from "./flows";
 import { STAFFED, staffedTenant } from "./setup-flows";
 import { chooseWorkbook, confirmImportColumns } from "./helpers/import";
 import { expectStat, filterRail, openPaneRecord, orgRail, rosterFind } from "./helpers/roster";
@@ -48,7 +48,7 @@ test("roster facets, employment type, purposeful download and exit search", { ta
   // The tree opens down to the chosen team, and the chip beside the search lets it go.
   await expect(orgRail(admin).getByRole("checkbox", { name: STAFFED.team, exact: true })).toBeChecked();
   await expectAccessible(admin, "roster narrowed to a team");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(people).toHaveCount(1);
   await admin.getByRole("button", { name: letGo(STAFFED.team), exact: true }).click();
   await expect(people).toHaveCount(2);
