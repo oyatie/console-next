@@ -82,8 +82,8 @@ impl Fixture {
         let id = self.login(None).await;
         let role = Uuid::new_v4();
         let founder = *self.founder.as_uuid();
-        self.run("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,'logins','ACTIVE',1,$3)", &[role, founder]).await;
-        self.run("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,'logins','ACTIVE','SETUP',$3)", &[role, founder]).await;
+        self.run("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,$2::text,'ACTIVE',1,$3)", &[role, founder]).await;
+        self.run("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,$2::text,'ACTIVE','SETUP',$3)", &[role, founder]).await;
         self.run("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,'access',ARRAY['view','edit'])", &[role]).await;
         sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,legal_entity_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,$4,$5,now() - interval '1 hour',true,'SETUP','INITIAL',$6)")
             .bind(OrgId::one().as_uuid()).bind(id).bind(role)
@@ -200,7 +200,7 @@ async fn a_login_is_managed_only_where_its_person_works(pool: PgPool) {
     let ended = f.employee(Some(&there)).await;
     let moved = f.login(Some(ended)).await;
     f.second_job(ended, &here).await;
-    f.run("UPDATE employees SET employment_status = 'EXITED', exit_on = '2026-01-31' WHERE org_id = $1 AND id = $2", &[ended]).await;
+    f.run("UPDATE employees SET employment_status = 'EXITED', exit_date = '2026-01-31' WHERE org_id = $1 AND id = $2", &[ended]).await;
 
     for login in [elsewhere, unplaced, nobody] {
         assert_eq!(f.open(&local, login).await, StatusCode::NOT_FOUND);
