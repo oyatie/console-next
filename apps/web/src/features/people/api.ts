@@ -120,6 +120,11 @@ export const changeSignInId = (id: string, body: components["schemas"]["ChangeSi
 export const issueSignInCode = async (userId: string, branchId?: string) =>
   unwrap(api.POST("/api/v1/auth/admin/otp/issue", { body: { user_id: userId, branch_id: branchId, step_up: await assertPasskey() } }));
 
+export type EmployeeLogins = components["schemas"]["CreateEmployeeLoginsResponse"];
+/** Plain logins with a first sign-in code for everybody named, after one step-up. The codes stand only in the answer. */
+export const createEmployeeLogins = async (employees: { employee_id: string; sign_in_id?: string }[], key: string, renew?: "ALL" | "UNANSWERED"): Promise<EmployeeLogins> =>
+  unwrap(api.POST("/api/v1/access/invites/employees", { params: { header: { "Idempotency-Key": key } }, body: { employees, renew, step_up: await assertPasskey() } }));
+
 /** Revokes every passkey and session of an account and mints a sign-in code, after the admin's step-up. */
 export const resetPasskeys = async (userId: string) =>
   unwrap(api.POST("/api/v1/auth/admin/credential-reset", { body: { user_id: userId, step_up: await assertPasskey() } }));

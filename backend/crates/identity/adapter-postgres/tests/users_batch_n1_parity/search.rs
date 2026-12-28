@@ -35,6 +35,8 @@ pub(crate) async fn assert_search_edge_cases(
                 store.list_directory_people(
                     scope,
                     DirectoryListQuery {
+                        employee_id: None,
+                        without_role: false,
                         search: Some(empty_login.to_owned()),
                         team: None,
                         branch_id: None,
@@ -61,6 +63,8 @@ pub(crate) async fn assert_search_edge_cases(
                 store.list_directory_people(
                     scope,
                     DirectoryListQuery {
+                        employee_id: None,
+                        without_role: false,
                         search: Some(term.to_owned()),
                         team: None,
                         branch_id: None,
@@ -83,6 +87,8 @@ pub(crate) async fn assert_search_edge_cases(
             store.list_directory_people(
                 scope,
                 DirectoryListQuery {
+                    employee_id: None,
+                    without_role: false,
                     search: Some("_".to_owned()),
                     team: None,
                     branch_id: None,

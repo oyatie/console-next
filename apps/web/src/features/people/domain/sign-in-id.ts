@@ -16,13 +16,14 @@ export function loginProblem(raw: string): "empty" | "nonAscii" | "invalid" | nu
 }
 
 /** Invite validation also guards the account write; a created account only retries its code. */
-export function inviteBlock(v: { created: boolean; nonEmployee: boolean; who: boolean; name: string; login: string; existing: boolean; checking: boolean }) {
+export function inviteBlock(v: { created: boolean; nonEmployee: boolean; who: boolean; name: string; login: string; existing: boolean; elsewhere: boolean; checking: boolean }) {
   if (v.created) return null;
   if (!v.nonEmployee && !v.who) return "accounts.invite.pickWho";
   if (!v.name.trim()) return "accounts.invite.pickName";
   const login = v.login.trim() ? loginProblem(v.login) : null;
   if (login && login !== "empty") return `accounts.signInId.problem.${login}` as const;
   if (v.existing) return "accounts.invite.exists";
+  if (v.elsewhere) return "accounts.code.works_elsewhere_too";
   if (v.who && v.checking) return "accounts.invite.checking";
   return null;
 }

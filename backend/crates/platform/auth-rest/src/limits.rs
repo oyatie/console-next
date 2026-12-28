@@ -2,8 +2,9 @@ use time::Duration;
 
 pub(crate) const GROUP_ADMIN_TENANT_CONTEXT_TTL: Duration = Duration::minutes(15);
 
-/// Default admin-issued OTP lifetime when the issuer omits a TTL. Tightened to
-/// 4h (from 24h): a bootstrap OTP is a bearer secret relayed out-of-band, so a
+/// Default admin-issued OTP lifetime when the issuer omits a TTL, for an account
+/// that is more than a plain employee login (that one: `issue_first_sign_in_tx`).
+/// Tightened to 4h (from 24h): a bootstrap OTP is a bearer secret relayed out-of-band, so a
 /// shorter default shrinks the window in which a leaked code is redeemable while
 /// still comfortably spanning a single onboarding session. An issuer who needs
 /// longer can pass an explicit `ttl_seconds`, clamped to [`MAX_OTP_TTL`].

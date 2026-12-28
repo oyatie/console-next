@@ -7,6 +7,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, IconButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -37,6 +38,7 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 export function ImportConsole() {
   const ws = useImportWorkspace();
   const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const logins = useCan()("user_manage", "tenant");
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
@@ -140,6 +142,7 @@ export function ImportConsole() {
         <Card titleId="import-done-aside" title={t("import.done.actions")}>
           <WorklistPadded>
             <div className={s.guide}>
+              {logins && <Link to="/people" search={{ bulk: "logins" }} className={buttonClass("secondary")}>{t("setup.fix.hand_out_logins")}</Link>}
               <Link to="/people/records/import" className={buttonClass("secondary")}>{t("empRec.import.link")}</Link>
               <Link to="/people/data-health" className={buttonClass("secondary")}>{t("import.gaps.dataHealth")}</Link>
               <Link to="/people/unplaced" className={buttonClass("ghost")}>{t("unplaced.title")}</Link>

@@ -6713,6 +6713,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/access/invites/employees",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__access__invites__employees.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/access/invites/preview",
         operations: &[Operation {
             method: "post",
@@ -8317,6 +8326,14 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "CreateAccessInviteResponse",
         body: include_str!("../../identity/rest/openapi/schemas/CreateAccessInviteResponse.yaml"),
+    },
+    NamedYaml {
+        name: "CreateEmployeeLoginsRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/CreateEmployeeLoginsRequest.yaml"),
+    },
+    NamedYaml {
+        name: "CreateEmployeeLoginsResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/CreateEmployeeLoginsResponse.yaml"),
     },
     NamedYaml {
         name: "CreateAccessRequest",

@@ -28,6 +28,7 @@ export type RowAction = (item: InboxItem, focusAfter?: string) => ReactNode;
 type QueueColumn = Column<InboxItem> & { id: "task" | "subject" | "due" | "source" | "owner" | "actions" };
 // oxlint-disable-next-line react/only-export-components -- Queue rows and their record share one presentation.
 export const KIND_TEXT: Record<string, MessageId> = {
+  login_code_failed: "home.inbox.loginCodeFailed",
   account_binding_review: "people.account.bindingReview",
   dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
   privacy_request: "home.inbox.privacyRequest",
@@ -42,6 +43,7 @@ export const KIND_TEXT: Record<string, MessageId> = {
   payroll_sole_holder_review: "approvals.sole.reviewTitle", bank_account_sole_holder_review: "identifiers.bank.reviewTitle",
 };
 const VERB_TEXT: Record<string, MessageId> = {
+  login_code_failed: "home.inbox.open",
   account_binding_review: "home.inbox.open",
   approval: "home.inbox.open", privacy_request: "home.inbox.open", org_change: "home.inbox.open", org_change_waiting: "home.inbox.open", org_change_scheduled: "home.inbox.open", hr_exit: "home.inbox.open", grant_notice: "home.inbox.open", account_security: "shell.account",
   dispatch: "home.inbox.open", support: "home.inbox.open", work: "home.inbox.open", payroll: "home.inbox.open", governance: "home.inbox.open",
@@ -63,7 +65,7 @@ const REGISTER_FIELDS: Record<string, { label: MessageId; block: string }> = {
 
 const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
-  employee: "people.title", payroll_employee: "accessCodes.domain.pay", access_grants: "access.grant.title", exit_case: "people.title", change_request: "home.part.requests",
+  employee: "people.title", payroll_employee: "accessCodes.domain.pay", access_grants: "access.grant.title", user: "accounts.title", exit_case: "people.title", change_request: "home.part.requests",
   access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
   access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
@@ -220,6 +222,7 @@ export function recordAction(item: InboxItem, action?: RowAction, textId?: Messa
     case "employee": return <Link to="/people/$id" params={{ id: link.id }} search={item.kind === "contract_renewal" ? { act: "CONTRACT_RENEWAL" } : item.kind === "unplaced" ? { act: "TRANSFER" } : {}} hash={item.kind === "register_review" ? fields[0]?.block ?? "register" : item.kind === "contract_pay" ? "s3" : item.kind === "residence_ending" ? "s1" : undefined} className={className}>{text}</Link>;
     case "payroll_employee": return <Link to="/payroll/employees/$employeeId" params={{ employeeId: link.id }} search={{ period: undefined, pay_date: undefined }} className={className}>{text}</Link>;
     case "access_grants": return <Link to="/access/grants" search={{}} className={className}>{t("access.grant.title")}</Link>;
+    case "user": return <Link to="/people" search={{ view: "accounts", sel: link.id }} className={className}>{text}</Link>;
     case "support_session": return <Link to="/audit/support-access" search={{ review: link.id }} className={className}>{text}</Link>;
     case "change_request": return <Link to="/people/requests" search={{ sel: link.id }} className={className}>{text}</Link>;
     case "exit_case": return <Link to="/people/exits/$id" params={{ id: link.id }} search={{ act: item.kind === "hr_exit_confirm" ? "confirm_exit" : item.kind === "hr_exit_confirm_hq" ? "confirm_exit_hq" : "prepare_settlement" }} className={className}>{text}</Link>;

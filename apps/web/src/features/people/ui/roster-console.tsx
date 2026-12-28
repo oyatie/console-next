@@ -12,6 +12,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { isImeKey } from "../../../lib/pure/ime";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal } from "../../../reference/authz/domain/access";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { entitiesRef } from "../../../reference/entity/api";
 import { unitsQuery } from "../../../reference/org/api";
 import { unitPath } from "../../../reference/org/present";
@@ -60,6 +61,7 @@ import type { useRosterScreen } from "./use-roster-screen";
 import s from "./roster.module.css";
 
 const RosterConsolePanel = lazy(() => chunk(import("./roster-console-panel")).then(m => ({ default: m.RosterConsolePanel })));
+const LoginsOfList = lazy(() => chunk(import("./logins-sheet")).then(m => ({ default: m.LoginsOfList })));
 const route = getRouteApi("/app/people");
 
 type Employee = components["schemas"]["Employee"];
@@ -75,9 +77,9 @@ const getPhoneSnapshot = () =>
 const getPhoneServerSnapshot = () => false;
 
 export function RosterConsole({
-  manage, notice, actions, tabs, screen,
+  manage, switcher, notice, actions, tabs, screen,
 }: {
-  manage: boolean; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
+  manage: boolean; switcher?: ReactNode; notice?: ReactNode; actions?: ReactNode; tabs?: ReactNode; screen: ReturnType<typeof useRosterScreen>;
 }) {
   const {
     contractWindow, soonDays, search, navigate, today, asOf, setAsOf, effectiveDate = today, status, review, inProbation = false, addressMissing = false, unit, ids, hired = {} as Hired,
@@ -106,6 +108,7 @@ export function RosterConsole({
   const [followedCancel, setFollowedCancel] = useState(false);
   if (cancelling && !followedCancel) setFollowedCancel(true);
   const { peopleAccess } = route.useRouteContext();
+  const handsOutLogins = useCan()("user_manage", "tenant");
   const canUnplaced = Boolean(access.data && accessRefusal(access.data, peopleAccess.unplaced) === null);
   const entitiesQ = useQuery(entitiesRef);
   const unitsQ = useQuery(unitsQuery);
@@ -174,6 +177,7 @@ export function RosterConsole({
         titleId: "people-title",
         actions: (
           <div className={s.consoleTools}>
+            {switcher}
             {canUnplaced ? <ToggleButton size="sm" pressed={search.placement === "unplaced"} onClick={() => void navigate({ search: prev => ({ ...prev, placement: prev.placement === "unplaced" ? undefined : "unplaced", sel: undefined }), replace: true })}>{t("roster.view.unplaced")}</ToggleButton> : null}
             <Button size="sm" variant="secondary" aria-label={t("people.tools.columns")} title={t("people.tools.columns")} onClick={() => setColsOpen(true)}><SlidersHorizontal size={13} aria-hidden="true" /><bdi className={s.consoleToolLabel}>{t("people.tools.columns")}</bdi></Button>
             {manage ? <Link className={buttonClass("secondary", { size: "sm" })} to="/people/import" aria-label={t("roster.head.import")} title={t("roster.head.import")}><Upload size={13} aria-hidden="true" /><bdi className={s.consoleToolLabel}>{t("roster.head.import")}</bdi></Link> : null}
@@ -275,6 +279,7 @@ export function RosterConsole({
         <>
           <PeopleJump />
           {manage && search.bulk === "paste" ? <Suspense fallback={null}><BulkSheet source={{ paste: "" }} onClose={closePaste} onDone={bulkDone} /></Suspense> : null}
+          {handsOutLogins && search.bulk === "logins" ? <Suspense fallback={null}><LoginsOfList query={r.query} total={total} onClose={closePaste} /></Suspense> : null}
           <Dialog open={colsOpen} title={t("roster.columns.title")} size="sm" onClose={() => setColsOpen(false)}>
             <ConsoleColumnsBody shown={view.shown} onChange={view.set} onClose={() => setColsOpen(false)} />
           </Dialog>

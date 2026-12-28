@@ -112,7 +112,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
       action={{ kind: hq ? "exitHq" : "exit", mode: !hq && scheduled ? "schedule" : "apply", count: 1 }}
       tone={!hq && !scheduled ? "danger" : "primary"}
     >
-      {!hq && <OpsExitNote employeeId={c.employee_id} search={c.employee_number || c.employee_name} />}
+      {!hq && <OpsExitNote employeeId={c.employee_id} />}
       <fieldset className={s.group} disabled={locked}>
         <CaseFacts c={c} full={!hq} />
         {!hq && <Blocking c={c} />}

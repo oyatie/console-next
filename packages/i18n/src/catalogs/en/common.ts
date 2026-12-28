@@ -135,6 +135,7 @@ export const enCommon = {
   "common.failed.code.operator_already_enrolled": "This operator has already enrolled a passkey.",
   "common.failed.code.cannot_revoke_self": "You cannot revoke your own platform operator access.",
   "common.failed.code.last_platform_operator": "At least one active platform operator must remain.",
+  "common.failed.code.employment_ended": "This person's last working day is over, so no code is issued.",
   "common.failed.code.passkey_required": "Confirm with a passkey to continue.",
   "common.failed.code.passkey_step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",
   "common.failed.code.step_up_failed": "The passkey check did not pass. Confirm with your passkey again.",

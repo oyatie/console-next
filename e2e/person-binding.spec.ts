@@ -42,7 +42,7 @@ test("open binding evidence surfaces on employee and account records without a l
   await expectAccessible(admin, "binding evidence in identity review");
   await sheet.getByRole("button", { name: "닫기", exact: true }).click();
   await admin.getByRole("button", { name: "계정 초대", exact: true }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   await takeCode(admin);
   const accounts = await (await api("/users")).json() as Accounts;
   const accountId = accounts.items.find((u) => u.employee_id === subject.id)!.id;

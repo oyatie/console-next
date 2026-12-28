@@ -24,7 +24,7 @@ test("period locks: month lock, overlap blocked with fixes, unlock with a reason
   const { admin: operator } = await tenantInSetup(browser, slug, "마감주식회사", false, "본사", "none");
   await registerEmployee(operator, { name: "마감담당", unit: SETUP_DEPARTMENT });
   await operator.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("일회용 코드"));
+  await stepUp(operator.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", operator.getByLabel("로그인 코드", { exact: true }));
   const admin = await firstSignIn(browser, await takeCode(operator));
   await grantAccess(operator, "마감담당", "full");
   await go(admin, "/", true);

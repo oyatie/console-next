@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { AttentionInboxItem } from "./inbox-filter";
 import {
   buildScheduleWindow,
+  hasDistinctTaskLead,
   inlineDecisionClass,
   isInlineApprovalDecidable,
   isStatutoryDeadline,
@@ -166,6 +167,12 @@ test("approval_run items participate in inline approval decisions and canonical 
   expect(isInlineApprovalDecidable(leaveApproval)).toBe(true);
   expect(isInlineApprovalDecidable({ ...leaveApproval, can_decide: false })).toBe(false);
   expect(worklistItemHref(leaveApproval)).toBe("/approvals/run-123");
+});
+
+test("a code used up by wrong birth dates opens the account that needs a new one, named by the person", () => {
+  const failed = sample({ kind: "login_code_failed", title: "Cook One", links: [{ kind: "user", id: "1" }] });
+  expect(worklistItemHref(failed)).toBe("/people?view=accounts&sel=1");
+  expect(hasDistinctTaskLead(failed)).toBe(false);
 });
 
 test("a payroll run waiting for approval is opened from its row, not approved there", () => {

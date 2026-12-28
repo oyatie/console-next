@@ -10,6 +10,7 @@ import { RoleDelete } from "./role-delete";
 
 const ctx = vi.hoisted(() => ({ setup: true }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { entities: [], items: [], phase: ctx.setup ? "SETUP" : "OPERATING" } }) }));
+vi.mock("@tanstack/react-router", () => ({ Link: () => null }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, error: null, mutate: vi.fn() }) }));
 vi.mock("./use-reasons", () => ({ useReasons: () => ({ codes: [] }) }));
 vi.mock("./use-org-roots", () => ({ useOrgRoots: () => [] }));

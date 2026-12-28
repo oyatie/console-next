@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { canonicalViewTarget, splitHref } from "./console/tab-href";
 
 type RecentDestination = { path: string; label: string };
 
+/** The page and which of its views: /people and /people?view=accounts are two places. Filters and records are left out. */
 const cleanPath = (raw: string) => {
-  const path = (raw.split(/[?#]/)[0] ?? "").trim().replace(/\/{2,}/g, "/");
-  if (!path.startsWith("/")) return null;
-  const p = path.length > 1 ? path.replace(/\/+$/, "") || "/" : "/";
-  return /^\/(?:login|setup-passkey|platform|_gallery|_review)(?:\/|$)/.test(p) ? null : p;
+  const href = raw.trim();
+  if (!href.startsWith("/") || /^\/(?:login|setup-passkey|platform|_gallery|_review)(?:\/|$)/.test(splitHref(href).path)) return null;
+  return canonicalViewTarget(href);
 };
 
 let destinations: RecentDestination[] = [];

@@ -38,6 +38,8 @@ pub enum ActionInboxSource {
     SoleHolderReview,
     /// Access on a closing department, for whoever manages access there.
     AccessMoves,
+    /// A first sign-in code that wrong birth dates used up, for whoever hands out logins.
+    LoginCodeFailed,
     /// A to-do request the caller was asked to do, while it is open.
     TodoAssigned,
     /// A to-do request the caller made, while it is open or sent back.
@@ -45,7 +47,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 30] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
@@ -73,6 +75,7 @@ impl ActionInboxSource {
         Self::AccountBindingReview,
         Self::SoleHolderReview,
         Self::AccessMoves,
+        Self::LoginCodeFailed,
         Self::TodoAssigned,
         Self::TodoRequested,
     ];

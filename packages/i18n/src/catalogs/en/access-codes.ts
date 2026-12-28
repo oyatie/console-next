@@ -74,7 +74,7 @@ export const enAccessCodes = {
   "accessCodes.domain.notice": "Notices",
   "accessCodes.domain.notice.help": "Company notices",
   "accessCodes.domain.access": "Access management",
-  "accessCodes.domain.access.help": "Roles, grants and accounts",
+  "accessCodes.domain.access.help": "Roles, grants, accounts, and first sign-in codes for people who never signed in",
   "accessCodes.domain.audit": "Audit & access logs",
   "accessCodes.domain.audit.help": "Change history and access logs",
   "accessCodes.domain.integrity": "Integrity review",

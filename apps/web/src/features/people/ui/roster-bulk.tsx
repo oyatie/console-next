@@ -14,15 +14,17 @@ import { selectionQuery } from "../api/bulk-cancel";
 import { useMatching } from "./use-roster";
 import { selectionActs } from "../domain/bulk";
 import { useSetupCancel } from "./use-setup-cancel";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { freshMatching } from "../api/matching";
 import s from "./roster.module.css";
 
 const BulkExitSheet = lazy(() => chunk(import("./bulk-exit-sheet")).then(m => ({ default: m.BulkExitSheet })));
+const LoginsSheet = lazy(() => chunk(import("./logins-sheet")).then(m => ({ default: m.LoginsSheet })));
 const BulkCancelSheet = lazy(() => chunk(import("./bulk-cancel-sheet")).then(m => ({ default: m.BulkCancelSheet })));
 
 type Employee = components["schemas"]["Employee"];
-/** What the selection bar opens: a bulk workspace, the bulk exit sheet (CRUD), or, in setup, the bulk registration cancel dialog. */
-type Act = "/people/bulk" | "/people/grid" | "/people/renew" | "exit" | "cancel";
+/** What the selection bar opens: a bulk workspace, the logins sheet, the bulk exit sheet (CRUD), or, in setup, the bulk registration cancel dialog. */
+type Act = "/people/bulk" | "/people/grid" | "/people/renew" | "logins" | "exit" | "cancel";
 type Workspace = Exclude<Act, "exit" | "cancel">;
 /** The people a job takes: the picked ids, or the roster's filter itself, bound to the count shown. */
 type Picked = { employee_ids: string[] } | { selection: components["schemas"]["BulkJobSelection"] };
@@ -61,6 +63,8 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const [job, setJob] = useState<{ act: "exit" | "cancel"; count: number; people: Picked; unseen?: string } | null>(null);
   const [opened, setOpened] = useState(0);
   const cancel = useSetupCancel();
+  const logins = useCan()("user_manage", "tenant");
+  const [loginsFor, setLoginsFor] = useState<ReadonlyMap<string, string> | null>(null);
   const preview = useQuery({
     ...get("/api/v1/employees", { params: { query: { ...query, limit: 1, with_roster_stamp: true } } }),
     enabled: false, retry: false, gcTime: 0,
@@ -82,6 +86,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
   const navigate = useNavigate(), router = useRouter();
   // The picked people go to the bulk workspace (spec E6-move); a select-all is resolved to ids first.
   const toWorkspace = (m: ReadonlyMap<string, string>, where: Workspace) => {
+    if (where === "logins") return (setResolving(false), setLoginsFor(m));
     bulkSelection.hand(m, sel, router);
     void navigate(where === "/people/bulk" ? { to: "/people", search: previous => ({ ...previous, tab: "appointments" }) } : { to: where });
   };
@@ -133,6 +138,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       {cancel && <Button id="crud-roster-bulk-cancel" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("cancel")}>{t("crud.bulkCancel.open", { count })}</Button>}
       {selectionActs(setup).includes("exit") && <Button id="crud-roster-bulk-exit" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("exit")}>{t("crud.bulkExit.open", { count })}</Button>}
       {selectionActs(setup).includes("/people/renew") && <Button aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("/people/renew")}>{t("renew.open", { count })}</Button>}
+      {logins && <Button id="crud-roster-logins" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("logins")}>{t("accounts.logins.open", { count })}</Button>}
       <Button aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog("/people/grid")}>{t("bulkGrid.open", { count })}</Button>
       <Button variant="primary" aria-disabled={preview.isFetching || (resolving && !resolved) || undefined} onClick={() => openDialog()}>
         {/* Only for its own press, and kept until the move clears the bar: words that came back when the read landed would
@@ -142,6 +148,7 @@ export function RosterBulk({ sel, rows, total, query, onClear, setup = false }: 
       {preview.isError && <CommandError error={preview.error} />}
       <CommandError error={changed} />
       {resolving && matching.isError && <CommandError error={matching.error} />}
+      {loginsFor && <Suspense fallback={null}><LoginsSheet people={loginsFor} onClose={() => setLoginsFor(null)} /></Suspense>}
       {job?.act === "exit" && <Suspense fallback={null}><BulkExitSheet count={job.count} unseen={job.unseen} people={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
       {job?.act === "cancel" && <Suspense fallback={null}><BulkCancelSheet count={job.count} unseen={job.unseen} body={job.people} onClose={() => setJob(null)} onStarted={started} /></Suspense>}
     </>

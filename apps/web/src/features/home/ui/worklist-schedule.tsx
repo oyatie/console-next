@@ -46,6 +46,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   grant_notice: "home.worklist.strip.grant",
   account_security: "home.worklist.strip.security",
   account_binding_review: "home.worklist.strip.binding",
+  login_code_failed: "home.worklist.strip.binding",
   hr_lifecycle: "home.worklist.strip.failed",
   lifecycle_apply_failed: "home.worklist.strip.failed",
 };

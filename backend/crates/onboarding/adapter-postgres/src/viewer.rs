@@ -58,7 +58,7 @@ pub(crate) fn apply_permissions(
             // Going live can be given to a colleague; the other owner steps stay with the owner account.
             (subject.is_ops || step.key == "golive")
                 && slice.allows("tenant::approve", &NodePath::tenant(subject.org)) == Ok(true)
-        } else if matches!(step.key, "entity" | "roles") {
+        } else if matches!(step.key, "entity" | "roles" | "logins") {
             slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true)
         } else {
             let scopes = std::iter::once(NodePath::tenant(subject.org))

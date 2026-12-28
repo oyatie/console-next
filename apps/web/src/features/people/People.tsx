@@ -6,6 +6,7 @@ import { QueryState } from "../../lib/react/query-state";
 import { queryView, type ReadState } from "../../lib/react/query-view";
 import { ToggleButton } from "../../ui/button/button";
 import { ApiError, authzQuery, myAccessQuery } from "../../reference/authz/api";
+import { useCan } from "../../reference/authz/ui/use-can";
 import { operationAccess } from "../../reference/authz/domain/operation-access";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { PeopleHead } from "./ui/people-head";
@@ -53,7 +54,7 @@ export type PeopleSearch = {
   addressMissing?: boolean;
   hiredFrom?: string;
   hiredTo?: string;
-  bulk?: "paste";
+  bulk?: "paste" | "logins";
 };
 
 const route = getRouteApi("/app/people");
@@ -136,6 +137,7 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
   const navigate = route.useNavigate();
   const accountsD = useReleaseToggle("people-accounts-d");
   const authz = useQuery(authzQuery);
+  const can = useCan();
   const access = useQuery(myAccessQuery);
   const code = access.data ? accessRefusal(access.data, peopleAccess.roster) : null;
   const manage = Boolean(access.data && accessRefusal(access.data, operationAccess["POST /api/v1/employees"]) === null);
@@ -150,10 +152,11 @@ export function PeopleDirectory({ tabs }: { tabs?: ReactNode } = {}) {
     <>
       {tabs && (state.isPending || state.error) ? tabs : null}
       <QueryState q={state} layout="list" need={peopleAccess.roster}>{() => {
-      const switcher = (
+      // Reading the accounts takes the right to invite them; the way back is there for whoever came by a link.
+      const switcher = (can("user_manage") || view === "accounts") && (
         <div role="group" aria-label={t("people.tabs")} className="row">
           {(["employees", "accounts"] as const).map((v) => (
-            <ToggleButton key={v} pressed={view === v} onClick={() => onView(v)}>{t(v === "employees" ? "people.tab.employees" : "people.tab.accounts")}</ToggleButton>
+            <ToggleButton key={v} size="sm" pressed={view === v} onClick={() => onView(v)}>{t(v === "employees" ? "people.tab.employees" : "people.tab.accounts")}</ToggleButton>
           ))}
         </div>
       );

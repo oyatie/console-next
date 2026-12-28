@@ -29,7 +29,7 @@ import type { OrgNode } from "../domain/scope";
 import { accessRefusal, refusalText, scopeLabel } from "../present";
 import { GrantLine } from "./grant-line";
 import { GrantReach } from "./grant-reach";
-import { StartPick } from "./grant-sheet-parts";
+import { NoRoles, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { useReasons } from "./use-reasons";
 import accessStyles from "./access.module.css";
@@ -198,8 +198,7 @@ export function InviteWithRolesSheet({
       onSubmit={submit}
     >
       {accountFields}
-      {rolesQ.isSuccess && roles.length === 0 && <Banner>{t("access.grant.noRoles")}</Banner>}
-      <div className={accessStyles.lines} role="group" aria-labelledby="invite-grant-lines">
+      {rolesQ.isSuccess && !roles.length ? <NoRoles /> : <div className={accessStyles.lines} role="group" aria-labelledby="invite-grant-lines">
         <strong id="invite-grant-lines">{t("access.grant.lines")}</strong>
         {lines.map((l, i) => (
           <GrantLine
@@ -221,7 +220,7 @@ export function InviteWithRolesSheet({
             <Plus size={16} aria-hidden /> {t("access.grant.addLine")}
           </Button>
         </div>
-      </div>
+      </div>}
       {!setup && <StartPick value={start} onChange={setStart} today={today} tried={tried} />}
       {!setup && (
         <ReasonField

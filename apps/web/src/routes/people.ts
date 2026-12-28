@@ -138,8 +138,8 @@ const people = createRoute({
     addressMissing: flag(s.addressMissing),
     hiredFrom: day(s.hiredFrom),
     hiredTo: day(s.hiredTo),
-    // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
-    bulk: s.bulk === "paste" ? "paste" : undefined,
+    // `bulk=paste` opens the bulk appointment sheet from a paste, `bulk=logins` the logins of everybody listed (pushed: Back closes it).
+    bulk: s.bulk === "paste" || s.bulk === "logins" ? s.bulk : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/people-route")), "PeopleRoute"),
   // Its own, so a cold load of the sheet's address waits in the roster's shape, not in the sheet's empty one.

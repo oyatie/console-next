@@ -289,13 +289,13 @@ for (const different of [false, true]) {
       await user.goBack();
       await recovery.getByRole("button", { name: "코드로 로그인" }).click();
       await user.reload();
-      await expect(user.getByLabel("일회용 코드")).toBeFocused();
+      await expect(user.getByLabel("로그인 코드", { exact: true })).toBeFocused();
       // The code screen has more than one disclosure; none offers the first-time hint.
       await expect(user.locator("summary").filter({ hasText: "처음이면" })).toHaveCount(0);
       await recoveryScreenProof(user, "code-login");
     }
     await authenticatorOf(user).clear();
-    await user.getByLabel("일회용 코드").fill(otherCode ?? code);
+    await user.getByLabel("로그인 코드", { exact: true }).fill(otherCode ?? code);
     await user.getByRole("button", { name: "코드로 로그인" }).click();
     await expect(user).toHaveURL(/\/setup-passkey/, { timeout: 20_000 });
     if (different) await acceptConsent(user);

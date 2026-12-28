@@ -84,8 +84,8 @@ export async function acceptConsent(page: Page) {
 
 /** Reveal the first-time code form before entering a code on /login. */
 export async function openCodeSignIn(page: Page) {
-  await page.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
-  await expect(page.getByLabel("일회용 코드")).toBeVisible();
+  await page.locator("summary").filter({ hasText: "처음이면 로그인 코드" }).click();
+  await expect(page.getByLabel("로그인 코드", { exact: true })).toBeVisible();
 }
 
 /** One-time code → passkey enrollment, as a first-time user does it. */
@@ -96,7 +96,7 @@ export async function firstSignIn(browser: Browser, code: string, keep?: string,
   await page.goto("/login");
   await openCodeSignIn(page);
   if (audit) await expectAccessible(page, "login");
-  await page.getByLabel("일회용 코드").fill(code);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(code);
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   await acceptConsent(page);
   const enroll = page.getByRole("button", { name: /동의하고 패스키 등록|패스키 등록/, disabled: false });
