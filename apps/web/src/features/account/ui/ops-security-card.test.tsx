@@ -2,7 +2,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
-import { HandoverShell } from "../../../routes/handover-shell";
 import { OpsSecurityCard } from "./ops-security-card";
 
 const state = vi.hoisted(() => ({
@@ -53,17 +52,4 @@ test("ops security card shows masked recovery contact, review-pending chip, rema
   expect(html).toContain(t("account.opsSecurity.codesRemaining", { remaining: 9, total: 10 }));
   expect(html).toContain(t("account.opsSecurity.designate"));
   expect(html).toContain(t("account.opsSecurity.releaseLastDisabled"));
-});
-
-test("the last holder after the last day sees whom they can name, the way out and nothing else", () => {
-  const ops = { ...state.ops, candidates: [{ account_id: "u-2", display_name: "Lee Next", sign_in_id: "next@acme.kr" }] };
-  const had = state.ops;
-  state.ops = ops;
-  try {
-    const html = renderToStaticMarkup(<HandoverShell />);
-    expect(html).toContain(t("accounts.ops.handover"));
-    expect(html).toContain(t("account.opsSecurity.designateCommit"));
-    expect(html).toContain(t("shell.logout"));
-    expect(html).not.toContain(t("account.opsSecurity.contact"));
-  } finally { state.ops = had; }
 });

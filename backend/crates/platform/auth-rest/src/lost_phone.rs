@@ -19,6 +19,7 @@ use crate::state::AuthRestState;
 const ANSWER_AFTER: Duration = Duration::from_millis(500);
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct LostPhoneRequest {
     identifier: String,
 }

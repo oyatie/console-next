@@ -66,9 +66,7 @@ async fn from_verified_claims(
     }
     // No role, branch or grant is even looked up; the owners of the listed calls know the mark.
     if claims.former_until.is_some() {
-        return Ok(
-            Principal::new(user_id, org_id, BTreeSet::new(), BranchScope::none()).with_former(),
-        );
+        return Ok(support::without_access(user_id, org_id).with_former());
     }
     let access_scope = claims
         .access_scope()

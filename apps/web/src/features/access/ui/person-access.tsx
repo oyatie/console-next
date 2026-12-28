@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
+import { OutcomeLink } from "../../../lib/react/outcome-link";
 import { readGroup } from "../../../lib/react/query-view";
 import { orgStructureRef } from "../../../reference/entity/api";
 import { personLabel, personName } from "../../../reference/person/present";
@@ -137,7 +138,7 @@ export function PersonAccess({ accountId, grant: granting = false, onGrant }: {
         ) : undefined
       }
       notes={<>
-        {done && <Banner live="polite">{done}{operationId && <p><Link to="/requests/$id" params={{ id: operationId }}>{t("requestOutcome.open")}</Link></p>}</Banner>}
+        {done && <Banner live="polite" actions={operationId && <OutcomeLink id={operationId} />}>{done}</Banner>}
         {e?.former_job && <FormerJob accountId={accountId} job={e.former_job} onKept={(m) => (setDone(m), setOperationId(undefined))} />}
       </>}
       sections={

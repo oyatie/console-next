@@ -307,5 +307,6 @@ test("the customer leaves and everything it used is erased", { tag: "@org" }, as
   });
   expect(document.status(), await document.text()).toBe(201);
   await eraseCustomer(browser, request, "First Month Co", unique(slug));
-  expect((await api("/employees?limit=1")).status()).toBe(401);
+  // The operators' windows closed the customer's own, so the session it had is tried without one.
+  expect((await request.get("/api/v1/employees?limit=1", { headers: { authorization: bearer() } })).status()).toBe(401);
 });

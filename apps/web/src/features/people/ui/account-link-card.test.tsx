@@ -14,8 +14,8 @@ const state = vi.hoisted(() => ({
   assertion: vi.fn(), patch: vi.fn(),
 }));
 vi.mock("@console/api", async (original) => (await import("./account-link-test-api")).accountLinkApi(await original<object>(), state));
-vi.mock("@tanstack/react-query", () => ({ useQuery: (target: { queryKey?: readonly unknown[] }) =>
-  target.queryKey?.[0] === "/api/v1/users/account-link-requests" ? { data: { items: state.waiting } } : {} }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: (target: object) =>
+  JSON.stringify(target).includes("/api/v1/users/account-link-requests") ? { data: { items: state.waiting } } : {} }));
 vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => vi.fn() }));
 vi.mock("./self-account-link", () => ({ SelfAccountLink: () => null }));
 vi.mock("./use-linked-account", () => ({

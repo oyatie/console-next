@@ -156,9 +156,7 @@ async fn employee_view_reach_uses_the_stored_owner(pool: PgPool) {
     let view = Uuid::new_v4();
     sqlx::query("INSERT INTO employee_views(org_id,user_id,id,name,filters) VALUES($1,$2,$3,'owner view','{}')")
         .bind(f.org.as_uuid()).bind(f.actor.as_uuid()).bind(view).execute(&f.owner).await.unwrap(); // rls-arming: owner fixture
-    let mut owner = person_principal(Role::Member);
-    owner.user_id = f.actor;
-    owner.org_id = f.org;
+    let mut owner = f.principal(Role::Member, BranchScope::All);
     owner.access_scope = AccessScope::legacy_org(f.org);
     let mut other = owner.clone();
     other.user_id = other_user;

@@ -184,21 +184,25 @@ pub(crate) async fn code_rule_tx(
 }
 
 /// The midnight after the last day this login's person works here, once every job they hold in the company has an
-/// exit on record. The owner's login follows the handover instead.
+/// exit on record, also one confirmed for a day still to come. The owner's login follows the handover instead.
 pub(crate) async fn work_ends_at_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     user_id: Uuid,
 ) -> Result<Option<OffsetDateTime>, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT CASE WHEN bool_and(job.employment_status = 'EXITED') \
-                     THEN max(COALESCE(entity_retirement_on(job.exit_on)::timestamp AT TIME ZONE 'Asia/Seoul', 'epoch')) END \
+        "SELECT CASE WHEN bool_and(job.employment_status = 'EXITED' OR planned.last_day IS NOT NULL) \
+                     THEN max(COALESCE(entity_retirement_on(CASE WHEN job.employment_status = 'EXITED' THEN job.exit_on \
+                         ELSE planned.last_day END)::timestamp AT TIME ZONE 'Asia/Seoul', 'epoch')) END \
            FROM users u \
            JOIN employees job ON job.org_id = u.org_id AND job.merged_into_employee_id IS NULL \
                 AND job.employment_status <> 'VOIDED' \
                 AND (job.id = u.employee_id OR EXISTS (SELECT 1 FROM employee_person_bindings own \
                     JOIN employee_person_bindings other ON other.org_id = own.org_id AND other.person_id = own.person_id \
                     WHERE own.org_id = u.org_id AND own.employee_id = u.employee_id AND other.employee_id = job.id)) \
+           LEFT JOIN LATERAL (SELECT max(l.effective_date::date) AS last_day FROM employee_lifecycle_events l \
+                WHERE l.org_id = job.org_id AND l.employee_id = job.id AND l.state = 'SCHEDULED' \
+                  AND l.event_type IN ('TERMINATE', 'OFFBOARD')) planned ON true \
           WHERE u.id = $1 AND u.org_id = $2 AND NOT u.is_tenant_ops",
     )
     .bind(user_id)

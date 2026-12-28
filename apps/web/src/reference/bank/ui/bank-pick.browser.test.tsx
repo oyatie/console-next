@@ -31,7 +31,8 @@ beforeAll(async () => {
   await server.listen();
   browser = await browserEngine().launch();
   page = await (await browser.newContext()).newPage();
-  await page.route("**/bank-pick-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Bank</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
+  // The open list covers what stands right below it: the next field is far enough down to be pressed.
+  await page.route("**/bank-pick-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Bank</title><style>main { display: grid; gap: 12rem }</style><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
   await page.route("**/api/v1/ref/lists/bank/codes*", async route => {
     await held;
     return route.fulfill(status === 200

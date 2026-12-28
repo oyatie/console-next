@@ -11,6 +11,8 @@ const server = await createServer({
   configFile: false,
   appType: "custom",
   server: { middlewareMode: true },
+  // The search for browser packages may reload the modules between the two loads below, and new routes have no path yet.
+  optimizeDeps: { noDiscovery: true },
   define: { "import.meta.env.DEV": "false", "import.meta.env.MODE": JSON.stringify("production") },
 });
 try {

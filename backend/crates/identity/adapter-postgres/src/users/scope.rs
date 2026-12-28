@@ -52,7 +52,7 @@ fn ensure_branch_rewrite_in_scope(
     current_branch_ids: &[uuid::Uuid],
     requested_branch_ids: &[uuid::Uuid],
 ) -> Result<(), PgOrgError> {
-    if matches!(actor_scope, BranchScope::All) {
+    if actor_scope.is_all() {
         return Ok(());
     }
     let mut touched = BTreeSet::new();
@@ -106,32 +106,26 @@ pub(crate) async fn user_in_scope(
     scope: &BranchScope,
 ) -> Result<bool, PgOrgError> {
     let org = current_org().map_err(KernelError::from)?;
-    match scope {
-        BranchScope::All => {
-            let exists: Option<uuid::Uuid> =
-                with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
-                    Box::pin(async move {
-                        Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
-                            .bind(*user_id.as_uuid())
-                            .fetch_optional(tx.as_mut())
-                            .await?)
-                    })
-                })
-                .await?;
-            Ok(exists.is_some())
-        }
-        BranchScope::Branches(branches) if branches.is_empty() => Ok(false),
-        BranchScope::Branches(_) => {
-            let scope = scope.clone();
-            with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
-                Box::pin(async move {
-                    Ok(account_reach_tx(tx, org, &scope, *user_id.as_uuid()).await?
-                        != AccountReach::Outside)
-                })
+    if scope.is_all() {
+        let exists: Option<uuid::Uuid> = with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
+            Box::pin(async move {
+                Ok(sqlx::query_scalar("SELECT id FROM users WHERE id = $1")
+                    .bind(*user_id.as_uuid())
+                    .fetch_optional(tx.as_mut())
+                    .await?)
             })
-            .await
-        }
+        })
+        .await?;
+        return Ok(exists.is_some());
     }
+    let scope = scope.clone();
+    with_org_conn::<_, _, PgOrgError>(pool, org, move |tx| {
+        Box::pin(async move {
+            Ok(account_reach_tx(tx, org, &scope, *user_id.as_uuid()).await?
+                != AccountReach::Outside)
+        })
+    })
+    .await
 }
 
 #[cfg(test)]

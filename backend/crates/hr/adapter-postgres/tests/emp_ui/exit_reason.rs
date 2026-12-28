@@ -33,11 +33,13 @@ async fn report(f: &Fixture, employee: Uuid, code: Option<&str>) -> Result<Value
 /// The employee as EXITED outside the case flow (the case stays live), the
 /// state a confirmed exit leaves the register in.
 async fn exited(f: &Fixture, employee: Uuid) {
-    sqlx::query("UPDATE employees SET employment_status = 'EXITED' WHERE id = $1")
-        .bind(employee)
-        .execute(&f.owner)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE employees SET employment_status = 'EXITED', exit_on = '2026-10-31', exit_date = '2026-10-31' WHERE id = $1",
+    )
+    .bind(employee)
+    .execute(&f.owner)
+    .await
+    .unwrap();
 }
 
 async fn record_reason(f: &Fixture, employee: Uuid, code: &str) -> Result<(), HrError> {
@@ -93,12 +95,14 @@ async fn the_report_takes_a_catalog_reason_and_it_is_the_employees(pool: PgPool)
         Some("근로자퇴직급여 보장법")
     );
     assert_eq!(deadlines[1].article.as_deref(), Some("제9조제1항"));
-    // The personnel record card register shows the case's reason.
+    // The register shows no reason while the person still works there, and the case's from the exit on.
+    let facts = f.hr.register_facts(f.ops.clone(), e).await.unwrap();
+    assert_eq!(facts.exit_reason_code, None);
+    exited(&f, e).await;
     let facts = f.hr.register_facts(f.ops.clone(), e).await.unwrap();
     assert_eq!(facts.exit_reason_code.as_deref(), Some("PERSONAL"));
     assert_eq!(facts.exit_reason_label.as_deref(), Some("개인 사정"));
     // The case owns it: a register write is still refused, nothing changes.
-    exited(&f, e).await;
     let owned = record_reason(&f, e, "CONTRACT_END").await.unwrap_err();
     assert_eq!(status(&owned), (409, "exit_case_owns_exit_reason"));
     let facts = f.hr.register_facts(f.ops.clone(), e).await.unwrap();

@@ -11,6 +11,8 @@
 .input { flex: 1; min-width: 0; height: var(--target); border: 0; background: transparent; color: var(--ink); font: inherit; font-size: var(--text-body); outline: none; text-overflow: ellipsis; }
 .count { flex: none; font-size: var(--text-xs); color: var(--steel); font-variant-numeric: tabular-nums; }
 .button { display: inline-grid; place-items: center; width: var(--target); height: var(--target); border: 0; background: transparent; color: var(--steel); cursor: pointer; }
+/* The opener of a box that waits for its script: drawn where the button will be, in its width. */
+.arrow { flex: none; width: var(--target); color: var(--steel); }
 .picker[data-dense] .input { height: auto; font-size: inherit; }
 /* Over the box's border, so it stays as tall as a target. */
 .picker[data-dense] .button { height: var(--field-h); align-self: center; }

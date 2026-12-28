@@ -52,5 +52,10 @@ async fn a_login_with_a_role_of_the_older_kind_is_no_plain_login(pool: PgPool) {
         .await
         .unwrap();
     assert!(!code.asks_birth_date);
-    assert_eq!(code.expires_at, now + Duration::hours(4));
+    // The four hours count from the lock on the account, a moment after `now`.
+    let left = code.expires_at - now;
+    assert!(
+        left >= Duration::hours(4) && left < Duration::hours(5),
+        "{left}"
+    );
 }

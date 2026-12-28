@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
+import { retirementDate } from "../domain/employment";
 import { CloseForm } from "./exit-close";
 
 vi.mock("./use-exit-command", () => ({ useExitCommand: () => ({ phase: { kind: "idle" } }) }));
@@ -42,7 +43,7 @@ test("rejection explains the compensating event and requires a reason", () => {
 });
 
 test("a planned exit taken back sends to the login and the roles, also when it had failed to apply", () => {
-  const said = t("exit.close.consequence.scheduled", { name: c("SCHEDULED").employee_name, date: fmtDate("2026-10-10") });
+  const said = t("exit.close.consequence.scheduled", { name: c("SCHEDULED").employee_name, date: fmtDate(retirementDate("2026-10-10")) });
   for (const state of ["SCHEDULED", "APPLY_FAILED"] as const) expect(render(state, true)).toContain(said);
 });
 

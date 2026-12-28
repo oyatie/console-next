@@ -30,7 +30,7 @@ use time::Date;
 use tokio::sync::watch;
 
 mod tenant_erase;
-use tenant_erase::run_tenant_erase_tick;
+use tenant_erase::{run_tenant_erase_tick, should_erase};
 
 const DEV_TODAY_FILE_ENV: &str = "CONSOLE_DEV_LIFECYCLE_TODAY_FILE";
 
@@ -162,18 +162,19 @@ pub fn spawn(
                         Ok(resumed) => tracing::info!(resumed, "bulk jobs resumed"),
                         Err(error) => tracing::warn!(%error, "bulk job resume pass failed"),
                     }
+                    // A large company takes minutes, and the other customers' steps do not wait for it.
+                    if should_erase(worker, dev_single_process, force_pool.is_some())
+                        && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                        // A server on a test date has no nightly release to keep clear of.
+                        let any_hour = today_file.is_some();
+                        let (pool, force_pool) = (pool.clone(), force_pool.clone());
+                        erasure = Some(tokio::spawn(async move {
+                            run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
+                        }));
+                    }
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
                     if worker {
-                        // A large company takes minutes, and the other customers' steps do not wait for it.
-                        if erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
-                            // A server on a test date has no nightly release to keep clear of.
-                            let any_hour = today_file.is_some();
-                            let (pool, force_pool) = (pool.clone(), force_pool.clone());
-                            erasure = Some(tokio::spawn(async move {
-                                run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
-                            }));
-                        }
                         if let Some(targets) = &s3_purge_targets {
                             match console_platform_provisioning::PlatformProvisioner::drain_erased_tenant_objects(
                                 &pool,

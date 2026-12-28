@@ -25,7 +25,8 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   support_session: { paths: ["/api/v1/support-sessions", "/api/v1/me/action-inbox"] },
   tenant_erase: { paths: ["/api/platform/orgs"] },
   ops_recovery: { paths: ["/api/platform/orgs", "/api/v1/tenant/ops-recovery"] },
-  inbox: { paths: ["/api/v1/me/action-inbox"] },
+  // A registered or removed passkey comes under this name too.
+  inbox: { paths: ["/api/v1/me/action-inbox", "/api/v1/auth/passkeys"] },
   command_outcome: { paths: ["/api/v1/requests"] },
   tenant: { paths: ["/api/v1"] },
   identifier_correction: { detail: "/api/v1/entity-identifier-corrections", paths: ["/api/v1/entity-identifier-corrections", "/api/v1/me/action-inbox"] },

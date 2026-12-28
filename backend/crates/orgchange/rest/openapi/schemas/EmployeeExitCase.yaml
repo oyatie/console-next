@@ -162,7 +162,8 @@ properties:
   ops_holding_ended:
     type: boolean
     description: Present and true when this exit took the ops account from the person and nobody has named them its
-      holder again. Rejecting the case gives back the login and the roles, not this. Absent in the list.
+      holder again. Rejecting the case gives back the login and the roles, not this. Only in the read of one case, for
+      a reader who may reject it.
   next_actions:
     type: array
     items:
