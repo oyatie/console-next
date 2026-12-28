@@ -223,7 +223,7 @@ export const enAccess = {
   "access.ready.lede.setup": "Grants given from setup already apply; the others start with operations. Check that nobody who signs in will be stuck.",
   "access.ready.lede.live": "Operating. Grants apply as soon as they are saved.",
   "access.ready.checks": "Who manages access",
-  "access.facts.before_sign_in": "{count, plural, one {# person has} other {# people have}} not signed in yet",
+  "access.facts.before_sign_in": "{count, plural, one {# account} other {# accounts}} not signed in yet",
   "access.facts.grants_ended": "{count, plural, one {# account} other {# accounts}} with ended access",
   "access.facts.no_grant": "{count, plural, one {# account} other {# accounts}} without access",
   "access.facts.employees_without_role": "{count, plural, one {# employee account} other {# employee accounts}} without a role",
