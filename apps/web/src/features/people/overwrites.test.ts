@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { ApiError, configure } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { correctEmployee, type CorrectionChanges } from "./api";
+import { correctEmployee, isStale, type CorrectionChanges } from "./api";
 import { correctContact } from "./api/list-entry";
 import type { PersonalFacts } from "./api/record";
 import { changedBy, conflictHead } from "./present";
@@ -16,6 +16,8 @@ let record: Record<string, unknown>;
 let ledger: { field: string; recorded_at: string; actor_name: string }[];
 let events: { event_type: string; state: string; created_at: string; created_by_name: string; from_position?: string; to_position?: string }[];
 let attempts: string[];
+/** Whether the ledger answers: its read is released with the screen that lists corrections. */
+let released: boolean;
 /** Runs once a write has been refused: what a colleague does while it is on its way again. */
 let between: (() => void) | undefined;
 const at = (n = version) => `2026-12-28T00:00:00.${String(n).padStart(6, "0")}Z`;
@@ -36,6 +38,7 @@ beforeEach(() => {
   events = [];
   attempts = [];
   between = undefined;
+  released = true;
   configure({ baseUrl: "https://console.example", refresh: { kind: "cookie" }, passkeys: { get: async () => null, create: async () => null } });
   vi.stubGlobal("fetch", async (request: Request) => {
     const path = new URL(request.url).pathname;
@@ -47,7 +50,7 @@ beforeEach(() => {
       write(body.changes, "Me");
       return answer(200, { employee_id: person, updated_at: at(), applied: Object.keys(body.changes), review_required: false });
     }
-    if (path.endsWith("/corrections")) return answer(200, { items: ledger, next_cursor: null });
+    if (path.endsWith("/corrections")) return released ? answer(200, { items: ledger, next_cursor: null }) : answer(403, { error: { code: "feature_not_released", message: "" } });
     if (path.endsWith("/lifecycle-events")) return answer(200, { items: events, head_version: 1, next_cursor: null });
     if (path.endsWith("/personal-facts")) return answer(200, { employee_id: person, updated_at: at(), emergency_contacts: record.emergency_contacts });
     const detail = answer(200, { employee: { id: person, updated_at: at() } });
@@ -163,23 +166,38 @@ test("the question says the field was changed only where that is known", async (
   expect(changedBy(await refusal(save(opened, { base_pay: 1 })))).toBe(t("empCard.conflict.head"));
 });
 
+test.each([["another field", { name_en: "Yi" }], ["the same field", { phone: "7503" }]])("while the ledger is closed, a colleague's change to %s stops the save and asks, naming nobody; read again, it is saved", async (_, theirs) => {
+  released = false;
+  const opened = at();
+  write(theirs, COLLEAGUE);
+  const e = await refusal(save(opened, { phone: "7403" }));
+  expect(isStale(e)).toBe(true);
+  expect(conflictHead(e, "Phone")).toBe(t("empCard.conflict.head"));
+  expect(record).toMatchObject({ phone: "7000", ...theirs });
+  expect(attempts).toHaveLength(1);
+  await save(at(), { phone: "7403" });
+  expect(record).toMatchObject({ ...theirs, phone: "7403" });
+});
+
 const contact = (name: string) => ({ name, relation: "PARENT" as const, phone: "+821000000000", contact_notified: true });
 const facts = () => ({ employee_id: person, updated_at: at(), emergency_contacts: structuredClone(record.emergency_contacts) }) as PersonalFacts;
 
-test("a contact added beside one a colleague added keeps both", async () => {
+test.each([true, false])("a contact added beside one a colleague added keeps both (ledger released: %s)", async (open) => {
+  released = open;
   const shown = facts();
   write({ emergency_contacts: [contact("First")] }, COLLEAGUE);
   await correctContact(person, shown, { now: contact("Second") });
   expect(record.emergency_contacts).toEqual([contact("First"), contact("Second")]);
 });
 
-test("a contact is changed in the list as it is now, and refused once a colleague has changed that contact", async () => {
+test.each([true, false])("a contact is changed in the list as it is now, and refused once a colleague has changed that contact (ledger released: %s)", async (open) => {
+  released = open;
   record.emergency_contacts = [contact("First"), contact("Second")];
   const shown = facts();
   write({ emergency_contacts: [contact("Second")] }, COLLEAGUE);
   await correctContact(person, shown, { now: contact("Second, corrected"), was: contact("Second"), at: shown.updated_at });
   expect(record.emergency_contacts).toEqual([contact("Second, corrected")]);
-  await expect(correctContact(person, facts(), { now: contact("Mine"), was: contact("Second"), at: shown.updated_at })).rejects.toMatchObject({ code: "stale_revision", lastChange: { fields: ["emergency_contacts"] } });
+  await expect(correctContact(person, facts(), { now: contact("Mine"), was: contact("Second"), at: shown.updated_at })).rejects.toMatchObject({ code: "stale_revision", ...(open && { lastChange: { fields: ["emergency_contacts"] } }) });
   expect(record.emergency_contacts).toEqual([contact("Second, corrected")]);
 });
 

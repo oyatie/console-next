@@ -229,6 +229,7 @@ test("after 운영 시작: the same 수정 is recorded as a correction and no ha
   await expect(personal.getByText("부모 박••")).toBeHidden();
 
   // A second tab saves first each time, and this one is not told (its stream is cut): its write meets the server's 409.
+  // The list is read again at each refusal, so it needs no ledger to stay whole (emp/record.spec.ts has the single fields).
   await reloadWithoutStream(admin);
   await expect(personal).toBeVisible();
   const answers: number[] = [];
@@ -262,22 +263,21 @@ test("after 운영 시작: the same 수정 is recorded as a correction and no ha
   expect(answers.splice(0), "refused at the old version, then written into the list as it is now").toEqual([409, 200]);
 
   // The very contact being changed was changed meanwhile: refused; theirs stands, what was typed stays.
-  const editChild = async (at: Page) => {
-    await at.getByRole("button", { name: "비상연락처 자녀 이•• 수정" }).click();
-    const edit = at.getByRole("dialog", { name: "비상연락처 수정" });
-    await edit.getByRole("checkbox").check();
-    return edit;
+  const edit = async (at: Page, who: string) => {
+    await at.getByRole("button", { name: `비상연락처 ${who} 수정` }).click();
+    const form = at.getByRole("dialog", { name: "비상연락처 수정" });
+    await form.getByRole("checkbox").check();
+    return form;
   };
-  const stale = await editChild(admin);
+  const stale = await edit(admin, "자녀 이••");
   await stale.getByRole("textbox", { name: /^이름/ }).fill("이바람");
-  const first = await editChild(other);
+  const first = await edit(other, "자녀 이••");
   await first.getByRole("combobox", { name: /^관계/ }).selectOption({ label: "형제자매" });
   await commit(other);
   await expect(first).toBeHidden();
   await other.close();
-  // The career below is written at the version of the register facts, which the refusal reads again.
-  await andReread(admin, "/register-facts", () => commit(admin));
-  await expect(stale.getByRole("alert")).toContainText("변경했습니다");
+  await commit(admin);
+  await expect(stale.getByRole("alert")).toContainText("다른 사람이 먼저 변경해 저장하지 않았습니다");
   expect(answers.splice(0), "the refusal is final: nothing was written").toEqual([409]);
   await expect(stale.getByRole("textbox", { name: /^이름/ })).toHaveValue("이바람");
   await expect(rows.getByText("형제자매 이••")).toBeVisible();
@@ -286,6 +286,12 @@ test("after 운영 시작: the same 수정 is recorded as a correction and no ha
   await expect(stale.getByText("작성 중인 내용이 있습니다 · 한 번 더 누르면 닫습니다", { exact: true })).toBeVisible();
   await stale.getByRole("button", { name: "닫기", exact: true }).last().click();
   await expect(stale).toBeHidden();
+  // Opened again, it is the contact as the colleague left it, and the change is saved.
+  await (await edit(admin, "형제자매 이••")).getByRole("textbox", { name: /^이름/ }).fill("이바람");
+  // The career below is written at the version of the register facts, which this save reads again.
+  await andReread(admin, "/register-facts", () => commit(admin));
+  await expect(stale).toBeHidden();
+  expect(answers.splice(0)).toEqual([200]);
 
   // 경력 수정 after 운영 시작: the why asked is the correction's reason on the server, as in the setup phase.
   await careerWithWhy(admin, admin.getByRole("region", { name: "이력" }), "누리정밀", "누리정밀공업", true);
