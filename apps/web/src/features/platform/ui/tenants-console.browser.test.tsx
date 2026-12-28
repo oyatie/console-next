@@ -1,89 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { realpathSync } from "node:fs";
-import { resolve } from "node:path";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
-import { expect as element, type Locator, type Route } from "@playwright/test";
-import { createServer, type ViteDevServer } from "vite";
-import { loadCatalog, t } from "@console/i18n";
-import { fmtDate, fmtDateTime } from "@console/i18n/format";
-import { browserEngine, browserTestOptimizeDeps, settleFonts, type Browser, type Page, dropRoutes } from "../../../lib/browser-test";
+import { beforeAll, expect, test } from "vitest";
+import { expect as element, type Locator } from "@playwright/test";
+import { t } from "@console/i18n";
+import { settleFonts, type Page } from "../../../lib/browser-test";
 import { AT, failure, id } from "../../../../../../e2e/mock/fixtures";
 import { MAX_RETRY_AFTER_MS } from "../../../lib/react/query-defaults";
-import type { EraseRead, OpsRecoveryRead, Org, OrgStatus } from "../api";
+import type { OpsRecoveryRead, OrgStatus } from "../api";
+import { erased, org, RECOVERY, serveTenants } from "./tenants-console.browser-harness";
 
-let server: ViteDevServer;
-let browser: Browser;
+const { page: served, held, platform } = serveTenants(".cache/tenants-console-test");
 let page: Page;
-beforeAll(async () => {
-  await loadCatalog("ko");
-  server = await createServer({ configFile: false, cacheDir: ".cache/tenants-console-test", logLevel: "error",
-    optimizeDeps: browserTestOptimizeDeps,
-    resolve: { dedupe: ["react", "react-dom"], alias: [{ find: /^@console\/i18n$/, replacement: resolve("packages/i18n/src/index.ts") }] },
-    server: { host: "127.0.0.1", port: 0, watch: null, hmr: false, fs: { allow: [resolve("."), realpathSync("node_modules/pretendard")] } },
-    plugins: [{ name: "tenants-console-test", resolveId: key => key === "/tenants-console-test.js" ? "\0tenants-console-test" : undefined,
-      load: key => key === "\0tenants-console-test" ? `
-        import {createElement as h} from 'react'; import {createRoot} from 'react-dom/client';
-        import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-        import {createMemoryHistory,createRootRoute,createRoute,createRouter,RouterProvider} from '@tanstack/react-router';
-        import {configure} from '@console/api'; import {loadCatalog} from '@console/i18n';
-        import {TenantsPage} from '/apps/web/src/features/platform/ui/tenants-page.tsx';
-        import '/apps/web/src/app.css';
-        await loadCatalog('ko');
-        document.documentElement.dataset.experience='console';
-        document.documentElement.dataset.theme='light';
-        configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>({id:'fixture'}),create:async()=>null}});
-        const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
-        const root=createRootRoute(),app=createRoute({getParentRoute:()=>root,id:'app'});
-        const route=createRoute({getParentRoute:()=>app,path:'/platform',component:TenantsPage});
-        const router=createRouter({routeTree:root.addChildren([app.addChildren([route])]),history:createMemoryHistory({initialEntries:[location.hash.slice(1)||'/platform']})});
-        createRoot(document.getElementById('root')).render(h(QueryClientProvider,{client},h(RouterProvider,{router})));
-      ` : undefined }],
-  });
-  await server.listen();
-  browser = await browserEngine().launch();
-  page = await browser.newPage();
-  await page.route("**/tenants-console-test", route => route.fulfill({ contentType: "text/html", body: '<html lang="ko"><title>Tenants</title><div id="root"></div><script type="module" src="/tenants-console-test.js"></script></html>' }));
-}, 60_000);
-afterAll(async () => { await browser?.close(); await server?.close(); });
-afterEach(async () => {
-  await page.evaluate(() => { Reflect.deleteProperty(navigator, "onLine"); dispatchEvent(new Event("online")); }).catch(() => undefined);
-  await dropRoutes(page);
-  await page.route("**/tenants-console-test", route => route.fulfill({ contentType: "text/html", body: '<html lang="ko"><title>Tenants</title><div id="root"></div><script type="module" src="/tenants-console-test.js"></script></html>' }));
-});
+beforeAll(() => { page = served(); });
 
-const org = (status: OrgStatus, removable = true): Org => ({ id: id(5000), name: "Synthetic customer", slug: "customer", group_id: null, group_slug: null,
-  group_name: null, status, removable, removal_refusal: removable ? null : "tenant_has_data", created_at: AT, updated_at: AT });
-const RECOVERY: OpsRecoveryRead = { request: null, state: null, recovery_available: false, ops_has_passkey: false, ops_enrolled: false,
-  second_operator_available: true, active_accounts: 0, hold_hours: 24, code_ttl_minutes: 10 };
-const erased = (status: OrgStatus): EraseRead => ({ request: null, archived: status === "ARCHIVED", legal_hold: false, second_operator_available: true, cooling_hours: 24 });
-const GONE = { status: 404, json: { error: { ...failure("tenant_erased").error, details: { erased_at: AT, audit_rows_until: "2029-12-27T15:00:00Z" } } } };
 // As the server answers when it is down: a Retry-After past the client's cap, which the failure's reason then names.
 const unavailable = { status: 503, json: failure("upstream_failure"), headers: { "retry-after": String(Math.ceil(MAX_RETRY_AFTER_MS / 1000) + 1) } };
 // The server's own error bodies also carry a support reference, which a failure shortens, and the time it was recorded.
 const referenced = { ...unavailable, json: { error: { ...unavailable.json.error, support_ref: id(98).replaceAll("-", ""), support_ref_at: AT } } };
-
-/** Answers `path` with what `answer` returns once `hold` resolves, so a test can see the page before and after it lands. */
-async function held(path: string, answer: () => { status?: number; json: unknown; headers?: Record<string, string> }) {
-  const gate = { hold: Promise.withResolvers<void>() };
-  await page.route(path, async (route: Route) => {
-    await gate.hold.promise;
-    await route.fulfill(answer()).catch(() => undefined);
-  });
-  return gate;
-}
-
-async function platform(orgs: () => { status?: number; json: unknown; headers?: Record<string, string> }, path = "/platform") {
-  await page.route("**/api/platform/ops", route => route.fulfill({ json: { tenants: [], notices: [] } }));
-  await page.route("**/api/platform/groups", route => route.fulfill({ json: [] }));
-  await page.route(url => url.pathname === "/api/platform/support-sessions", route => route.fulfill({ json: { sessions: [] } }));
-  const list = await held("**/api/platform/orgs", orgs);
-  // A fresh document per test: a hash-only change would keep the last test's app and its cache.
-  await page.goto("about:blank");
-  await page.goto(`${server.resolvedUrls!.local[0]}tenants-console-test#${path}`);
-  await page.getByRole("heading", { level: 1 }).waitFor();
-  await settleFonts(page);
-  return list;
-}
 
 const create = () => page.getByRole("main").getByRole("button", { name: t("tenants.create"), exact: true });
 const box = (locator: Locator) => locator.evaluate(el => el.getBoundingClientRect().toJSON());
@@ -335,74 +267,3 @@ test.each([{ first: "recovery", removable: true }, { first: "erase", removable: 
     }
     await element(panel.getByRole("button", { name: t("tenants.reissue"), exact: true })).toBeVisible();
   }, 60_000);
-
-test.each([["chosen", `?sel=${id(5000)}`], ["open by itself", ""]])("a customer erased while its record is %s says so, with the date and the name this window still knows", async (_how, search) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const other = { ...org("ACTIVE"), id: id(5001), name: "Another customer", slug: "another", created_at: "2020-01-01T00:00:00Z" };
-  let gone = false, listed = [org("ARCHIVED"), other];
-  await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
-  await page.route(`**/api/platform/orgs/${id(5000)}/erase`, route => route.fulfill(gone ? GONE : { json: erased("ARCHIVED") }));
-  await page.route(`**/api/platform/orgs/${other.id}/erase`, route => route.fulfill({ json: erased("ACTIVE") }));
-  const list = await platform(() => ({ json: listed }), `/platform${search}`);
-  list.hold.resolve();
-  const record = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
-  await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toBeVisible();
-
-  // In place of the live event, which reads the same two again; the app itself reads nothing again on focus.
-  const refresh = () => page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
-  const said = async () => {
-    await element(record.getByRole("status")).toContainText(t("tenants.erased.done"));
-    await element(record.getByRole("status")).toContainText(fmtDateTime(AT));
-    await element(record.getByRole("status")).toContainText(t("tenants.auditRows.until", { at: fmtDate("2029-12-27T15:00:00Z") }));
-    await element(record.getByRole("alert")).toHaveCount(0);
-    await element(record.getByRole("button", { name: t("tenants.remove.force", { org: "Synthetic customer" }), exact: true })).toHaveCount(0);
-  };
-  gone = true;
-  await refresh();
-  await said();
-  listed = [other];
-  await refresh();
-  await element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0);
-  await said();
-  await record.getByRole("button", { name: t("common.closePanel"), exact: true }).click();
-  await element(page.getByRole("complementary", { name: /customer/ })).toHaveCount(0);
-  await page.getByRole("gridcell", { name: "Another customer", exact: true }).click();
-  await element(page.getByRole("complementary", { name: "Another customer", exact: true })).toBeVisible();
-}, 60_000);
-
-test("a record that was closed stays closed when its customer is erased later", async () => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const other = { ...org("ACTIVE"), id: id(5001), name: "Another customer", slug: "another", created_at: "2020-01-01T00:00:00Z" };
-  let gone = false;
-  await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
-  await page.route("**/api/platform/orgs/*/erase", route => route.fulfill(gone ? GONE : { json: erased("ARCHIVED") }));
-  const list = await platform(() => ({ json: gone ? [other] : [org("ARCHIVED"), other] }), `/platform?sel=${id(5000)}`);
-  list.hold.resolve();
-  const record = page.getByRole("complementary", { name: /customer/ });
-  await record.getByRole("button", { name: t("common.closePanel"), exact: true }).click();
-  await element(record).toHaveCount(0);
-  gone = true;
-  const answered = page.waitForResponse("**/api/platform/orgs/*/erase", { timeout: 2_000 }).catch(() => undefined);
-  await page.evaluate(() => void dispatchEvent(new Event("visibilitychange")));
-  await element(page.getByRole("gridcell", { name: "Synthetic customer", exact: true })).toHaveCount(0);
-  await answered;
-  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-  await element(record).toHaveCount(0);
-}, 60_000);
-
-test("a cancel pressed after the erasure ran ends in what happened, not in the old record", async () => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  const request = { id: id(5002), target_org_id: id(5000), requested_by: id(1), opened_at: AT, approved_by: id(2), cooling_until: AT, cancelled_at: null, erased_at: null };
-  let gone = false;
-  await page.route("**/api/platform/orgs/*/ops-recovery", route => route.fulfill({ json: RECOVERY }));
-  await page.route("**/api/platform/orgs/*/erase", route => route.fulfill(gone ? GONE : { json: { ...erased("ARCHIVED"), request } }));
-  await page.route("**/api/v1/auth/passkey/step-up/start", route => route.fulfill({ json: { ceremony_id: id(5003), challenge: { publicKey: {} } } }));
-  await page.route("**/api/platform/orgs/*/erase/*/cancel", route => { gone = true; return route.fulfill(GONE); });
-  const list = await platform(() => ({ json: [org("ARCHIVED")] }), `/platform?sel=${id(5000)}`);
-  list.hold.resolve();
-  const record = page.getByRole("complementary", { name: "Synthetic customer", exact: true });
-  const cancel = record.getByRole("button", { name: t("tenants.erase.cancel"), exact: true });
-  await cancel.click();
-  await element(record.getByRole("status")).toContainText(t("tenants.erased.done"));
-  await element(cancel).toHaveCount(0);
-}, 60_000);
