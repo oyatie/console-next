@@ -20,7 +20,7 @@
       "src/features/structure/ui/jump-palette.tsx",
       "src/lib/react/route-error.tsx",
       "src/lib/react/session.ts",
-      "src/routes/left-shell.tsx",
+      "src/routes/former-shell.tsx",
       "src/shell/console/console-account-menu.tsx",
       "src/shell/console/console-notifications-bell.tsx",
       "src/shell/console/console-phone-chrome.tsx",
@@ -246,7 +246,8 @@
       "src/features/people/ui/register-toast.tsx",
       "src/features/people/ui/register-upcoming.tsx",
       "src/features/people/ui/renew-console.tsx",
-      "src/features/people/ui/renew-page.tsx"
+      "src/features/people/ui/renew-page.tsx",
+      "src/routes/handover-shell.tsx"
     ]
   },
   "pack": {
