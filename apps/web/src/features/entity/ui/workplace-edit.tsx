@@ -12,6 +12,7 @@ import { Button, Form } from "../../../ui/button/button";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
+import { ChangeRows } from "../../../ui/change-rows/change-rows";
 import { Dialog } from "../../../ui/dialog";
 import { ENTITY_READS, readVersion, reviseInsurance, reviseWorkplace, stepKey, unserved } from "../api";
 import { openingOf, workplaceInput } from "../domain/view";
@@ -26,13 +27,15 @@ import { InsuranceFields } from "./insurance-fields";
 /** The insurance changes already planned: the fields below stand for today, and a change dated later builds on these. */
 function ScheduledInsurance({ w }: { w: Workplace }) {
   const planned = [...w.insurance.filter((r) => r.before_first_record), ...(w.insurance_scheduled ?? [])];
-  if (!planned.length) return null;
-  return (
-    <div className="notice">
-      {planned.map((r) => (
-        <p key={`${r.insurer}${r.effective_from}`}>{[t("workplace.edit.insuranceFrom", { date: fmtDate(r.effective_from), insurer: label(INSURER, r.insurer) }), label(INSURANCE_STATUS, r.status), r.mgmt_no?.display].filter(Boolean).join(" · ")}</p>
-      ))}
-    </div>
+  return planned.length > 0 && (
+    <ChangeRows
+      label={t("entityRecord.history.scheduledWhat")}
+      items={planned.map((r) => ({
+        id: `${r.insurer}${r.effective_from}`,
+        subject: t("workplace.edit.insuranceFrom", { date: fmtDate(r.effective_from), insurer: label(INSURER, r.insurer) }),
+        after: [label(INSURANCE_STATUS, r.status), r.mgmt_no?.display].filter(Boolean).join(" · "),
+      }))}
+    />
   );
 }
 

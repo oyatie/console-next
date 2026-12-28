@@ -308,7 +308,9 @@ test("a change dated on a scheduled one builds on it and names the newest versio
 // The server keeps what a row leaves out, and an insurer nobody touched (one that ended, one without a record) holds no save back.
 test("a corrected insurance number goes alone, on the newest change, beside what is planned", async () => {
   const dialog = await openSheet("insurance&setup=0");
-  await dialog.getByText(`${t("workplace.edit.insuranceFrom", { date: "2027-01-01", insurer: label(INSURER, "EI") })} · ${label(INSURANCE_STATUS, "ESTABLISHED")} · 123-45-67890-2`, { exact: true }).waitFor();
+  const planned = dialog.getByLabel(t("entityRecord.history.scheduledWhat"));
+  expect(await planned.getByRole("term").textContent()).toBe(t("workplace.edit.insuranceFrom", { date: "2027-01-01", insurer: label(INSURER, "EI") }));
+  expect(await planned.getByRole("definition").textContent()).toBe(`${label(INSURANCE_STATUS, "ESTABLISHED")} · 123-45-67890-2`);
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
   await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.INSURANCE_NUMBER"), { exact: true }).click();
