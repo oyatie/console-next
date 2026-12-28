@@ -67,7 +67,7 @@ const RECORD_SOURCE: Record<string, MessageId> = {
   privacy_request: "account.privacy.title",
   employee: "people.title", payroll_employee: "accessCodes.domain.pay", access_grants: "access.grant.title", user: "accounts.title", exit_case: "people.title", change_request: "home.part.requests",
   access_move: "orgChangeAccess.title", org_change: "home.part.changes", statutory: "statutory.title", account: "shell.account",
-  access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
+  setting: "shell.link.settings", access: "access.grant.title", period_lock: "home.part.unlocks", support_session: "home.part.support",
   identifier_correction: "entityRecord.corrections.title", registration_check: "nts.title",
 };
 

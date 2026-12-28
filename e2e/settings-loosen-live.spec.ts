@@ -24,7 +24,7 @@ test("after go-live an administrator loosens a setting with the passkey and gets
   await go(admin, "/settings?section=approvals");
   await admin.getByRole("row").filter({ hasText: t(`settingsHub.key.${KEY}`) }).getByRole("button", { name: t("settingsHub.policy.edit"), exact: true }).click();
   const sheet = admin.getByRole("dialog");
-  await sheet.getByRole("textbox", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
   await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
   await expectAccessible(admin, "loosen a setting after go-live");
   const answered = admin.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(`/api/v1/settings/${KEY}`));

@@ -171,5 +171,5 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.db.pool.reserved_connections": "예약 데이터베이스 연결",
   "settingsHub.key.action_inbox.source_concurrency": "할 일 조회 동시성",
   "settingsHub.key.attendance.overtime_recognition": "연장근로 인정 기준", "settingsHub.key.attendance.console_clock_out": "콘솔에서 퇴근 기록",
-  "settingsHub.key.hr.fixed_term_limit_months": "기간제 사용 한도", "settingsHub.code.approval": "미승인 연장근로 결정 후 급여 확정",
+  "settingsHub.key.hr.fixed_term_limit_months": "기간제 사용 한도", "settingsHub.code.approval": "미승인 연장근로는 보류하고 지급 여부 확인",
 };

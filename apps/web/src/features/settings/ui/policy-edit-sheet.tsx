@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { kstDayIso } from "../../../lib/pure/kst-day";
 import { todayKst } from "../../../lib/pure/today";
-import { useCommand } from "../../../lib/react/command";
+import { COMMAND_NOT_APPLIED, useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { useNeedsNote } from "../../../lib/reason-codes";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
-import { ApiError, assertSettingsChangeStepUp, changeSetting, planSetting } from "../../../reference/settings/api";
+import { ApiError, assertSettingsChangeStepUp, changeSetting, planSetting, savedSetting } from "../../../reference/settings/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button-base";
 import { ChoiceField } from "../../../ui/choice/choice-field";
@@ -103,19 +103,32 @@ export function PolicyEditSheet({
 
   const preview = useCommand({ run: planChange });
 
+  /** The value already planned for the same place that takes over from the one `next` plans. */
+  const overtaking = (next: Plan | null) => next ? entry.scheduled
+    .filter((row) => (row.scope_entity_id ?? null) === scopeEntityId && !next.ends.some((ended) => ended.id === row.id)
+      && Date.parse(row.effective_from) > Date.parse(next.effective_from))
+    .sort((a, b) => Date.parse(a.effective_from) - Date.parse(b.effective_from))[0] : undefined;
+  const overtakenBy = overtaking(plan);
+
+  // The request that carries the change itself: a lost answer before it leaves nothing saved.
+  const sentAs = useRef<string | null>(null);
   const save = useCommand({
-    run: async () => {
+    run: async (_: void, requestKey: string) => {
+      sentAs.current = null;
       if (!parsed.ok) throw new Error("invalid");
       const next = await planChange();
       // What the sheet has not said yet is said before anything is saved; the next press saves.
-      const untold = next.ends.some((row) => !plan?.ends.some((told) => told.id === row.id));
+      const untold = next.ends.some((row) => !plan?.ends.some((told) => told.id === row.id)) || overtaking(next)?.id !== overtakenBy?.id;
       if (untold || (next.requires.worker_consent && !consented)) return null;
-      return changeSetting(entry.key, {
+      const body = {
         ...request,
         ...(next.requires.worker_consent ? { worker_consent: true } : {}),
         ...(next.requires.step_up ? { step_up: await assertSettingsChangeStepUp(entry.key, parsed.value, scopeEntityId) } : {}),
-      });
+      };
+      sentAs.current = requestKey;
+      return changeSetting(entry.key, body, requestKey);
     },
+    verify: async () => sentAs.current ? savedSetting(entry.key, scopeEntityId, sentAs.current) : COMMAND_NOT_APPLIED,
     invalidates: ["/api/v1/settings", "/api/v1/settings/{key}/history", "/api/v1/me/action-inbox"],
     awaitFirstRead: true,
     announce: (saved) => saved ? t("settingsHub.policy.saved", {
@@ -131,7 +144,9 @@ export function PolicyEditSheet({
   });
 
   const currentError = save.error ?? preview.error;
-  const earliest = plan?.earliest_effective_from ?? (currentError instanceof ApiError ? currentError.earliest : undefined);
+  // A day refused as too early is said at the date field, where it is corrected, and only there.
+  const refusedUntil = currentError instanceof ApiError ? currentError.earliest : undefined;
+  const earliest = plan?.earliest_effective_from ?? refusedUntil;
 
   const options = entry.kind.type === "bool"
     ? [
@@ -161,7 +176,7 @@ export function PolicyEditSheet({
       onClose={onClose}
       pending={save.isPending || preview.isPending}
       error={currentError}
-      notice={<CommandError error={currentError} own={own} />}
+      notice={!refusedUntil && <CommandError error={currentError} own={own} />}
       consequence={plan ? t(`settingsHub.policy.direction.${plan.direction}`) : undefined}
       dirty={rawValue !== initialRaw || reason !== null || note.trim() !== "" || day !== ""}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
@@ -272,6 +287,9 @@ export function PolicyEditSheet({
             {plan.ends.map((row) => (
               <div key={row.id}>{t("settingsHub.policy.endsPlanned", { value: formatEntryValue(entry, row.value, settingsCopy) })}</div>
             ))}
+            {overtakenBy && (
+              <div>{t("settingsHub.policy.overtaken", { date: fmtDateTime(overtakenBy.effective_from), value: formatEntryValue(entry, overtakenBy.value, settingsCopy) })}</div>
+            )}
             {plan.requires.step_up && <div>{t("settingsHub.policy.stepUpRequired")}</div>}
             {plan.reaches.keeps_own_value.length > 0 && (
               <div>{t("settingsHub.policy.keepsOwnValue", { count: plan.reaches.keeps_own_value.length })}</div>

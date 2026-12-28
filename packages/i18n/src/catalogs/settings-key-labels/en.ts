@@ -170,5 +170,5 @@ export const enSettingLabels = {
   "settingsHub.key.db.pool.reserved_connections": "Reserved database connections",
   "settingsHub.key.action_inbox.source_concurrency": "To-dos source concurrency",
   "settingsHub.key.attendance.overtime_recognition": "Overtime recognition", "settingsHub.key.attendance.console_clock_out": "Desk clock-out in console",
-  "settingsHub.key.hr.fixed_term_limit_months": "Fixed-term employment limit", "settingsHub.code.approval": "Decide unapproved overtime before payroll is final",
+  "settingsHub.key.hr.fixed_term_limit_months": "Fixed-term employment limit", "settingsHub.code.approval": "Hold unapproved overtime and ask whether to pay it",
 } as const;

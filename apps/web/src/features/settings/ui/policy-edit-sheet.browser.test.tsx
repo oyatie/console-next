@@ -7,6 +7,7 @@ import { dropRoutes, selectTrigger, startHarness } from "../../../lib/browser-te
 
 const NOW = "2026-12-28T05:05:00Z"; // 14:05 in Seoul
 const TOMORROW = "2026-12-29T05:05:00Z";
+const LATER = "2026-12-30T03:00:00Z";
 const code = `
 import { createElement as e } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -21,9 +22,9 @@ await loadCatalog('ko');
 const query = new URLSearchParams(location.search);
 const hour = query.has('hour');
 const entry = { key: hour ? 'access_log_review.off_hours.start_hour' : 'auth.idle_timeout_minutes', value: hour ? 20 : 30, version: 'code_default',
-  scheduled: query.has('planned') ? [{ id: 'planned', scope_entity_id: null, value: 60, effective_from: '2026-12-29T03:00:00Z', set_by_name: 'Colleague' }] : [],
+  scheduled: query.has('planned') || query.has('later') ? [{ id: 'planned', scope_entity_id: null, value: 60, effective_from: query.has('later') ? '${LATER}' : '2026-12-29T03:00:00Z', set_by_name: 'Colleague' }] : [],
   kind: { type: 'int', unit: hour ? 'hour_of_day' : 'minutes', min: hour ? 0 : 5, max: hour ? 23 : 60 } };
-const root = createRootRoute({ component: () => e(PolicyEditSheet, { entry, onClose: () => {} }) });
+const root = createRootRoute({ component: () => e(PolicyEditSheet, { entry, onSaved: saved => { document.title = 'closed ' + saved.id; }, onClose: () => {} }) });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client }, e(RouterProvider, { router: createRouter({ routeTree: root }) })));
 `;
@@ -37,9 +38,9 @@ beforeAll(async () => {
 afterAll(async () => { await h?.close(); });
 
 /** A company after go-live: a loosening starts a day later, on that day as early as it may, and a day before is refused. */
-async function serve(query = "", plan: { ends?: object[]; worker_consent?: boolean } = {}) {
+async function serve(query = "", plan: { ends?: object[]; worker_consent?: boolean; lost?: boolean } = {}) {
   const { page } = h;
-  const sent: { plans: Record<string, unknown>[]; bindings: Record<string, unknown>[]; changes: Record<string, unknown>[] } = { plans: [], bindings: [], changes: [] };
+  const sent: { plans: Record<string, unknown>[]; bindings: Record<string, unknown>[]; changes: Record<string, unknown>[]; keys: string[] } = { plans: [], bindings: [], changes: [], keys: [] };
   await dropRoutes(page);
   await page.route("**/api/v1/**", route => {
     const url = new URL(route.request().url());
@@ -50,6 +51,9 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
       sent.bindings.push(route.request().postDataJSON().binding);
       return route.fulfill({ json: { ceremony_id: "ceremony", challenge: { publicKey: { challenge: "c" } } } });
     }
+    if (url.pathname.endsWith(`/requests/${sent.keys[0]}`)) return route.fulfill({ json: { id: "command", state: "APPLIED", command: "POST /api/v1/settings/{key}", idempotency_key: sent.keys[0], masked: false } });
+    if (url.pathname.endsWith("/history")) return route.fulfill({ json: { items: [
+      { id: "earlier", command_id: "another", value: 60, effective_from: TOMORROW, direction: "loosen" }, { id: "id", command_id: "command", value: 60, effective_from: TOMORROW, direction: "loosen" }] } });
     if (!url.pathname.includes("/settings/")) return route.fulfill({ json: { items: [] } });
     const body = route.request().postDataJSON() as { value: number; effective_from?: string };
     const start = body.effective_from && body.effective_from !== "2026-12-29T00:00:00+09:00" ? body.effective_from : TOMORROW;
@@ -61,6 +65,8 @@ async function serve(query = "", plan: { ends?: object[]; worker_consent?: boole
         in_force: { value: 30, version: "code_default", scope_entity_id: null }, reaches: { scope_entity_id: null, keeps_own_value: [] } } });
     }
     sent.changes.push(body);
+    sent.keys.push(route.request().headers()["idempotency-key"]!);
+    if (plan.lost) return route.abort();
     return route.fulfill({ status: 201, json: { id: "id", key: "k", value: body.value, effective_from: start, direction: "loosen" } });
   });
   await page.goto(`${h.url}${query}`);
@@ -93,7 +99,7 @@ test("a day too early is answered with the earliest moment, and that moment's da
   await day.fill("2026-12-28");
   await day.blur();
   await sheet.locator('button[type="submit"]').click();
-  await expect(sheet.getByText(t("settingsHub.error.setting_backdated", { earliest: fmtDateTime(TOMORROW) })).first()).toBeVisible();
+  await expect(sheet.getByText(t("settingsHub.error.setting_loosening_too_soon", { earliest: fmtDateTime(TOMORROW) }))).toBeVisible();
   expect(sent.changes).toEqual([]);
 
   await day.fill("2026-12-29");
@@ -132,6 +138,30 @@ test("a change to the workers' disadvantage is saved only with their consent con
   await sheet.locator('button[type="submit"]').click();
   await expect.poll(() => sent.changes.length).toBe(1);
   expect(sent.changes[0]).toMatchObject({ value: 60, worker_consent: true });
+}, 30_000);
+
+test("a value that a planned one takes over from says so before it is saved", async () => {
+  const { sheet, sent } = await serve("?later");
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("45");
+  await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
+  const save = sheet.locator('button[type="submit"]');
+  await save.click();
+  await expect(sheet.getByText(t("settingsHub.policy.overtaken", { date: fmtDateTime(LATER), value: t("settingsHub.unit.minutes", { value: 60 }) }))).toBeVisible();
+  expect(sent.changes).toEqual([]);
+  await save.click();
+  await expect.poll(() => sent.changes.length).toBe(1);
+}, 30_000);
+
+test("after a lost answer the saved change is found by its request, not saved a second time", async () => {
+  const { sheet, sent } = await serve("", { lost: true });
+  await sheet.getByRole("spinbutton", { name: t("settingsHub.policy.valueLabel") }).fill("60");
+  await sheet.getByText(t("reason.settings_change.POLICY_REVIEW"), { exact: true }).click();
+  await sheet.locator('button[type="submit"]').click();
+  await sheet.getByRole("button", { name: t("requestOutcome.check") }).click();
+  await expect(sheet.getByRole("button", { name: t("requestOutcome.check") })).toHaveCount(0);
+  await expect.poll(() => h.page.evaluate(() => document.title)).toBe("closed id");
+  expect(sent.changes).toHaveLength(1);
+  expect(sent.bindings, "the passkey is asked once").toHaveLength(1);
 }, 30_000);
 
 test("an hour of the day is picked as a time, not typed as a number of hours", async () => {
