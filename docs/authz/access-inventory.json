@@ -293,7 +293,7 @@
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/second_person.rs",
       "kind": "reference",
-      "count": 4
+      "count": 2
     },
     {
       "model": "BranchScope",
@@ -317,7 +317,7 @@
       "model": "BranchScope",
       "file": "backend/crates/identity/adapter-postgres/src/users/scope.rs",
       "kind": "reference",
-      "count": 10
+      "count": 7
     },
     {
       "model": "BranchScope",
