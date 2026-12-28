@@ -4,8 +4,8 @@
 
 use console_attendance_adapter_postgres::ScheduleStoreError;
 use console_attendance_application::overtime::{
-    DayLeftOut, DeclaredOvertimeDecisionInput, OvertimeAction, OvertimeDay, OvertimeDaysInput,
-    OvertimeDecisionInput,
+    DayLeftOut, DeclaredOvertimeDecisionInput, OvertimeAction, OvertimeDay, OvertimeDaysAction,
+    OvertimeDaysInput, OvertimeDecisionInput,
 };
 use sqlx::PgPool;
 use time::Date;
@@ -121,7 +121,7 @@ async fn one_press_of_a_leader_leaves_out_the_days_of_others(owner: PgPool) {
         });
     }
     let cmd = OvertimeDaysInput {
-        action: OvertimeAction::PostApproved,
+        action: OvertimeDaysAction::PostApproved,
         undo: false,
         days,
     };
