@@ -215,9 +215,10 @@ test("an account manager or audit reader reaches settings without a directory gr
   expect(links(access("audit", "view"))).toEqual(["/", "/settings"]);
 });
 
-test.each(["attendance", "exit"])("a %s writer does not get a directory read link the server refuses", domain => {
+test("an attendance writer gets no link to the directory; an exit writer gets the names their work is about", () => {
   const signedIn = links({ is_ops: false, entries: [] } as unknown as AccessEffective);
-  expect(links(access(domain, "edit"))).toEqual(domain === "attendance" ? [...signedIn, "/settings"] : signedIn);
+  expect(links(access("attendance", "edit"))).toEqual([...signedIn, "/settings"]);
+  expect(links(access("exit", "edit"))).toEqual([...signedIn, "/people"]);
 });
 
 test.each(["org", "hr_basic", "access", "exceptions", "attendance", "exit", "audit"])("navigation agrees with every destination's requirement for %s", domain => {

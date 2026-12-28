@@ -11776,6 +11776,15 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/employees/names",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__names.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/employees/register-facts/bulk",
         operations: &[Operation {
             method: "post",
@@ -13423,6 +13432,14 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeLifecycleSignoffs",
         body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeLifecycleSignoffs.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeName",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeName.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeNamePage",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeNamePage.yaml"),
     },
     NamedYaml {
         name: "EmployeeNextEvent",

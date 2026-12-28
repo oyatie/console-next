@@ -76,6 +76,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.change_request_self_decision": "본인이 보낸 변경 요청은 직접 처리할 수 없습니다. 다른 담당자에게 처리를 요청하십시오.",
   "common.failed.code.change_request_not_assignee": "이 요청의 담당자만 처리할 수 있습니다. 요청 목록에서 담당자를 확인하십시오.",
   "common.failed.code.change_request_not_requester": "본인이 보낸 요청만 철회할 수 있습니다. 요청 목록에서 요청자를 확인하십시오.",
+  "common.failed.code.pay_right_required": "급여 권한이 있어야 기록된 기본급과 급여 단위를 변경할 수 있습니다. 다른 항목은 급여를 제외하고 저장하십시오.",
   "common.failed.code.own_record_forbidden": "본인의 인사 기록은 직접 처리할 수 없습니다(플랫폼 규칙: 어떤 역할로도 자기 자신의 인사 기록은 변경할 수 없습니다). 범위 안의 다른 담당자나 운영 계정이 처리합니다.",
   "common.failed.code.employee_number_taken": "다른 직원이 쓰고 있거나 예전 사번으로 묶여 있는 사번입니다. 다른 사번을 쓰거나, 비워 두면 다음 사번을 자동으로 부여합니다.",
   "common.failed.code.job_title_label_invalid": "직위 이름이 비어 있거나 너무 깁니다. 이름을 수정한 뒤 다시 시도하십시오.",

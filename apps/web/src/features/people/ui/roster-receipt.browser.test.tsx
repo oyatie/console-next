@@ -56,8 +56,13 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(8_000);
   await page.route("**/api/v1/**", route => {
-    const path = new URL(route.request().url()).pathname;
-    return route.fulfill({ json: path === "/api/v1/access/me" ? { is_ops: true, entries: [] } : path === "/api/v1/org-structure" ? { entities: [] } : { items: [] } });
+    const answers: Record<string, unknown> = {
+      "/api/v1/access/me": { is_ops: true, entries: [] },
+      "/api/v1/org-structure": { entities: [] },
+      // The server always names this setting; without it the page draws itself again and again.
+      "/api/v1/settings": { items: [{ key: "hr.contract_soon_days", value: 60 }] },
+    };
+    return route.fulfill({ json: answers[new URL(route.request().url()).pathname] ?? { items: [] } });
   });
   // Every file of the page is built on its first read, which no test should wait for.
   await page.goto(address());

@@ -73,7 +73,7 @@ pub(crate) async fn run_dispatch_worker(
     // the worker fails closed unless CONSOLE_AUDIT_CHAIN_ALLOW_DEV_SIGNER=true.
     // The attestation REST endpoint reads whatever is sealed regardless of this
     // gate. Default OFF.
-    let audit_chain_handle = if config.audit_chain_seal_enabled {
+    let audit_chain_signer = if config.audit_chain_seal_enabled {
         match audit_chain_signer::build_seal_worker_signer(
             config.audit_chain_external.as_ref(),
             config.audit_chain_allow_dev_signer,
@@ -84,7 +84,7 @@ pub(crate) async fn run_dispatch_worker(
                     external = config.audit_chain_external.is_some(),
                     "starting audit-chain seal worker"
                 );
-                Some(console_platform_audit_chain::spawn(pool.clone(), signer))
+                Some(signer)
             }
             Ok(None) => None,
             Err(err) => {
@@ -98,6 +98,8 @@ pub(crate) async fn run_dispatch_worker(
         );
         None
     };
+    // Rows past their retention are emptied every night, with or without a sealed chain.
+    let audit_chain_handle = console_platform_audit_chain::spawn(pool.clone(), audit_chain_signer);
     // Workflow cron-schedule poller (BE-AUTO slice 1). Same worker-role,
     // per-tenant re-armed loop shape as the drainer. Dark-safe: no shipped
     // migration/seed creates a schedule row, so it finds no work until a tenant
@@ -210,9 +212,7 @@ pub(crate) async fn run_dispatch_worker(
 
     #[cfg(feature = "workorder")]
     workflow_drain_handle.shutdown();
-    if let Some(handle) = audit_chain_handle {
-        handle.shutdown();
-    }
+    audit_chain_handle.shutdown();
     #[cfg(feature = "workspace")]
     workflow_schedule_handle.shutdown();
     #[cfg(feature = "facilities")]

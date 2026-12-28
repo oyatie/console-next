@@ -102,7 +102,7 @@ export function RosterPanelTabBody({
             {
               key: "basePay",
               label: t("people.field.basePay"),
-              value: !m ? t("format.notComputable") : m.base_pay === undefined ? t("people.field.restricted") : fmtKrw(m.base_pay),
+              value: !m ? t("format.notComputable") : m.pay_withheld ? t("facts.pay.withheld") : m.base_pay === undefined ? t("people.field.restricted") : fmtKrw(m.base_pay),
             },
             ...summaryItems
               .filter(item => item.key === "pay")

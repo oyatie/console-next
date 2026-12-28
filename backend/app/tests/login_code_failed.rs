@@ -205,3 +205,85 @@ async fn a_manager_of_one_workplace_is_told_only_of_the_logins_that_are_theirs_t
         assert_eq!(titles, names);
     }
 }
+
+/// Somebody whose only right is one role with these lines, for the whole company.
+async fn holding(owner: &PgPool, grantor: Uuid, name: &str, lines: &[&str]) -> Uuid {
+    let (org, role) = (OrgId::one(), Uuid::new_v4());
+    let account = cook(owner, name, None).await;
+    let mut tx = owner.begin().await.unwrap();
+    sqlx::query("UPDATE users SET roles = ARRAY['MEMBER'] WHERE id = $1")
+        .bind(account)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO access_roles (org_id, id, name_ko, status, version, created_by) \
+         VALUES ($1, $2, $4, 'ACTIVE', 1, $3)",
+        "INSERT INTO access_role_versions (org_id, role_id, version, name_ko, status, change_mode, created_by) \
+         VALUES ($1, $2, 1, $4, 'ACTIVE', 'OPERATING', $3)",
+    ] {
+        sqlx::query(sql)
+            .bind(org.as_uuid())
+            .bind(role)
+            .bind(grantor)
+            .bind(name)
+            .execute(tx.as_mut())
+            .await
+            .unwrap();
+    }
+    for domain in lines {
+        sqlx::query(
+            "INSERT INTO access_role_lines (org_id, role_id, version, domain, levels) \
+             VALUES ($1, $2, 1, $3, ARRAY['view', 'edit'])",
+        )
+        .bind(org.as_uuid())
+        .bind(role)
+        .bind(domain)
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, effective_in_setup, \
+                                    change_mode, reason_code, granted_by) \
+         VALUES ($1, $2, $3, 'TENANT', now() - interval '400 days', true, 'OPERATING', 'NEW_HIRE', $4)",
+    )
+    .bind(org.as_uuid())
+    .bind(account)
+    .bind(role)
+    .bind(grantor)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    account
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn whoever_cannot_open_the_accounts_is_not_sent_there(owner: PgPool) {
+    let (service, issuer) = router(&owner).await;
+    let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
+    let account = cook(&owner, "Cook One", None).await;
+    let used_up = code(&owner, account).await;
+    for _ in 0..3 {
+        wrong_date(&owner, &used_up).await;
+    }
+    for (name, lines, opens) in [
+        ("Rights Alone", &["access"][..], StatusCode::FORBIDDEN),
+        (
+            "Rights And Records",
+            &["access", "hr_basic"],
+            StatusCode::OK,
+        ),
+    ] {
+        let holder = holding(&owner, boss.id, name, lines).await;
+        let token = session_token(&owner, &issuer, OrgId::one(), holder, "MEMBER").await;
+        let (status, accounts) = read(&service, "/api/v1/directory/people", &token).await;
+        assert_eq!(status, opens, "{name}: {accounts}");
+        assert_eq!(
+            told(&service, &token).await.len(),
+            usize::from(opens == StatusCode::OK),
+            "{name}"
+        );
+    }
+}

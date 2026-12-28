@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! Account management held for less than the whole company: what it opens, and what the words beside the right say it
+//! leaves out.
+use super::{Served, doors, nodes, rows, world};
+use http::StatusCode;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_words_beside_account_management_say_what_its_place_leaves_out(pool: PgPool) {
+    let w = world::world(pool).await;
+    let r = rows::rows(&w).await;
+    let served = Served::new(&w).await;
+    let role = json!({ "name_ko": "Role", "lines": [{ "domain": "access", "levels": ["view"] }] });
+    for (kind, node) in nodes(&w) {
+        let web = served.holder(&w, &["access:edit"], kind, &node).await;
+        let opens = async |method: &str, uri: &str, body: Option<Value>| {
+            let (status, out) = web.call(method, uri, body).await;
+            let refused = [StatusCode::FORBIDDEN, StatusCode::NOT_FOUND].contains(&status);
+            assert!(
+                status.is_success() || refused,
+                "{kind} {uri}: {status} {out}"
+            );
+            status.is_success()
+        };
+        let give = Some(doors::give(&r, &w.dept_x));
+        assert!(
+            opens("POST", "/api/v1/access/grants/preview", give).await,
+            "{kind}"
+        );
+        let logins = opens("GET", &doors::login(&r), None).await;
+        let roles = opens("POST", "/api/v1/access/roles", Some(role.clone())).await;
+        let reviews = opens("GET", "/api/v1/access/reviews", None).await;
+        assert_eq!(roles, reviews, "{kind}");
+
+        let mine = web.call("GET", "/api/v1/access/me", None).await.1;
+        let entries = mine["entries"].as_array().unwrap();
+        let line = entries.iter().find(|e| e["level"] == "edit");
+        let mut left_out = Vec::new();
+        if !roles {
+            left_out.push("tenant_wide_roles");
+        }
+        if !logins {
+            left_out.push("accounts_from_workplace");
+        }
+        assert_eq!(line.unwrap()["caveats"], json!(left_out), "{kind}");
+        assert_eq!(
+            (roles, logins),
+            (kind == "TENANT", kind != "DEPARTMENT"),
+            "{kind}"
+        );
+    }
+}

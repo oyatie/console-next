@@ -61,7 +61,7 @@ fn post_live_unplaced_people_are_a_warning_and_change_the_digest() {
         after.blockers.iter().map(|b| b.code).collect::<Vec<_>>(),
         ["already_operating"]
     );
-    assert_eq!(backstop(&f, true, true, false, true), ["phase"]);
+    assert_eq!(backstop(&f, true, false, true), ["phase"]);
     assert!(after.warnings.iter().any(|i| i.code == "unplaced_people"
         && i.count == Some(18)
         && i.remedy == Some("place_people")));
@@ -80,7 +80,7 @@ fn no_access_admin_blocks_start_and_named_breakdown_is_bound_to_the_digest() {
             .iter()
             .any(|i| i.code == "no_access_admin" && i.remedy == Some("grant_access_admin"))
     );
-    assert!(backstop(&f, true, true, false, true).contains(&"access_admin_holders"));
+    assert!(backstop(&f, true, false, true).contains(&"access_admin_holders"));
     let before = p.digest.clone();
     let p = p.with_details(PreviewDetails {
         breakdown: vec![Breakdown {

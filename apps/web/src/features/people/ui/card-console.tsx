@@ -112,8 +112,10 @@ function ConsoleCardShell({
   documents: boolean;
   certsCount?: number | null;
 }) {
-  const [actionsOpened, setActionsOpened] = useState(Boolean(act));
-  if (act && !actionsOpened) setActionsOpened(true);
+  // The steps of an exit open in the exit card, from parts of their own.
+  const opens = Boolean(act && !act.startsWith("exit."));
+  const [actionsOpened, setActionsOpened] = useState(opens);
+  if (opens && !actionsOpened) setActionsOpened(true);
   const [done, setDone] = useState<Done | null>(null);
   const [contract, setContract] = useState<ContractEdit>(null);
   const navigate = route.useNavigate();

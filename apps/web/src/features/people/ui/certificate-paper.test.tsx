@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, describe, expect, it } from "vitest";
-import { i18n, loadCatalog } from "@console/i18n";
+import { i18n, loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CertificatePaper } from "./certificate-paper";
@@ -49,4 +49,10 @@ it("keeps the locale date form on the paper whatever day style the screen draws"
   } finally {
     i18n.dateStyle = screenStyle;
   }
+});
+
+it("says which right shows a wage the reader was not served, instead of an empty line", () => {
+  const { wage: _, ...snapshot } = certificate.snapshot;
+  const html = renderToStaticMarkup(<CertificatePaper certificate={{ ...certificate, items: ["wage"], snapshot }} />);
+  expect(html).toContain(t("facts.pay.withheld"));
 });

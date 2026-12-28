@@ -12,7 +12,7 @@ import { DateField } from "../../../ui/date/date-field";
 import { todayKst } from "../../../lib/pure/today";
 import { addDays } from "../../../ui/date/days";
 import { ChoiceField } from "../../../ui/choice/choice-field";
-import { noticeMissing, protectedLines, type NoticeDraft } from "../domain/exits";
+import { noticeMissing, protectedLines, reasonUnread, type NoticeDraft } from "../domain/exits";
 import s from "./exit.module.css";
 
 const METHODS = ["IN_PERSON_SIGNED", "CERTIFIED_MAIL", "ELECTRONIC"] as const;
@@ -49,7 +49,7 @@ export function ExitGuardFields({ c, reason, onReason, involuntary, noticeRequir
     return () => observer.disconnect();
   }, [noticeRequired]);
   return <>
-    {!c.exit_reason_code && <ReasonCodeField domain="exit_reason" groupExit look="chips" required label={t("exit.field.reason")} value={reason} onChange={onReason} error={tried && !reason ? t("exit.error.exit_reason_required") : undefined} />}
+    {!c.exit_reason_code && !reasonUnread(c) && <ReasonCodeField domain="exit_reason" look="chips" required label={t("exit.field.reason")} value={reason} onChange={onReason} error={tried && !reason ? t("exit.error.exit_reason_required") : undefined} />}
     {involuntary && <Chip tone="warn">{t("exit.class.involuntary")}</Chip>}
     {involuntary && <ProtectedPeriods periods={protectedLines(c)} />}
     {noticeRequired && <fieldset className={s.group} ref={noticeBox}>

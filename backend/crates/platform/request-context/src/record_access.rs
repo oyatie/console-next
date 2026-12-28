@@ -16,6 +16,8 @@ use uuid::Uuid;
 mod access;
 #[path = "record_access/employee_views.rs"]
 mod employee_views;
+#[path = "record_access/exit_part.rs"]
+mod exit_part;
 #[path = "record_access/hr.rs"]
 mod hr;
 #[path = "record_access/live.rs"]
@@ -26,6 +28,8 @@ mod observed;
 mod operation;
 #[path = "record_access/outcome.rs"]
 pub mod outcome;
+#[path = "record_access/pay.rs"]
+pub mod pay;
 #[path = "record_access/support.rs"]
 mod support;
 
@@ -211,10 +215,19 @@ pub fn mask_result(p: &Principal, result: &mut Value) {
     mask_lifecycle(result);
 }
 
-pub async fn mask_saved_result(pool: &PgPool, p: &Principal, result: &mut Value) {
+/// Masks the kept answer of a command by what the reader may see now. `touched` are the records the
+/// command wrote; without a `pay` reader no amount is served.
+pub async fn mask_saved_result(
+    pool: &PgPool,
+    p: &Principal,
+    touched: &Value,
+    pay: Option<pay::PayReader>,
+    result: &mut Value,
+) {
     mask_result(p, result);
     operation::mask_entities(pool, p, result).await;
     hr::mask_exit_results(pool, p, result).await;
+    pay::mask(pool, p, touched, pay, result).await;
 }
 fn mask_lifecycle(value: &mut Value) {
     match value {

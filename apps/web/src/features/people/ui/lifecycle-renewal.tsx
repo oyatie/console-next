@@ -72,8 +72,8 @@ export function RenewalFields({ employeeId, contractEnd, start, today, bounds, e
       <DateField label={t("lifecycle.renewal.end")} required today={today} presets={presets} presetsHeld={!isDate(start)} value={end} onChange={onEnd} min={start || undefined} error={error} showErrors={error != null} />
         </>
       )}
-      {/* Laid out unseen until the end goes past the limit, like the warning, so that commit moves nothing. */}
-      {!locked && limit && <div className={s.block} data-held={!over || undefined}>
+      {/* The two other ways a contract goes on or ends are there whatever date is chosen; only the exception waits for an end past the limit. */}
+      {!locked && <div className={s.block}>
         <div className={s.periods}>
           {onConvert && <Button onClick={onConvert}>{t("lifecycle.fixedTerm.convert")}</Button>}
           {onNoRenewal && <Button onClick={onNoRenewal}>{t("lifecycle.fixedTerm.noRenewal")}</Button>}

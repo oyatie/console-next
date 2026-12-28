@@ -24,6 +24,8 @@ pub enum ActionInboxSource {
     HrBranch,
     HrUnplaced,
     HrContract,
+    /// A contract recorded without a wage, for whoever holds the payroll right over that person.
+    HrContractPay,
     /// A stay whose last day is near or past.
     HrResidence,
     PeriodUnlock,
@@ -65,6 +67,7 @@ impl ActionInboxSource {
         Self::HrIdentity,
         Self::HrUnplaced,
         Self::HrContract,
+        Self::HrContractPay,
         Self::HrResidence,
         Self::PeriodUnlock,
         Self::Setup,

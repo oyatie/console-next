@@ -55,6 +55,7 @@ export const enSetup = {
   "setup.golive.registrationTodo": "Registration answer pending",
   "setup.terms.accept": "Accept the terms for the customer account",
   "setup.terms.done": "Terms accepted for the customer account",
+  "setup.terms.ownerOnly": "Only the ops account can accept the terms",
   "setup.fix.open": "Open",
   "setup.remedy.create_legal_entity": "A legal entity comes first",
   "setup.remedy.confirm_legal_entity": "{count, plural, one {# entity or registration record} other {# entity or registration records}} to confirm",

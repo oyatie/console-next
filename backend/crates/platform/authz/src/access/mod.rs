@@ -7,6 +7,7 @@ pub mod catalog;
 pub mod cedar;
 mod cedar_schema;
 mod dept;
+pub mod enforced;
 pub mod exit;
 mod former;
 mod give_back;
@@ -28,6 +29,7 @@ pub use catalog::{
     CatalogError, Domain, Level, action_group, normalize_levels, parse_action_group,
 };
 pub use cedar::{AccessEngineError, AccessSlice};
+pub use enforced::{enforced, enforced_at};
 pub use exit::{CredentialSweep, ExitRevocation, revoke_privileged_access, sweep_credentials_tx};
 pub use former::end_former_login;
 pub use give_back::{give_back_access, ops_holding_ended_tx};

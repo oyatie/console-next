@@ -4,6 +4,7 @@ pub(super) mod audit_personnel;
 pub(super) mod entity_corrections;
 mod former_job;
 pub(super) mod grants;
+pub(super) mod hr_contract_pay;
 pub(super) mod hr_exit;
 pub(super) mod hr_followups;
 pub(super) mod hr_insurance;

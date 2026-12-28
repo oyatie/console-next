@@ -75,6 +75,7 @@ export const enHome = {
   "home.attention.overdue": "Overdue",
   "home.inbox.aging": "Waiting {days, plural, one {# day} other {# days}}",
   "home.inbox.action.contract": "Review contract terms",
+  "home.inbox.action.contractPay": "Set pay",
   "home.inbox.action.residence": "Record extension",
   "home.inbox.action.register": "Enter missing details",
   "home.inbox.reason.identifier_correction_waiting": "The correction request is under review",

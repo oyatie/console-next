@@ -317,6 +317,27 @@ mod tests {
         assert!(!may_read(&reader(HR, BranchScope::All), &lock));
     }
 
+    /// Such a line names the people it is about; their changes go to readers of the directory.
+    #[test]
+    fn a_line_that_only_names_people_gets_no_change_of_them() {
+        let branch = uuid::Uuid::new_v4();
+        let names = [
+            Feature::ExitCaseReport,
+            Feature::ExitCaseHrConfirm,
+            Feature::LifecycleManage,
+        ];
+        for scope in [
+            BranchScope::All,
+            BranchScope::single(BranchId::from_uuid(branch)),
+        ] {
+            let holder = reader(&names, scope);
+            for kind in ["employee", "exit_case", "lifecycle_case"] {
+                assert!(!may_read(&holder, &row(1, kind, Some("a"), Some(branch))));
+                assert!(!may_read(&holder, &row(2, kind, None, None)), "{kind}");
+            }
+        }
+    }
+
     #[test]
     fn a_reader_without_the_read_feature_gets_nothing() {
         let no_roles = reader(&[], BranchScope::All);

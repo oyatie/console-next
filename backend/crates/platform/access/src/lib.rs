@@ -36,7 +36,7 @@ pub use dto::{GrantOut, LineIn, LineOut, RoleOut, ScopeIn, ScopeOut, StepUp};
 pub use error::{AccessError, AccessResult, Refusal};
 
 use console_platform_auth::PasskeyService;
-use console_platform_authz::access::Domain;
+use console_platform_authz::access::{Domain, Level};
 use console_platform_provisioning::BootstrapCredentialStore;
 use sqlx::PgPool;
 
@@ -51,6 +51,8 @@ pub struct AccessService {
     /// Domains no role line may take yet: the release before them fails to read
     /// a stored line in a domain it does not know.
     held: Vec<Domain>,
+    /// Lines whose only door is an unreleased screen: the catalog does not list them as enforced.
+    held_lines: Vec<(Domain, Level)>,
 }
 
 impl AccessService {
@@ -74,6 +76,7 @@ impl AccessService {
             step_up,
             bootstrap,
             held: Vec::new(),
+            held_lines: Vec::new(),
         }
     }
 
@@ -87,6 +90,18 @@ impl AccessService {
     #[must_use]
     pub fn held_domains(&self) -> &[Domain] {
         &self.held
+    }
+
+    #[must_use]
+    pub fn with_held_lines(mut self, held: Vec<(Domain, Level)>) -> Self {
+        self.held_lines = held;
+        self
+    }
+
+    /// Whether the screens a role line opens are released.
+    #[must_use]
+    pub fn line_released(&self, domain: Domain, level: Level) -> bool {
+        !self.held.contains(&domain) && !self.held_lines.contains(&(domain, level))
     }
 
     #[must_use]

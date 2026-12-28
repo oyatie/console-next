@@ -52,6 +52,8 @@ pub struct PreviewDetails {
     pub breakdown: Vec<Breakdown>,
     pub roles_becoming_active: Vec<RoleActivation>,
     pub access_admin_holders: Vec<Account>,
+    /// Who can accept the service terms: the owner accounts, never a delegated grant.
+    pub owner_accounts: Vec<Account>,
     pub hr_accounts_with_no_grant: Vec<Account>,
     pub account_facts: AccountFacts,
 }

@@ -101,6 +101,10 @@ properties:
   access_admin_holders:
     type: array
     items: *id001
+  owner_accounts:
+    type: array
+    description: The accounts that can accept the service terms. Absent from a server that does not send it yet.
+    items: *id001
   hr_accounts_with_no_grant:
     type: array
     deprecated: true

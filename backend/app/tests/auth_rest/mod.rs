@@ -3,6 +3,7 @@
 use super::*;
 
 mod account_place;
+mod audit_rows_expire;
 mod consent;
 mod credential_issue_access;
 mod credential_reset_access;

@@ -7,12 +7,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::corrections::bulk::{FieldPath, RowOutcome, field_path};
 use console_hr_domain::corrections::{CorrectionRoute, route_for_current};
-use console_hr_domain::profile::mask::RevealField;
+use console_platform_authz::Principal;
 use http::StatusCode;
 use serde::Serialize;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::recorded::{shown, writes};
 use super::select::{ResolvedRows, RowInput};
 use super::{
     BulkCorrectionCounts, BulkCorrectionField, BulkCorrectionPreview, BulkCorrectionPreviewRow,
@@ -20,10 +21,11 @@ use super::{
 };
 use crate::HrError;
 use crate::corrections::{
-    FieldValue, LockedEmployee, SecondPersonContext, check_against_record, in_setup, read_employee,
+    CorrectionHolders, FieldValue, LockedEmployee, check_against_record, in_setup, read_employee,
     refusal,
 };
 use crate::digest::json_sha256_hex;
+use crate::pay_right::{is_pay_field, pay_closed, pay_right_required, sensitive_among};
 
 /// One employee's plan: the preview row, and for CHANGE / PENDING the record
 /// read and the differing values with their path.
@@ -35,34 +37,8 @@ struct PlannedRow<'a> {
 pub(super) struct PlannedWrites<'a> {
     pub head: Option<LockedEmployee>,
     pub writes: Vec<(&'a FieldValue, FieldPath)>,
-}
-
-/// The recorded value of `field` in the form `normalize_value` gives: the
-/// legacy `base_pay` column is NUMERIC(14,2) ("3000000.00") while a
-/// correction carries whole won ("3000000").
-fn stored_form<'a>(field: &str, value: Option<&'a str>) -> Option<&'a str> {
-    match (field, value) {
-        ("base_pay", Some(won)) => Some(won.strip_suffix(".00").unwrap_or(won)),
-        (_, value) => value,
-    }
-}
-
-fn current<'a>(head: &'a LockedEmployee, field: &str) -> Option<&'a str> {
-    stored_form(field, head.current(field))
-}
-
-/// The recorded value as a preview shows it: a field the reveal governs as its mask.
-fn shown(head: &LockedEmployee, field: &str) -> Option<String> {
-    current(head, field).map(|value| {
-        RevealField::from_column(field).map_or_else(|| value.to_owned(), |f| f.masked(value))
-    })
-}
-
-/// Whether `value` is a write: it differs from the record, or it lands on a
-/// value the reveal governs, where dropping it as unchanged would confirm a guess.
-fn writes(head: &LockedEmployee, field: &str, value: Option<&str>) -> bool {
-    let recorded = current(head, field);
-    recorded != value || (recorded.is_some() && RevealField::from_column(field).is_some())
+    /// The company whose sensitive pay right this person's pay takes.
+    pub sensitive: Option<Uuid>,
 }
 
 /// The record checks of `values`; when they fail, each value is checked on
@@ -99,8 +75,8 @@ async fn plan_row<'a>(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     input: RowInput<'a>,
-    holders: SecondPersonContext,
-    setup: bool,
+    holders: &CorrectionHolders,
+    (setup, pay_closed, sensitive): (bool, bool, Option<Uuid>),
     numbers: &mut BTreeSet<String>,
 ) -> Result<
     Result<(LockedEmployee, Vec<(&'a FieldValue, FieldPath)>), Vec<BulkCorrectionRefusal>>,
@@ -127,10 +103,16 @@ async fn plan_row<'a>(
         .iter()
         .filter(|change| {
             let (field, value) = &change.value;
-            writes(&head, field, value.as_deref())
+            // Refused below, before the comparison: "unchanged" would confirm a guess.
+            !(pay_closed && is_pay_field(field)) && writes(&head, field, value.as_deref())
         })
         .collect();
     checked.sort_by(|a, b| a.value.0.cmp(&b.value.0));
+    if pay_closed {
+        for change in input.changes.iter().filter(|c| is_pay_field(&c.value.0)) {
+            refusals.push(row_refusal(Some(&change.value.0), pay_right_required())?);
+        }
+    }
     // check_against_record sees the database only: an employee number given
     // twice in one batch is refused here, before the commit could meet it.
     let number = checked
@@ -147,7 +129,6 @@ async fn plan_row<'a>(
     }
     let values: Vec<FieldValue> = checked.iter().map(|change| change.value.clone()).collect();
     refusals.extend(record_refusals(tx, org, input.employee_id, &head, &values).await?);
-    let high = holders.path();
     let mut writes = Vec::with_capacity(checked.len());
     for change in checked {
         let pair = &change.value;
@@ -156,7 +137,7 @@ async fn plan_row<'a>(
             CorrectionRoute::High if setup => CorrectionRoute::Low,
             route => route,
         };
-        match field_path(route, high) {
+        match field_path(route, holders.of(&pair.0, sensitive).path()) {
             Some(path) => writes.push((pair, path)),
             None => {
                 let sole = refusal(
@@ -180,9 +161,9 @@ async fn plan_row<'a>(
 /// fault aborts the whole plan.
 pub(super) async fn plan<'a>(
     tx: &mut Transaction<'_, Postgres>,
-    org: Uuid,
+    principal: &Principal,
     inputs: ResolvedRows<'a>,
-    holders: SecondPersonContext,
+    holders: &CorrectionHolders,
     reason: &str,
     note: Option<&str>,
 ) -> Result<CorrectionPlan<'a>, HrError> {
@@ -201,7 +182,14 @@ pub(super) async fn plan<'a>(
         })
         .collect();
     let mut numbers = BTreeSet::new();
+    let org = *principal.org_id.as_uuid();
     let setup = in_setup(tx, org).await?;
+    let paid: Vec<Uuid> = (inputs.rows.iter())
+        .filter(|input| input.changes.iter().any(|c| is_pay_field(&c.value.0)))
+        .map(|input| input.employee_id)
+        .collect();
+    let closed = pay_closed(tx, principal, &paid).await?;
+    let sensitive = sensitive_among(tx, org, &paid).await?;
     let mut planned = Vec::with_capacity(inputs.rows.len());
     for input in inputs.rows {
         let mut row = BulkCorrectionPreviewRow {
@@ -215,7 +203,10 @@ pub(super) async fn plan<'a>(
             message: None,
             refusals: Vec::new(),
         };
-        match plan_row(tx, org, input, holders, setup, &mut numbers).await? {
+        let person = input.employee_id;
+        let company = sensitive.get(&person).copied();
+        let facts = (setup, closed.contains(&person), company);
+        match plan_row(tx, org, input, holders, facts, &mut numbers).await? {
             Ok((head, writes)) => {
                 row.name = Some(head.name.clone());
                 row.employee_number = head.employee_number.clone();
@@ -245,6 +236,7 @@ pub(super) async fn plan<'a>(
                     record: PlannedWrites {
                         head: Some(head),
                         writes,
+                        sensitive: company,
                     },
                 });
             }
@@ -259,6 +251,7 @@ pub(super) async fn plan<'a>(
                     record: PlannedWrites {
                         head: None,
                         writes: Vec::new(),
+                        sensitive: company,
                     },
                 });
             }
@@ -365,6 +358,7 @@ mod tests {
             record: PlannedWrites {
                 head: None,
                 writes: vec![],
+                sensitive: None,
             },
         }];
         let result = preview(planned, BTreeMap::new(), reason, note)
@@ -380,13 +374,5 @@ mod tests {
                 .as_ptr(),
             after
         );
-    }
-
-    #[test]
-    fn a_recorded_pay_compares_as_whole_won() {
-        assert_eq!(stored_form("base_pay", Some("3000000.00")), Some("3000000"));
-        assert_eq!(stored_form("base_pay", Some("0.00")), Some("0"));
-        assert_eq!(stored_form("job", Some("1.00")), Some("1.00"));
-        assert_eq!(stored_form("base_pay", None), None);
     }
 }

@@ -1,8 +1,9 @@
-x-console-authz: {"permission": "EmployeeDirectoryRead", "scope": "capability"}
+x-console-authz: {"permissions": ["EmployeeDirectoryRead", {"permission": "exit:view", "scope": "any"}], "scope": "capability"}
 tags:
   - hr
 operationId: listEmployeeExitCases
-summary: List employee exit cases in the caller's branch scope
+summary: List employee exit cases in the caller's scope
+description: A reader of the directory gets the cases inside its branches. The holder of an exit line who may not read the directory gets the cases of the people at the scope of that line.
 security:
 - bearerAuth: []
 parameters:
