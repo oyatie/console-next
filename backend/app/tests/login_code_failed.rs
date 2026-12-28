@@ -218,14 +218,15 @@ async fn holding(owner: &PgPool, grantor: Uuid, name: &str, lines: &[&str]) -> U
         .unwrap();
     for sql in [
         "INSERT INTO access_roles (org_id, id, name_ko, status, version, created_by) \
-         VALUES ($1, $2, 'Logins', 'ACTIVE', 1, $3)",
+         VALUES ($1, $2, $4, 'ACTIVE', 1, $3)",
         "INSERT INTO access_role_versions (org_id, role_id, version, name_ko, status, change_mode, created_by) \
-         VALUES ($1, $2, 1, 'Logins', 'ACTIVE', 'OPERATING', $3)",
+         VALUES ($1, $2, 1, $4, 'ACTIVE', 'OPERATING', $3)",
     ] {
         sqlx::query(sql)
             .bind(org.as_uuid())
             .bind(role)
             .bind(grantor)
+            .bind(name)
             .execute(tx.as_mut())
             .await
             .unwrap();
