@@ -1244,6 +1244,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/access/accounts/{accountId}/keep-roles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keep the roles somebody had before they left one of their jobs
+         * @description Somebody who leaves one job here and works on in another keeps every role. This records that they were looked at and stay; a role that should end is revoked like any other. Needs access management edit over the whole tenant, or ops, and never one's own account (`self_grant_forbidden`). Given twice, or without an open question, it changes nothing.
+         */
+        post: operations["keepAccountRoles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/access/catalog": {
         parameters: {
             query?: never;
@@ -3039,6 +3059,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/logout-everywhere": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End every session of the caller
+         * @description Ends every session of the caller on every device, this one too, and an open code for a further device. The passkeys stay, so the caller signs in again with one.
+         */
+        post: operations["logoutEverywhere"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/lost-phone": {
         parameters: {
             query?: never;
@@ -3453,7 +3493,7 @@ export interface paths {
         post?: never;
         /**
          * Revoke one of the authenticated user's own passkey credentials
-         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. This is the only passkey-removal route.
+         * @description Deletes a credential owned by the caller through the auth namespace. A credential that is not the caller's own returns 404. The caller's last remaining passkey cannot be deleted (409) so they do not lock themselves out. This route works for both platform-admin and tenant sessions. The body must carry a fresh `step_up` assertion of one of the caller's passkeys (ceremony from `passkey/login/start`); without it, or with an assertion of another user's passkey, the call returns 401 and nothing is deleted. Every other session of the caller ends with it, because a lost device stays signed in. This is the only passkey-removal route.
          */
         delete: operations["deleteAuthPasskey"];
         options?: never;
@@ -3604,7 +3644,7 @@ export interface paths {
         get?: never;
         /**
          * Register or update the ops holder recovery contact
-         * @description Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled.
+         * @description Seals the recovery contact using AWS-ESDK-v2 key-committing envelope encryption. Requires a passkey step-up assertion once a passkey is enrolled. Every save sends one mail to the address.
          */
         put: operations["upsertRecoveryContact"];
         post?: never;
@@ -16021,6 +16061,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/account-link-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Employee-link requests that wait for a second person
+         * @description Requests about logins inside the caller's login management scope, oldest first. A request whose starting point has changed since is left out.
+         */
+        get: operations["listAccountLinkRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/account-link-requests/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a waiting employee-link request
+         * @description Anybody with login management over the login may take the request back, except the person it is about. The link stays as it is; who took the request back is audited, and the requester and the account are told.
+         */
+        post: operations["cancelAccountLinkRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/employee-link-attestations/{id}/review": {
         parameters: {
             query?: never;
@@ -17723,6 +17803,12 @@ export interface components {
             /** @enum {string} */
             phase: "SETUP" | "OPERATING";
             as_of: components["schemas"]["Timestamp"];
+            /** @description The person left this job and works on in another, and nobody has looked at the roles from before. Only for a caller who administers access in the whole company; `keepAccountRoles` answers it. */
+            former_job?: {
+                company: string;
+                /** Format: date */
+                last_day: string;
+            };
             /** @description One row per grant × domain × level, Cedar-checked; ENFORCED rows are what counts now. */
             entries: components["schemas"]["AccessEffectiveEntry"][];
         };
@@ -23323,11 +23409,18 @@ export interface components {
             roles: string[];
             branch_ids: components["schemas"]["Uuid"][];
             is_active: boolean;
+            /** @description On a login that is off, until when it still opens the leaver's own pay slips and certificates. Absent when it opens nothing. */
+            former_until?: components["schemas"]["Timestamp"];
             /** @description The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or given a role. */
             is_tenant_ops: boolean;
             /** @description Whether the user has at least one enrolled passkey. A user can only sign in once this is true; until then the account is pending setup. */
             has_passkey: boolean;
             account_status: components["schemas"]["AccountStatus"];
+            /**
+             * Format: date-time
+             * @description When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
+             */
+            login_closed_at?: string;
             created_at: components["schemas"]["Timestamp"];
         };
         DispatchCandidatePage: {
@@ -23914,6 +24007,8 @@ export interface components {
              * @enum {string|null}
              */
             exit_event_state: "SCHEDULED" | "APPLIED" | "APPLY_FAILED" | "CANCELLED" | null;
+            /** @description Present and true when this exit took the ops account from the person and nobody has named them its holder again. Rejecting the case gives back the login and the roles, not this. Only in the read of one case, for a reader who may reject it. */
+            ops_holding_ended?: boolean;
             next_actions: components["schemas"]["ExitCaseNextAction"][];
             /** @description GET /api/v1/hr/exit-cases/{id} only. What the leaving employer settles and by when, from the statutory register (Labor Standards Act §36 final settlement of money and valuables, Employee Retirement Benefit Security Act §9 severance pay). */
             settlement_deadlines?: components["schemas"]["ExitSettlementDeadline"][];
@@ -30632,7 +30727,7 @@ export interface components {
             refresh_expires_at: components["schemas"]["Timestamp"];
             /** @description The company the code belongs to, for the page that follows; only a good code answers it. */
             company_name?: string;
-            /** @description True when the signed-in user has no passkey yet and should enroll one in initial settings. */
+            /** @description True when the caller should enroll a passkey in initial settings, because there is none yet or because the code came from the caller's own signed-in device for a further one. */
             requires_passkey_setup: boolean;
             otp_expires_at?: components["schemas"]["Timestamp"];
             /** @description True for first-sign-in codes valid until passkey registration or expiry; false for single-use recovery codes. */
@@ -37028,11 +37123,18 @@ export interface components {
             roles: string[];
             branch_ids: components["schemas"]["Uuid"][];
             is_active: boolean;
+            /** @description On a login that is off, until when it still opens the leaver's own pay slips and certificates. Absent when it opens nothing. */
+            former_until?: components["schemas"]["Timestamp"];
             /** @description The tenant's one ops account (break-glass, logged; never a role). It cannot be deactivated or given a role. */
             is_tenant_ops: boolean;
             /** @description Whether the user has at least one enrolled passkey. A user can only sign in once this is true; until then the account is pending setup. */
             has_passkey: boolean;
             account_status: components["schemas"]["AccountStatus"];
+            /**
+             * Format: date-time
+             * @description When a login that is closed now was closed, by an exit or by hand. Absent while it is open.
+             */
+            login_closed_at?: string;
             created_at: components["schemas"]["Timestamp"];
         };
         UserTenant: {
@@ -37136,6 +37238,24 @@ export interface components {
             posted_at?: string | null;
             created_at: components["schemas"]["Timestamp"];
             updated_at: components["schemas"]["Timestamp"];
+        };
+        /** @description A requested change of the employee record a login belongs to, waiting for a second person. */
+        WaitingAccountLink: {
+            request_id: components["schemas"]["Uuid"];
+            user_id: components["schemas"]["Uuid"];
+            user_name: string;
+            /** Format: uuid */
+            previous_employee_id: string | null;
+            /**
+             * Format: uuid
+             * @description The record to link; null takes the link away.
+             */
+            employee_id: string | null;
+            employee_name: string | null;
+            requested_by: components["schemas"]["Uuid"];
+            requester_name: string;
+            /** Format: date-time */
+            requested_at: string;
         };
         WithdrawRecruitOfferRequest: {
             reason: string;
@@ -41262,6 +41382,34 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    keepAccountRoles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The roles stay. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        account_id: components["schemas"]["Uuid"];
+                        as_of: components["schemas"]["Timestamp"];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     getAccessCatalog: {
         parameters: {
             query?: never;
@@ -44519,6 +44667,25 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    logoutEverywhere: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Every session has ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
     reportLostPhone: {
         parameters: {
             query?: never;
@@ -44780,6 +44947,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             422: components["responses"]["ValidationError"];
             428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     redeemRecoveryCode: {
@@ -73297,6 +73465,54 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+        };
+    };
+    listAccountLinkRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The waiting requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["WaitingAccountLink"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    cancelAccountLinkRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     reviewSelfAccountBinding: {
