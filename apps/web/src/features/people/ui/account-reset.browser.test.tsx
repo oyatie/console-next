@@ -106,7 +106,7 @@ test("somebody who left: the login is closed, with neither a code nor an undo", 
 test("somebody who left still opens their own papers: the card says until when, and one press ends it", async () => {
   const page = await mount({ is_active: false, former_until: "2027-04-01T00:00:00+09:00" }, [], { status: "EXITED" });
   const main = page.locator("main");
-  await expect(main).toContainText("Own payslips and certificates until 2027-03-31");
+  await expect(main).toContainText(/Own payslips and certificates\s*until 2027\. 03\. 31\./);
   await main.getByRole("button", { name: "End access" }).click();
   await expect(main).not.toContainText("until");
   await expect(main).toContainText("Login closed");
