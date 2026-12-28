@@ -38,10 +38,10 @@ function usual(days: readonly ScheduleDay[]): string | undefined {
 }
 
 /** How many start at each time, for two or three of them; more would not fit a day. */
-function starts(shifts: ScheduleDay["shifts"] = []): [number, number][] {
+function starts(shifts: ScheduleDay["shifts"] = []): string[] {
   const n = new Map<number, number>();
   for (const { start, people } of shifts) n.set(start, (n.get(start) ?? 0) + people);
-  return n.size === 2 || n.size === 3 ? [...n] : [];
+  return n.size === 2 || n.size === 3 ? [...n].map(([start, people]) => `${clockText(start)} ${people}`) : [];
 }
 
 function DayCell({ d }: { d?: ScheduleDay }) {
@@ -50,16 +50,19 @@ function DayCell({ d }: { d?: ScheduleDay }) {
   const counted = d.working !== undefined;
   const hours = counted ? (d.shifts?.length === 1 ? d.shifts[0] : undefined) : d.holiday_work || d.kind === "WORK" ? d.shift : undefined;
   const own = !counted || (hours && hours.start === d.shift?.start && hours.end === d.shift.end);
+  const lines = [
+    hours && spanText(hours),
+    own && d.holiday_work && t("attendancePatterns.day.holidayWork"),
+    // Nobody at work is news on any day but a day off.
+    d.working !== undefined && (d.working > 0 || !tone(d)) && t("attendanceSchedule.calendar.working", { count: d.working }),
+    ...starts(d.shifts),
+  ].filter(Boolean);
   return (
     <span className={s.dayCell}>
       {d.holiday_name && <strong>{d.holiday_name}</strong>}
       {d.kind !== "WORK" && !(d.kind === "NO_SCHEDULE" && counted) && <span>{t(`attendance.dayKind.${d.kind}`)}</span>}
       {own && d.slot_code && <Chip>{d.slot_code}</Chip>}
-      {hours && <span className="num">{spanText(hours)}</span>}
-      {own && d.holiday_work && <span>{t("attendancePatterns.day.holidayWork")}</span>}
-      {/* Nobody at work is news on any day but a day off. */}
-      {d.working !== undefined && (d.working > 0 || !tone(d)) && <span>{t("attendanceSchedule.calendar.working", { count: d.working })}</span>}
-      {starts(d.shifts).map(([start, people]) => <span key={start} className="num">{clockText(start)} {people}</span>)}
+      {lines.map(line => <span key={String(line)} className="num">{line}</span>)}
     </span>
   );
 }
