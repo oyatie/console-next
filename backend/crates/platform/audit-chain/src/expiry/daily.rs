@@ -32,6 +32,9 @@ impl Daily {
         let today = (OffsetDateTime::now_utc() + Duration::hours(9)).date();
         let new_day = self.listed != Some(today);
         if new_day {
+            if let Err(error) = console_platform_db::store_default_settings(pool).await {
+                tracing::error!(%error, "default settings of the audit rows could not be stored");
+            }
             match everyone(pool).await {
                 Ok(all) => {
                     (self.waiting, self.listed, self.left) = (all, Some(today), ROWS_A_DAY);
