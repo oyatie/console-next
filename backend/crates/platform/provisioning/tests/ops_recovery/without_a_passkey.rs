@@ -75,6 +75,13 @@ async fn is_for_the_oldest_holder_who_ever_registered(pool: PgPool) {
     assert!(read.ops_has_passkey);
     let next = read.holder_name;
     assert!(next.is_some_and(|name| name != "Second Holder"));
+    // Handed over the same day, the recovery stays used: the mark has gone, the passkey has not.
+    sqlx::query("UPDATE users SET is_tenant_ops=false WHERE id=$1")
+        .bind(second.as_uuid())
+        .execute(&h.owner)
+        .await
+        .unwrap();
+    assert!(facts(&h).await.ops_has_passkey);
     let member =
         h.p.read_ops_recovery(&h.runtime, h.org, false, OffsetDateTime::now_utc())
             .await

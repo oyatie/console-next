@@ -191,7 +191,7 @@ impl PlatformProvisioner {
             .as_ref()
             .filter(|r| r.cancelled_at.is_none() && r.issued_at.is_some())
             .map(|r| r.target_user_id);
-        let ops_has_passkey:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u JOIN auth_webauthn_credentials c ON c.user_id=u.id WHERE u.org_id=$1 AND u.is_tenant_ops AND ($2::uuid IS NULL OR u.id=$2))").bind(org.as_uuid()).bind(coded).fetch_one(tx.as_mut()).await?;
+        let ops_has_passkey:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM person_accounts_current u JOIN auth_webauthn_credentials c ON c.user_id=u.id WHERE u.org_id=$1 AND CASE WHEN $2::uuid IS NULL THEN u.is_tenant_ops ELSE u.id=$2 END)").bind(org.as_uuid()).bind(coded).fetch_one(tx.as_mut()).await?;
         let holder = recovery_holder_tx(&mut tx, org).await?;
         let recovery_available = holder.as_ref().is_some_and(|h| h.registered);
         let over = match &request {
