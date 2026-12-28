@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
+import { loadCatalog, t } from "@console/i18n";
 import { fits } from "./a11y";
 import { tenantNameField, firstSignIn, go, option, takeCode, tenantOnboardSubmit, tenantSlugField, unique, vendorPage } from "./flows";
-import { wizardBrn, fillEntity, finishWorkplace, startOperations, typeBusiness, typeCertificate, workplaceSheet } from "./setup-flows";
+import { finishWorkplace, startOperations, typeBusiness, typeCertificate, workplaceSheet } from "./setup-flows";
 import { forgetResize } from "./stability";
 import { addDepartments } from "./structure-flows";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 test("a solo administrator sees a missing business registration listed, never held, and adds it", async ({ browser }) => {
   const vendor = await vendorPage(browser);
@@ -15,10 +18,10 @@ test("a solo administrator sees a missing business registration listed, never he
   await tenantOnboardSubmit(vendor).click();
   const admin = await firstSignIn(browser, await takeCode(vendor));
   await go(admin, "/org/entities/new");
-  await fillEntity(admin, "등록준비");
-  await admin.getByRole("button", { name: "이전", exact: true }).click();
-  await admin.getByRole("button", { name: "이전", exact: true }).click();
-  await wizardBrn(admin).fill("");
+  // The name alone: a certificate typed in part is kept as one, and is then to be confirmed instead of missing.
+  await option(admin, "사업자 구분", "법인사업자").click();
+  await admin.getByRole("main").getByRole("textbox", { name: t("entityCreate.field.corpName") }).fill("주식회사 등록준비");
+  await admin.getByRole("button", { name: "다음", exact: true }).click();
   await admin.getByRole("button", { name: "다음: 등기·대표자" }).click();
   await admin.getByRole("button", { name: "다음", exact: true }).click();
   await admin.getByRole("button", { name: "법인만 등록", exact: true }).click();
