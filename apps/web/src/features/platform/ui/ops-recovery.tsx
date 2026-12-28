@@ -32,8 +32,8 @@ export function OpsRecovery({ org, data, embedded = false, onIssued }: { org: Or
   const user = operatorId();
   const requester = Boolean(user && request?.requested_by === user);
   const party = Boolean(user && (requester || request?.approved_by === user));
-  // An issued recovery gives a fresh code until somebody has a passkey again.
-  const again = data.state === "ISSUED" && party && !data.ops_has_passkey;
+  // An issued recovery gives a fresh code until somebody has a passkey again, at most for a day after the first.
+  const again = data.state === "ISSUED" && party && !data.ops_has_passkey && clock < Date.parse(request?.issued_at ?? "") + 86_400_000;
   const primary = recoveryAction(again ? "READY" : data.state, data.recovery_available, data.second_operator_available, data.state === "WAITING_APPROVAL" ? requester : party, org.status === "ACTIVE", holdUntil, clock);
   const write = useCommand({
     run: (command: RecoveryCommand, key: string) => recoveryWrite(org, request!.id, command, key),
@@ -49,7 +49,7 @@ export function OpsRecovery({ org, data, embedded = false, onIssued }: { org: Or
     const id = `opsRecovery.refusal.${code}`;
     return isMessageId(id) ? t(id) : undefined;
   };
-  const canCancel = party && request && data.state !== "CANCELLED" && data.state !== "ISSUED";
+  const canCancel = party && request && data.state !== "CANCELLED" && (data.state !== "ISSUED" || again);
   const reasonText = primary === "inactive" ? t("opsRecovery.inactive") : primary === "notEnrolled" ? t("opsRecovery.notEnrolled")
     : primary === "noSecondOperator" ? t("opsRecovery.noSecondOperator")
       : primary === "otherOperator" ? t("opsRecovery.otherOperator")

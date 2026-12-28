@@ -99,31 +99,40 @@ pub enum AccountReach {
     Managed,
 }
 
-/// Whether the person behind `employee` works only where the caller manages logins. Without a place the person belongs
-/// to those who manage the whole company.
+fn reach(branches: &BTreeSet<BranchId>, places: &[Option<Uuid>]) -> AccountReach {
+    let inside = places
+        .iter()
+        .filter(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id))))
+        .count();
+    match inside {
+        0 => AccountReach::Outside,
+        all if all == places.len() => AccountReach::Managed,
+        _ => AccountReach::Shared,
+    }
+}
+
+/// How far the caller would reach to a login of the person behind `employee`, whether there is one or not. Without a
+/// place the person belongs to those who manage the whole company.
 ///
 /// # Errors
 /// A query failure.
-pub async fn manages_employee_tx(
+pub async fn employee_reach_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     scope: &BranchScope,
     employee: Uuid,
-) -> Result<bool, KernelError> {
+) -> Result<AccountReach, KernelError> {
     let BranchScope::Branches(branches) = scope else {
-        return Ok(true);
+        return Ok(AccountReach::Managed);
     };
-    sqlx::query_scalar(concat!(
-        "SELECT cardinality(places) > 0 AND places <@ $3 FROM (SELECT ",
-        person_places!("$1", "$2::uuid"),
-        " AS places) work"
-    ))
-    .bind(org.as_uuid())
-    .bind(employee)
-    .bind(ids(branches))
-    .fetch_one(tx.as_mut())
-    .await
-    .map_err(db)
+    let places: Vec<Option<Uuid>> =
+        sqlx::query_scalar(concat!("SELECT ", person_places!("$1", "$2::uuid")))
+            .bind(org.as_uuid())
+            .bind(employee)
+            .fetch_one(tx.as_mut())
+            .await
+            .map_err(db)?;
+    Ok(reach(branches, &places))
 }
 
 /// How far the caller reaches to the login `account`. Where its person works decides, the old memberships only without
@@ -150,16 +159,7 @@ pub async fn account_reach_tx(
     .fetch_optional(tx.as_mut())
     .await
     .map_err(db)?;
-    let places = places.unwrap_or_default();
-    let inside = places
-        .iter()
-        .filter(|place| place.is_some_and(|id| branches.contains(&BranchId::from_uuid(id))))
-        .count();
-    Ok(match inside {
-        0 => AccountReach::Outside,
-        all if all == places.len() => AccountReach::Managed,
-        _ => AccountReach::Shared,
-    })
+    Ok(reach(branches, &places.unwrap_or_default()))
 }
 
 /// Whether the caller may end or replace the login: all of its places are theirs.

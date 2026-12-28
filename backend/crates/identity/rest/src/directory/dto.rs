@@ -5,7 +5,6 @@ use console_identity_application::AccountStatus;
 use console_identity_application::DirectoryListQuery;
 use console_identity_application::EmployeeLinkStatus;
 use console_identity_application::MAX_DIRECTORY_PAGE_LIMIT;
-use console_identity_application::UserPage;
 use console_identity_application::UserSummary;
 use console_identity_domain::Team;
 use console_identity_domain::normalize_directory_search;
@@ -44,6 +43,10 @@ pub struct VisibleDirectoryPerson {
 pub(crate) struct DirectoryListRequest {
     #[serde(default)]
     pub(crate) search: Option<String>,
+    #[serde(default)]
+    pub(crate) employee_id: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) without_role: bool,
     #[serde(default)]
     pub(crate) team: Option<String>,
     #[serde(default)]
@@ -95,6 +98,8 @@ impl DirectoryListRequest {
         Ok(DirectoryListQuery {
             search: normalize_directory_search(self.search.as_deref())
                 .map_err(RestError::from_kernel)?,
+            employee_id: self.employee_id,
+            without_role: self.without_role,
             team,
             branch_id,
             roles,
@@ -279,32 +284,6 @@ impl From<UserSummary> for DirectoryPerson {
     }
 }
 
-/// Directory-only page. Items never include a `phone` key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct DirectoryPage {
-    pub(crate) items: Vec<DirectoryPerson>,
-    pub(crate) limit: i64,
-    pub(crate) offset: i64,
-    pub(crate) total: i64,
-}
-
-impl From<UserPage> for DirectoryPage {
-    fn from(page: UserPage) -> Self {
-        let UserPage {
-            items,
-            limit,
-            offset,
-            total,
-        } = page;
-        Self {
-            items: items.into_iter().map(DirectoryPerson::from).collect(),
-            limit,
-            offset,
-            total,
-        }
-    }
-}
-
 pub(crate) fn parse_directory_team(value: &str) -> Result<Team, RestError> {
     match value {
         "MAINTENANCE" => Ok(Team::Maintenance),
@@ -320,6 +299,7 @@ mod directory_query_tests {
     use super::*;
     use crate::OPENAPI_FRAGMENT;
     use crate::authz::directory_read_scope;
+    use crate::directory::page::DirectoryPage;
     use axum::http::StatusCode;
     use console_identity_application::AccountStatus;
     use console_identity_application::EmployeeLinkStatus;
@@ -413,6 +393,8 @@ mod directory_query_tests {
             team: Some("unknown".to_owned()),
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: None,
             offset: None,
@@ -427,6 +409,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(10),
             offset: Some(-1),
@@ -441,6 +425,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(MAX_DIRECTORY_PAGE_LIMIT + 1),
             offset: None,

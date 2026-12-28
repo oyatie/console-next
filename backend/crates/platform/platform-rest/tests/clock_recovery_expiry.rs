@@ -90,10 +90,11 @@ async fn an_erased_tenant_does_not_stop_the_purge(owner: PgPool) {
         .execute(tx.as_mut())
         .await
         .unwrap();
-    let erases: i64 = sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-        .fetch_one(tx.as_mut())
-        .await
-        .unwrap();
+    let erases: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(tx.as_mut())
+            .await
+            .unwrap();
     tx.commit().await.unwrap();
     assert_eq!(erases, 1);
     assert_eq!(r.scope(orphan).await, (None, None));

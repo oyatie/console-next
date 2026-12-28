@@ -32,7 +32,7 @@ pub fn recovery_state(
     }
 }
 
-/// An approved recovery gives a fresh code until it is `over`: a passkey was enrolled with one, or a newer request took its place.
+/// An approved recovery gives a fresh code until it is `over`, and can be cancelled as long.
 pub fn require_issue(state: OpsRecoveryState, over: bool) -> Result<(), ProvisioningError> {
     match state {
         OpsRecoveryState::Ready => Ok(()),

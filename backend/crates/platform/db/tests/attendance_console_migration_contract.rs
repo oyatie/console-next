@@ -1082,7 +1082,7 @@ async fn platform_force_migration_rejects_dba_owned_production_shaped_database(p
     // The identifier is generated only from a UUID's lowercase hexadecimal
     // representation and a fixed prefix; it cannot contain SQL metacharacters.
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "CREATE DATABASE \"{production_database}\""
+        "CREATE DATABASE \"{production_database}\" TEMPLATE template0"
     )))
     .execute(&master)
     .await

@@ -8,6 +8,8 @@
 
 #[path = "exit_access/after_the_last_day.rs"]
 mod after_the_last_day;
+#[path = "exit_access/first_code.rs"]
+mod first_code;
 #[path = "support/go_live.rs"]
 mod go_live;
 #[path = "exit_access/jobs_and_owners.rs"]

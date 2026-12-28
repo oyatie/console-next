@@ -7,7 +7,7 @@ use console_platform_authz::cedar_pbac::visible::load_facts;
 use console_platform_authz::{Feature, Principal};
 use console_settings_domain::{SettingKey, SettingValue};
 use sqlx::{PgPool, Postgres, Transaction};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 pub(super) async fn arm(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
@@ -33,6 +33,20 @@ pub(super) async fn notice(
 ) -> Result<u64, ProvisioningError> {
     Ok(sqlx::query("INSERT INTO notifications(org_id,recipient_user_id,category,body,link) SELECT org_id,id,'tenant.ops_recovery',$2,jsonb_build_object('type','screen','screen','account') FROM person_accounts_current WHERE org_id=$1 AND is_active")
         .bind(org.as_uuid()).bind(crate::catalog::ops_recovery_notice(action)).execute(tx.as_mut()).await?.rows_affected())
+}
+/// Whether an issued recovery has served its purpose: a day has gone by since its first code, a passkey was enrolled with
+/// one (every issue removes them), or a newer request took its place.
+pub(super) async fn recovery_over_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    row: &OpsRecoveryRequest,
+    now: OffsetDateTime,
+) -> Result<bool, ProvisioningError> {
+    let used: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM auth_webauthn_credentials WHERE user_id=$2) OR EXISTS(SELECT 1 FROM ops_recovery_requests WHERE org_id=$1 AND opened_at>$3)")
+        .bind(org.as_uuid()).bind(row.target_user_id).bind(row.opened_at).fetch_one(tx.as_mut()).await?;
+    Ok(row
+        .issued_at
+        .is_some_and(|first| used || now >= first + Duration::days(1)))
 }
 pub(super) fn write_error(e: sqlx::Error) -> ProvisioningError {
     let constraint = e.as_database_error().and_then(|e| e.constraint());

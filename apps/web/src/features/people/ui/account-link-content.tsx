@@ -7,12 +7,14 @@ import { t } from "@console/i18n";
 import { linkAccount, mySub } from "../api";
 import { focusSoon } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
+import { useMayInvite } from "../../../reference/authz/ui/use-can";
 import { QueryState } from "../../../lib/react/query-state";
 import { ROLE, label } from "../../../lib/labels";
 import { closedLogin, personName } from "../../../reference/person/present";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
+import { Muted } from "../../../ui/muted/muted";
 import { directorySearch, useLinkedAccount } from "./use-linked-account";
 import { AccountLinkEditor } from "./account-link-editor";
 import { UnlinkAccount } from "./account-link-unlink";
@@ -36,6 +38,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
   const candidates = found.data?.items.filter((p) => p.employee_link_status === "UNLINKED" && p.is_active && p.id !== mySub()) ?? [];
   const [account, setAccount] = useState<string | null>(null);
   const navigate = useNavigate();
+  const mayInvite = useMayInvite();
   const link = useCommand({
     run: ({ id, employeeId, requestId }: { id: string; employeeId: string | null; requestId?: string }) => linkAccount(id, employeeId, requestId),
     invalidates: LINK_READS,
@@ -44,7 +47,9 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
   });
   // What was pressed is gone afterwards: reading goes on at the account itself.
   const land = () => focusSoon("person-account");
-  const canChange = manage && linked?.id !== mySub();
+  const elsewhere = mine.data?.works_elsewhere === true;
+  const manages = manage && linked?.id !== mySub();
+  const canChange = manages && !elsewhere;
   const { read: waiting, pending, cancel } = useWaitingLink({
     userId: linked?.id, employeeId: employee.id, enabled: canChange && mine.isSuccess,
     onRecorded: land,
@@ -60,10 +65,11 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
         <div className="row" id="person-account" tabIndex={-1}>
           <span className="grow">{shown || t("accounts.unlinked")}</span>
           {linked && !linked.is_active && <Chip>{closedLogin(linked)}</Chip>}
+          {manage && elsewhere && <Muted>{t("accounts.code.works_elsewhere_too")}</Muted>}
           {/* Roles and scopes live with the account (E11-access): the person view says what this account can do and why. */}
-          {canChange && linked && <>
+          {manages && linked && <>
             <Link className={buttonClass("ghost")} to="/access/people/$accountId" params={{ accountId: linked.id }}>{t("access.person.title")}</Link>
-            {!pending && <UnlinkAccount u={linked} onRecorded={land} />}
+            {!elsewhere && !pending && <UnlinkAccount u={linked} onRecorded={land} />}
           </>}
         </div>
       ) : null}
@@ -74,7 +80,7 @@ export function AccountLinkContent({ employee, manage }: { employee: Employee; m
           label: t("person.account.picker"), group: t("person.account.group"), query, onQueryChange: setQuery,
           options: candidates.map((p) => ({ id: p.id, name: personName(p.display_name), status: p.roles.map((r) => label(ROLE, r)).join(", ") })),
           value: account, onChange: setAccount, loading: found.isFetching, empty: t("person.account.empty"),
-          escape: { kind: "add", label: t("people.account.invite"), onAdd: () => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: employee.id } }) },
+          escape: !mayInvite ? undefined : { kind: "add", label: t("people.account.invite"), onAdd: () => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: employee.id } }) },
         } : undefined}
       >
         {account && <div className="row">

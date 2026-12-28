@@ -17,6 +17,11 @@
 //   9. Focus after a save: an answer (onSuccess, onError, onSettled) or an effect in a screen moves the focus only through
 //      lib/react/announce (`focusSoon`, `focusIfLost`) or after asking (`unfocused`, `focusStays`), so whoever types on
 //      elsewhere keeps the keyboard. FOCUS_ALLOW holds the effects that follow a press or an opening, each with its reason.
+//  10. Opened version: a command's `run` never reads a record's version off the live read, which a colleague's change has
+//      raised by the time of the save, so the server would see no conflict. It comes in the command's input, from the state
+//      set at opening, or from lib/react/use-opened. VERSION_ALLOW holds the writes that carry nothing typed over an older
+//      value, each with its reason. Seen in the `run` itself or a function of the same file it names; not seen where a live
+//      version is handed to `mutate` or read in another file.
 // BASELINE holds today's known violations. It may only shrink: an entry that no longer matches fails
 // too, so a fix deletes its entry in the same diff.
 import { mkdtempSync, readFileSync, readdirSync, statSync, existsSync, writeFileSync } from "node:fs";
@@ -67,6 +72,21 @@ const FOCUS_ALLOW = {
   "features/structure/ui/name-box.tsx": "The name box that the press opened.",
 };
 
+const VERSION_ALLOW = {
+  "features/access/ui/policy-simulation.tsx": "Writes nothing: a comparison counts only for the draft it was made on.",
+  "features/entity/ui/record-founding.tsx": "Sends the record as it reads now with the one answer added; no older value is in the form.",
+  "features/entity/ui/use-workplace-attach.ts": "Sends the record as it reads now with the one answer added; no older value is in the form.",
+  "features/entity/ui/use-workplace-create.ts": "Sends the record as it reads now with the one answer added; no older value is in the form.",
+  "features/import/ui/reconcile-rows.tsx": "A mark on the row on screen; nothing typed replaces what a colleague marked.",
+  "features/inspections/ui/forms.tsx": "The page keeps the row it opened the form on and closes the form to saving once it has changed.",
+  "features/onboarding/ui/terms.tsx": "Accepts the text on screen, by its hash.",
+  "features/org/ui/use-refused.tsx": "One press on the change on screen; a landed or changed one is read again.",
+  "features/people/ui/bank-account-field.tsx": "The acknowledgement counts only for the offer it was given on.",
+  "features/people/ui/exit-settlement.tsx": "The figures are typed for the package on screen, which the server computes again.",
+  "features/polls/ui/form.tsx": "The page keeps the poll it opened the form on.",
+  "features/statutory/ui/filing-complete.tsx": "The page keeps the task it opened the form on and says when it has changed.",
+};
+
 const posix = (p) => p.split(path.sep).join("/");
 const files = [];
 const walk = (dir) => {
@@ -79,7 +99,7 @@ const walk = (dir) => {
 ROOTS.forEach(walk);
 
 const problems = [];
-const seen = { imports: new Set(), queryKey: {}, cacheWrites: {}, placement: new Set(), loops: new Set(), focus: new Set() };
+const seen = { imports: new Set(), queryKey: {}, cacheWrites: {}, placement: new Set(), loops: new Set(), focus: new Set(), version: new Set() };
 
 // A relative product path such as features/home/ui is not an absolute home directory.
 const LOCAL_PATH = /(?<![\w.-])(?:\/(?:Users\/[^/\s"'`<>\\]+\/|home\/(?!runner\/)[^/\s"'`<>\\]+\/|private\/tmp\/)|[Cc]:\\+Users\\+)/;
@@ -151,6 +171,50 @@ const focusTaken = (file, text) => {
   return lines;
 };
 
+const VERSION = /^(?:(?:updated|recorded|generated)_at|updatedAt|(?:\w+_)?version|expectedVersion|revision)$/;
+/** The lines where a command reads a version at the moment of saving instead of taking the one its form opened on. */
+const liveVersions = (file, text) => {
+  if (!/\buse(?:Command|Mutation|Save)\b/.test(text)) return [];
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const names = (node, out = []) => {
+    if (ts.isIdentifier(node)) out.push(node.text);
+    else node.elements?.forEach((x) => x.name && names(x.name, out));
+    return out;
+  };
+  // What was set at opening: a component's own state, a version held by useOpenedAt, or the change a decider was shown.
+  const opened = new Set();
+  // A `run` may name a function of the file.
+  const functions = new Map();
+  const collect = (node) => {
+    if (ts.isFunctionDeclaration(node) && node.name) functions.set(node.name.text, node);
+    if (ts.isVariableDeclaration(node) && node.initializer) functions.set(node.name.getText(source), node.initializer);
+    if (ts.isVariableDeclaration(node) && node.initializer && ts.isCallExpression(node.initializer) && /^use(?:State|OpenedAt|ShownChange)$/.test(node.initializer.expression.getText(source))) names(node.name, []).forEach((x) => opened.add(x));
+    ts.forEachChild(node, collect);
+  };
+  collect(source);
+  const lines = [];
+  const look = (node, known) => {
+    const own = ts.isFunctionLike(node) ? new Set([...known, ...node.parameters.flatMap((p) => names(p.name))]) : known;
+    const read = ts.isPropertyAccessExpression(node) && (VERSION.test(node.name.text) || (node.name.text === "at" && node.parent.expression !== node)) ? node.expression
+      : ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.name.elements.some((x) => VERSION.test((x.propertyName ?? x.name).getText(source))) ? node.initializer
+      : ts.isCallExpression(node) && node.expression.getText(source) === "readVersion" ? node.arguments[0] : undefined;
+    if (read) {
+      let root = read;
+      while (root.expression) root = root.expression;
+      if (!own.has(root.getText(source))) lines.push(source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1);
+    }
+    ts.forEachChild(node, (child) => look(child, own));
+  };
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && /^use(?:Command|Mutation|Save)$/.test(node.expression.getText(source)))
+      for (const arg of node.arguments.filter(ts.isObjectLiteralExpression))
+        for (const p of arg.properties) if (/^(?:run|verify|mutationFn)$/.test(p.name?.getText(source) ?? "")) look(functions.get((p.initializer ?? p.name).getText(source)) ?? p, opened);
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return [...new Set(lines)];
+};
+
 const count = (src, re) => src.match(re)?.length ?? 0;
 for (const f of files) {
   const src = readFileSync(f, "utf8");
@@ -184,6 +248,11 @@ for (const f of files) {
     if (taken.length) seen.focus.add(known);
     if (!Object.hasOwn(FOCUS_ALLOW, known)) problems.push(...taken.map((line) => `${f}:${line}: a save or an effect takes the focus from whoever went on; use focusSoon or focusIfLost (lib/react/announce)`));
   }
+  if (/^(features|reference|routes)\b/.test(z) && !/\.(?:test|spec)\.|\.gallery\.|\.browser-/.test(f)) {
+    const live = liveVersions(f, src), known = f.slice(APP.length + 1);
+    if (live.length) seen.version.add(known);
+    if (!Object.hasOwn(VERSION_ALLOW, known)) problems.push(...live.map((line) => `${f}:${line}: a command reads the version at the moment of saving, so a colleague's change is overwritten; send the one the form opened on (its input, its state, lib/react/use-opened)`));
+  }
   if (/^(features|reference)\//.test(z)) {
     const inSlice = f.slice(APP.length + 1 + z.length + 1);
     if (!SLICE_FILE.test(inSlice)) {
@@ -202,6 +271,7 @@ for (const [kind, why] of [["queryKey", "query keys are derived in lib/query.ts"
 for (const key of BASELINE.imports) if (!seen.imports.has(key)) problems.push(`stale baseline import (delete it): ${key}`);
 for (const f of Object.keys(LOOP_ALLOW)) if (!seen.loops.has(f)) problems.push(`stale loop allow-list entry (delete it): ${f}`);
 for (const f of Object.keys(FOCUS_ALLOW)) if (existsSync(`${APP}/${f}`) && !seen.focus.has(f)) problems.push(`stale focus allow-list entry (delete it): ${f}`);
+for (const f of Object.keys(VERSION_ALLOW)) if (existsSync(`${APP}/${f}`) && !seen.version.has(f)) problems.push(`stale version allow-list entry (delete it): ${f}`);
 for (const f of BASELINE.placement) if (!seen.placement.has(f)) problems.push(`stale baseline placement (delete it): ${f}`);
 
 // max-lines pins: each literal path pinned in oxlint.json must sit at exactly its current count.

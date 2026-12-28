@@ -16,6 +16,9 @@ use console_settings_domain::{SettingKey, SettingValue};
 use time::{Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
+/// A stay is extended before its last day; the task stands this many days ahead of it.
+const RESIDENCE_SOON_DAYS: i64 = 60;
+
 type Row = (Uuid, String, OffsetDateTime, Option<OffsetDateTime>, i64);
 
 pub(crate) async fn page(
@@ -25,7 +28,8 @@ pub(crate) async fn page(
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
     let contract = source == ActionInboxSource::HrContract;
-    let reach = if contract {
+    let residence = source == ActionInboxSource::HrResidence;
+    let reach = if contract || residence {
         hr_reach(principal, Feature::EmployeeDirectoryManage)
     } else {
         hr_reach_in(principal, Feature::EmployeeDirectoryRead, Tier::Tenant)
@@ -38,15 +42,18 @@ pub(crate) async fn page(
     let (namespace, kind) = match source {
         ActionInboxSource::HrIdentity => ("hr_identity", "identity_review"),
         ActionInboxSource::HrUnplaced => ("hr_unplaced", "unplaced"),
+        ActionInboxSource::HrResidence => ("hr_residence", "residence_ending"),
         _ => ("hr_contract", "contract_renewal"),
     };
+    let zone = UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC);
+    let today = query.now.to_offset(zone).date();
     with_org_conn::<_, _, console_hr_adapter_postgres::HrError>(pool, org, move |tx| {
         Box::pin(async move {
             let mut input = EmployeeListQuery {
                 status: Some(
                     if contract {
                         "ACTIVE,ON_LEAVE"
-                    } else if source == ActionInboxSource::HrUnplaced {
+                    } else if residence || source == ActionInboxSource::HrUnplaced {
                         "ACTIVE,ON_LEAVE,UNKNOWN,PRE_HIRE"
                     } else {
                         "ACTIVE,ON_LEAVE,UNKNOWN"
@@ -58,6 +65,7 @@ pub(crate) async fn page(
             match source {
                 ActionInboxSource::HrIdentity => input.identity_review_required = Some(true),
                 ActionInboxSource::HrUnplaced => input.home_branch_review_required = Some(true),
+                ActionInboxSource::HrResidence => {}
                 _ => {
                     let settings = resolve_in_tx(
                         tx.as_mut(),
@@ -78,21 +86,30 @@ pub(crate) async fn page(
                             ));
                         }
                     };
-                    let zone = UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC);
-                    input.contract_ending_before = Some(
-                        (query.now.to_offset(zone).date() + Duration::days(days + 1)).to_string(),
-                    );
+                    input.contract_ending_before =
+                        Some((today + Duration::days(days + 1)).to_string());
                 }
             }
             let filters = EmployeeListFilters::from_query(&input, &scope)?.with_reach(reach);
             let boundary = |q: &mut sqlx::QueryBuilder<sqlx::Postgres>| {
                 q.push(" AND e.created_at <= ").push_bind(query.as_of);
+                if residence {
+                    q.push(
+                        " AND (e.org_id, e.id) IN (SELECT f.org_id, f.employee_id FROM employee_personal_facts f \
+                         WHERE f.residence_end_date <= ",
+                    )
+                    .push_bind(today + Duration::days(RESIDENCE_SOON_DAYS))
+                    .push(")");
+                }
             };
             // The placement screen places everybody, so they are one row.
             let grouped = source == ActionInboxSource::HrUnplaced;
             let after = query.after.as_ref().filter(|_| !grouped);
             let due = if contract {
                 "((p.contract_end_date + TIME '23:59:59.999999') AT TIME ZONE 'Asia/Seoul')"
+            } else if residence {
+                "(((SELECT f.residence_end_date FROM employee_personal_facts f WHERE f.org_id = e.org_id \
+                  AND f.employee_id = e.id) + TIME '23:59:59.999999') AT TIME ZONE 'Asia/Seoul')"
             } else {
                 "NULL::timestamptz"
             };
@@ -109,6 +126,7 @@ pub(crate) async fn page(
             let id = match source {
                 ActionInboxSource::HrIdentity => "('hr_identity:' || e.id::text)",
                 ActionInboxSource::HrUnplaced => "('hr_unplaced:' || e.id::text)",
+                ActionInboxSource::HrResidence => "('hr_residence:' || e.id::text)",
                 _ => "('hr_contract:' || e.id::text)",
             };
             console_platform_db::inbox::push_page(
@@ -150,7 +168,7 @@ pub(crate) async fn page(
                     site: None,
                     who: None,
                     due: due.map(|at| {
-                        at.to_offset(UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC))
+                        at.to_offset(zone)
                     }),
                     submitted: None,
                     created_at,

@@ -17,6 +17,7 @@ use axum::Json;
 use axum::extract::Extension;
 use axum::extract::State;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
 use console_kernel_core::BranchId;
@@ -68,13 +69,22 @@ pub(crate) async fn redeem_otp(
     {
         Ok(redemption) => redemption,
         Err(err) => {
+            // The try a wrong birth date cost, and its record, stay. It has its own few tries, so a
+            // colleague's typing mistake does not shut out the office behind the same address.
             if matches!(err, ProvisioningError::WrongBirthDate) {
-                // The try it cost stays.
                 tx.commit().await.map_err(DbError::Sqlx)?;
-            } else {
-                tx.rollback().await.map_err(DbError::Sqlx)?;
+                return Err(RestError::from_provisioning(err));
             }
-            // A good code that still lacks its birth date is no failed attempt.
+            tx.rollback().await.map_err(DbError::Sqlx)?;
+            // A good code before its day, or still without its birth date, is no failed attempt.
+            if let ProvisioningError::CodeNotStarted(at) = err {
+                return dated_code(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "code_not_started",
+                    "this one-time code opens on the first working day",
+                    ("starts_at", at),
+                );
+            }
             if matches!(err, ProvisioningError::BirthDateRequired) {
                 return Err(RestError::from_provisioning(err));
             }
@@ -94,6 +104,14 @@ pub(crate) async fn redeem_otp(
             )
             .await
             .ok();
+            if let ProvisioningError::UsedBootstrapCredential(at) = err {
+                return dated_code(
+                    StatusCode::UNAUTHORIZED,
+                    "code_used",
+                    "this one-time code was already used",
+                    ("used_at", at),
+                );
+            }
             return Err(RestError::from_provisioning(err));
         }
     };
@@ -183,6 +201,21 @@ pub(crate) async fn redeem_otp(
     }
 }
 
+/// The right code at the wrong time: used before, so that whoever holds the slip notices somebody else's sign-in, or
+/// handed out ahead of the first working day.
+fn dated_code(
+    status: StatusCode,
+    code: &str,
+    message: &str,
+    (key, at): (&str, OffsetDateTime),
+) -> Result<Response, RestError> {
+    let at = console_kernel_core::rfc3339(at).map_err(RestError::from_kernel)?;
+    let body = serde_json::json!({ "error": {
+        "code": code, "message": message, "details": { key: at },
+    }});
+    Ok((status, Json(body)).into_response())
+}
+
 /// Issue a one-time sign-in OTP for a pre-provisioned zero-credential user.
 ///
 /// AUTHZ-gated: only ADMIN / SUPER_ADMIN (branch-scoped) may call it, via the
@@ -202,9 +235,10 @@ pub(crate) async fn redeem_otp(
 ///   guard only a `SUPER_ADMIN` — who is authorized org-wide for this feature —
 ///   can ever reach here; `caller_is_super_admin` is re-asserted as defense in
 ///   depth so a future refactor of that guard cannot open a hole.
-/// * a roleless account (governance-01: no title; it carries no access of its own)
-///   → `None` when the caller manages accounts (`caller_manages_roleless`): the
-///   place of work was asked before, and an old membership says nothing beside it.
+/// * an account without a title (governance-01) → `None` when the caller manages
+///   accounts (`caller_manages_roleless`): the place of work was asked before, and
+///   an old membership says nothing beside it. What the account may do is compared
+///   behind the locks: its access grants, and a custom role of the older kind.
 /// * otherwise an empty branch set, and any other scope, is 403 (nothing issuable).
 ///
 /// Shared by `issue_admin_otp` and `admin_credential_reset` so the two cannot

@@ -50,7 +50,7 @@ export function RosterPanelTabBody({
   attMonthData: AttMonth | undefined;
   next: { date: string; what: string } | null | undefined;
   /** The person's sign-in account; undefined until read, and for a reader who may not see accounts. */
-  account: { linked: { display_name?: string | null; sign_in_id?: string | null; id: string } | undefined } | undefined;
+  account: { linked: ComponentProps<typeof LoginActs>["u"] | undefined } | undefined;
   openCard: (act?: string, tab?: "events" | "docs" | "ledger" | "access") => void;
 }) {
   const e = d.employee;

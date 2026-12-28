@@ -77,7 +77,7 @@ export const koAccessCodes: Record<keyof typeof enAccessCodes, string> = {
   "accessCodes.domain.notice": "공지",
   "accessCodes.domain.notice.help": "사내 공지",
   "accessCodes.domain.access": "권한 관리",
-  "accessCodes.domain.access.help": "역할과 부여, 계정",
+  "accessCodes.domain.access.help": "역할과 부여, 계정, 로그인한 적 없는 사람의 첫 로그인 코드",
   "accessCodes.domain.audit": "감사·접속기록",
   "accessCodes.domain.audit.help": "변경 기록과 접속기록",
   "accessCodes.domain.integrity": "무결성 검토",

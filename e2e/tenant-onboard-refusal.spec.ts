@@ -59,7 +59,7 @@ test("a slug another tenant holds is the server's refusal on the slug field, nev
   await expect(dialog).toContainText("이미 쓰거나 이전에 쓴 회사 도메인이라 개설하지 않았습니다. 다른 회사 도메인을 입력하고 다시 개설하십시오.");
   // Negative: no "opened" receipt, no code, no banner repeating the refusal.
   await expect(v.getByText("개설되었지만")).toHaveCount(0);
-  await expect(v.getByLabel("일회용 코드")).toHaveCount(0);
+  await expect(v.getByLabel("로그인 코드", { exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 
   // The remedy: another slug clears the refusal and opens the tenant.

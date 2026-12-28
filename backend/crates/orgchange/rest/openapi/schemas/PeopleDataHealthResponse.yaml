@@ -221,7 +221,7 @@ properties:
               x-extensible-enum: [ENROLMENT, ATTENDANCE_CUTOFF, PAYDAY, CONTRACT_END, REGISTER, RECORD]
             field:
               type: string
-              description: A drilldown category, or `employment_type_missing`, `contract_wage_missing` or `contract_ending`.
+              description: A drilldown category, or `employment_type_missing`, `contract_wage_missing`, `bank_account_check` (the account's bank name and code do not fit together) or `contract_ending`.
             due_on:
               type: string
               format: date

@@ -244,21 +244,8 @@ pub(crate) async fn finish_registration(
             other => RestError::internal(other.to_string()),
         })?;
     if let Some(label) = label {
-        sqlx::query("UPDATE auth_webauthn_credentials SET label = $1 WHERE id = $2 AND user_id = $3 AND org_id = $4")
-            .bind(&label).bind(passkey.id).bind(user_id).bind(*org_id.as_uuid())
-            .execute(tx.as_mut()).await.map_err(DbError::Sqlx)?;
-        let audit = console_kernel_core::AuditEvent::new(
-            Some(console_kernel_core::UserId::from_uuid(user_id)),
-            console_kernel_core::AuditAction::new("auth.passkey.rename")
-                .map_err(RestError::from_kernel)?,
-            "auth_webauthn_credential",
-            passkey.id.to_string(),
-            console_kernel_core::TraceContext::generate(),
-            now,
-        )
-        .with_org(org_id)
-        .with_snapshots(None, Some(serde_json::json!({"label": label})));
-        console_platform_db::insert_audit_event(&mut tx, &audit).await?;
+        super::self_service::name_new_passkey_tx(&mut tx, org_id, user_id, passkey.id, label, now)
+            .await?;
     }
     let binding: Option<(Uuid, Option<Uuid>, String)> = sqlx::query_as(
         "SELECT family_id,source_id,purpose FROM auth_legacy_registration_bindings \

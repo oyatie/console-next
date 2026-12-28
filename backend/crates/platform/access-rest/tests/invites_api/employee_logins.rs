@@ -2,7 +2,7 @@
 //! Logins for many employees at once (`POST /api/v1/access/invites/employees`).
 
 use super::*;
-use console_kernel_core::{OrgId, TraceContext};
+use console_kernel_core::OrgId;
 use console_platform_provisioning::{BootstrapCredentialStore, ProvisioningError};
 use time::{Duration, OffsetDateTime};
 
@@ -38,8 +38,20 @@ async fn account(w: &World, employee: Uuid, active: bool) -> UserId {
 }
 
 async fn send(w: &mut World, employees: Value, idem: &str) -> (StatusCode, Value) {
+    send_renewing(w, employees, idem, None).await
+}
+
+async fn send_renewing(
+    w: &mut World,
+    employees: Value,
+    idem: &str,
+    renew: Option<&str>,
+) -> (StatusCode, Value) {
     let step_up = w.ops_key.step_up(&w.owner).await;
-    let body = json!({ "employees": employees, "step_up": step_up });
+    let mut body = json!({ "employees": employees, "step_up": step_up });
+    if let Some(renew) = renew {
+        body["renew"] = json!(renew);
+    }
     call_idem(w, Method::POST, PATH, w.ops, Some(idem), Some(body)).await
 }
 
@@ -153,6 +165,10 @@ async fn everybody_without_a_login_gets_one_and_the_others_come_back_with_why_no
     ] {
         assert_eq!(of(&out["left_out"], id)["reason"], why, "{out}");
     }
+    let row = of(&out["left_out"], signed_in);
+    assert_eq!(row["account_id"], json!(signed_in_account), "{row}");
+    assert!(row["signed_in_at"].is_string(), "{row}");
+    assert_eq!(of(&out["left_out"], left)["signed_in_at"], Value::Null);
 
     // Every account and every code names who made the sheet.
     let (accounts, codes): (i64, i64) = sqlx::query_as(
@@ -167,14 +183,13 @@ async fn everybody_without_a_login_gets_one_and_the_others_come_back_with_why_no
     .unwrap();
     assert_eq!((accounts, codes), (3, 3));
 
-    // The next sheet ends the codes of the first.
+    // The slip may be in somebody's hand already: the next sheet ends it only when asked to.
     let old = of(issued, born)["otp"].as_str().unwrap().to_owned();
-    let (st, again) = send(
-        &mut w,
-        json!([{ "employee_id": born, "sign_in_id": "other" }]),
-        "employee-logins-0002",
-    )
-    .await;
+    let list = json!([{ "employee_id": born, "sign_in_id": "other" }]);
+    let (_, kept) = send(&mut w, list.clone(), "employee-logins-0002").await;
+    assert_eq!(kept["issued"], json!([]), "{kept}");
+    assert_eq!(of(&kept["left_out"], born)["reason"], "HAS_CODE", "{kept}");
+    let (st, again) = send_renewing(&mut w, list, "employee-logins-0003", Some("ALL")).await;
     assert_eq!(st, StatusCode::OK, "{again}");
     let row = of(&again["issued"], born);
     assert_eq!(row["replaced"], json!(true));
@@ -201,109 +216,6 @@ async fn everybody_without_a_login_gets_one_and_the_others_come_back_with_why_no
     .await
     .unwrap();
     assert_eq!(stored, 0);
-}
-
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_code_for_a_week_opens_only_with_the_birth_date(pool: PgPool) {
-    let mut w = world(pool).await;
-    let person = employee(&w, "Kim One", Some("1990-03-07")).await;
-    let list = json!([{ "employee_id": person }]);
-    let (_, out) = send(&mut w, list.clone(), "logins-week-code-0001-key").await;
-    let code = out["issued"][0]["otp"].as_str().unwrap().to_owned();
-
-    assert!(matches!(
-        redeem(&w, &code, None).await,
-        Err(ProvisioningError::BirthDateRequired)
-    ));
-    for _ in 0..4 {
-        assert!(matches!(
-            redeem(&w, &code, Some("900308")).await,
-            Err(ProvisioningError::WrongBirthDate)
-        ));
-    }
-    // A date corrected in the record is the one that counts.
-    sqlx::query("UPDATE employees SET birth_date = '1990-03-08' WHERE id = $1")
-        .bind(person)
-        .execute(&w.owner)
-        .await
-        .unwrap();
-    assert!(matches!(
-        redeem(&w, &code, Some("900307")).await,
-        Err(ProvisioningError::WrongBirthDate)
-    ));
-    assert!(
-        matches!(
-            redeem(&w, &code, Some("900308")).await,
-            Err(ProvisioningError::InvalidBootstrapCredential)
-        ),
-        "the fifth wrong date used the code up"
-    );
-
-    let (_, out) = send(&mut w, list.clone(), "logins-week-code-0002-key").await;
-    let code = out["issued"][0]["otp"].as_str().unwrap().to_owned();
-    let account = redeem_at(&w, &code, Some("900308"), Duration::days(6)).await;
-    assert_eq!(json!(account.unwrap()), out["issued"][0]["account_id"]);
-
-    // Somebody given a role meanwhile is no plain login: the code ends after a day.
-    let (_, out) = send(&mut w, list, "logins-week-code-0003-key").await;
-    let code = out["issued"][0]["otp"].as_str().unwrap().to_owned();
-    let role = w
-        .role("HR", json!([{ "domain": "hr_basic", "levels": ["edit"] }]))
-        .await;
-    let account = UserId::from_uuid(
-        out["issued"][0]["account_id"]
-            .as_str()
-            .unwrap()
-            .parse()
-            .unwrap(),
-    );
-    w.grant(json!([grant_op(account, role, "TENANT", None, true)]))
-        .await;
-    assert!(matches!(
-        redeem_at(&w, &code, Some("900308"), Duration::hours(25)).await,
-        Err(ProvisioningError::InvalidBootstrapCredential)
-    ));
-    assert!(
-        redeem_at(&w, &code, Some("900308"), Duration::hours(1))
-            .await
-            .is_ok()
-    );
-}
-
-/// Stopping an account and an exit share one sweep; opening the account again revives nothing.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn an_account_stopped_before_its_first_sign_in_loses_the_code_for_good(pool: PgPool) {
-    let mut w = world(pool).await;
-    let person = employee(&w, "Kim One", Some("1990-03-07")).await;
-    let (_, out) = send(
-        &mut w,
-        json!([{ "employee_id": person }]),
-        "logins-stopped-0001-key",
-    )
-    .await;
-    let code = out["issued"][0]["otp"].as_str().unwrap();
-    let account: Uuid = out["issued"][0]["account_id"]
-        .as_str()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let mut tx = w.owner.begin().await.unwrap();
-    console_platform_authz::access::exit::sweep_credentials_tx(
-        &mut tx,
-        OrgId::from_uuid(w.org),
-        w.ops,
-        UserId::from_uuid(account),
-        &TraceContext::generate(),
-        OffsetDateTime::now_utc(),
-        "account_deactivated",
-    )
-    .await
-    .unwrap();
-    tx.commit().await.unwrap();
-    assert!(matches!(
-        redeem(&w, code, Some("900307")).await,
-        Err(ProvisioningError::InvalidBootstrapCredential)
-    ));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -343,61 +255,6 @@ async fn only_who_manages_accounts_with_a_fresh_passkey_makes_logins(pool: PgPoo
     assert_eq!(made, 0);
 }
 
-/// Two people press at the same time: one account, one living code.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn two_sheets_at_the_same_time_leave_one_account_and_one_code(pool: PgPool) {
-    let mut w = world(pool).await;
-    let person = employee(&w, "Kim One", Some("1990-03-07")).await;
-    let role = w
-        .role(
-            "Access",
-            json!([{ "domain": "access", "levels": ["edit"] }]),
-        )
-        .await;
-    w.grant(json!([grant_op(w.hr, role, "TENANT", None, true)]))
-        .await;
-    let by_ops = json!({ "employees": [{ "employee_id": person }], "step_up": w.ops_key.step_up(&w.owner).await });
-    let by_hr = json!({ "employees": [{ "employee_id": person }], "step_up": w.hr_key.step_up(&w.owner).await });
-    let (a, b) = tokio::join!(
-        call_idem(
-            &w,
-            Method::POST,
-            PATH,
-            w.ops,
-            Some("logins-both-ops-0001-key"),
-            Some(by_ops)
-        ),
-        call_idem(
-            &w,
-            Method::POST,
-            PATH,
-            w.hr,
-            Some("logins-both-hr-00001-key"),
-            Some(by_hr)
-        ),
-    );
-    assert_eq!(
-        (a.0, b.0),
-        (StatusCode::OK, StatusCode::OK),
-        "{} {}",
-        a.1,
-        b.1
-    );
-    let mut replaced = [&a.1, &b.1].map(|out| out["issued"][0]["replaced"].as_bool().unwrap());
-    replaced.sort_unstable();
-    assert_eq!(replaced, [false, true], "the later sheet says so");
-    let (accounts, open): (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM users WHERE employee_id = $1), \
-                (SELECT count(*) FROM auth_bootstrap_credentials c JOIN users u ON u.id = c.user_id \
-                  WHERE u.employee_id = $1 AND c.revoked_at IS NULL)",
-    )
-    .bind(person)
-    .fetch_one(&w.owner)
-    .await
-    .unwrap();
-    assert_eq!((accounts, open), (1, 1));
-}
-
 /// The largest request in one transaction, far below the 30 seconds a request has.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_thousand_people_fit_one_request(pool: PgPool) {
@@ -422,3 +279,8 @@ async fn a_thousand_people_fit_one_request(pool: PgPool) {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(out["issued"].as_array().unwrap().len(), 1000);
 }
+
+#[path = "employee_login_codes.rs"]
+mod codes;
+#[path = "employee_login_older_role.rs"]
+mod older_role;

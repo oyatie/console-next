@@ -185,9 +185,9 @@ pub fn exit_case_select_sql() -> &'static str {
      AND p.org_id = c.org_id
     -- The write that computed the figures recorded itself in the same transaction.
     LEFT JOIN LATERAL (
-        SELECT u.id AS generated_by, u.display_name AS generated_by_name
+        SELECT a.actor AS generated_by, u.display_name AS generated_by_name
         FROM audit_events a
-        JOIN person_accounts_current u ON u.id = a.actor
+        LEFT JOIN person_accounts_current u ON u.id = a.actor
         WHERE a.org_id = c.org_id
           AND a.target_type = 'employee_exit_case'
           AND a.target_id = c.id::TEXT

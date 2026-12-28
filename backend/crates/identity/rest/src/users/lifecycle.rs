@@ -104,7 +104,7 @@ pub(crate) async fn activate_user(
 }
 
 /// The answer is the one for an unknown account, so it does not tell that this person has a login.
-async fn ensure_manages_login(
+pub(super) async fn ensure_manages_login(
     state: &IdentityRestState,
     principal: &Principal,
     account: uuid::Uuid,
@@ -118,10 +118,10 @@ async fn ensure_manages_login(
         AccountReach::Outside => Err(RestError::from_kernel(KernelError::not_found(
             "user not found",
         ))),
-        AccountReach::Shared => Err(RestError::new(
-            StatusCode::FORBIDDEN,
-            WORKS_ELSEWHERE.0,
-            WORKS_ELSEWHERE.1,
-        )),
+        AccountReach::Shared => Err(works_elsewhere()),
     }
+}
+
+pub(super) fn works_elsewhere() -> RestError {
+    RestError::new(StatusCode::FORBIDDEN, WORKS_ELSEWHERE.0, WORKS_ELSEWHERE.1)
 }

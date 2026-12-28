@@ -17,12 +17,13 @@ import { IDLE_EXPIRED } from "./idle";
 import { OtherBrowser } from "./other-browser";
 import { usePasskeyObstacle } from "./passkey-obstacle";
 import { PublicLinks } from "./public-links";
-import { normalizeOtp, readHashOtp } from "./sign-in-code";
+import { readHashOtp } from "./sign-in-code";
 import { SignInHelp } from "./sign-in-help";
 import { rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
 import { useAutofill } from "./use-autofill";
 import { chunk, localChunk } from "../lib/chunk-guard";
+import { codeRecovery, datedCode, normalizeOtp, passkeyRecovery, type Recovery } from "./otp";
 import { shutOut } from "./session-recovery";
 
 // The reader of the status file shares its chunk with the event client: signing in neither waits for it nor fails with it.
@@ -33,16 +34,13 @@ export { SetupPasskey } from "./SetupPasskey";
 
 const loginRoute = getRouteApi("/login");
 
-/** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
-type Recovery = "code" | "passkey" | null;
-// An expired code has its own whole sentence.
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 && e.code !== "code_expired" ? "code" : null);
-const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
 /** The server did not answer, which is not the person's doing. */
 const unanswered = (e: unknown) => (e instanceof ApiError ? e.status >= 500 : e instanceof TypeError);
 
 const needsBirthDate = (e: unknown) => e instanceof ApiError && e.code === "birth_date_required";
+/** YYMMDD; a year written in full is taken too. */
 const BIRTH_LENGTH = 6;
+const FULL_YEAR = 8;
 
 export function Login() {
   const nav = useNavigate();
@@ -128,7 +126,7 @@ export function Login() {
     } catch (e) {
       // The next step of a good code, not an error.
       if (needsBirthDate(e)) return setBirthAsked(true);
-      setError(signInError(e));
+      setError(datedCode(e) ?? signInError(e));
       setDown(unanswered(e));
       setRecovery(onFail(e));
     } finally {
@@ -136,9 +134,9 @@ export function Login() {
       setBusy(false);
     }
   };
-  const codeReady = otp.trim() !== "" && (!birthAsked || birth.length === BIRTH_LENGTH);
+  const codeReady = otp.trim() !== "" && (!birthAsked || birth.length === BIRTH_LENGTH || birth.length === FULL_YEAR);
   const submitOtp = () => {
-    if (codeReady) void run(() => redeemOtp(otp, birthAsked ? birth : undefined), codeRecovery, t("auth.login.pending"));
+    if (codeReady) void run(() => redeemOtp(otp, birthAsked ? birth.slice(-BIRTH_LENGTH) : undefined), codeRecovery, t("auth.login.pending"));
   };
   const enterSubmits = (e: KeyboardEvent) => void (e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && !busy && submitOtp());
   // Identifier first: the challenge names this account's passkeys, so a security key with no resident slot works.
@@ -238,7 +236,7 @@ export function Login() {
         </Field>
         {birthAsked && (
           <Field label={t("auth.login.birth")} required={null}>
-            {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" maxLength={BIRTH_LENGTH} value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, ""))} onKeyDown={enterSubmits} />}
+            {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, "").slice(0, FULL_YEAR))} onKeyDown={enterSubmits} />}
           </Field>
         )}
         <Button type="submit" disabled={busy || !codeReady}>{t("auth.login.submitCode")}</Button>

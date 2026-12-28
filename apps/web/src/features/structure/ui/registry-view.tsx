@@ -144,7 +144,7 @@ export function RegistryView({ s, cmd, sel, onSelect, onVisibleRows, find: q = "
             {edit.kind === "new" ? (
               <InlineUnitInput key={`new-${editTarget.id}`} setup={g.setup} asOf={s.asOf} parent={editTarget} pending={cmd.pending} onSave={(name, date, done) => g.create(editTarget, name, date, done)} onDone={() => setEdit(null)} />
             ) : (
-              <InlineUnitInput key={`rename-${editTarget.id}`} setup={g.setup} asOf={s.asOf} parent={s.byId.get(editTarget.parentId!)!} renaming={editTarget} pending={cmd.pending} onSave={(name, date, done) => g.rename(editTarget, name, date, () => { done(); setEdit(null); })} onDone={() => setEdit(null)} />
+              <InlineUnitInput key={`rename-${editTarget.id}`} setup={g.setup} asOf={s.asOf} parent={s.byId.get(editTarget.parentId!)!} renaming={editTarget} pending={cmd.pending} onSave={(name, date, done, at) => g.rename(editTarget, name, date, at, () => { done(); setEdit(null); })} onDone={() => setEdit(null)} />
             )}
           </div>
         </Card>

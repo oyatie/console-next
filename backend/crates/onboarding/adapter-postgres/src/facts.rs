@@ -1,8 +1,6 @@
 //! [`SetupFacts`] and the [`Records`] behind them, from the tenant's rows, in
 //! the caller's transaction.
 
-use console_identity_adapter_postgres::second_person::{HolderCapability, PgHolderResolver};
-use console_identity_application::holders::HolderResolver;
 use console_kernel_core::OrgId;
 use console_onboarding_domain::{PreviewDetails, Record, Records, SetupFacts};
 use console_settings_adapter_postgres::approval_route_configured_in_tx;
@@ -145,31 +143,6 @@ async fn records(tx: &mut Transaction<'_, Postgres>) -> Result<Records, PgOnboar
     Ok(out)
 }
 
-/// Accounts Cedar lets decide an org change over the whole tenant (the ops
-/// account through `platform.ops`), and how many of them are not `actor`.
-/// A slice that does not compile or decide counts as no holder (fail closed).
-/// one slice per active account; the pilot has a handful (ops + HR
-/// workers). Batch the subjects if a routed tenant ever holds hundreds.
-async fn org_change_deciders(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: Uuid,
-) -> Result<(i64, i64), PgOnboardingError> {
-    let holders = PgHolderResolver {
-        tx,
-        org,
-        capability: HolderCapability::OrgChangeDecide,
-        exclude_account: None,
-        exclude_employee: None,
-        include_ops: true,
-        now: time::OffsetDateTime::now_utc(),
-    }
-    .resolve()
-    .await?;
-    let total = i64::try_from(holders.len()).unwrap_or(i64::MAX);
-    Ok((total, total - i64::from(holders.contains(&actor))))
-}
-
 fn count(records: &Records, code: &str) -> i64 {
     records
         .get(code)
@@ -260,6 +233,9 @@ async fn load(
     };
     let (access, mut details) =
         crate::access_facts::load(tx, org, detailed || phase_is_setup).await?;
+    if detailed {
+        details.account_facts = crate::account_facts::load(tx).await?;
+    }
     let (terms_accepted, terms_version) = crate::terms::acceptance(tx).await?;
     details.terms_version = terms_version;
     if detailed {
@@ -267,7 +243,7 @@ async fn load(
     }
     // decisions #26: nothing reads the deciders under approval.policy = none.
     let (approvers, others) = if org_change_routed {
-        org_change_deciders(tx, org, actor).await?
+        crate::access_facts::org_change_deciders(tx, org, actor).await?
     } else {
         (0, 0)
     };

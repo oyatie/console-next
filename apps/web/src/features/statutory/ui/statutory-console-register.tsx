@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import { QueryState } from "../../../lib/react/query-state";
 import { readGroup, type ReadState } from "../../../lib/react/query-view";
 import type { RegisterPage } from "../../../reference/statutory/api";
@@ -31,7 +30,6 @@ const MISSING_FIELD: Record<
 
 export function RegisterTabMain({
   site,
-  date,
   validDate,
   workplaces,
   registerRead,
@@ -39,7 +37,6 @@ export function RegisterTabMain({
   setRegAfter,
 }: {
   site?: string;
-  date: string;
   validDate: boolean;
   workplaces: ReadState;
   registerRead: ReadState<RegisterPage>;
@@ -100,11 +97,11 @@ export function RegisterTabMain({
         ];
         return (
           <div className={s.mainStack}>
+            {data.departments && <p className="t-sm">{t("statutory.only", { names: data.departments.join(", ") })}</p>}
             {data.items.length > 0 ? (
               isDesktop ? (
                 <LongTable
                   label={t("statutory.register")}
-                  caption={`${t("statutory.asOf")} ${fmtDate(date)} · ${t("statutory.people", { count: data.total })}`}
                   rows={data.items}
                   rowId={(r) => r.employee_id}
                   total={data.total}

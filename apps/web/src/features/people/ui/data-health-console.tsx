@@ -9,6 +9,7 @@ import { shortMonthDay } from "../../../lib/pure/kst-day";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
+import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
@@ -16,10 +17,11 @@ import { StatRow, type StatRowItem } from "../../../ui/key-value/key-value";
 import { Crumbs } from "../../../ui/page-head/crumbs";
 import type { LeavePane } from "../../../ui/pane-grid/pane-grid-side";
 import { ListRecord } from "../../../ui/patterns/list-record";
+import { StatusDock } from "../../../ui/status-dock/status-dock";
 import { peopleDataHealthQuery } from "../api/data-health";
 import { STATUSES, STEPS, current, next, openAt, rowKey, shownRows, type Bucket, type HealthStatus, type Opened, type WorkStep } from "../domain/data-health";
 import { CompleteBand, HealthList, ImportBand } from "./data-health-list";
-import { HealthPane } from "./data-health-pane";
+import { HealthPane, type Lost } from "./data-health-pane";
 import { HealthRail, type Place } from "./data-health-rail";
 import s from "./data-health.module.css";
 
@@ -42,6 +44,7 @@ export function DataHealthConsole() {
   const [place, setPlace] = useState<Place | null>(null);
   const [bucket, setBucket] = useState<Bucket | null>(null);
   const [opened, setOpened] = useState<{ who: Opened; focus: boolean } | null>(null);
+  const [lost, setLost] = useState<Lost | null>(null);
   // Whatever can put another person in the pane, or close it, first says so when something is typed there.
   const leaveRef = useRef<LeavePane>(null);
   const leave: LeavePane = (go) => (leaveRef.current ? leaveRef.current(go) : go());
@@ -175,11 +178,13 @@ export function DataHealthConsole() {
             // The next person comes up under the hand that filled the last one.
             focus={opened?.focus === true || who.person !== opened?.who.person}
             leave={leave}
+            onLost={setLost}
             onPick={(at) => open(openAt(rows, who.row, at), true)}
             bulk={{ edit: canOrgEdit, appoint: may(operationAccess["POST /api/v1/employees/lifecycle-events/bulk/preview"]) }}
           />
         ),
       } : false}
+      overlays={lost && <StatusDock><CommandError error={lost.error} own={() => lost.said}><Button size="sm" onClick={() => setLost(null)}>{t("empCard.quick.dismiss")}</Button></CommandError></StatusDock>}
       statusSegments={work && [
         { id: "cohort", content: `${t("dataHealth.stat.cohort")} ${people(data.cohort.total)}` },
         { id: "dated", content: `${t("dataHealth.stat.dated")} ${items(work.dated.rows)} · ${people(work.dated.people)}` },

@@ -18,7 +18,7 @@ use crate::harness::{Importer, importer, table};
 const PATH: &str = "Sales Division > Sales 1";
 
 /// Each entity's head office and the Sales 1 team under its Sales Division.
-async fn two_entities(i: &Importer) -> Vec<(String, Uuid, Uuid)> {
+pub(crate) async fn two_entities(i: &Importer) -> Vec<(String, Uuid, Uuid)> {
     let registered = [
         (ENTITY.to_owned(), "000211-0006241", "000-81-00009"),
         (format!("{ENTITY} 2"), "000211-0006259", "000-81-00071"),

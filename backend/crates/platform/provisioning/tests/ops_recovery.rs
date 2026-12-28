@@ -125,7 +125,7 @@ async fn ops_recovery_solo_lifecycle_replaces_credentials_sessions_and_redeems_o
         BootstrapCredentialStore::default()
             .redeem_otp(&h.runtime, &token, OffsetDateTime::now_utc())
             .await,
-        Err(ProvisioningError::InvalidBootstrapCredential)
+        Err(ProvisioningError::UsedBootstrapCredential(_))
     ));
     let facts =
         h.p.read_ops_recovery(&h.runtime, h.org, true, OffsetDateTime::now_utc())

@@ -197,6 +197,35 @@ test("an answer or an effect in a screen moves the focus only after asking wheth
   expect(result.status, result.stderr).toBe(0);
 });
 
+test("a command takes the version its form opened on, never the one read while saving", () => {
+  const { write, git, run } = fixture();
+  const screen = "apps/web/src/features/probe/ui/screen.tsx";
+  git("add", ".");
+  for (const live of [
+    "useCommand({ run: () => correct(person.id, person.updated_at, typed) });",
+    "useCommand({ run: ({ at }) => correct(person.id, at ?? card.read.updated_at, typed) });",
+    "useCommand({ run: async () => { await revise({ ...answers, expected_version: readVersion(entity) }); } });",
+    "useCommand<Typed, Person>({ run: () => correct(person.id, person.updated_at, typed) });",
+    "useCommand({ run: () => correct(card.person.id, card.at, typed) });",
+    "useCommand({ run: () => { const { updated_at } = person; return correct(person.id, updated_at, typed); } });",
+    "const run = async () => correct(person.id, person.updated_at, typed); useCommand({ run });",
+    "useCommand({ run: send }); function send() { return correct(person.id, person.updated_at, typed); }",
+  ]) {
+    write(screen, `// Saved\n${live}`);
+    expect(run().stderr, live).toContain(`${screen}:2: a command reads the version at the moment of saving`);
+  }
+  write(screen, [
+    "const [opened] = useState(person); const at = useOpenedAt(person.name, person.updated_at);",
+    "useCommand({ run: () => correct(person.id, opened.updated_at, typed) });",
+    "useCommand({ run: (row) => correct(row.id, row.updated_at, typed) });",
+    "useCommand({ run: ({ row: { updated_at }, version }) => correct(person.id, updated_at, version) });",
+    "const shown = person.updated_at;",
+    "useCommand({ run: (x) => correct(x.id, x.at, typed, list.at(-1)) });",
+  ].join("\n"));
+  const result = run();
+  expect(result.status, result.stderr).toBe(0);
+});
+
 test("permits the upstream Rollouts container mount but still refuses host paths in that manifest", () => {
   const { write, git, run } = fixture();
   const manifest = "deploy/base/platform/rollouts.yaml";

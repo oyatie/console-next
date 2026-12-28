@@ -50,8 +50,9 @@ async fn admin_code_redeems_once_across_router_instances(pool: PgPool) {
         assert_eq!(status, StatusCode::UNAUTHORIZED, "{replay}");
         let (status, wrong) = redeem(other.clone(), &Uuid::new_v4().to_string()).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
-        assert_eq!(replay["error"]["code"], wrong["error"]["code"]);
-        assert_eq!(replay["error"]["message"], wrong["error"]["message"]);
+        // Only who holds the whole code hears that it was used; a guess learns nothing.
+        assert_eq!(replay["error"]["code"], "code_used", "{replay}");
+        assert_eq!(wrong["error"]["code"], "unauthorized", "{wrong}");
     }
     assert_eq!(session["otp_reusable"], false);
     let state: (Option<OffsetDateTime>, Option<OffsetDateTime>, i64) = sqlx::query_as(

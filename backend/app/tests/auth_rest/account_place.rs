@@ -3,6 +3,9 @@
 //! without a role title in any other. A login is managed where its person works.
 use super::*;
 
+mod lost_phone;
+mod older_roles;
+
 const ROUTES: [(&str, &str); 4] = [
     ("/api/v1/auth/admin/otp/issue", "auth.otp.issue"),
     (
@@ -80,15 +83,7 @@ impl Fixture {
     /// Somebody who manages logins in one company, or in all of them.
     async fn manager(&self, entity: Option<Uuid>) -> Manager {
         let id = self.login(None).await;
-        let role = Uuid::new_v4();
-        let founder = *self.founder.as_uuid();
-        self.run("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,$2::text,'ACTIVE',1,$3)", &[role, founder]).await;
-        self.run("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,$2::text,'ACTIVE','SETUP',$3)", &[role, founder]).await;
-        self.run("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,'access',ARRAY['view','edit'])", &[role]).await;
-        sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,legal_entity_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,$4,$5,now() - interval '1 hour',true,'SETUP','INITIAL',$6)")
-            .bind(OrgId::one().as_uuid()).bind(id).bind(role)
-            .bind(if entity.is_some() { "LEGAL_ENTITY" } else { "TENANT" })
-            .bind(entity).bind(founder).execute(&self.pool).await.unwrap();
+        self.give(id, "access", &["view", "edit"], entity).await;
         let id = UserId::from_uuid(id);
         let (token, key, credential) =
             passkey_session_with_key(&self.service, &self.pool, id).await;
@@ -98,6 +93,20 @@ impl Fixture {
             key,
             credential,
         }
+    }
+
+    /// A right over one company, or over all of them.
+    async fn give(&self, id: Uuid, domain: &str, levels: &[&str], entity: Option<Uuid>) {
+        let role = Uuid::new_v4();
+        let founder = *self.founder.as_uuid();
+        self.run("INSERT INTO access_roles (org_id,id,name_ko,status,version,created_by) VALUES ($1,$2,$2::text,'ACTIVE',1,$3)", &[role, founder]).await;
+        self.run("INSERT INTO access_role_versions (org_id,role_id,version,name_ko,status,change_mode,created_by) VALUES ($1,$2,1,$2::text,'ACTIVE','SETUP',$3)", &[role, founder]).await;
+        sqlx::query("INSERT INTO access_role_lines (org_id,role_id,version,domain,levels) VALUES ($1,$2,1,$3,$4)")
+            .bind(OrgId::one().as_uuid()).bind(role).bind(domain).bind(levels).execute(&self.pool).await.unwrap();
+        sqlx::query("INSERT INTO access_grants (org_id,account_id,role_id,scope_kind,legal_entity_id,valid_from,effective_in_setup,change_mode,reason_code,granted_by) VALUES ($1,$2,$3,$4,$5,now() - interval '1 hour',true,'SETUP','INITIAL',$6)")
+            .bind(OrgId::one().as_uuid()).bind(id).bind(role)
+            .bind(if entity.is_some() { "LEGAL_ENTITY" } else { "TENANT" })
+            .bind(entity).bind(founder).execute(&self.pool).await.unwrap();
     }
 
     async fn employee(&self, home: Option<&Place>) -> Uuid {

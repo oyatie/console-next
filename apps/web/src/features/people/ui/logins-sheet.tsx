@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { KeyRound } from "lucide-react";
 import { t } from "@console/i18n";
 import { outcomeUnknown, useCommand } from "../../../lib/react/command";
@@ -16,10 +16,15 @@ import { useMatching } from "./use-roster";
 /** The most people the server takes at once. */
 const MAX = 1000;
 
+/** The answer to new codes for `people`, in the place of what was said about them before. */
+const joined = (made: EmployeeLogins, renewed: EmployeeLogins, people: ReadonlySet<string>): EmployeeLogins => ({
+  issued: [...made.issued, ...renewed.issued],
+  left_out: [...made.left_out.filter((p) => !people.has(p.employee_id)), ...renewed.left_out],
+});
+
 /**
  * Logins for the people picked on the roster or just imported: one press, one passkey, and a code for everybody who never
- * signed in. The server leaves out whoever needs none, so the same press on everybody also renews the codes of those who
- * have not signed in yet.
+ * signed in and holds none. The server leaves the others out; whose slip is lost is renewed from the answer.
  */
 export function LoginsSheet({ people, onClose }: {
   /** Names by employee id; a name suggests the sign-in ID. */
@@ -28,21 +33,26 @@ export function LoginsSheet({ people, onClose }: {
 }) {
   const [made, setMade] = useState<EmployeeLogins | null>(null);
   const count = people.size;
+  const unanswered = useRef(false);
   const run = useCommand({
-    run: async (_: void, key: string) => {
-      const employees = [...people].map(([id, name]) => ({ employee_id: id, sign_in_id: suggestLogin(name) || undefined }));
+    // `renew`: the people whose open code ends with a new one; everybody asked for when left out.
+    run: async (renew: readonly string[] | undefined, key: string) => {
+      const employees = (renew ?? [...people.keys()]).map((id) => ({ employee_id: id, sign_in_id: suggestLogin(people.get(id) ?? "") || undefined }));
       try {
-        return await createEmployeeLogins(employees, key);
+        return await createEmployeeLogins(employees, key, renew ? "ALL" : unanswered.current ? "UNANSWERED" : undefined);
       } catch (error) {
         // Codes nobody saw are worth nothing and a new press ends them: nothing to check, unlike other lost answers.
-        throw outcomeUnknown(error) ? new LocalRefusal(t("accounts.logins.unanswered")) : error;
+        if (!outcomeUnknown(error)) throw error;
+        unanswered.current = true;
+        throw new LocalRefusal(t("accounts.logins.unanswered"));
       }
     },
     invalidates: ["/api/v1/directory", "/api/v1/users"],
-    onSuccess: setMade,
+    onSuccess: (out, renew) => setMade((before) => (before && renew ? joined(before, out, new Set(renew)) : out)),
     forget: true,
   });
-  if (made) return <IssuedCodes made={made} onDone={onClose} />;
+  const refusal = run.error instanceof LocalRefusal ? <CommandError error={run.error} /> : <PasskeyError error={run.error} />;
+  if (made) return <IssuedCodes made={made} refusal={refusal} renewing={run.isPending} onRenew={run.mutate} onDone={onClose} />;
   return (
     <Composer
       commitId="people-logins"
@@ -50,7 +60,7 @@ export function LoginsSheet({ people, onClose }: {
       title={t("accounts.logins.title", { count })}
       onClose={onClose}
       pending={run.isPending}
-      notice={run.error instanceof LocalRefusal ? <CommandError error={run.error} /> : <PasskeyError error={run.error} />}
+      notice={refusal}
       consequence={t("accounts.logins.consequence")}
       action={{ kind: "firstCode", mode: "issueCode", count }}
       blocked={count > MAX ? { reason: t("accounts.logins.tooMany", { max: MAX }) } : undefined}

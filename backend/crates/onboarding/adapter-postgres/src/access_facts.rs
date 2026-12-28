@@ -1,5 +1,7 @@
 //! One account read and one grant read for both current setup counts and prospective operating access.
 use crate::PgOnboardingError;
+use console_identity_adapter_postgres::second_person::{HolderCapability, PgHolderResolver};
+use console_identity_application::holders::HolderResolver;
 use console_kernel_core::{BranchScope, OrgId, TenantPhase};
 use console_onboarding_domain::{Account, PreviewDetails, RoleActivation, SetupFacts};
 use console_platform_authz::access::{
@@ -151,4 +153,29 @@ pub(crate) async fn load(
     facts.access_admin_holders =
         i64::try_from(details.access_admin_holders.len()).unwrap_or(i64::MAX);
     Ok((facts, details))
+}
+
+/// Accounts Cedar lets decide an org change over the whole tenant (the ops
+/// account through `platform.ops`), and how many of them are not `actor`.
+/// A slice that does not compile or decide counts as no holder (fail closed).
+/// one slice per active account; the pilot has a handful (ops + HR
+/// workers). Batch the subjects if a routed tenant ever holds hundreds.
+pub(crate) async fn org_change_deciders(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: Uuid,
+) -> Result<(i64, i64), PgOnboardingError> {
+    let holders = PgHolderResolver {
+        tx,
+        org,
+        capability: HolderCapability::OrgChangeDecide,
+        exclude_account: None,
+        exclude_employee: None,
+        include_ops: true,
+        now: time::OffsetDateTime::now_utc(),
+    }
+    .resolve()
+    .await?;
+    let total = i64::try_from(holders.len()).unwrap_or(i64::MAX);
+    Ok((total, total - i64::from(holders.contains(&actor))))
 }

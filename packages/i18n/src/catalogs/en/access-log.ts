@@ -13,6 +13,8 @@ export const enAccessLog = {
   "accessLog.action.employee.list_read": "View employees",
   "accessLog.action.employee.read": "View employee",
   "accessLog.action.employee.export_refused": "Employee export refused",
+  "accessLog.action.employee.record.export": "Export personnel records",
+  "accessLog.action.employee.record.export_refused": "Personnel record export refused",
   "accessLog.action.employee.lifecycle_read": "View personnel history",
   "accessLog.action.employee.org_chart_read": "View organization chart",
   "accessLog.action.employee.rrn_record": "Record resident registration number",

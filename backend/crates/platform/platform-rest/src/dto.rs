@@ -15,6 +15,9 @@ pub(crate) struct OrgResponse {
     ops_handover_due: bool,
     removable: bool,
     removal_refusal: Option<String>,
+    erase_notice: Option<String>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    erase_notice_since: Option<OffsetDateTime>,
     lifecycle: String,
     code_issued_count: i64,
     passkey_registered_count: i64,
@@ -42,6 +45,8 @@ impl From<OrganizationSummary> for OrgResponse {
             ops_handover_due: o.ops_handover_due,
             removable: o.removable,
             removal_refusal: o.removal_refusal,
+            erase_notice: o.erase_notice,
+            erase_notice_since: o.erase_notice_since,
             lifecycle: o.lifecycle,
             code_issued_count: o.code_issued_count,
             passkey_registered_count: o.passkey_registered_count,

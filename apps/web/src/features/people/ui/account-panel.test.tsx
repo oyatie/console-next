@@ -20,7 +20,7 @@ vi.mock("@console/api", async (original) => (await import("./account-link-test-a
 vi.mock("@tanstack/react-query", () => ({ useQuery: (target: Parameters<typeof queryPath>[0]) =>
   queryPath(target) === "/api/v1/users/account-link-requests" ? { data: { items: state.waiting } } : {} }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: React.ReactNode }) => children }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => true }));
 vi.mock("./binding-evidence", () => ({ BindingReviewChip: () => <span data-binding-review />, BindingEvidence: () => null }));
 vi.mock("./use-issue-code", () => ({ useIssueCode: () => ({ error: state.issueError }) }));
 vi.mock("./account-sign-in-id", () => ({ SignInId: () => null }));

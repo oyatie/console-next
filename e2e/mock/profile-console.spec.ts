@@ -9,6 +9,7 @@ import { expectAxe, fits } from "../a11y";
 import { shot, withFullPage } from "../shots";
 import { accountScreens } from "../states/account";
 import { accountReads } from "./account";
+import { mockBankList } from "./bank";
 import { failure, id, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import {
@@ -75,6 +76,7 @@ async function setupHeroProfile(page: Page, theme: "light" | "dark" = "light") {
     return { status: 200, json: hero };
   });
   await mockRoute(page, "get", "/api/v1/me/profile", () => ({ status: 200, json: profile }));
+  await mockBankList(page);
   await mockRoute(page, "patch", "/api/v1/me/profile", request => {
     const body = request.postDataJSON() as S["UpdateMeProfileRequest"];
     if (body.phone !== undefined) {
@@ -532,7 +534,7 @@ test("Console /account supports self-service edits, step-up PII reveal, change r
     // 4. The employee confirms the salary account HR entered, reports it, then enters their own: each applies at once
     // through the profile write with a passkey, which answers with the bank and last four digits only; no change
     // request carries any of them.
-    setProfile(saeonHeroProfile({ bank_account: { bank_code: "004", bank_name: "Synthetic Bank", account_last4: "1234", holder_name: "Kim Synthetic", source: "HR", confirmed: false, recorded_at: "2026-12-01T00:00:00Z" } }));
+    setProfile(saeonHeroProfile({ bank_account: { bank_code: "088", bank_name: "Synthetic Bank", account_last4: "1234", holder_name: "Kim Synthetic", source: "HR", confirmed: false, recorded_at: "2026-12-01T00:00:00Z" } }));
     await page.reload();
     await expect(hub).toContainText("Synthetic Bank ••••1234 · Kim Synthetic");
     await expect(hub).toContainText(t("account.selfEdit.bankUnconfirmed"));
@@ -542,13 +544,16 @@ test("Console /account supports self-service edits, step-up PII reveal, change r
     await expect(hub).toContainText(t("account.selfEdit.bankUnconfirmed"));
     await editButtons.nth(2).click();
     const bankDialog = page.getByRole("dialog", { name: t("account.selfEdit.bankEditTitle"), exact: true });
-    await bankDialog.getByRole("textbox", { name: new RegExp(`^${t("account.selfEdit.bankName")}\\s`) }).fill("Synthetic Bank");
-    await bankDialog.getByLabel(t("account.selfEdit.bankCode")).fill("088");
+    // The bank and the holder stand as they were; the number is entered anew.
+    const bankName = bankDialog.getByRole("combobox", { name: t("account.selfEdit.bankName"), exact: true });
+    await expect(bankName).toHaveValue("Synthetic Bank");
+    await expect(bankDialog.getByLabel(t("account.selfEdit.bankHolder"))).toHaveValue("Kim Synthetic");
+    await bankName.fill("Other");
+    await page.getByRole("option", { name: "Another Synthetic Bank", exact: true }).click();
     await bankDialog.getByLabel(t("account.selfEdit.bankNumber")).fill("110-123-456789");
-    await bankDialog.getByLabel(t("account.selfEdit.bankHolder")).fill("Kim Synthetic");
     await bankDialog.getByRole("button", { name: t("account.selfEdit.bankSave"), exact: true }).click();
     await expect(bankDialog).toHaveCount(0);
-    await expect(hub).toContainText("Synthetic Bank ••••6789 · Kim Synthetic");
+    await expect(hub).toContainText("Another Synthetic Bank ••••6789 · Kim Synthetic");
     await expect(hub).not.toContainText("456789");
     await expect(hub).not.toContainText(t("account.selfEdit.bankUnconfirmed"));
     expect(bankWrites).toEqual(["confirm", "report", "enter"]);

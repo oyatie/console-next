@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { OTP_LENGTH } from "@console/api";
-import { normalizeOtp } from "./sign-in-code";
+import { normalizeOtp } from "./otp";
 
 beforeAll(() => Promise.all([loadCatalog("ko"), loadCatalog("en")]));
 afterEach(() => i18n.set("ko"));

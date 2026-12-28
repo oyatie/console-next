@@ -12,6 +12,7 @@ use uuid::Uuid;
 use super::data_health_work::{PersonGaps, Steps};
 use super::next_payday::NextPayday;
 use crate::authz::{Tier, hr_reach_in};
+use crate::bank_account::doubtful_pairs_in_tx;
 use crate::clock::today_kst;
 use crate::directory::read_filters::{EmployeeListFilters, FacetGroup};
 use crate::directory::read_from::push_facets_from;
@@ -82,6 +83,7 @@ impl HrService {
         let org = principal.org_id;
         let notice = int_setting(tx, *org.as_uuid(), SettingKey::HrContractSoonDays).await?;
         let manages_sql = if manages { "TRUE" } else { "FALSE" };
+        let doubtful = doubtful_pairs_in_tx(tx, *org.as_uuid()).await?;
         let mut query = QueryBuilder::<Postgres>::new("");
         push_scoped_cte(&mut query, filters, &[FacetGroup::Status]);
         query.push(format!(
@@ -100,7 +102,16 @@ impl HrService {
                       ], NULL) AS categories, \
                       array_remove(ARRAY[ \
                         CASE WHEN employment_type IS NULL THEN 'employment_type_missing' END, \
-                        CASE WHEN base_pay_won IS NULL AND {manages_sql} THEN 'contract_wage_missing' END \
+                        CASE WHEN base_pay_won IS NULL AND {manages_sql} THEN 'contract_wage_missing' END, \
+                        CASE WHEN EXISTS (SELECT 1 FROM employee_bank_accounts b \
+                          WHERE b.employee_id = gaps.id \
+                          AND b.bank_code || E'\\t' || b.bank_name = ANY(",
+        ));
+        query.push_bind(doubtful);
+        query.push(") AND b.org_id = ");
+        query.push_bind(*org.as_uuid());
+        query.push(format!(
+            ") THEN 'bank_account_check' END \
                       ], NULL) AS step_fields, \
                       CASE WHEN {manages_sql} AND live_status <> 'PRE_HIRE' AND contract_end_date <= ",
         ));

@@ -2,7 +2,9 @@
 import { t } from "@console/i18n";
 import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { TENANT_LIFECYCLE, TENANT_STATUS } from "../../../lib/labels";
+import { todayKst } from "../../../lib/pure/today";
 import { Chip } from "../../../ui/chip";
+import { daysBetween } from "../../../ui/date/days";
 import { EnumValue } from "../../../ui/enum-value";
 import type { Column } from "../../../ui/table";
 import type { Health, Org, OrgStatus } from "../api";
@@ -39,7 +41,13 @@ export function buildTenantColumns(health: ReadonlyMap<string, Health>): Column<
       cell: (o) => (
         <div className={s.inlineBadges}>
           <EnumValue e={TENANT_STATUS} value={o.status} />
-          {o.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={o.lifecycle} /> : null}
+          {o.erase_notice ? (
+            <strong className="t-danger">
+              {o.erase_notice === "RECONFIRM"
+                ? t("tenants.erase.reconfirm")
+                : t("tenants.erase.overdue", { days: daysBetween(todayKst(new Date(o.erase_notice_since!)), todayKst()) })}
+            </strong>
+          ) : o.lifecycle ? <EnumValue e={TENANT_LIFECYCLE} value={o.lifecycle} /> : null}
           {o.ops_handover_due ? <Chip tone="warn">{t("tenants.panel.handoverDue")}</Chip> : null}
         </div>
       ),

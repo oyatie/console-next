@@ -19,6 +19,7 @@ use crate::users::authz::system_roles_changed;
 use crate::users::dto::CreateUserRequest;
 use crate::users::dto::ListUsersRequest;
 use crate::users::dto::UpdateUserRequest;
+use crate::users::lifecycle::ensure_manages_login;
 use axum::Json;
 use axum::extract::Extension;
 use axum::extract::Path;
@@ -163,6 +164,7 @@ pub(crate) async fn update_user(
     // Baseline: caller may manage users in their scope, and may only see/touch a
     // target within that scope (prevents cross-branch enumeration / IDOR).
     authorize_org_manage(&principal, Feature::UserManage)?;
+    ensure_manages_login(&state, &principal, id, "user.update").await?;
     let target = state
         .store
         .get_user(target_id, &account_scope(&principal))

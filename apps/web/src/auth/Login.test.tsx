@@ -16,8 +16,8 @@ test.each([undefined, true])("code recovery opens the existing code form (code=%
   expect(html.includes('<details open="">')).toBe(code === true);
   expect(html.match(/autocomplete="one-time-code"/gi)).toHaveLength(1);
   if (code) {
-    expect(html).not.toContain("일회용 코드로 로그인");
-    expect(html).toContain("일회용 코드");
+    expect(html).not.toContain("처음이면");
+    expect(html).toContain("로그인 코드");
     expect(html).toContain('data-code-summary="true"');
     expect(html).toContain(`aria-label="${t("auth.login.code")}"`);
   }

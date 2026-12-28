@@ -25,6 +25,9 @@ export function localChunk<M>(load: Promise<M>): Promise<M> {
   return load.catch((error: unknown) => { guard()?.handled?.(error); throw error; });
 }
 
+/** Fetches a script before it is asked for. One that is gone is no reason to reload the page somebody works in: the press that asks for it sees to that. */
+export const ahead = (load: () => Promise<unknown>): Promise<void> => localChunk(load()).then(() => {}, () => {});
+
 /** The error screen's button: a reload that fetches index.html afresh (a plain reload may revalidate a stale one). */
 export const reloadPage = () => (guard() ? guard()!.reload() : location.reload());
 /** The page is shown again after its lock: a chunk that failed meanwhile may reload it now. */

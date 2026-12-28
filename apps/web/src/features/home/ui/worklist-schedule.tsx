@@ -30,6 +30,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   hr_exit_confirm_hq: "home.worklist.strip.exit",
   payroll: "home.worklist.strip.payroll",
   contract_renewal: "home.worklist.strip.contract",
+  residence_ending: "home.worklist.strip.residence",
   register_review: "home.worklist.strip.register",
   identity_review: "home.worklist.strip.identity",
   unplaced: "home.worklist.strip.unplaced",
@@ -46,6 +47,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   ops_handover: "account.opsSecurity.holders",
   account_binding_review: "home.worklist.strip.binding",
   lost_phone: "home.worklist.strip.binding",
+  login_code_failed: "home.worklist.strip.binding",
   hr_lifecycle: "home.worklist.strip.failed",
   lifecycle_apply_failed: "home.worklist.strip.failed",
 };

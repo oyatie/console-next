@@ -5,7 +5,7 @@ import { fmtDate } from "@console/i18n/format";
 import { RecordSection, SectionLine, SubHead } from "../../../ui/record/record-section";
 import { RecordRows } from "../../../ui/record/rows";
 import { ListAdd, RowActions } from "../../../ui/record-actions/record-actions";
-import { correctEmployee } from "../api";
+import { correctCareer } from "../api/list-entry";
 import { ROW_SPEC, fromFields, toFields, type Segment } from "../domain/record-spec";
 import type { RecordEntry } from "../api/record";
 import { RowEditor } from "./row-editor";
@@ -28,7 +28,8 @@ const word = (section: string, key: string, value: unknown) => (value ? tx(`empR
  * row lives in the register facts: edit and delete (setup) or void replace the list; the correction ledger keeps the old one.
  */
 export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
-  const [career, setCareer] = useState<{ at: number | null } | null>(null);
+  // The row as its editor opened on it, and the version it was read at: the list may change behind the editor.
+  const [career, setCareer] = useState<{ was?: Career; at: string } | null>(null);
   const e = useEntryRows(c);
   const careers = c.register.data?.careers ?? null;
   const careerLabel = t("empRec.career");
@@ -38,21 +39,20 @@ export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
   // The list is written at the version of the read that drew it (the register facts' updated_at), so a row edited or
   // deleted right after its add goes past that add even while the card's own read of the employee is still in flight.
   const at = c.register.data?.updated_at ?? c.e.updated_at;
-  // An added row is a quick edit; an edited one sends the why its editor asked (the ledger's reason, in either phase).
-  const saveCareers = (next: Career[], why = "QUICK_EDIT") => correctEmployee(c.e.id, at, { careers: next as never }, why);
   const careerEditor = career && (
     <RowEditor
-      key={career.at ?? "new"}
+      key={career.was ? careerName(career.was) : "new"}
       section="career"
       spec={ROW_SPEC.career!}
       reads="/api/v1/employees/{id}/register-facts"
       path={c.setup ? "setup" : "correction"}
       setup={c.setup}
-      initial={career.at === null ? undefined : fromFields(ROW_SPEC.career!, careers![career.at])}
+      initial={career.was && fromFields(ROW_SPEC.career!, career.was)}
       onClose={() => setCareer(null)}
-      onSave={(row, _key, why) => {
-        const one = toFields(ROW_SPEC.career!, row) as unknown as Career;
-        return saveCareers(career.at === null ? [...(careers ?? []), one] : (careers ?? []).map((x, i) => (i === career.at ? one : x)), why);
+      // An added row is a quick edit; an edited one sends the why its editor asked (the ledger's reason, in either phase).
+      onSave={(row, _key, why = "QUICK_EDIT") => {
+        const now = toFields(ROW_SPEC.career!, row) as unknown as Career;
+        return correctCareer(c.e.id, c.register.data, career.was ? { now, was: career.was, at: career.at } : { now }, why);
       }}
     />
   );
@@ -61,7 +61,7 @@ export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
     <RecordSection id="s5" no={5} title={t("empCard.sec.records")} meta={t("empRec.meta")}>
       {e.overlays}
       {e.failed}
-      <SubHead tools={c.editable && <ListAdd object={careerLabel} onAdd={() => setCareer({ at: null })} />}>{tx("empRec.career.head", { count: careers?.length ?? 0 })}</SubHead>
+      <SubHead tools={c.editable && <ListAdd object={careerLabel} onAdd={() => setCareer({ at })} />}>{tx("empRec.career.head", { count: careers?.length ?? 0 })}</SubHead>
       {careers?.length ? (
         <RecordRows
           mobileLayout="console-cards"
@@ -81,9 +81,9 @@ export function SecRecords({ c, quick }: { c: Card; quick: Quick }) {
                 c.editable && (
                   <RowActions
                     field={careerName(x)}
-                    onEdit={() => setCareer({ at: careers.indexOf(x) })}
+                    onEdit={() => setCareer({ was: x, at })}
                     path={c.setup ? "setup" : "correction"}
-                    end={{ verb: c.setup ? "delete" : "void", onPress: () => quick.save(careerLabel, { careers: careers.filter((y) => y !== x) as never }, { careers: careers as never }, at) }}
+                    end={{ verb: c.setup ? "delete" : "void", onPress: () => quick.remove(careerLabel, { careers: careers.filter((y) => y !== x) as never }, { careers: careers as never }, at) }}
                   />
                 ),
             },

@@ -8,8 +8,8 @@
 //! `BLOCKED_LEGAL_GATE` by default. They store **no won amount** — the real
 //! per-employee deduction math (`console_payroll_domain::build_employee_payroll_draft`)
 //! is a pure in-memory function with no persistence anywhere in this schema.
-//! `/payslips/me` (`/me/lines` below) is therefore a self-service view of
-//! draft READINESS data, not an issued payslip: it must not return vault
+//! `/payslips/me` is therefore a self-service view of the time on the caller's
+//! own lines, and of those alone whose payslip was issued. It must not return vault
 //! document fields (`kind`, `legal_basis`, `confirmed_at`, inbox doc id) or
 //! won amounts. Issued payslips live in the statutory-notice vault
 //! (`GET /api/v1/me/inbox-docs?filter=kind:payslip`, `console-inbox-rest`).
@@ -19,14 +19,14 @@
 //! Run reads and commands use Cedar pay:view or pay:edit at the tenant
 //! node, with live facts from the canonical loader. Runs do not yet carry a
 //! legal entity, so narrower grants cannot read tenant-wide rows or totals.
-//! Own readiness uses Cedar employee_self_read on the caller's linked record.
+//! Own lines use Cedar employee_self_read on the caller's linked record.
 //!
 //! # Audit
 //!
 //! `/runs` and `/runs/{id}` read another person's compensation-adjacent data,
 //! so each read is itself an audited event (`with_audits`), mirroring the
 //! `office.rs::issue_session_version` / `lib.rs::audit_read_event` pattern.
-//! `/me/lines` is a self-scoped read of the caller's own data — never
+//! `/payslips/me` is a self-scoped read of the caller's own data — never
 //! audited, mirroring `GET /api/v1/hr/attendance-records/me`.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
@@ -81,6 +81,7 @@ pub const PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/resolve";
 pub const PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE: &str =
     "/api/v1/payroll/runs/{id}/exceptions/{exception_id}/resolve";
+pub const PAYROLL_RUN_PENSION_WISH_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/pension-wish";
 pub const PAYROLL_RUN_SUBMIT_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/submit";
 pub const PAYROLL_RUN_DECISION_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/decision";
 pub const PAYROLL_RUN_WITHDRAW_PATH_TEMPLATE: &str = "/api/v1/payroll/runs/{id}/withdraw";
@@ -122,6 +123,7 @@ pub const PAYROLL_ROUTE_PATHS: &[&str] = &[
     PAYROLL_RUN_EXCEPTIONS_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTIONS_RESOLVE_PATH_TEMPLATE,
     PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
+    PAYROLL_RUN_PENSION_WISH_PATH_TEMPLATE,
     PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,
     PAYROLL_RUN_DECISION_PATH_TEMPLATE,
     PAYROLL_RUN_WITHDRAW_PATH_TEMPLATE,
@@ -194,6 +196,10 @@ pub fn router(state: PayrollRestState) -> Router {
         .route(
             PAYROLL_RUN_EXCEPTION_RESOLVE_PATH_TEMPLATE,
             post(lifecycle_exceptions::resolve_exception),
+        )
+        .route(
+            PAYROLL_RUN_PENSION_WISH_PATH_TEMPLATE,
+            post(run_calculation::pension_wish),
         )
         .route(
             PAYROLL_RUN_SUBMIT_PATH_TEMPLATE,

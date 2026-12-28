@@ -60,12 +60,14 @@ properties:
     - home_branch_review
     - unplaced
     - contract_renewal
+    - residence_ending
     - period_unlock
     - grant_notice
     - account_security
     - ops_handover
     - account_binding_review
     - lost_phone
+    - login_code_failed
     - payroll_sole_holder_review
     - bank_account_sole_holder_review
     - setup_entity
