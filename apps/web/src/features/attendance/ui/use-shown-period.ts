@@ -27,7 +27,8 @@ const shownAt = new Map<string, string>();
 function useKept(kind: "month" | "date", named: string | undefined, otherwise: string): string {
   const entry = `${kind} ${useLocation({ select: (l) => l.state["__TSR_key"] })}`;
   const shown = named ?? shownAt.get(entry) ?? otherwise;
-  useEffect(() => { shownAt.set(entry, shown); }, [entry, shown]);
+  // A moment after the entry has changed the address is still the one left.
+  useEffect(() => { if (!named) shownAt.set(entry, shown); }, [entry, named, shown]);
   useRemembered(shown.slice(0, 7));
   return shown;
 }

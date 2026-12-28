@@ -173,21 +173,36 @@ test("the menu and the overtime tab keep the month last opened", async () => {
 test("going back shows the month and the week that stood there, also where the address names none", async () => {
   await page.clock.setFixedTime(new Date("2026-12-02T09:00:00+09:00"));
   await open((m) => staff(m, 2));
-  const back = () => page.evaluate(() => (window as unknown as { goBack: () => void }).goBack());
+  const go = (n: number) => page.evaluate((by) => (window as unknown as { go: (n: number) => void }).go(by), n);
   const period = page.getByRole("group", { name: t("attendance.period.label"), exact: true });
   const before = (unit: "attendance.week.prev" | "attendanceRecords.toolbar.prevMonth") => page.getByRole("button", { name: t(unit), exact: true });
   await page.evaluate(() => (window as unknown as { openMenu: () => Promise<void> }).openMenu());
   await before("attendanceRecords.toolbar.prevMonth").click();
   await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
-  await back();
+  await go(-1);
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  // An address that names its month opens on it, whatever the entry before kept; over another page and back it stays so.
+  await go(1);
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await page.evaluate(() => (window as unknown as { leave: () => Promise<void> }).leave());
+  await browserExpect(grid()).toHaveCount(0);
+  await go(-2);
+  await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
+  await go(2);
+  await browserExpect(grid()).toHaveCount(0);
+  await go(-1);
+  await browserExpect(day("Kim", "2026-11-02")).toBeVisible();
+  await go(-1);
   await browserExpect(day("Kim", "2026-12-01")).toBeVisible();
   // This week reaches into November; the one before lies whole in it.
+  await page.route("**/api/v1/attendance/week52?*", (route) =>
+    route.fulfill({ json: { week_start: new URL(route.request().url()).searchParams.get("week_start"), items: [] } }));
   await page.getByRole("link", { name: t("attendance.tab.overtime"), exact: true }).click();
   await browserExpect(before("attendance.week.prev")).toBeVisible();
   const shown = await period.innerText();
   await before("attendance.week.prev").click();
   await browserExpect.poll(() => period.innerText()).not.toBe(shown);
-  await back();
+  await go(-1);
   await browserExpect.poll(() => period.innerText()).toBe(shown);
 });
 
