@@ -14,7 +14,6 @@ use console_platform_authz::Principal;
 use console_platform_db::{
     command_context,
     command_outcomes::{self, Reservation},
-    idempotency::validate_idempotency_key,
 };
 use http::{Method, StatusCode};
 pub use request::fingerprint;
@@ -42,7 +41,7 @@ pub(crate) async fn run(
     pool: &PgPool,
     p: &Principal,
     transport: RequestAuditContext,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     let mut audit = AuditCommandContext::for_actor(Some(p.user_id));
@@ -104,28 +103,23 @@ pub(crate) async fn run(
         })
         .await;
     }
-    let key = match request.headers().get("idempotency-key") {
-        Some(value) => match value
-            .to_str()
-            .ok()
-            .and_then(|s| validate_idempotency_key(Some(s)).ok())
-        {
-            Some(key) => key,
-            None => {
-                return command_context::scope(
-                    audit.clone(),
-                    audited_refusal(
-                        pool,
-                        p,
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        command_outcomes::INVALID_REQUEST_KEY_CODE,
-                        None,
-                    ),
-                )
-                .await;
-            }
-        },
-        None => Uuid::new_v4().to_string(),
+    let sent = request.headers().contains_key("idempotency-key");
+    let key = match request::one_spelling(request.headers_mut()) {
+        Some(key) => key,
+        None if !sent => Uuid::new_v4().to_string(),
+        None => {
+            return command_context::scope(
+                audit.clone(),
+                audited_refusal(
+                    pool,
+                    p,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    command_outcomes::INVALID_REQUEST_KEY_CODE,
+                    None,
+                ),
+            )
+            .await;
+        }
     };
     let representation = if request
         .headers()
@@ -169,6 +163,7 @@ pub(crate) async fn run(
         .extensions()
         .get::<super::record_access::outcome::Reader>()
         .copied();
+    let pay_reader = super::record_access::pay::PayReader::of(&request);
     let reserved = command_context::scope(
         audit.clone(),
         command_outcomes::reserve(
@@ -231,7 +226,14 @@ pub(crate) async fn run(
                 && super::record_access::outcome::readable(pool, p, &mut out, outcome_reader).await
                 && let Some(mut result) = out.result
             {
-                super::record_access::mask_saved_result(pool, p, &mut result).await;
+                super::record_access::mask_saved_result(
+                    pool,
+                    p,
+                    &out.touched,
+                    pay_reader,
+                    &mut result,
+                )
+                .await;
                 return with_operation(
                     response::replay(&out.command, out.response_status, result),
                     out.id,
@@ -304,6 +306,8 @@ pub(crate) async fn run(
     .await
 }
 
+#[cfg(test)]
+mod key_tests;
 #[cfg(test)]
 mod preview_tests;
 #[cfg(test)]
