@@ -316,8 +316,9 @@ async fn refused_tx(
     let used: Option<OffsetDateTime> =
         sqlx::query_scalar("SELECT redeemed_at FROM auth_bootstrap_credentials WHERE id = $1")
             .bind(credential_id)
-            .fetch_one(tx.as_mut())
-            .await?;
+            .fetch_optional(tx.as_mut())
+            .await?
+            .flatten();
     Ok(used.map_or(
         ProvisioningError::InvalidBootstrapCredential,
         ProvisioningError::UsedBootstrapCredential,
