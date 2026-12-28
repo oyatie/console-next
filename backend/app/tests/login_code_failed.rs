@@ -41,8 +41,7 @@ async fn wrong_date(owner: &PgPool, code: &str) {
     tx.commit().await.unwrap();
 }
 
-/// Somebody with a login and no role, at home in `branch` when one is given.
-async fn cook(owner: &PgPool, name: &str, branch: Option<Uuid>) -> Uuid {
+async fn employee(owner: &PgPool, name: &str, branch: Option<Uuid>) -> Uuid {
     let mut tx = owner.begin().await.unwrap();
     // The home branch is command-only; the fixture writes past its guard.
     sqlx::query("SET LOCAL session_replication_role = replica")
@@ -61,6 +60,12 @@ async fn cook(owner: &PgPool, name: &str, branch: Option<Uuid>) -> Uuid {
     .await
     .unwrap();
     tx.commit().await.unwrap();
+    employee
+}
+
+/// Somebody with a login and no role, at home in `branch` when one is given.
+async fn cook(owner: &PgPool, name: &str, branch: Option<Uuid>) -> Uuid {
+    let employee = employee(owner, name, branch).await;
     sqlx::query_scalar(
         "INSERT INTO users (display_name, roles, org_id, employee_id) VALUES ($2, '{}', $1, $3) RETURNING id",
     )
@@ -120,7 +125,9 @@ async fn a_code_used_up_by_wrong_birth_dates_reaches_whoever_hands_out_logins(ow
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_manager_of_one_workplace_is_told_only_of_the_people_at_home_there(owner: PgPool) {
+async fn a_manager_of_one_workplace_is_told_only_of_the_logins_that_are_theirs_to_renew(
+    owner: PgPool,
+) {
     let (service, issuer) = router(&owner).await;
     let org = *OrgId::one().as_uuid();
     let region: Uuid =
@@ -160,8 +167,23 @@ async fn a_manager_of_one_workplace_is_told_only_of_the_people_at_home_there(own
         ("Cook Here", Some(branches[0])),
         ("Cook There", Some(branches[1])),
         ("Cook Nowhere", None),
+        ("Cook Of Both", Some(branches[0])),
     ] {
-        let used_up = code(&owner, cook(&owner, name, branch).await).await;
+        let account = cook(&owner, name, branch).await;
+        if name == "Cook Of Both" {
+            let second_job = employee(&owner, "Cook Of Both, evenings", Some(branches[1])).await;
+            sqlx::query(
+                "INSERT INTO employee_person_bindings (org_id, employee_id, person_id, payload_digest) \
+                 SELECT b.org_id, $2, b.person_id, b.payload_digest FROM employee_person_bindings b \
+                   JOIN users u ON u.org_id = b.org_id AND u.employee_id = b.employee_id WHERE u.id = $1",
+            )
+            .bind(account)
+            .bind(second_job)
+            .execute(&owner)
+            .await
+            .unwrap();
+        }
+        let used_up = code(&owner, account).await;
         for _ in 0..3 {
             wrong_date(&owner, &used_up).await;
         }
@@ -171,7 +193,10 @@ async fn a_manager_of_one_workplace_is_told_only_of_the_people_at_home_there(own
     let boss = admin(&owner, &passkey_service(), &issuer, "Office Lead").await;
     for (token, names) in [
         (&token, &["Cook Here"][..]),
-        (&boss.token, &["Cook Here", "Cook Nowhere", "Cook There"]),
+        (
+            &boss.token,
+            &["Cook Here", "Cook Nowhere", "Cook Of Both", "Cook There"],
+        ),
     ] {
         let mut titles: Vec<_> = (told(&service, token).await.iter())
             .map(|item| item["title"].as_str().unwrap().to_owned())
