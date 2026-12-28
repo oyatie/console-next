@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense } from "react";
 import { chunk } from "../../../lib/chunk-guard";
-import { pensionReason } from "../pension-reason";
-import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows } from "../present";
+import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows, pensionReason } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";

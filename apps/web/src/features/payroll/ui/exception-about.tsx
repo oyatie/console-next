@@ -2,8 +2,7 @@
 import { t } from "@console/i18n";
 import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
-import { pensionReason } from "../pension-reason";
-import { daySpan } from "../present";
+import { daySpan, pensionReason } from "../present";
 
 /** What an exception of a run asks, in one line. */
 export function ExceptionSummary({ exc }: { exc: PayrollException }) {
