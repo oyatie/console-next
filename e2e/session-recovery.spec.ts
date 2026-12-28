@@ -153,7 +153,11 @@ test("exit-report draft survives close/reload, discards explicitly, and never cr
   const sibling = await admin.context().newPage();
   await sibling.goto(record);
   await routeReady(sibling);
-  // The changed shared cookie restores the sibling account after the sign-out transition.
+  // The first tab is emptied, says why, and goes on only when asked.
+  await expect(admin.getByRole("alert")).toContainText(t("idle.taken"));
+  await expect(admin.getByRole("textbox")).toHaveCount(0);
+  expect(await admin.evaluate(typed => [document.documentElement.outerHTML, ...Object.values(sessionStorage), ...Object.values(localStorage)].some(text => text.includes(typed)), note)).toBe(false);
+  await admin.getByRole("button", { name: t("idle.taken.open"), exact: true }).click();
   await expect(admin).toHaveURL(new URL("/", admin.url()).href);
   await routeReady(admin);
   await expectSignedInAs(admin, "이임원");

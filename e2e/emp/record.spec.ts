@@ -5,7 +5,7 @@ import { go, shownDate } from "../flows";
 import { reasonChip } from "../helpers/lifecycle";
 import { startOperations } from "../setup-flows";
 import { clearShifts } from "../stability";
-import { cardHeading, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
+import { cardHeading, correctName, cutRecordUpdates, openByNumber, pick, restoreRecordUpdates, sheet } from "./steps";
 import { HERO, ROWS, saeonInSetup, staffSaeon } from "./universe";
 import { expectGovernedBirthReveal } from "../helpers/privacy";
 import { expectStat, rosterStat } from "../helpers/roster";
@@ -166,26 +166,29 @@ test("record card: a hire date corrected within budget, a taken number refused, 
   await expect(empno).toBeHidden();
   await expect(cardHeading(a).locator("..")).toContainText(HERO.no);
 
-  // E12-conflict-sheet (refusal): the person changed after the sheet opened; nothing is saved, the three values show,
-  // and dropping mine leaves the record as the other writer left it.
-  await a.getByRole("button", { name: "성별 수정" }).click();
-  await pick(sheet(a), /^성별/, "여").click();
-  await pick(sheet(a), /왜 정정합니까/, "입력 실수").click();
+  // E12-conflict-sheet (refusal): the same field was corrected after the sheet opened; nothing is saved, the three values
+  // show, and dropping mine leaves the record as the other writer left it. Their other field is no part of the clash.
+  const mine = await correctName(a, "윤하민");
   const other = await a.context().newPage();
   await other.goto(a.url().split("?")[0]!);
   await other.getByRole("button", { name: "업무 이메일 수정" }).click();
   await other.getByRole("textbox", { name: "업무 이메일" }).fill("hajun@saeon.example");
   await other.getByRole("textbox", { name: "업무 이메일" }).press("Enter");
   await expect(other.getByRole("status").filter({ hasText: "저장했습니다" })).toBeVisible();
+  await (await correctName(other, "윤하진")).click();
+  await expect(cardHeading(other, "윤하진")).toBeVisible();
   await other.close();
-  await sheet(a).getByRole("button", { name: "인사 정보 1명 정정", exact: true }).click();
-  await expect(sheet(a).getByText(/시트를 연 뒤 다른 사람이/)).toBeVisible();
+  await mine.click();
+  const refused = sheet(a).getByRole("alert");
+  await expect(refused).toContainText("먼저 변경했습니다 · 성명");
+  for (const [which, value] of [["처음 연 값", HERO.name], ["지금 값", "윤하진"], ["내가 쓴 값", "윤하민"]] as const)
+    await expect(refused.getByRole("row").filter({ hasText: which })).toContainText(value);
   await expectAccessible(a, "E12 conflict in a sheet");
-  await sheet(a).getByText("내 값을 버리고 지금 값을 둡니다").click();
+  await refused.getByText("내 값을 버리고 지금 값을 둡니다").click();
   await sheet(a).getByRole("button", { name: "닫기", exact: true }).last().click();
   await expect(sheet(a)).toBeHidden();
+  await expect(cardHeading(a, "윤하진")).toBeVisible();
   await expect(a.getByRole("region", { name: "인적사항" })).toContainText("hajun@saeon.example");
-  await expect(a.getByRole("region", { name: "인적사항" })).not.toContainText(/성별\s*여/);
 
   // E12-conflict (refusal): a quick edit that lost a race saves nothing, shows the other value at the field, and the
   // save waits for a choice (none preselected); keeping mine then records it. The race is a change the event stream did

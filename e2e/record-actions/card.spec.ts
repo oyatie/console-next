@@ -3,6 +3,7 @@ import { expectAccessible } from "../a11y";
 import { pick } from "../emp/steps";
 import { go } from "../flows";
 import { reasonChip } from "../helpers/lifecycle";
+import { reloadWithoutStream } from "../helpers/stream";
 import { andReread, openCard, soloWorld } from "./world";
 
 // The 인사카드 under the record-actions pattern (docs/design/record-actions.md): every backend-served section reachable and
@@ -227,28 +228,60 @@ test("after 운영 시작: the same 수정 is recorded as a correction and no ha
   await admin.getByRole("menuitem", { name: "무효화" }).click();
   await expect(personal.getByText("부모 박••")).toBeHidden();
 
-  // A stale write (someone saved this person first, here a second tab) is refused with 409 and said in the sheet; nothing changes.
-  await addContact(admin, "이바다", "자녀", "01066667777");
+  // A second tab saves first each time, and this one is not told (its stream is cut): its write meets the server's 409.
+  await reloadWithoutStream(admin);
+  await expect(personal).toBeVisible();
+  const answers: number[] = [];
+  admin.on("response", (r) => void (r.request().method() === "PATCH" && DETAIL.test(r.url()) && answers.push(r.status())));
+  const commit = (at: Page) => at.getByRole("button", { name: "인사 정보 1명 정정" }).click();
+  const rows = personal.getByRole("list", { name: "비상연락처" });
   const other = await admin.context().newPage();
   await go(other, `/people/${w.personId}`);
+
+  // Another field was saved meanwhile: nothing clashes, both stand.
+  const added = await addContact(admin, "이바다", "자녀", "01066667777");
   await other.getByRole("button", { name: "국적 · 신분증 수정" }).click();
   await other.getByRole("combobox", { name: "국적 · 신분증" }).fill("KR");
   await other.getByRole("combobox", { name: "국적 · 신분증" }).press("ArrowDown");
-  const saved = other.waitForResponse((r) => r.request().method() === "PATCH" && DETAIL.test(r.url()));
   await other.getByRole("combobox", { name: "국적 · 신분증" }).press("Enter");
-  expect((await saved).status()).toBe(200);
   await expect(other.getByText(/국적 · 신분증.*저장했습니다/)).toBeVisible();
-  const stale = admin.getByRole("dialog", { name: "비상연락처 추가" });
-  // The refusal re-reads the record (lib/react/command readsAreStale); the next write waits for that read to land, as a
-  // person reading the notice would. A write pressed before it lands is refused too (whole-record precondition until
-  // unit me6-employee-field-preconditions). The career below is written at the register facts' version, so their re-read too.
-  const facts = admin.waitForResponse((r) => r.request().method() === "GET" && new URL(r.url()).pathname.endsWith("/register-facts"));
-  await andReread(admin, `/employees/${w.personId}`, () => stale.getByRole("button", { name: "인사 정보 1명 정정" }).click());
-  await facts;
-  await expect(stale.getByRole("alert")).toBeVisible();
-  await expect(stale).toBeVisible();
-  await expect(personal.getByText("자녀 이••")).toHaveCount(0);
+  await commit(admin);
+  await expect(added).toBeHidden();
+  await expect(rows.getByText("자녀 이••")).toBeVisible();
+  await expect(personal.getByText("대한민국 · KR", { exact: true })).toBeVisible();
+  expect(answers.splice(0), "refused at the old version, then written over the other field").toEqual([409, 200]);
+
+  // Another contact was added to the same list meanwhile: both are kept.
+  const second = await addContact(admin, "정하람", "배우자", "01088889999");
+  const theirs = await addContact(other, "최누리", "부모", "01055554444");
+  await commit(other);
+  await expect(theirs).toBeHidden();
+  await commit(admin);
+  await expect(second).toBeHidden();
+  await expect(rows.getByText(/^(자녀 이|부모 최|배우자 정)••/)).toHaveCount(3);
+  expect(answers.splice(0), "refused at the old version, then written into the list as it is now").toEqual([409, 200]);
+
+  // The very contact being changed was changed meanwhile: refused; theirs stands, what was typed stays.
+  const editChild = async (at: Page) => {
+    await at.getByRole("button", { name: "비상연락처 자녀 이•• 수정" }).click();
+    const edit = at.getByRole("dialog", { name: "비상연락처 수정" });
+    await edit.getByRole("checkbox").check();
+    return edit;
+  };
+  const stale = await editChild(admin);
+  await stale.getByRole("textbox", { name: /^이름/ }).fill("이바람");
+  const first = await editChild(other);
+  await first.getByRole("combobox", { name: /^관계/ }).selectOption({ label: "형제자매" });
+  await commit(other);
+  await expect(first).toBeHidden();
   await other.close();
+  // The career below is written at the version of the register facts, which the refusal reads again.
+  await andReread(admin, "/register-facts", () => commit(admin));
+  await expect(stale.getByRole("alert")).toContainText("변경했습니다");
+  expect(answers.splice(0), "the refusal is final: nothing was written").toEqual([409]);
+  await expect(stale.getByRole("textbox", { name: /^이름/ })).toHaveValue("이바람");
+  await expect(rows.getByText("형제자매 이••")).toBeVisible();
+  await expect(rows.getByText("자녀 이••")).toHaveCount(0);
   await stale.getByRole("button", { name: "닫기", exact: true }).last().click();
   await expect(stale.getByText("작성 중인 내용이 있습니다 · 한 번 더 누르면 닫습니다", { exact: true })).toBeVisible();
   await stale.getByRole("button", { name: "닫기", exact: true }).last().click();

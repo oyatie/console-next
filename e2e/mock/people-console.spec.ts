@@ -50,6 +50,8 @@ for (const width of [1440, 390] as const) {
           const heroRow = pattern.locator(`[role="row"][data-row-id="${SAEON_HERO_ID}"]`);
           await expect(heroRow).toBeVisible();
           await expect(heroRow).toHaveAttribute("data-active-row", "true");
+          const footBar = pattern.locator("footer").first();
+          await expect(footBar).toBeVisible();
           await heroRow.locator("label", { has: page.getByRole("checkbox") }).click();
 
           const sidePane = page.locator('aside[data-pane="record"]');
@@ -59,11 +61,13 @@ for (const width of [1440, 390] as const) {
           await expect(sidePane).toContainText(saeonUniverse.hero.rrnMasked);
           await expect(sidePane.getByRole("tab", { name: new RegExp(`^${t("people.panel.tab.docs")}`) })).toContainText("2");
 
-          const footBar = pattern.locator("footer").first();
-          await expect(footBar).toBeVisible();
-          const footBox = await footBar.boundingBox();
-          expect(footBox).not.toBeNull();
-          expect(footBox!.y + footBox!.height).toBeLessThanOrEqual(876);
+          // The bar that acts on the ticked rows takes the foot's place under the list.
+          const actionBar = pattern.locator("[data-selection-bar]");
+          await expect(actionBar).toBeVisible();
+          await expect(footBar).toBeHidden();
+          const barBox = await actionBar.boundingBox();
+          expect(barBox).not.toBeNull();
+          expect(barBox!.y + barBox!.height).toBeLessThanOrEqual(876);
 
           const gridBox = await pattern.locator('[role="grid"]').boundingBox();
           const sideBox = await sidePane.boundingBox();
