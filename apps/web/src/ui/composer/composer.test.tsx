@@ -73,6 +73,11 @@ test.each([
   expect(commitLabel(action)).toBe(expected);
 });
 
+test("a confirmation names what it confirms, not the work diary", () => {
+  expect(commitLabel({ kind: "bankAccount", mode: "confirm" })).toBe(`${t("identifiers.bank.title")} ${t("composer.verb.confirm")}`);
+  expect(commitLabel({ kind: "workDiary", mode: "confirmDiary" })).toBe(t("reports.confirm"));
+});
+
 test("unrouted changes explain the policy above the commit", () => {
   const html = renderToStaticMarkup(<Composer layout="page" title="전보" action={{ kind: "TRANSFER", mode: "apply" }} routing={{ routed: false, why: "Server policy reason" }} onSubmit={() => {}}>{null}</Composer>);
   expect(html).toContain("이 변경은 승인 없이 즉시 적용됩니다");

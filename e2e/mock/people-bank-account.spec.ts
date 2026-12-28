@@ -30,7 +30,7 @@ test("HR enters and replaces a salary account naming the version on file, and a 
       // A replacement keeps the bank and the holder: only the number is entered anew.
       await expect(bank).toHaveValue("Synthetic Bank");
       await field(t("identifiers.bank.number")).fill(number);
-      await sheet.getByRole("button", { name: commitLabel({ kind: "profile", mode: "save", count: 1 }), exact: true }).click();
+      await sheet.getByRole("button", { name: commitLabel({ kind: "bankAccount", mode: "save" }), exact: true }).click();
       await expect(sheet).toHaveCount(0);
     };
     await enter(t("identifiers.bank.record"), "110-123-456789", true);
@@ -61,7 +61,7 @@ test("HR enters and replaces a salary account naming the version on file, and a 
     await page.getByRole("button", { name: t("identifiers.bank.secondConfirm"), exact: true }).click();
     const sheet = page.getByRole("dialog", { name: t("identifiers.bank.secondConfirm") });
     await expect(sheet).toContainText("Synthetic Bank ••••6789 · Kim Synthetic");
-    await sheet.getByRole("button", { name: commitLabel({ kind: "profile", mode: "confirm", count: 1 }), exact: true }).click();
+    await sheet.getByRole("button", { name: commitLabel({ kind: "bankAccount", mode: "confirm" }), exact: true }).click();
     await expect(sheet).toHaveCount(0);
     await expect(page.getByText(t("identifiers.bank.unconfirmed"), { exact: true })).toHaveCount(0);
     expect(second.bankWrites.map(w => [w.kind, w.expected_recorded_at])).toEqual([["confirm", "2026-12-01T00:00:00.000Z"]]);

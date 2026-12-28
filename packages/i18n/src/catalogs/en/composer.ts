@@ -68,6 +68,7 @@ export const enComposer = {
   "composer.action.payGroup": "pay group",
   "composer.verb.approve": "Approve",
   "composer.verb.complete": "Complete",
+  "composer.verb.confirm": "Confirm",
   "composer.action.orgDetails": "department details",
   "composer.action.orgAccess": "access",
   "composer.action.orgSettlement": "dissolution follow-up",
