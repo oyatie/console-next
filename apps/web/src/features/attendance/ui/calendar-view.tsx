@@ -179,7 +179,8 @@ function Month({ c, month, weeks }: { c: Calendar; month: string; weeks: string[
 }
 
 function MonthHolidays({ c }: { c: Calendar }) {
-  const days = c.days.filter(isHoliday);
+  // A day off or a day without a schedule keeps its own kind and still carries the name.
+  const days = c.days.filter((d) => d.holiday_name);
   return (
     <section aria-labelledby="att-month-hol">
       <SectionHead id="att-month-hol" level={3}>{t("attendanceSchedule.monthHolidays.title")}</SectionHead>

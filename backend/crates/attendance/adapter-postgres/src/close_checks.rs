@@ -106,6 +106,7 @@ pub(crate) async fn close_checks(
         blocking_marks: Some(std::mem::take(&mut days.marks)),
         still_working: days.still_working,
         before_start: Some(days.before_start.iter().map(|s| s.days * s.people).sum()),
+        undecided: Some(days.undecided),
     };
     Ok((checks, days))
 }
@@ -129,11 +130,13 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
             serde_json::from_value(marks.clone()).map_err(|_| AttendanceStoreError::Conflict)?,
         ),
     };
-    // Closes recorded before those days were counted carry no such key either.
-    let before_start = value.get("before_start").and_then(Value::as_i64);
+    // Closes recorded before those were counted carry no such key either.
+    let [before_start, undecided] =
+        ["before_start", "undecided"].map(|key| value.get(key).and_then(Value::as_i64));
     if open_exceptions < 0
         || pending_leave < 0
         || before_start.is_some_and(|count| count < 0)
+        || undecided.is_some_and(|count| count < 0)
         || blocking_marks.iter().flatten().any(|(_, count)| *count < 0)
     {
         return Err(AttendanceStoreError::Conflict);
@@ -146,6 +149,7 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
         // It holds a close, so none was recorded with it.
         still_working: 0,
         before_start,
+        undecided,
     })
 }
 

@@ -159,7 +159,7 @@ export const enSettingsHub = {
   "settingsHub.policy.workerConsentRequired": "The union organizing a majority of the workers or, where there is none, a majority of the workers has consented",
   "settingsHub.policy.problem.consent": "Confirm the worker consent procedure before saving.",
   "settingsHub.error.setting_scope_not_allowed": "This policy cannot be overridden at the selected scope.",
-  "settingsHub.error.setting_tenant_root_disallowed": "Paying approved overtime only can be set for a legal entity or below it.",
+  "settingsHub.error.setting_tenant_root_disallowed": "Paying all recorded overtime without asking can be set only for a legal entity or below it.",
   "settingsHub.error.setting_person_disfavorable": "An individual override cannot be less favorable to the worker than the inherited rule.",
   "settingsHub.approvalPolicy.title": "Approval route policies",
   "settingsHub.approvalPolicy.docClassLabel": "Document class",

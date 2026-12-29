@@ -13,6 +13,7 @@ use uuid::Uuid;
 use super::day::{add, grid_cell};
 use super::decisions::DayRecords;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
+use super::own_record::records_alone;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -124,6 +125,8 @@ impl PgAttendanceStore {
                     let may_lock = access(BoardReadTarget::PeriodLocks)?;
                     let closes = Closes::shown(tx, first, may_lock).await?;
                     let positions = load_positions(tx, page, &access).await?;
+                    let mine = page.iter().find(|m| own == Some(m.id));
+                    let own_alone = records_alone(tx, &caller, mine, days.iter().copied()).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
                     let rows = page
@@ -169,7 +172,8 @@ impl PgAttendanceStore {
                                     .and_then(|x| u.org.units.get(&x))
                                     .map(|x| x.name.clone()),
                                 position: positions.get(&m.id).cloned(),
-                                own: own == Some(m.id),
+                                own: own == Some(m.id) && !own_alone,
+                                own_alone: own == Some(m.id) && own_alone,
                                 cells,
                                 totals,
                                 month_state,

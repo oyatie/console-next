@@ -34,6 +34,7 @@ export const koAttendanceCrews: Record<keyof typeof enAttendanceCrews, string> =
   "attendanceCrews.crews.peopleGroup": "직원",
   "attendanceCrews.crews.peopleNone": "이름이나 사번이 맞는 직원이 없습니다",
   "attendanceCrews.crews.chosen": "넣을 사람",
+  "attendanceCrews.crews.homonym": "{name}의 사번 끝 {digits, number}자리",
   "attendanceCrews.crews.unchoose": "제외",
   "attendanceCrews.crews.unchooseOne": "{name} 제외",
   "attendanceCrews.crews.from": "이 근무조 시작일",

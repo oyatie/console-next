@@ -13,7 +13,7 @@ use console_hr_domain::import::classification::{
     normalize_header_label,
 };
 use console_hr_domain::import::detect::ColumnPlan;
-use console_hr_domain::import::facts::{STAGED_FACTS, read_staged};
+use console_hr_domain::import::facts::STAGED_FACTS;
 use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
@@ -21,6 +21,7 @@ use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
 
 use crate::import::sheet_canonical::{DECIMAL_TARGETS, Targets, canonical};
 use crate::import::sheet_identity::extract_row_identity;
+use crate::import::staged_facts::staged_value;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -174,6 +175,17 @@ pub fn sheet_rows(
                 .push(note("summary_row_skipped", Some(source_row), None));
         }
         let name = targets.text(row, "name").filter(|_| !summary);
+        // A row without a name is nobody's and stays out, so it is said. One that holds only what
+        // no column takes (a running number, a formula's result) is an empty row of the form.
+        if name.is_none()
+            && !summary
+            && let Some(column) = targets.column("name")
+            && (targets.0.iter()).any(|c| c.target.is_some() && !row.text(c.column).is_empty())
+        {
+            let at = cell_ref(column, row.index);
+            out.notes
+                .push(note("name_missing", Some(source_row), Some(at)));
+        }
         let source_key = format!(
             "filename:{}|sheet:{}|row:{source_row}",
             ctx.filename, sheet.name
@@ -310,22 +322,6 @@ mod tests;
 #[cfg(test)]
 #[path = "sheet_w12_tests.rs"]
 mod w12_tests;
-
-/// A staged fact cell in the form the record keeps: an address through the register's
-/// own address check.
-fn staged_value(target: &str, text: &str) -> Option<String> {
-    let value = read_staged(target, text)?;
-    let value = if target == "address" {
-        let checked =
-            crate::register_facts::normalize("address", &serde_json::Value::String(value))
-                .ok()??;
-        crate::import::fact_catalogs::canonical_address(&checked)?
-    } else {
-        value
-    };
-    // The stage's own bound (data_import_row_facts.value).
-    (value.chars().count() <= 2000).then_some(value)
-}
 
 /// An emergency contact in three columns (name, relation, phone), read as its one cell.
 fn contact_columns(targets: &Targets<'_>, row: &GridRow) -> Option<(u32, String)> {

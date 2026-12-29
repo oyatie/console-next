@@ -24,7 +24,9 @@
 .status[data-tone="changed"] { color: var(--ink); }
 .status[data-tone="error"] { color: var(--danger-tx); }
 .status[data-tone="same"] { color: var(--steel); }
-.tip { position: absolute; bottom: var(--space-2); right: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--surface); font-size: var(--text-sm); box-shadow: var(--shadow-pop); }
+/* What is said about the active cell stays in the viewport, whichever rows are drawn. */
+.tip { position: sticky; grid-column: 1 / -1; justify-self: end; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); max-inline-size: calc(100cqi - 2 * var(--space-2)); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--surface); font-size: var(--text-sm); overflow-wrap: anywhere; box-shadow: var(--shadow-pop); }
+.tip [role="status"] { display: flex; flex-direction: column; gap: var(--space-1); }
 @media (--phone) {
   /* As wide as its columns, and no column by what it holds: one long text would widen them all. */
   .grid { --sheet-key-col: calc(var(--space-6) * 2.5); width: min-content; min-width: 100%; grid-template-columns: var(--sheet-key-col) var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 6), 1fr)) calc(var(--space-6) * 3); }

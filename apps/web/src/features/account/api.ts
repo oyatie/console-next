@@ -25,7 +25,8 @@ export const passkeysQuery = get("/api/v1/auth/passkeys");
 export const passkeyLabelPolicyQuery = get("/api/v1/auth/passkeys/policy");
 /** Tenant accounts only: a platform token is another world, where this read answers 404. */
 export const meQuery = get("/api/v1/users/me");
-export const meProfileQuery = get("/api/v1/me/profile");
+// Nobody tells an employee's screen that the office has decided: a request answered meanwhile is read on arrival.
+export const meProfileQuery = { ...get("/api/v1/me/profile"), refetchOnMount: "always" as const };
 export const myCertificatesQuery = (cursor?: string) => get("/api/v1/me/certificates", { params: { query: { cursor } } });
 export const myCertificateQuery = (id: string) => get("/api/v1/me/certificates/{id}", { params: { path: { id } } });
 export const myAccessLogQuery = get("/api/v1/me/access-log", { params: { query: { limit: 5 } } });

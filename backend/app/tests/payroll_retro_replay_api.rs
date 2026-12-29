@@ -38,9 +38,9 @@ async fn seed(pool: &PgPool) -> (Uuid, console_kernel_core::UserId, Uuid, Uuid) 
     let run =
         fixtures::payroll_run(pool, org, *operator.as_uuid(), "CALCULATED", "Retro test").await;
     let employee: Uuid = sqlx::query_scalar(
-        "INSERT INTO employees (org_id, company, name, employee_number, employment_status, \
+        "INSERT INTO employees (birth_date, org_id, company, name, employee_number, employment_status, \
          source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'Synthetic Co.', 'Kim Synthetic', 'E-2001', 'ACTIVE', 'seed.xlsx', 'S1', 1, gen_random_uuid()::text) \
+         VALUES ('1990-01-01', $1, 'Synthetic Co.', 'Kim Synthetic', 'E-2001', 'ACTIVE', 'seed.xlsx', 'S1', 1, gen_random_uuid()::text) \
          RETURNING id",
     )
     .bind(org)

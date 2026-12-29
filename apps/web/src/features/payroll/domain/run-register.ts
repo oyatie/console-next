@@ -11,7 +11,7 @@ type PayrollRate = components["schemas"]["PayrollRate"];
 export type PayrollRates = components["schemas"]["PayrollRates"];
 
 type DeductionRateBasis =
-  | { kind: "taxable"; rate: string }
+  | { kind: "rate"; rate: string }
   | { kind: "healthInsurance"; rate: string }
   | { kind: "simplifiedTax" }
   | { kind: "localIncomeTax"; rate: string };
@@ -114,21 +114,11 @@ const RATE_CODE_BY_DEDUCTION: Partial<Record<DeductionCode, string>> = {
 function findEffectiveRate(
   rates: PayrollRates | undefined,
   code: string,
-  effectiveOn?: string | null,
+  effectiveOn: string,
 ): PayrollRate | undefined {
-  const matches = rates?.items.filter(item => item.code === code) ?? [];
-  if (matches.length === 0) return undefined;
-  if (effectiveOn && /^\d{4}-\d{2}-\d{2}$/.test(effectiveOn)) {
-    const onDates = matches
-      .filter(
-        item =>
-          item.effective_from <= effectiveOn &&
-          (!item.effective_to_exclusive || effectiveOn < item.effective_to_exclusive),
-      )
-      .sort((a, b) => b.effective_from.localeCompare(a.effective_from));
-    if (onDates[0]) return onDates[0];
-  }
-  return matches.find(item => item.status === "ACTIVE") ?? matches[0];
+  return rates?.items
+    .filter(item => item.code === code && item.effective_from <= effectiveOn && (!item.effective_to_exclusive || effectiveOn < item.effective_to_exclusive))
+    .sort((a, b) => b.effective_from.localeCompare(a.effective_from))[0];
 }
 
 /** `num/den` as an exact percent ("7.19" for 719/10000), or null when it has no finite decimal: never rounded. */
@@ -149,8 +139,8 @@ export function exactPercent(num: number, den: number): string | null {
 export function deductionRateBasis(
   code: DeductionCode,
   line: PayrollLineSummary,
-  rates?: PayrollRates,
-  effectiveOn?: string | null,
+  rates: PayrollRates | undefined,
+  effectiveOn: string,
 ): DeductionRateBasis | null {
   if (code === "INCOME_TAX") {
     const tableRate = findEffectiveRate(rates, "SIMPLIFIED_WITHHOLDING_TABLE", effectiveOn);
@@ -173,7 +163,8 @@ export function deductionRateBasis(
     return rate === null ? null : { kind: "healthInsurance", rate };
   }
   const rate = exactPercent(item.rate_num, item.bearer === "HALF_EACH" ? item.rate_den * 2 : item.rate_den);
-  return rate === null ? null : { kind: "taxable", rate };
+  // The answer does not say whether the base held the tax-free part, so the rate stands alone.
+  return rate === null ? null : { kind: "rate", rate };
 }
 
 export function shortMonthDay(isoDate: string | null | undefined): string {

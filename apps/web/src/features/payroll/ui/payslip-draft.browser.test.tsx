@@ -50,7 +50,7 @@ beforeAll(async () => {
           await router.load();
           root.render(React.createElement('div',{'data-link-state':String(allowed)+String(ready)},React.createElement(RouterProvider,{router,key:String(allowed)+String(ready)})));
         };
-        window.drawForm=()=>root.render(React.createElement(QueryClientProvider,{client:new QueryClient()},React.createElement(ContractWageForm,{employeeId:'synthetic',onClose:()=>root.render(null)})));
+        window.drawForm=(current)=>root.render(React.createElement(QueryClientProvider,{client:new QueryClient()},React.createElement(ContractWageForm,{employeeId:'synthetic',current,onClose:()=>root.render(null)})));
         window.draw('held');
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -124,6 +124,16 @@ test("a contract wage drawer closes without a warning once its entries are saved
   await dom(field("hours")).toHaveValue("173");
   await close.click();
   await dom(form).toHaveCount(0);
+});
+
+test("a contract wage far above the one in force is asked about, on the same basis only", async () => {
+  await page.evaluate(() => (window as unknown as { drawForm: (current: object) => void }).drawForm({ wage_kind: "MONTHLY", monthly_standard_hours: 209, amount_won: 3_000_000 }));
+  const form = page.getByRole("dialog", { name: t("payroll.employee.record"), exact: true });
+  const question = form.getByText(t("uiField.farAbove", { now: t("format.krw", { amount: 3_000_000 }), typed: t("format.krw", { amount: 32_000_000 }) }), { exact: true });
+  await form.getByLabel(t("payroll.employee.amount"), { exact: false }).fill("32000000");
+  await dom(question).toBeVisible();
+  await form.getByRole("combobox").selectOption("HOURLY");
+  await dom(question).toHaveCount(0);
 });
 
 test("blockers list retains attendance and cites the typed minimum-wage failure", async () => {

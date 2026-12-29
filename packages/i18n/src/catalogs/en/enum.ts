@@ -46,6 +46,7 @@ export const enEnum = {
   "enum.approvalRole.parent_unit_head": "Parent unit head",
   "enum.approvalRole.workplace_head": "Workplace head",
   "enum.approvalRole.named_user": "Designated approver",
+  "enum.approvalRole.grant_holder": "Authorized approver",
   "enum.stepDecision.PENDING": "Pending",
   "enum.stepDecision.APPROVED": "Approved",
   "enum.stepDecision.REJECTED": "Rejected",

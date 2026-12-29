@@ -8,6 +8,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::HrService;
 use console_hr_adapter_postgres::requests::counts::ChangeRequestCountsResponse;
+use console_hr_adapter_postgres::requests::values::RequestedChanges;
 use console_hr_adapter_postgres::requests::{
     ChangeRequestListQuery, ChangeRequestPage, ChangeRequestResponse, CreateChangeRequest,
     DecideChangeRequest,
@@ -20,10 +21,12 @@ use crate::HrApiError;
 pub const CHANGE_REQUESTS_PATH: &str = "/api/v1/change-requests";
 pub const CHANGE_REQUESTS_COUNTS_PATH: &str = "/api/v1/change-requests/counts";
 pub const CHANGE_REQUEST_DECIDE_PATH: &str = "/api/v1/change-requests/{id}/decide";
+pub const CHANGE_REQUEST_VALUES_PATH: &str = "/api/v1/change-requests/{id}/values";
 pub const CHANGE_REQUESTS_ROUTE_PATHS: &[&str] = &[
     CHANGE_REQUESTS_PATH,
     CHANGE_REQUESTS_COUNTS_PATH,
     CHANGE_REQUEST_DECIDE_PATH,
+    CHANGE_REQUEST_VALUES_PATH,
 ];
 
 pub fn router(hr: HrService) -> Router {
@@ -31,6 +34,7 @@ pub fn router(hr: HrService) -> Router {
         .route(CHANGE_REQUESTS_PATH, get(list).post(create))
         .route(CHANGE_REQUESTS_COUNTS_PATH, get(counts))
         .route(CHANGE_REQUEST_DECIDE_PATH, post(decide))
+        .route(CHANGE_REQUEST_VALUES_PATH, get(values))
         .with_state(hr)
 }
 
@@ -69,4 +73,12 @@ async fn decide(
         hr.decide_change_request(principal, id, body, holders)
             .await?,
     ))
+}
+
+async fn values(
+    State(hr): State<HrService>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<RequestedChanges>, HrApiError> {
+    Ok(Json(hr.change_request_values(principal, id).await?))
 }

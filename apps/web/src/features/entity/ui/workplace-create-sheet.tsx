@@ -9,6 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Sheet } from "../../../ui/sheet/sheet";
+import { placesFrom } from "../domain/record-values";
 import { addressLine, workplaceName } from "../domain/view";
 import { entityName } from "../../../reference/entity/domain/names";
 import { DistrictPick } from "./district-pick";
@@ -74,6 +75,7 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
     // company-38: the foot names exactly what is still open, so it never disagrees with the subtitle.
     const open = [
       c.missing.name && t("workplace.field.name"),
+      c.problems.openedOn && t("workplace.field.openedOn"),
       c.missing.kind && t("workplace.create.kind"),
       c.missing.withholding && t("workplace.create.withholding"),
       c.missing.insurance && t("workplace.field.insurance"),
@@ -88,7 +90,10 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
       </span>
     );
   }
-  const future = c.w.openedOn && c.w.openedOn > c.today && c.asks.openedOn;
+  const opens = c.asks.openedOn && c.w.openedOn;
+  const future = opens && opens > c.today;
+  // What the opening date decides: nobody is placed, and so paid, here before it.
+  const places = opens && !setup ? placesFrom(e, opens) : undefined;
   const todo = [
     c.mode === "LATER" && t("workplace.create.todo.registration"),
     c.mode === "LATER" && c.w.address && !c.w.address.verified && t("workplace.create.todo.addressVerify"),
@@ -106,7 +111,7 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
   ].filter(Boolean);
   return (
     <>
-      <span>{future ? t("workplace.create.consequenceFuture", { entity: entityName(e), name: c.w.name.trim(), date: fmtDate(c.w.openedOn) }) : t("workplace.create.consequence", { entity: entityName(e), name: c.w.name.trim() })}</span>
+      <span>{future ? t("workplace.create.consequenceFuture", { entity: entityName(e), name: c.w.name.trim(), date: fmtDate(c.w.openedOn) }) : t("workplace.create.consequence", { entity: entityName(e), name: c.w.name.trim() })}{places !== undefined && ` ${places ? t("workplace.create.placesFrom", { date: fmtDate(places) }) : t("workplace.create.placesFromSaved")}`}</span>
       <span className="muted">
         {blank.length > 0 ? t("workplace.create.notEntered", { items: blank.join(" · ") }) : todo.length > 0 && t("workplace.create.todo", { items: todo.join(" · ") })}
         {setup && ` ${t("workplace.create.undoable")}`}

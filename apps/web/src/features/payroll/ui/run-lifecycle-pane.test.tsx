@@ -44,11 +44,11 @@ test.each(["en", "ko"] as const)("%s: days no run pays are named with their pers
   expect(html).not.toContain(t("payrollRun.exceptions.kind.PRORATION"));
 });
 
-test("a question about days without a record leads to them in the timesheet, month by month", () => {
+test("a question about days without a record leads to them in the timesheet, month by month, and names those before a placement, which it cannot hold", () => {
   reads.set("/api/v1/payroll/runs/{id}/exceptions", {
     items: [{
       id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "PRORATION", severity: "warn", status: "OPEN",
-      amount_delta_won: null, summary_ko: "days_not_listed", detail: { uncounted_days: [{ from: "2026-12-30", to: "2027-01-04", scheduled_minutes: 1920 }] }, carried_from_run_id: null,
+      amount_delta_won: null, summary_ko: "days_not_listed", detail: { uncounted_days: [{ from: "2026-12-28", to: "2026-12-29", scheduled_minutes: 0, placed_from: "2026-12-30" }, { from: "2026-12-30", to: "2027-01-04", scheduled_minutes: 1920 }] }, carried_from_run_id: null,
     }],
     total: 1, open: 1, limit: 50, offset: 0,
   });
@@ -56,7 +56,53 @@ test("a question about days without a record leads to them in the timesheet, mon
   const html = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
   );
+  expect(html).toContain(t("payrollRun.exceptions.beforePlaced", { span: t("payrollRun.preflight.periodRange", { from: fmtDate("2026-12-28"), to: fmtDate("2026-12-29") }), placed: fmtDate("2026-12-30") }));
   const links = [...html.matchAll(/href="([^"]*from=[^"]*)">([^<]*)</g)].map(([, href, label]) => [href!.replaceAll("&amp;", "&"), label]);
   expect(links).toEqual([["2026-12", "2026-12-30", "2026-12-31"], ["2027-01", "2027-01-01", "2027-01-04"]].map(([month, from, to]) =>
     [`/attendance?tab=month&month=${month}&row=p1&from=${from}&to=${to}`, t("payrollRun.exceptions.enterDays", { month: fmtMonth(month!) })]));
+});
+
+test("a question the pay source has to answer first says how, and takes no answer until then", () => {
+  const asked = (requires_itemization: boolean) => {
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: "l1", employee_display_name: "Kim Sample", kind: "OVERTIME_ALLOWANCE", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "", detail: { overtime_hours: 2, requires_itemization }, carried_from_run_id: null,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
+    );
+    const buttons = [...html.matchAll(/<button([^>]*)>(?:<[^>]*>)*([^<]*)/g)].map(([, attributes, label]) => [label, /\bdisabled\b/.test(attributes!)]);
+    return { says: html.includes(t("payrollRun.error.payroll_overtime_not_itemized")), buttons };
+  };
+  const [confirm, hold] = [t("payrollRun.exceptions.confirm"), t("payrollRun.exceptions.hold")];
+  expect(asked(true)).toEqual({ says: true, buttons: [[confirm, true], [hold, true]] });
+  expect(asked(false)).toMatchObject({ says: false, buttons: [[confirm, expect.any(Boolean)], [hold, false]] });
+});
+
+test("a question about typed hours of an earlier run says what its answer confirms, before and after it", () => {
+  const card = (over: object) => {
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "OVERTIME_ALLOWANCE", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "", detail: { declared_holds: [["2026-10-02", 120], ["2026-10-07", 90]].map(([work_date, minutes]) => ({ entry_id: work_date, work_date, minutes })) },
+        carried_from_run_id: "r0", ...over,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>);
+  };
+  const confirms = t("payrollRun.exceptions.carriedPay", { month: fmtMonth("2026-10"), hours: fmtMinutes(210) });
+  const open = card({});
+  expect(open.indexOf(confirms)).toBeGreaterThan(0);
+  expect(open.indexOf(confirms)).toBeLessThan(open.indexOf(`>${t("payrollRun.exceptions.confirm")}<`));
+  expect(card({ status: "CONFIRMED" })).toContain(confirms);
+  // Held again or new on this run, its pay isn't in this run.
+  for (const over of [{ status: "HELD" }, { carried_from_run_id: null }]) expect(card(over)).not.toContain(confirms);
+  // The server compares recorded hours with their settlement itself.
+  expect(card({ detail: { attendance_holds: [{ entry_id: "h1", work_date: "2026-10-02", from_minutes: 1080, to_minutes: 1200 }] } })).not.toContain(fmtMonth("2026-10"));
 });

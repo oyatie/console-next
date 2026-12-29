@@ -5,6 +5,15 @@ properties:
   id: {type: string}
   box: {type: string, enum: [pending, upcoming, requested, reference, completed]}
   title: {type: string}
+  pay_run:
+    type: object
+    nullable: true
+    description: What a pay run is called by. Null for any other document and for a run without a pay group, which its title names.
+    required: [pay_group, month, kind]
+    properties:
+      pay_group: {type: string}
+      month: {type: string, description: The month the pay is for, YYYY-MM.}
+      kind: {$ref: '#/components/schemas/PayrollRunKind'}
   summary: {type: string}
   document_no: {type: string}
   decision_refusal: {type: string, nullable: true}

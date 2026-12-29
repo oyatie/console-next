@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { LifecycleEvent } from "../api";
 import { LEGACY_SYSTEM_COMMENTS, commentText, describeEvent } from "../present";
 import type { Card } from "./use-card";
@@ -10,6 +10,11 @@ import { CardTabs } from "./card-tabs";
 import { PersonHistory } from "./person-history";
 import { PrintPaper } from "./print-paper";
 
+const { released } = vi.hoisted(() => ({ released: new Set<string>() }));
+vi.mock("../../../lib/release-toggles", async (original) => ({
+  ...(await original<typeof import("../../../lib/release-toggles")>()),
+  useReleaseToggle: (name: string) => released.has(name),
+}));
 beforeAll(() => loadCatalog("ko"));
 
 const makeEvent = (overrides: Partial<LifecycleEvent>): LifecycleEvent =>
@@ -120,4 +125,19 @@ test("the real ledger identifies routine ops recorders without emergency wording
   const out = renderToStaticMarkup(<CardTabs c={c} tab="ledger" verbs={[]} today="2026-10-25" done={null} onAct={() => {}} onDismiss={() => {}} />);
   expect(out).toContain("운영 계정");
   expect(out).not.toContain("긴급 권한");
+});
+
+test("the change history states no number while it cannot read the field corrections", () => {
+  const fix = { id: "f1", field: "birth_date", before: null, after: "1990-01-02", recorded_at: "2026-10-16T09:00:00Z" };
+  const ledger = () => renderToStaticMarkup(<CardTabs c={{ ...makeCard([]), corrections: { data: { items: [fix] } } } as unknown as Card} tab="ledger" verbs={[]} today="2026-10-25" done={null} onAct={() => {}} onDismiss={() => {}} />);
+  const numbers = (html: string) => [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((x) => x[1]).join(" ");
+  const kind = (k: "rev" | "fix" | "plan" | "first") => t(`empCard.ledger.kind.${k}`);
+  expect(numbers(ledger())).toBe([t("empCard.spine.all"), kind("rev"), kind("plan"), kind("first")].join(" "));
+  expect(ledger()).toContain(t("empCard.spine.fixesUnserved"));
+  expect(ledger()).not.toContain(t("empCard.ledger.foot", { count: 0 }));
+  released.add("hr-corrections");
+  expect(numbers(ledger())).toBe(`${t("empCard.ledger.all", { count: 1 })} ${kind("rev")} 0 ${kind("fix")} 1 ${kind("plan")} 0 ${kind("first")} 0`);
+  expect(ledger()).toContain(t("empCard.ledger.foot", { count: 1 }));
+  expect(ledger()).not.toContain(t("empCard.spine.fixesUnserved"));
+  released.clear();
 });

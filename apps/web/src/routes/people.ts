@@ -2,8 +2,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createElement } from "react";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { peopleReadAccess, readRequirement } from "./route-reads";
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent, notFound } from "@tanstack/react-router";
 import { chunk } from "../lib/chunk-guard";
+import { released, releaseTogglesRead } from "../lib/release-toggles";
 import type { PeopleSearch } from "../features/people/People";
 import type { ExitFilter } from "../features/people/api";
 import { accountsSearch, type AccountsSearch } from "../features/people/domain/accounts";
@@ -75,7 +76,8 @@ const changeRequests = createRoute({
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/requests-page")), "RequestsPage"),
 });
-const rosterFields = createRoute({ getParentRoute: () => app, path: "/people/roster-fields", staticData: { access: readRequirement("/people/roster-fields"), floorplan: "P-05", pattern: "settings" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/roster-fields-page")), "RosterFieldsPage") });
+// The card, the roster and its export show an added field only once this is released: until then nobody can add one.
+const rosterFields = createRoute({ getParentRoute: () => app, path: "/people/roster-fields", staticData: { access: readRequirement("/people/roster-fields"), floorplan: "P-05", pattern: "settings" }, beforeLoad: async () => { await releaseTogglesRead; if (!released("hr-custom-fields")) throw notFound(); }, component: lazyRouteComponent(screen(() => import("../features/people/ui/roster-fields-page")), "RosterFieldsPage") });
 const jobTitles = createRoute({ getParentRoute: () => app, path: "/people/job-titles", staticData: { access: readRequirement("/people/job-titles"), floorplan: "P-05", pattern: "settings" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/job-titles-page")), "JobTitlesPage") });
 const exitCases = createRoute({
   getParentRoute: () => app,

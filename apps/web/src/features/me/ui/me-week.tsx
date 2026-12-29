@@ -8,8 +8,9 @@ import { RecordDays, RecordMeterBand, RecordTicks } from "../../../ui/patterns/r
 import { GroupedTable, type Column } from "../../../ui/table-grouped";
 import { dayState, isRestDay, refusedByDate, scheduledMinutes, weekBar, type OwnDay, type OwnMonth, type OwnWeek } from "../domain/own-month";
 import { isoMondayOf } from "../domain/week";
-import { clockText, overtimeOf, planText, stateText, uncountedText } from "../present";
+import { clockText, overtimeOf, planParts, stateText, uncountedText } from "../present";
 import { OvertimeBadge } from "./overtime-badge";
+import { TimeParts } from "./time-parts";
 import s from "./me.module.css";
 
 const BAR = "me-attendance-week-limit";
@@ -57,7 +58,7 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
   const time = (minutes: number | undefined) => (minutes === undefined ? "—" : clockText(minutes));
   const columns: Column<OwnDay>[] = [
     { header: t("me.attendance.schedule.col.date"), type: "date", emphasis: "strong", cell: d => fmtDateShortWeekday(d.date) },
-    { header: t("me.attendance.desk.month.plan"), type: "text", cell: d => planText(d) },
+    { header: t("me.attendance.desk.month.plan"), type: "text", cell: d => <TimeParts parts={planParts(d)} /> },
     { header: t("me.attendance.desk.week.in"), type: "time", cell: d => time(clocked(d).in) },
     { header: t("me.attendance.desk.week.out"), type: "time", cell: d => time(clocked(d).out) },
     {
@@ -98,7 +99,7 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
             cells: [
               { key: "label", emphasis: "strong", content: t("me.attendance.desk.week.total") },
               { key: "standard", span: 2, content: t("me.attendance.desk.week.scheduled", { time: fmtMinutes(scheduledMinutes(days)) }) },
-              { key: "worked", span: 2, type: "duration", emphasis: "strong", content: [t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(week.worked_minutes), projected: fmtMinutes(week.projected_minutes) }), uncountedText(week)].filter(Boolean).join(" · ") },
+              { key: "worked", span: 2, type: "duration", emphasis: "strong", content: <>{t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(week.worked_minutes), projected: fmtMinutes(week.projected_minutes) })}{uncountedText(week) && <div>{uncountedText(week)}</div>}</> },
               { key: "overtime", emphasis: "strong", span: 2, content: overtime > 0 ? fmtMinutes(overtime) : "" },
             ],
           }}

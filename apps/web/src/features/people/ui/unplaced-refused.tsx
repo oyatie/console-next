@@ -33,7 +33,7 @@ export function UnplacedRefused({ held, place, pending, onRest, onCancel, consol
             <li key={r.person.id}>
               <b>{r.person.name}</b>
               {r.person.employee_number && <span className="num"> {r.person.employee_number}</span>}
-              <span> · {placeRefusalText(r.code, held.setup)}</span>
+              <span> · {placeRefusalText(r.code, held.fromHire)}</span>
               <Link to="/people/$id" params={{ id: r.person.id }} search={{}} className={buttonClass("ghost")}>{t("unplaced.refused.fix")}</Link>
             </li>
           ))}

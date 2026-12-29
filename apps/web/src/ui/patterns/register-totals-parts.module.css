@@ -51,6 +51,7 @@
   gap: var(--space-2) var(--space-4);
   width: 100%;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .blockerTitle {
@@ -80,7 +81,6 @@
 
 .blockerNote {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .blockerAction {

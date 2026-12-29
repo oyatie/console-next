@@ -132,10 +132,10 @@ for (const width of [1440, 1280, 390]) {
         await expect(root).toContainText(t("payroll.run.taxableDetail"));
         await expect(root).toContainText("3,367,000");
         await expect(root).toContainText(t("payroll.run.attendanceHolidaySplit", { worked: 18, holiday: 4 }));
-        await expect(root).toContainText(t("payroll.run.rateNote.taxable", { rate: "4.5" }));
-        await expect(root).toContainText(t("payroll.run.rateNote.taxable", { rate: "3.545" }));
+        await expect(root).toContainText(t("payroll.run.rateNote.rate", { rate: "4.5" }));
+        await expect(root).toContainText(t("payroll.run.rateNote.rate", { rate: "3.545" }));
         await expect(root).toContainText(t("payroll.run.rateNote.healthInsurance", { rate: "12.95" }));
-        await expect(root).toContainText(t("payroll.run.rateNote.taxable", { rate: "0.9" }));
+        await expect(root).toContainText(t("payroll.run.rateNote.rate", { rate: "0.9" }));
         await expect(root).toContainText(t("payroll.run.rateNote.simplifiedTax"));
         await expect(root).toContainText(t("payroll.run.rateNote.localIncomeTax", { rate: "10" }));
         await expect(root).toContainText(saeonUniverse.payrollRun.payDate);

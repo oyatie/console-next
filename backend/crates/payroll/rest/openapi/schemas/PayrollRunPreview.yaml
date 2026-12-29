@@ -18,3 +18,8 @@ properties:
     format: int64
     minimum: 0
     description: People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
+  people_placed_later:
+    type: integer
+    format: int64
+    minimum: 0
+    description: Of those, the people placed at a legal entity from a day after the period. They come onto the run once that placement is taken back and made again from an earlier day.

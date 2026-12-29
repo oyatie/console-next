@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtKrw, fmtNumber } from "@console/i18n/format";
 
 const FULLWIDTH_DIGITS = /[０-９]/g;
 
@@ -42,3 +42,9 @@ export const wholeText = (text: string): string => (/^\d+$/.test(text) && wholeO
 /** What is wrong with the text of a whole amount, or nothing; an empty box is the form's own matter. */
 export const wholeProblem = (text: string): string | undefined =>
   text === "" || wholeOf(text) !== null ? undefined : t(/^\d*\.\d*$/.test(normalizeNumericInput(text)) ? "uiField.moneyFraction" : "uiField.badInput");
+
+/** The question about an amount at least five times the one on record: a zero too many, on a pay cut by up to half too. */
+export function farAbove(text: string, recorded: string): string | undefined {
+  const typed = wholeOf(text), now = wholeOf(recorded);
+  return typed !== null && now && typed >= now * 5 ? t("uiField.farAbove", { now: fmtKrw(String(now)), typed: fmtKrw(String(typed)) }) : undefined;
+}

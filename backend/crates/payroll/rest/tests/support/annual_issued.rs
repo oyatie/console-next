@@ -67,7 +67,7 @@ async fn issue_month(
     assert_eq!(status, StatusCode::OK, "{issued}");
 }
 
-/// A legal entity whose registration is not confirmed has no name on the payslip. The pay is
+/// A legal entity that had no name on record has none on the payslip. The pay is
 /// still the employee's: the year stays readable, under the last name a payslip did state.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_payslip_without_an_employer_name_never_hides_the_year(pool: PgPool) {

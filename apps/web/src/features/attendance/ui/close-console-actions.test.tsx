@@ -30,6 +30,7 @@ test("the preflight lists each check as a row: its label, the line under it and 
   const html = renderToStaticMarkup(
     <CloseConsoleActions
       row={{ closed: false } as AttendanceMonthCloseItem}
+      workplace={undefined}
       activePreflight={preflight}
       preflightError={null}
       preflightPending={false}
