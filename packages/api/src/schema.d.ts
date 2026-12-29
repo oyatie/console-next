@@ -21047,6 +21047,11 @@ export interface components {
              * @description YYYY-MM-DD, today or earlier (KST).
              */
             effective_date: string;
+            /**
+             * @description TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the day the workplace opened when that is later, instead of effective_date; during setup that is always so. Refused for a person with period_locked while a payroll month since that day is closed.
+             * @default false
+             */
+            place_from_hire: boolean;
             /** @description Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as their reason instead; after go-live a blank comment is 422 (comment is required). */
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
@@ -32231,6 +32236,11 @@ export interface components {
              * @description People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
              */
             people_without_legal_entity?: number;
+            /**
+             * Format: int64
+             * @description Of those, the people placed at a legal entity from a day after the period. They come onto the run once that placement is taken back and made again from an earlier day.
+             */
+            people_placed_later?: number;
         };
         PayrollRunSummary: {
             id: components["schemas"]["Uuid"];
@@ -67233,7 +67243,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay. */
+            /** @description phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; payroll_run_without_people when nobody of that legal entity is placed in the period; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay. */
             409: {
                 headers: {
                     [name: string]: unknown;
