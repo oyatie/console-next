@@ -185,10 +185,8 @@ impl PgAttendanceStore {
                             people.push(p);
                         }
                     }
-                    let own_alone = match members.iter().find(|m| own == Some(m.id)) {
-                        Some(m) => records_alone(tx, &caller, m, [date]).await?,
-                        None => false,
-                    };
+                    let mine = members.iter().find(|m| own == Some(m.id));
+                    let own_alone = records_alone(tx, &caller, mine, [date]).await?;
                     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
                     let settings = RecordSettings::load(
                         tx,

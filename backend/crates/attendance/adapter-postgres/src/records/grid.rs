@@ -125,10 +125,8 @@ impl PgAttendanceStore {
                     let may_lock = access(BoardReadTarget::PeriodLocks)?;
                     let closes = Closes::shown(tx, first, may_lock).await?;
                     let positions = load_positions(tx, page, &access).await?;
-                    let own_alone = match page.iter().find(|m| own == Some(m.id)) {
-                        Some(m) => records_alone(tx, &caller, m, days.iter().copied()).await?,
-                        None => false,
-                    };
+                    let mine = page.iter().find(|m| own == Some(m.id));
+                    let own_alone = records_alone(tx, &caller, mine, days.iter().copied()).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
                     let rows = page

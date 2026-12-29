@@ -14,13 +14,13 @@ use time::Date;
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judging, Outcome, judge, refusal_of};
+use super::cells::{Judging, Outcome, judge};
 use super::entries::{current, one};
 use super::next_month::retire_next_month;
 use super::own_record::{recorded_alone, records_alone};
 use super::roster::{load_members, own_employee};
 use super::save::{check_evidence, tally, write_batch};
-use super::save_rules::deltas;
+use super::save_rules::{deltas, refusal_of};
 use super::write_reach::WriteReach;
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
@@ -234,11 +234,8 @@ impl PgAttendanceStore {
                 }
                 if let Some(own) = own_employee(tx, caller.user_id).await?.filter(|own| ids.contains(own)) {
                     let dates = days.iter().filter(|(who, _)| *who == own).map(|(_, date)| *date);
-                    let alone = match members.iter().find(|m| m.id == own) {
-                        Some(member) => records_alone(tx, &caller, member, dates).await?,
-                        None => false,
-                    };
-                    if !alone {
+                    let mine = members.iter().find(|m| m.id == own);
+                    if !records_alone(tx, &caller, mine, dates).await? {
                         return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
                     }
                 }

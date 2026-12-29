@@ -32,13 +32,14 @@ const OTHERS: &str = "SELECT u.id FROM users u \
      ORDER BY u.is_tenant_ops DESC, u.id";
 
 /// Whether nobody but the caller may record the caller's own days, wherever they are placed on them.
+/// Without a row of their own there is nothing to record.
 pub(crate) async fn records_alone(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
-    own: &Member,
+    own: Option<&Member>,
     days: impl IntoIterator<Item = Date>,
 ) -> Result<bool, ScheduleStoreError> {
-    let places = days.into_iter().filter_map(|day| own.on(day));
+    let places = days.into_iter().filter_map(|day| own?.on(day));
     let places: HashSet<_> = places.map(|p| (p.workplace_id, p.unit)).collect();
     if places.is_empty() {
         return Ok(false);

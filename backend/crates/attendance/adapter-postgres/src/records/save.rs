@@ -14,10 +14,10 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judged, Judging, Outcome, judge, refusal_of};
+use super::cells::{Judged, Judging, Outcome, judge};
 use super::next_month::retire_next_month;
 use super::own_record::recorded_alone;
-use super::save_rules::{approve_as_shown, deltas, show_approvals};
+use super::save_rules::{approve_as_shown, deltas, refusal_of, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 

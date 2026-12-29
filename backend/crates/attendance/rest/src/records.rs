@@ -6,15 +6,13 @@ use crate::audit;
 pub(crate) mod access;
 #[path = "records_query.rs"]
 mod query;
-use query::{DaysQuery, MonthQuery, PersonMonthQuery, Rows};
+use query::{DaysQuery, MonthQuery, PersonMonthQuery, Rows, read_limit};
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
-use console_attendance_adapter_postgres::{
-    BoardQuery, Folded, GridQuery, RECORDS_PAGE_LIMIT, ScheduleStoreError,
-};
+use console_attendance_adapter_postgres::{BoardQuery, Folded, GridQuery, ScheduleStoreError};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
     CorrectInput, PreviewInput, SaveInput, UndoInput, VoidInput,
@@ -56,13 +54,6 @@ pub(crate) fn read_scope(p: &Principal) -> CallerScope {
         branch_ids: vec![],
         org_wide: false,
     }
-}
-
-fn read_limit(limit: Option<usize>) -> Result<Option<usize>, RestError> {
-    if limit.is_some_and(|limit| !(1..=RECORDS_PAGE_LIMIT).contains(&limit)) {
-        return Err(RestError::malformed_query());
-    }
-    Ok(limit)
 }
 
 pub(crate) fn router() -> axum::Router<AttendanceRestState> {
