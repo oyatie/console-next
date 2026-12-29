@@ -30,6 +30,7 @@ export const enImportReview = {
   "importReview.info.phone_unstored": "Not changed: this person is already on file, so the phone on their record stays.",
   "importReview.info.staged_fact_kept": "Not changed: the record already has a value, so it stays.",
   "importReview.info.not_imported": "Not imported. Correct it in the file and import it again.",
+  "importReview.info.summary_row_skipped": "Not imported.",
   "importReview.info.other": "Applied as stated.",
   "importReview.reason.sheet_needs_mapping": "Sheet column bindings need confirmation",
   "importReview.reason.unresolved_identity": "Who is this? (same name)",
