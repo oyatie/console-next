@@ -34,17 +34,19 @@ pub(crate) async fn answers(
         reported_exits: true,
     };
     let query = FilingQuery::default();
-    let rows = rows_for(tx, &reader, &query, register, true, Some(asked), None).await?;
+    let rows = rows_for(tx, &reader, &query, Some(register), true, Some(asked), None).await?;
     let mut answers = HashMap::new();
     for row in rows {
-        if let Some(filing) = super::super::filing_read::assessment(&row, register)? {
-            for id in row.try_get::<Vec<String>, _>("inbox_ids")? {
+        for insurer in row.try_get::<Vec<String>, _>("insurers")? {
+            let filing = super::super::filing_read::assessment(&row, &insurer, register)?;
+            let Some(filing) = filing else { continue };
+            for source in row.try_get::<Vec<Uuid>, _>("event_ids")? {
                 let answer = Answer {
                     applicability: filing.applicability.clone(),
                     state: filing.state,
                     acquired: row.try_get("acquisition_filed")?,
                 };
-                answers.insert(id, answer);
+                answers.insert(inbox_id(row.try_get("kind")?, &insurer, source), answer);
             }
         }
     }
@@ -52,5 +54,10 @@ pub(crate) async fn answers(
 }
 
 pub(crate) fn inbox_id(kind: &str, insurer: &str, source: Uuid) -> String {
-    format!("insurance_filing_{kind}_{insurer}:{source}")
+    format!("{}{source}", task_prefix(kind, insurer))
+}
+
+/// The part of an [`inbox_id`] that names the filing and not its source.
+pub(in crate::statutory) fn task_prefix(kind: &str, insurer: &str) -> String {
+    format!("insurance_filing_{kind}_{insurer}:")
 }

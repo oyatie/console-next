@@ -28,7 +28,6 @@ pub(super) async fn explain_filings(pool: &PgPool, org: Uuid, page: &Value, even
         !ids.is_empty(),
         "current hires must exercise filing hydration"
     );
-    // The read binds the selected tasks' event ids, then the task keys.
     let selected: Vec<Uuid> = ids
         .iter()
         .map(|id| id.split(':').nth(1).unwrap().parse().unwrap())
@@ -45,7 +44,7 @@ pub(super) async fn explain_filings(pool: &PgPool, org: Uuid, page: &Value, even
     let ranking = plan(
         &runtime,
         org,
-        statement("array_agg(inbox_id)"),
+        statement("array_agg(event_id)"),
         (&bounds, as_of),
         None,
     )
@@ -101,7 +100,8 @@ pub(super) async fn explain_filings(pool: &PgPool, org: Uuid, page: &Value, even
     );
 }
 
-/// Both statements bind the tenant, its rule periods and the page's moment first, and that moment last again.
+/// Both statements bind the tenant and its rule periods first, then the selected events, the page's moment, the
+/// selected tasks and that moment again.
 async fn plan(
     runtime: &PgPool,
     org: Uuid,
@@ -123,11 +123,11 @@ async fn plan(
                     .await?;
                 let mut query = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
                     .bind(org)
-                    .bind(bounds)
-                    .bind(as_of);
-                if let Some((events, tasks)) = selected {
-                    query = query.bind(events).bind(tasks);
-                }
+                    .bind(bounds);
+                query = match selected {
+                    Some((events, tasks)) => query.bind(events).bind(as_of).bind(tasks),
+                    None => query.bind(as_of),
+                };
                 Ok(query.bind(as_of).fetch_one(tx.as_mut()).await?)
             })
         },

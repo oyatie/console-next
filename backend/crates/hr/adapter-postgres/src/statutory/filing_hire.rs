@@ -2,17 +2,20 @@
 //! The corrected hire date in the filing reads (`directory/employment_start.rs`): an unreported
 //! acquisition files under it; a reported one keeps its date and names the correction.
 
-/// `filing_event_on!` for `$l`, read only for a person whose hire date was ever corrected
-/// (`hire_corrected`, from [`SOURCES`]): any other event files under its own date, and a hashed set
-/// keeps the per-person correction reads off every other event.
+/// `filing_event_on!` for `$l`. [`SOURCES`] has resolved it once in `hire_follow` for every opening of a person whose
+/// hire date was ever corrected; any other event files under its own date. Written out here instead, the rule came
+/// nine times in one statement, and planning it took as long as a third of running it.
 macro_rules! followed_on {
     ($l:literal) => {
         concat!(
             " (CASE WHEN ",
             $l,
-            ".employee_id IN (SELECT employee_id FROM hire_corrected) THEN",
-            crate::filing_event_on!($l),
-            "ELSE ",
+            ".employee_id IN (SELECT employee_id FROM hire_corrected) \
+             THEN COALESCE((SELECT f.on_date FROM hire_follow f WHERE f.id=",
+            $l,
+            ".id),",
+            $l,
+            ".effective_date) ELSE ",
             $l,
             ".effective_date END) "
         )
@@ -88,8 +91,7 @@ pub(super) const CORRECTED_HIRE: &str = concat!(
 /// Which of a source's filings are listed: in force, not voided, and with a day to count from.
 pub(super) const WHERE: &str = concat!(
     " WHERE l.state IN ('APPLIED','SCHEDULED') AND x.voided_at IS NULL \
-   AND (rule.earliest_event_on IS NULL OR rule.event_on >= rule.earliest_event_on \
-     OR (kind.k='ACQUIRE' AND",
+   AND (rule.in_time OR (kind.k='ACQUIRE' AND",
     crate::acquisition_requested!("l", "agency.insurer"),
     ")) \
    AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v \
@@ -161,7 +163,8 @@ mod tests {
         .unwrap();
         let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "EXPLAIN (ANALYZE, FORMAT JSON) WITH presence AS MATERIALIZED (SELECT EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=$1) AS receipts), \
-               hire_corrected AS MATERIALIZED (SELECT employee_id FROM employee_corrections WHERE org_id=$1 AND field='hire_date') \
+               hire_corrected AS MATERIALIZED (SELECT employee_id FROM employee_corrections WHERE org_id=$1 AND field='hire_date'), \
+               hire_follow AS MATERIALIZED (SELECT NULL::uuid AS id,NULL::text AS on_date WHERE false) \
              SELECT l.employee_id FROM (SELECT hire.org_id,hire.employee_id,'2026-12-31' AS placement_date,'EXIT' AS source_type,'LOSE' AS kind,agency.insurer \
                FROM (SELECT * FROM employee_lifecycle_events WHERE org_id=$1 LIMIT 5) hire CROSS JOIN unnest(ARRAY['EI','IACI']) agency(insurer)) l \
              WHERE {ACQUISITION_FILED}",
