@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What the review queue says about a row that comes in: nothing to answer, never blocking.
 
-use super::detect::known_target;
-use super::facts::STAGED_FACTS;
-use super::plan::{ImportRow, PlannedRow};
-use super::review_builder::Builder;
+use super::builder::Builder;
+use crate::import::detect::known_target;
+use crate::import::facts::STAGED_FACTS;
+use crate::import::plan::{ImportRow, PlannedRow};
 
 impl Builder<'_> {
     pub(super) fn said(&mut self, plan: &PlannedRow, row: &ImportRow) {
@@ -16,7 +16,7 @@ impl Builder<'_> {
             self.row(plan, "birth_date_mismatch", false, Some("birth_date"), None);
         }
         // The uploader's own phone is not theirs to change by an import.
-        if super::summary::phone_kept(plan) {
+        if crate::import::summary::phone_kept(plan) {
             self.row(plan, "phone_unstored", false, Some("phone"), None);
         }
         // A value the record holds and the uploader cannot read is kept: said per field, no value.
