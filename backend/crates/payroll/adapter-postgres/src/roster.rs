@@ -16,6 +16,7 @@ mod projection;
 #[macro_use]
 mod unrecorded;
 mod unlisted;
+pub(crate) use closed_sql::held_from;
 use closed_sql::{
     ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
     REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,

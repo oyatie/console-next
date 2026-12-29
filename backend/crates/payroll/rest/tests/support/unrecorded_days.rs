@@ -9,6 +9,8 @@ use time::Date;
 
 #[path = "unrecorded_days_answers.rs"]
 mod answers;
+#[path = "unrecorded_days_placed.rs"]
+mod placed;
 #[path = "unrecorded_days_reads.rs"]
 mod reads;
 #[path = "unrecorded_days_runs.rs"]
