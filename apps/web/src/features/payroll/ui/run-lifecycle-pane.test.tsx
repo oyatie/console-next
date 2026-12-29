@@ -60,3 +60,24 @@ test("a question about days without a record leads to them in the timesheet, mon
   expect(links).toEqual([["2026-12", "2026-12-30", "2026-12-31"], ["2027-01", "2027-01-01", "2027-01-04"]].map(([month, from, to]) =>
     [`/attendance?tab=month&month=${month}&row=p1&from=${from}&to=${to}`, t("payrollRun.exceptions.enterDays", { month: fmtMonth(month!) })]));
 });
+
+test("a question the pay source has to answer first says how, and takes no answer until then", () => {
+  const asked = (requires_itemization: boolean) => {
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: "l1", employee_display_name: "Kim Sample", kind: "OVERTIME_ALLOWANCE", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "", detail: { overtime_hours: 2, requires_itemization }, carried_from_run_id: null,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
+    );
+    const buttons = [...html.matchAll(/<button([^>]*)>(?:<[^>]*>)*([^<]*)/g)].map(([, attributes, label]) => [label, /\bdisabled\b/.test(attributes!)]);
+    return { says: html.includes(t("payrollRun.error.payroll_overtime_not_itemized")), buttons };
+  };
+  const [confirm, hold] = [t("payrollRun.exceptions.confirm"), t("payrollRun.exceptions.hold")];
+  expect(asked(true)).toEqual({ says: true, buttons: [[confirm, true], [hold, true]] });
+  expect(asked(false)).toMatchObject({ says: false, buttons: [[confirm, expect.any(Boolean)], [hold, false]] });
+});

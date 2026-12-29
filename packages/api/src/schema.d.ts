@@ -13274,7 +13274,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would */
+        /**
+         * Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would
+         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
+         */
         post: operations["resolvePayrollRunExceptions"];
         delete?: never;
         options?: never;
@@ -13291,7 +13294,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED */
+        /**
+         * Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED
+         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
+         */
         post: operations["resolvePayrollRunException"];
         delete?: never;
         options?: never;
@@ -13492,7 +13498,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
+         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_source_outdated where expected_revision is not the revision on file, with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -31535,6 +31541,8 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On OVERTIME_ALLOWANCE, that the run's pay source states overtime pay as one sum without the work it pays. Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay. */
+                requires_itemization?: boolean;
                 /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
                 unlisted_days?: {
                     /** Format: date */

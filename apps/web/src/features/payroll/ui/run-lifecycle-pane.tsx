@@ -44,9 +44,11 @@ export type RunSideTab = "preflight" | "exceptions" | "delivery";
 /** People answered together are on one page. */
 const QUESTIONS = 200;
 const about = (exc: PayrollException) => JSON.stringify(exc.detail);
+const withheld = (exc: PayrollException) => Boolean(exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length);
 /** An open question that a correction has to come before. */
-const awaitsCorrection = (exc: PayrollException) =>
-  Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id);
+const awaitsCorrection = (exc: PayrollException) => withheld(exc) && !exc.carried_from_run_id;
+/** A question the server takes neither answer to before a new pay source. */
+const awaitsSource = (exc: PayrollException) => exc.status === "OPEN" && Boolean(exc.detail.requires_itemization) && !withheld(exc) && !exc.carried_from_run_id;
 
 export function RunLifecyclePane({
   tab,
@@ -198,6 +200,7 @@ export function RunLifecyclePane({
                 >
                   <div className={s.sectionStack}>
                     <ExceptionAbout exc={exc} />
+                    {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
                     <div className={s.headActions}>
                       {exc.status === "HELD" && <Chip tone="info">{t("payroll.run.heldPaid")}</Chip>}
                       {exc.carried_from_run_id && <Chip tone="info">{t("payrollRun.exceptions.carried")}</Chip>}
@@ -226,7 +229,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={pending || moving || awaitsCorrection(exc)}
+                            disabled={pending || moving || awaitsCorrection(exc) || awaitsSource(exc)}
                             onClick={() => confirmException(exc)}
                           >
                             {t("payrollRun.exceptions.confirm")}
@@ -235,7 +238,7 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="secondary"
                             className={s.nowrap}
-                            disabled={pending}
+                            disabled={pending || awaitsSource(exc)}
                             onClick={() => {
                               setHoldTarget({ exception: exc, opened: shown });
                               setHoldReason("");
