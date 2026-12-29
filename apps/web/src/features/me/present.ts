@@ -12,9 +12,11 @@ export const clockText = (min: number) => (min >= 1440 ? t("attendancePatterns.c
 
 export const spanText = (start: number, end: number) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
 
-/** A shift's hours, then each break. A shift lasts a day at most, so no break needs the next-day mark. */
-export const shiftParts = ({ start, end, breaks }: NonNullable<OwnDay["plan"]["shift"]>) =>
-  [spanText(start, end), ...breaks.map(b => `${t("attendanceOverview.interval.BREAK")} ${t("attendancePatterns.shift.span", { start: timeText(b.start), end: timeText(b.end) })}`)];
+type Shift = NonNullable<OwnDay["plan"]["shift"]>;
+/** Each break of a shift. It lasts a day at most, so no break needs the next-day mark. */
+const breakTexts = ({ breaks }: Shift) => breaks.map(b => `${t("attendanceOverview.interval.BREAK")} ${t("attendancePatterns.shift.span", { start: timeText(b.start), end: timeText(b.end) })}`);
+/** A shift's hours, then each break. */
+export const shiftParts = (shift: Shift) => [spanText(shift.start, shift.end), ...breakTexts(shift)];
 
 const offWorkText = (code: string) => codeText(`attendanceRecords.offWork.${code}`, code);
 
@@ -26,6 +28,10 @@ export function planText({ plan, off_work, half_leave = [] }: OwnDay): string {
   if (plan.holiday_work && shift) return `${t("me.attendance.desk.key.holidayWork")} ${shift}`;
   return plan.holiday_name ?? t(`attendance.dayKind.${plan.kind}`);
 }
+
+/** What was scheduled, then each break of the shift where one is worked. */
+export const planParts = (day: OwnDay) =>
+  [planText(day), ...(day.plan.shift && !day.off_work && (day.plan.kind === "WORK" || day.plan.holiday_work) ? breakTexts(day.plan.shift) : [])];
 
 /** What was recorded: clock times, hours without them, or the kind of day. */
 export function entryText({ kind, segments, declared }: OwnEntry): string {

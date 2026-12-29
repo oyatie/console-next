@@ -93,6 +93,13 @@ test("each decision shows its overtime, and a refusal and a correction show thei
   expect(page).toContain(`07:58–19:40 → 07:58–19:00 ${t("me.attendance.desk.decisions.corrected")} ${t("me.attendance.desk.decisions.reason", { reason: "Late tag" })}`);
 });
 
+test("the week's plan says when the breaks of a day are", () => {
+  const shift = { start: 480, end: 1020, breaks: [{ start: 720, end: 780 }, { start: 900, end: 910 }], minutes: 470 };
+  state.month = { ...month, days: [day("2026-11-10", { plan: { kind: "WORK", holiday_work: false, shift } })] };
+  const rest = t("attendanceOverview.interval.BREAK");
+  expect(text()).toContain(`08:00–17:00 ${rest} 12:00–13:00 ${rest} 15:00–15:10`);
+});
+
 const waitingOn = (date: string, minutes: number) => ({ date, status: "WAITING" as const, from_minutes: 480 - minutes, to_minutes: 480, minutes });
 
 test("many days waiting show the newest three and one row with the number and the time of the rest", () => {

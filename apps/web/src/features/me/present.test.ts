@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { OwnDay } from "./domain/own-month";
-import { clockText, entryText, overtimeOf, planText, shiftParts, stateText } from "./present";
+import { clockText, entryText, overtimeOf, planParts, planText, shiftParts, stateText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -28,6 +28,19 @@ test("a shift says when each break is, one over midnight included", () => {
   expect(shiftParts({ start: 420, end: 1200, breaks: breaks([570, 590], [780, 1020], [1100, 1140]) })).toEqual(says("07:00–20:00", "09:30–09:50", "13:00–17:00", "18:20–19:00"));
   expect(shiftParts({ start: 1320, end: 1860, breaks: breaks([1410, 1470], [1620, 1650]) })).toEqual(says(planText(day()), "23:30–00:30", "03:00–03:30"));
   expect(shiftParts({ start: 540, end: 780, breaks: [] })).toEqual(["09:00–13:00"]);
+});
+
+test("a planned day has the breaks of the shift that is worked, and none on a day off", () => {
+  const shift = { start: 480, end: 1020, breaks: [{ start: 720, end: 780 }] };
+  const rest = `${t("attendanceOverview.interval.BREAK")} 12:00–13:00`;
+  for (const over of [{}, { half_leave: ["PM"] }, { plan: { kind: "WEEKLY_HOLIDAY", holiday_work: true, shift } }] as Partial<OwnDay>[]) {
+    const own = day({ plan: { kind: "WORK", holiday_work: false, shift }, ...over });
+    expect(planParts(own)).toEqual([planText(own), rest]);
+  }
+  for (const over of [{ off_work: "ANNUAL_LEAVE" }, { plan: { kind: "PUBLIC_HOLIDAY", holiday_work: false, shift } }] as Partial<OwnDay>[]) {
+    const own = day({ plan: { kind: "WORK", holiday_work: false, shift }, ...over });
+    expect(planParts(own)).toEqual([planText(own)]);
+  }
 });
 
 test("leave names itself before the shift it replaces, and a holiday by its name", () => {

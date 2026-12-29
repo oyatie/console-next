@@ -26,6 +26,7 @@ import { ClockButton } from "./clock-button";
 import { ClockKind } from "./clock-kind";
 import { ClockOutcome } from "./clock-outcome";
 import { useClock, type OwnClockRecords } from "./use-clock";
+import { TimeParts } from "./time-parts";
 import s from "./me.module.css";
 
 const WEEK_TONE = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "muted" } as const;
@@ -137,7 +138,7 @@ export function MeAttendanceSections({
       card: "action",
       cell: d =>
         d.shift ? (
-          <div className={`num ${s.shift}`}>{shiftParts(d.shift).map(part => <bdi key={part}>{part}</bdi>)}</div>
+          <TimeParts parts={shiftParts(d.shift)} />
         ) : (
           <bdi className={s.desktopDash} aria-hidden="true">—</bdi>
         ),
