@@ -141,7 +141,7 @@ async fn somebody_who_came_back_is_placed_from_their_return(pool: PgPool) {
         let off = format!("DELETE FROM org_unit_placements WHERE org_unit_id = '{without}'");
         seed(&f.owner, f.org, off).await;
         let back = json!({"hire_date": day(-2), "employment_type": "REGULAR", "org_unit_id": without,
-            "position": "Staff", "acknowledge_open_exit_case": false, "idempotency_key": "back"});
+            "position": "Staff", "phone": "010-0000-7601", "base_pay_won": 2_500_000, "acknowledge_open_exit_case": false, "idempotency_key": "back"});
         let back = serde_json::from_value(back).unwrap();
         f.hr.rehire_employee(f.principal.clone(), f.employee, back)
             .await
