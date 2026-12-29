@@ -7,7 +7,7 @@ use time::macros::date;
 use uuid::Uuid;
 
 use super::{World, person, row};
-use crate::import::plan::{Decisions, IdentityPick, ImportRow, OnFile, PlannedRow};
+use crate::import::plan::{Decisions, Exclusion, IdentityPick, ImportRow, OnFile, PlannedRow};
 
 const BORN: Date = date!(1962 - 03 - 04);
 
@@ -116,4 +116,37 @@ fn two_people_with_one_name_and_birth_date_are_both_offered() {
         asked(&plan(&one_known, &row, None)),
         [(left, "name_birth_date")]
     );
+}
+
+#[test]
+fn whom_another_row_names_by_a_number_is_not_asked_about() {
+    let world = World::new(vec![on_file("E-1", None, None)]);
+    let known = world.people[0].id;
+    let rows = [
+        row("f|r1", Some("E-1"), "Kim One"),
+        numbered(),
+        row("f|r3", None, "Kim One"),
+    ];
+    let planned = world.plan(&rows, &Decisions::default());
+    assert_eq!(planned[0].employee_id, Some(known));
+    let number = planned[1].employee_number.as_deref();
+    assert_eq!((planned[1].outcome, number), ("insert", Some("E-99")));
+    // A row without a number may be the same line once more.
+    assert_eq!(asked(&planned[2]), [(known, "name_only")]);
+
+    // Left out, the first row names nobody: they may have been given the new number.
+    let mut without = Decisions::default();
+    let left_out = Exclusion {
+        reason_code: "DUPLICATE".into(),
+        note: None,
+    };
+    without.exclusions.insert("f|r1".into(), left_out);
+    let planned = world.plan(&rows, &without);
+    assert_eq!(asked(&planned[1]), [(known, "name_only")]);
+
+    // The same birth date as well is no accident: asked, whoever else is in the file.
+    let twice = World::new(vec![on_file("E-1", Some(BORN), None)]);
+    let planned = twice.plan(&rows, &Decisions::default());
+    let known = twice.people[0].id;
+    assert_eq!(asked(&planned[1]), [(known, "name_birth_date")]);
 }

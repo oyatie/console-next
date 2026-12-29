@@ -17,7 +17,8 @@
 //! 4. A row without an employee number, or with one nobody has, waits for the
 //!    operator's pick (`unresolved_identity`) when someone on file has its name
 //!    and neither a birth date nor a registration number says it is somebody
-//!    else; never an automatic name match.
+//!    else; never an automatic name match. One person's name alone asks nothing
+//!    of a row with a number of its own while another row names that person.
 //! 5. A new person's hire date is optional (flagged `missing_hire_date` when
 //!    absent, never refused); a future one is pending hire
 //!    (PRE_HIRE); an exit date loads a former employee as EXITED only while no
@@ -32,7 +33,7 @@
 //!    (`plan_status`); a new person without an employee number gets the rule's
 //!    next number in the preview, or none ("no employee number assigned").
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::exit_day;
 use super::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
@@ -74,6 +75,11 @@ pub fn plan_rows(
         .cloned()
         .collect();
     let not_issued_keys = not_issued_key_counts(&active_rows, facts, decisions);
+    let plan = |row: &ImportRow, twice: (bool, bool, bool), pick: Option<Option<uuid::Uuid>>| {
+        let mut planned = plan_row(row, twice, pick, facts, decisions);
+        exit_day::name_unused(row, &mut planned);
+        planned
+    };
     let mut planned: Vec<PlannedRow> = rows
         .iter()
         .map(|row| {
@@ -97,11 +103,27 @@ pub fn plan_rows(
                             .unwrap_or(0)
                             > 1
                     });
-            let mut planned = plan_row(row, (twice, rrn_twice, dup_pre_hire), facts, decisions);
-            exit_day::name_unused(row, &mut planned);
-            planned
+            let pick = decisions.identity.get(&row.source_key);
+            let pick = pick.map(|pick| pick.employee_id);
+            plan(row, (twice, rrn_twice, dup_pre_hire), pick)
         })
         .collect();
+    // The file tells two people of one name apart by their numbers: whom another row names is not asked about.
+    let named: BTreeSet<uuid::Uuid> = (planned.iter())
+        .filter(|row| matches!(row.outcome, "update" | "unchanged"))
+        .filter(|row| row.matched_by != Some("pick"))
+        .filter_map(|row| row.employee_id)
+        .collect();
+    for (row, planned) in rows.iter().zip(&mut planned) {
+        if planned.outcome == "unresolved_identity" && row.employee_number.is_some() {
+            let asked = planned.candidates.len();
+            (planned.candidates)
+                .retain(|c| c.basis != "name_only" || !named.contains(&c.employee_id));
+            if asked > 0 && planned.candidates.is_empty() {
+                *planned = plan(row, (false, false, false), Some(None));
+            }
+        }
+    }
     // Two rows that resolve to one person (an employee number and a pick, or two picks).
     let mut targets: BTreeMap<uuid::Uuid, usize> = BTreeMap::new();
     for row in &planned {
@@ -125,6 +147,7 @@ pub fn plan_rows(
 fn plan_row(
     row: &ImportRow,
     (twice, rrn_twice, dup_pre_hire): (bool, bool, bool),
+    pick: Option<Option<uuid::Uuid>>,
     facts: &PlanFacts<'_>,
     decisions: &Decisions,
 ) -> PlannedRow {
@@ -198,10 +221,6 @@ fn plan_row(
     if let Err((code, field)) = plan_status::status_of(row, decisions) {
         return refused(base, code, field);
     }
-    let pick = decisions
-        .identity
-        .get(&row.source_key)
-        .map(|pick| pick.employee_id);
     match identify(base.clone(), row, birth, facts, pick) {
         Identity::Known(person, how) => {
             if let Err((code, field)) = validate_row_id_precheck(row, Some(&person.status)) {
