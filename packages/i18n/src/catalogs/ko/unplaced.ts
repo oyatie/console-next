@@ -8,7 +8,7 @@ export const koUnplaced: Record<keyof typeof enUnplaced, string> = {
   "unplaced.when": "배치 시작",
   "unplaced.when.hire": "입사일부터",
   "unplaced.when.date": "날짜 지정",
-  "unplaced.opensLater": "{site|은는} {date}부터 배치할 수 있어 입사일이 더 이른 {n, number}명은 그날부터 소속됩니다. 실제로 더 일찍 열었다면 사업장 개설일과 법인 설립일을 먼저 수정하십시오.",
+  "unplaced.opensLater": "{site|은는} {date}부터 배치할 수 있어 입사일이 더 이른 {n, number}명은 그날부터 소속됩니다. 실제로 더 일찍 열었다면 사업장 개설일과 법인의 성립·개업연월일을 먼저 수정하십시오.",
   "unplaced.sum": "남은 사람 {left, number} = {parts} · 처리 {done, number}",
   "unplaced.sumNone": "남은 사람 {left, number} · 처리 {done, number}",
   "unplaced.reasons": "사업장 없음 · 배치 {workplaces, number}명 · 부서 없음 · 지정 {departments, number}명",

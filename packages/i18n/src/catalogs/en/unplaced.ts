@@ -6,7 +6,7 @@ export const enUnplaced = {
   "unplaced.when": "Placed from",
   "unplaced.when.hire": "Hire date",
   "unplaced.when.date": "A set date",
-  "unplaced.opensLater": "{site} takes people from {date}, so {n, number} hired earlier start there that day. If it opened earlier, first correct the workplace's opening date and the legal entity's founding date.",
+  "unplaced.opensLater": "{site} takes people from {date}, so {n, number} hired earlier start there that day. If it opened earlier, first correct the workplace's opening date and the legal entity's date of incorporation or its registration's opening date.",
   "unplaced.sum": "Left {left, number} = {parts} · done {done, number}",
   "unplaced.sumNone": "Left {left, number} · done {done, number}",
   "unplaced.reasons": "Workplace missing · Place {workplaces, number} people · Department missing · Assign {departments, number} people",

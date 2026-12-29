@@ -127,7 +127,7 @@ export const enWorkplace = {
   "workplace.create.consequence": "Adding it creates the {name} box under {entity} at once, and departments can be added under it.",
   "workplace.create.consequenceFuture": "Adding it creates the {name} box under {entity} at once as “opening · {date}”, and departments can be added under it.",
   "workplace.create.placesFrom": "People can be placed here from {date}.",
-  "workplace.create.placesFromSaved": "The legal entity has no founding date, so people can be placed only from the day it was registered.",
+  "workplace.create.placesFromSaved": "The legal entity has no date of incorporation or opening date, so people can be placed only from the day it was registered.",
   "workplace.create.todo": "Left as to-dos: {items}.",
   "workplace.create.todo.registration": "review registration answer",
   "workplace.create.todo.addressVerify": "verify the address",

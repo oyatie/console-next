@@ -129,7 +129,7 @@ export const koWorkplace: Record<keyof typeof enWorkplace, string> = {
   "workplace.create.consequence": "추가하면 {entity} 아래 {name} 상자가 바로 생기고, 그 아래에 부서를 추가할 수 있습니다.",
   "workplace.create.consequenceFuture": "추가하면 {entity} 아래 {name} 상자가 「개설 예정 · {date}」로 바로 생기고, 그 아래에 부서를 추가할 수 있습니다.",
   "workplace.create.placesFrom": "직원은 {date}부터 배치할 수 있습니다.",
-  "workplace.create.placesFromSaved": "법인 설립일이 없어 직원은 법인을 등록한 날부터 배치할 수 있습니다.",
+  "workplace.create.placesFromSaved": "법인의 성립·개업연월일이 없어 직원은 법인을 등록한 날부터 배치할 수 있습니다.",
   "workplace.create.todo": "할 일로 남는 것: {items}.",
   "workplace.create.todo.registration": "사업자등록 여부 확인",
   "workplace.create.todo.addressVerify": "주소 검증",
