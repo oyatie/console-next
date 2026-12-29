@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useState, type SyntheticEvent } from "react";
 import { t } from "@console/i18n";
 import { Composer } from "../../../ui/composer/composer";
 import { Field, TextInput } from "../../../ui/field/field";
@@ -21,6 +21,8 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
   const [reference, setReference] = useState("");
   const [document, setDocument] = useState<File>();
   const [token, setToken] = useState<File>();
+  // The browser reports no change when a corrected file is chosen again under its own name, unless the field is empty by then.
+  const letGo = (set: (file?: File) => void) => (e: SyntheticEvent<HTMLInputElement>) => { e.currentTarget.value = ""; set(undefined); };
   const invalidDocument = document && (!document.size || document.size > 16 * 1024 * 1024);
   const invalidToken = token && (!token.size || token.size > 128 * 1024);
   const command = useCommand({
@@ -77,7 +79,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
         example={t("audit.upload.originalHint")}
         error={invalidDocument ? t("audit.upload.originalHint") : undefined}
       >
-        {(p) => <TextInput {...p} type="file" onChange={(e) => setDocument(e.target.files?.[0])} />}
+        {(p) => <TextInput {...p} type="file" onClick={letGo(setDocument)} onDrop={letGo(setDocument)} onChange={(e) => setDocument(e.target.files?.[0])} />}
       </Field>
       <Field
         required
@@ -85,7 +87,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
         example={t("audit.upload.tokenHint")}
         error={invalidToken ? t("audit.upload.tokenHint") : undefined}
       >
-        {(p) => <TextInput {...p} type="file" onChange={(e) => setToken(e.target.files?.[0])} />}
+        {(p) => <TextInput {...p} type="file" onClick={letGo(setToken)} onDrop={letGo(setToken)} onChange={(e) => setToken(e.target.files?.[0])} />}
       </Field>
     </Composer>
   );

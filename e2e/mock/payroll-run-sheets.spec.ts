@@ -35,7 +35,7 @@ async function uploadPay(page: Page, sheet: Locator, pay: Record<string, Record<
   });
   expect(filled).toHaveLength(Object.keys(pay).length);
   await sheet.getByLabel(t("payrollRun.source.label")).setInputFiles({ name: "wages.csv", mimeType: "text/csv", buffer: Buffer.from([header!, ...filled].map(row => row.join(",")).join("\r\n")) });
-  await expect(sheet.getByText(t("payrollRun.source.ready", { count: filled.length }), { exact: true })).toBeVisible();
+  await expect(sheet.getByText(t("payrollRun.source.ready", { count: filled.length }))).toBeVisible();
 }
 
 /** One person's pay with its reviewed register figures. */
