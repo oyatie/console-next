@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState, type AnyRouter } from "@tanstack/react-router";
 import type { Checklist } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { AlertTriangle, SlidersHorizontal } from "lucide-react";
-import { PAGE_HOLD_MS } from "../../../lib/freshness";
 import { liveApplying } from "../../../lib/live/live";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import type { AccessRequirement } from "../../../reference/authz/domain/access";
-import { useEmployeeLink } from "../../../reference/person/ui/use-employee-link";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
@@ -30,6 +28,7 @@ import { NoWork } from "./no-work";
 import { QuietQueue } from "./quiet-queue";
 import { SnoozeMenu, SnoozedList } from "./snooze";
 import { isInboxRow, useInboxRead } from "./use-inbox-read";
+import { useOwnPagesHold } from "./use-own-pages-hold";
 import { useWorklistDecisionFocus } from "./use-worklist-decision-focus";
 import { WorklistColumnsDialog } from "./worklist-columns-dialog";
 import s from "./worklist-console.module.css";
@@ -73,7 +72,6 @@ export function WorklistConsole({
 }: WorklistConsoleProps) {
   const isNonQueueView = mode === "inbox" && (view === "reference" || view === "done" || view === SNOOZED);
   const { inbox, attention, setAttention } = useInboxRead();
-  const { me } = useEmployeeLink();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const search = useRouterState({ select: state => state.location.search as { sel?: string } });
   const navigate = useNavigate();
@@ -95,15 +93,7 @@ export function WorklistConsole({
   if (!rereading && !inbox.isPending && !caughtUp) setCaughtUp(true);
   const mePending = mode === "inbox" && Boolean(meRead?.isPending);
   const meError = mode === "inbox" && meRead?.error ? meRead : undefined;
-  const start = inbox.data?.pages[0] as AttentionInboxResponse | undefined;
-  // Somebody's own pages stand above their tasks: drawn once the account answers, they would push the tasks down.
-  const [waited, setWaited] = useState(false);
-  const linking = !waited && !!start && !start.has_work && !start.setup && !start.unavailable.length && me.isLoading && !me.isFetched && !me.failureCount;
-  useEffect(() => {
-    if (!linking) return;
-    const timer = setTimeout(() => setWaited(true), PAGE_HOLD_MS);
-    return () => clearTimeout(timer);
-  }, [linking]);
+  const linking = useOwnPagesHold(inbox.data?.pages[0] as AttentionInboxResponse | undefined);
   const initialLoading = setupPending || rereading || mePending || linking;
   const loading = initialLoading || applying;
 
