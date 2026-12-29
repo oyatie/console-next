@@ -80,7 +80,7 @@ async fn sample_while_settling(pool: PgPool, kill: bool, restart: bool) {
             .await;
         if kill && observed.is_ok() {
             tokio::time::timeout(Duration::from_secs(10), async {
-                // The apply isn't shown as waiting while the server checks its lock for a deadlock: ask until it was stopped.
+                // The server briefly doesn't show the apply as waiting when another test drops its database: ask until it was stopped.
                 loop {
                     let stopped: Option<bool> = sqlx::query_scalar(
                         "SELECT pg_terminate_backend(pid) FROM pg_stat_activity
