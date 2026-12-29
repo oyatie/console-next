@@ -151,6 +151,8 @@ export const enPeople = {
   "people.refusal.home_branch_not_workplace": "A person's placement follows their workplace. To move them to another workplace, transfer them to a department there",
   "people.refusal.placement_in_closed_payroll": "A payroll closed since has used this placement. Ask to unlock that payroll period, then take the placement back again.",
   "people.refusal.assignment_after_move": "A later placement at a legal entity or workplace follows this one. Take that one back first in their history.",
+  "people.placement.early": "This date is before their placement",
+  "people.placement.early.why": "Their placement starts on {date}. Choose that day or a later one. Nothing was recorded.",
   "people.sameName.sameHireDate": "Another employee has the same name and hire date. Check the employee number and date of birth.",
   "people.warning.pay.title": "Below minimum wage",
   "people.warning.pay.body": "The recorded wage is below the applicable minimum of {floor}. Check pay and contractual working hours on the employee card.",

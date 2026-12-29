@@ -69,6 +69,8 @@ export const enUnplaced = {
   "unplaced.why.setup.effective_date_before_hire": "Their hire date has not arrived · check it on their record. If it is right, book them from that day with “A set date”, or during setup place them once it has come",
   "unplaced.why.transfer_cross_entity": "That department belongs to another legal entity · pick one of their own entity's, or move them by an inter-entity transfer",
   "unplaced.why.employee_unassigned": "No legal entity or workplace recorded · set it on their record first",
+  "unplaced.why.effective_date_before_placement": "A placement that starts later is already recorded · check its date on their record",
+  "unplaced.why.lifecycle_noop": "Already there · check on their record when the placement starts",
   "unplaced.why.org_unit_at_other_workplace": "The department sits at another workplace",
   "unplaced.why.workplace_not_open": "The department's workplace is closed",
   "unplaced.why.stale_record": "Someone changed this person just now · pick again",
