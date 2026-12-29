@@ -41,10 +41,10 @@ pub(in crate::roster) const ASK_ABOUT_KEPT_PAY_SQL: &str = concat!(
                CROSS JOIN LATERAL (SELECT d.plain + d.night AS regular, d.overtime + d.overtime_night AS overtime, \
                    d.holiday + d.holiday_night + d.holiday_overtime + d.holiday_overtime_night AS holiday) sums \
                CROSS JOIN LATERAL (VALUES \
-                   (1, 'DAYS', (regular + overtime + holiday > 0 OR d.off_work IS NOT DISTINCT FROM 'ANNUAL_LEAVE')::int), \
-                   (2, 'REGULAR', regular), (3, 'OVERTIME', overtime), \
+                   (1, 'DAYS', (sums.regular + sums.overtime + sums.holiday > 0 OR d.off_work IS NOT DISTINCT FROM 'ANNUAL_LEAVE')::int), \
+                   (2, 'REGULAR', sums.regular), (3, 'OVERTIME', sums.overtime), \
                    (4, 'NIGHT', d.night + d.overtime_night + d.holiday_night + d.holiday_overtime_night), \
-                   (5, 'HOLIDAY', holiday)) q(nr, of, amount) \
+                   (5, 'HOLIDAY', sums.holiday)) q(nr, of, amount) \
                GROUP BY q.nr, q.of) q \
            WHERE q.was <> q.now AND (q.of <> 'REGULAR' OR COALESCE((SELECT ",
     paid_by!(),
