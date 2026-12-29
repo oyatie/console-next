@@ -3,16 +3,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
 import { screens } from "../states/registry";
-import { id, user } from "./fixtures";
+import { failure } from "./fixtures";
 import { mockScreen } from "./screen";
 
 test.beforeAll(() => loadCatalog("ko"));
 
-const people = (names: string[]) => names.map((name, i) => ({ id: id(700 + i), name, employee_number: `E-${i + 1}`, company: "Hanbit", org_unit: "Office" }));
-const create = () => t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") });
+const primary = /\bbtn--primary\b/;
 
-/** Opens the offer on an approval that waits for the link; `names` is the staff list, which answers a search as the server does. */
-async function openOffer(page: Page, names: string[]) {
+/** Opens the offer on an approval that waits for the link; `staff` is how many the list holds, or how its read fails. */
+async function openOffer(page: Page, staff: number | { status: 403 | 500; code: string }) {
   const mock = await mockScreen(page, screens[0], "empty");
   await page.route(url => url.pathname === "/api/v1/approvals/approval-1", route => route.fulfill({ json: {
     id: "approval-1", box: "pending", title: "December pay", summary: "December pay", document_no: "AP-2026-001",
@@ -22,31 +21,24 @@ async function openOffer(page: Page, names: string[]) {
     consequence: "", opinion_max: 0, my_actions: { kind: "none" }, decision_refusal: "org_change.refuse.identity_unbound",
   } }));
   await page.route("**/api/v1/users/me/own-record", route => route.fulfill({ json: { offered: true } }));
-  await page.route(url => url.pathname === "/api/v1/employees", route => {
-    const query = new URL(route.request().url()).searchParams, limit = Number(query.get("limit"));
-    const items = people(names).filter(person => person.name.includes(query.get("search") ?? ""));
-    return route.fulfill({ json: { items: items.slice(0, limit), total: items.length, offset: 0, limit, next_cursor: null } });
-  });
+  await page.route(url => url.pathname === "/api/v1/employees", route => route.fulfill(typeof staff === "number"
+    ? { json: { items: [], total: staff, offset: 0, limit: 1, next_cursor: null } }
+    : { status: staff.status, json: failure(staff.code) }));
   await page.goto("/approvals/approval-1");
   await page.getByRole("button", { name: t("people.linkMine.title"), exact: true }).click();
-  await expect(page.getByRole("button", { name: create(), exact: true })).toBeVisible();
-  return mock;
+  const register = page.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") }), exact: true });
+  await expect(register).toBeEnabled();
+  return { mock, register, find: page.getByRole("link", { name: t("people.linkMine.find"), exact: true }) };
 }
-const find = (page: Page) => page.getByRole("link", { name: t("people.linkMine.find"), exact: true });
-const primary = /\bbtn--primary\b/;
 
-for (const width of [1440, 390]) test(`the record with the account's name is the main way at ${width}px`, async ({ page }, info) => {
+for (const width of [1440, 390]) test(`finding one's record comes before a new one at ${width}px`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 });
-  const mock = await openOffer(page, ["Bora Park", user.display_name!, `${user.display_name} Jr.`]);
-  await expect(find(page)).toHaveClass(primary);
-  await expect(find(page)).toHaveAttribute("href", `/people/${id(701)}?tab=access`);
-  const register = page.getByRole("button", { name: create(), exact: true });
+  const { mock, register, find } = await openOffer(page, 1);
+  await expect(find).toHaveClass(primary);
+  await expect(find).toHaveAttribute("href", "/people");
   await expect(register).not.toHaveClass(primary);
-  // The one on the list is named where the second record would be made, and nobody whose name only begins alike.
-  const name = page.getByRole("textbox", { name: t("people.linkMine.name") });
-  await expect(name).toHaveAccessibleDescription(t("people.linkMine.same", { people: `${user.display_name} · E-2 · Hanbit · Office` }));
-  // The main way comes first, for the eye and for the keyboard.
-  await find(page).focus();
+  // First for the keyboard too.
+  await find.focus();
   await page.keyboard.press("Tab");
   await expect(register).toBeFocused();
   // Beside the document the card is narrow: the press still says all of what it does.
@@ -57,25 +49,14 @@ for (const width of [1440, 390]) test(`the record with the account's name is the
   expect(mock.unexpected).toEqual([]);
 });
 
-test("several of the name lead to the list of just them", async ({ page }) => {
-  await openOffer(page, [user.display_name!, user.display_name!, "Bora Park"]);
-  await expect(find(page)).toHaveAttribute("href", `/people?ids=${encodeURIComponent(`${id(700)},${id(701)}`)}&status=all`);
-  await expect(page.getByRole("textbox", { name: t("people.linkMine.name") })).toHaveAccessibleDescription(/E-1.*E-2/);
-});
-
-test("nobody of the name leads to the whole list, and a typed name is compared before a second record is made", async ({ page }) => {
-  await openOffer(page, ["Bora Park"]);
-  await expect(find(page)).toHaveClass(primary);
-  await expect(find(page)).toHaveAttribute("href", "/people");
-  const name = page.getByRole("textbox", { name: t("people.linkMine.name") });
-  await expect(name).toHaveAccessibleDescription("");
-  await name.fill("Bora Park");
-  await expect(name).toHaveAccessibleDescription(t("people.linkMine.same", { people: "Bora Park · E-1 · Hanbit · Office" }));
-  await expect(find(page)).toHaveAttribute("href", `/people/${id(700)}?tab=access`);
+for (const refused of [{ status: 403, code: "forbidden" }, { status: 500, code: "internal" }] as const) test(`a staff list that answers ${refused.status} may hold people: finding stays first`, async ({ page }) => {
+  const { register, find } = await openOffer(page, refused);
+  await expect(find).toHaveClass(primary);
+  await expect(register).not.toHaveClass(primary);
 });
 
 test("an empty staff list offers the registration alone", async ({ page }) => {
-  await openOffer(page, []);
-  await expect(page.getByRole("button", { name: create(), exact: true })).toHaveClass(primary);
-  await expect(find(page)).toHaveCount(0);
+  const { register, find } = await openOffer(page, 0);
+  await expect(register).toHaveClass(primary);
+  await expect(find).toHaveCount(0);
 });

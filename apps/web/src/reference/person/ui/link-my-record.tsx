@@ -9,8 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
 import { Field, TextInput } from "../../../ui/field/field";
-import { createOwnRecord, onStaffList, ownRecordOffer } from "../api";
-import { personLabel } from "../present";
+import { createOwnRecord, ownRecordOffer, staffListStart } from "../api";
 import { useEmployeeLink } from "./use-employee-link";
 import s from "./link-my-record.module.css";
 
@@ -32,10 +31,7 @@ function LinkMyRecordCard({ onLinked }: { onLinked?: () => void }) {
   const { me } = useEmployeeLink();
   const [name, setName] = useState<string>();
   const shown = name ?? me.data?.display_name ?? "";
-  const wanted = shown.trim().normalize("NFC");
-  const list = useQuery({ ...onStaffList(), enabled: !!offer.data });
-  const found = useQuery({ ...onStaffList(wanted), enabled: !!offer.data && !!wanted });
-  const same = found.data?.items.filter(person => person.name.trim().normalize("NFC") === wanted) ?? [];
+  const list = useQuery({ ...staffListStart, enabled: !!offer.data, retry: false });
   const link = useCommand({
     run: (_: void, key: string) => createOwnRecord(shown.trim(), key),
     invalidates: ["/api/v1/users/me", "/api/v1/employees", "/api/v1/directory", "/api/v1/approvals", "/api/v1/attendance"],
@@ -45,19 +41,17 @@ function LinkMyRecordCard({ onLinked }: { onLinked?: () => void }) {
   // Once linked there is nothing to offer; before that, only the server's offer shows the form.
   if (me.data?.employee_id) return null;
   if (offer.error) return <PasskeyError error={offer.error} />;
-  if (!offer.data || !me.data || list.isLoading || (name === undefined && found.isLoading)) return null;
+  if (!offer.data || !me.data || list.isLoading) return null;
   // A list that could not be read may hold people: only a known empty one leaves the registration alone.
   const listed = list.data?.total !== 0;
   return <Card title={t("people.linkMine.title")}>
     <div className="form">
-      <Field label={t("people.linkMine.name")} required warning={same.length ? t("people.linkMine.same", { people: same.map(person => personLabel(person).text).join(", ") }) : undefined}>
+      <Field label={t("people.linkMine.name")} required>
         {control => <TextInput {...control} value={shown} onChange={event => setName(event.target.value)} disabled={link.isPending} autoComplete="name" />}
       </Field>
       <div className="row">
-        {listed && (same.length === 1
-          ? <Link to="/people/$id" params={{ id: same[0]!.id }} search={{ tab: "access" }} className={buttonClass("primary")}>{t("people.linkMine.find")}</Link>
-          : <Link to="/people" search={same.length ? { ids: same.map(person => person.id).join(","), status: "all" } : {}} className={buttonClass("primary")}>{t("people.linkMine.find")}</Link>)}
-        <Button className={s.register} variant={listed ? "secondary" : "primary"} disabled={link.isPending || !wanted || found.isLoading} onClick={() => link.mutate(undefined)}>
+        {listed && <Link to="/people" search={{}} className={buttonClass("primary")}>{t("people.linkMine.find")}</Link>}
+        <Button className={s.register} variant={listed ? "secondary" : "primary"} disabled={link.isPending || !shown.trim()} onClick={() => link.mutate(undefined)}>
           {t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") })}
         </Button>
       </div>
