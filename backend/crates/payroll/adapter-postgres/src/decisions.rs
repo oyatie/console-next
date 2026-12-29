@@ -20,6 +20,7 @@ pub async fn submit_run_in_tx(
     }
     // Someone who joined since the calculation is on no line and in no question yet.
     crate::roster::refuse_days_not_listed_in_tx(tx, run_id).await?;
+    open_time::refuse_unasked_in_tx(tx, run_id).await?;
     verify_submit_calculation_parity_in_tx(tx, run_id).await?;
     sqlx::query(
         "UPDATE payroll_draft_runs \

@@ -78,6 +78,7 @@ export function RunLifecyclePane({
   // Several people's questions of one kind take one answer.
   const open = questions.rows.filter(exc => exc.status === "OPEN");
   const kinds = ([
+    { label: "payrollRun.exceptions.selectUnapproved", rows: open.filter(exc => exc.detail.overtime_open_minutes && exc.detail.requires_itemization !== true && !awaitsCorrection(exc)) },
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
     { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
     { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },

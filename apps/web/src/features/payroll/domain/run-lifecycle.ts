@@ -62,6 +62,7 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "sod_violation":
     case "exceptions_open":
     case "nothing_calculated":
+    case "open_time_not_asked":
     case "preflight_blocked":
     case "payroll_register_deductions_mismatch":
     case "payroll_register_mismatch":

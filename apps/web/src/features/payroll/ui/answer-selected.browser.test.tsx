@@ -96,6 +96,32 @@ test("one press answers the people picked about the days they were picked for, a
   expect(sent).toEqual([answer(1, "first"), answer(1, "second"), answer(3, "third")]);
 }, 60_000);
 
+test("two presses answer the holiday hours of forty people that nobody approved, and no other overtime question", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const overtime = (name: string, detail: object) => ({ ...question(name, { overtime_hours: 0, requires_itemization: false, ...detail }), kind: "OVERTIME_ALLOWANCE" });
+  const people = Array.from({ length: 40 }, (_, n) => `Person ${n + 1}`);
+  const rows = [...people.map(name => overtime(name, { overtime_open_minutes: 480 })), overtime("Approved", { overtime_hours: 4, overtime_open_minutes: 0 }),
+    overtime("Itemized first", { overtime_open_minutes: 60, requires_itemization: true }),
+    overtime("Corrected first", { overtime_open_minutes: 60, attendance_holds: [{ entry_id: "e", work_date: "2027-01-21", from_minutes: 0, to_minutes: 60 }] })];
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: rows.length, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) Object.assign(row, { status: "CONFIRMED" });
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  // Holiday work alone is no overtime to settle, and the question doesn't say so.
+  await expect(page.getByText(t("payrollRun.exceptions.overtimeOpen", { hours: fmtMinutes(480) }), { exact: true })).toHaveCount(40, { timeout: 15_000 });
+  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnapproved", { count: 40 }), exact: true }).check();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 40 }), exact: true }).click();
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true })).toHaveCount(3);
+  expect(sent).toEqual([{ action: "CONFIRM", exception_ids: people, expected_version: "first" }]);
+}, 60_000);
+
 test("a pension base of 0 is answered with a reason of the list, and never waits for the next run", async () => {
   const { page } = h;
   await dropRoutes(page);
