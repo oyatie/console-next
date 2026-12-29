@@ -270,7 +270,7 @@ export const enSetup = {
   "setup.entityBulk.datedNeeded": "Enter the effective date and reason.",
   "setup.entityBulk.records": "Entities · workplaces",
   "setup.entityBulk.recordNeeded": "Choose a readable record to revise.",
-  "setup.entityBulk.planned": "A change from {date} is scheduled. Leave this row out and revise the record on its own page.",
+  "setup.entityBulk.planned": "A change from {date} is scheduled. Delete this row from the pasted table, then cancel that change or revise the record on its own page.",
   "setup.owner.assignTitle": "Assign step owner",
   "setup.owner.change": "Assign",
   "setup.owner.changeLabel": "Change owner for {step}",

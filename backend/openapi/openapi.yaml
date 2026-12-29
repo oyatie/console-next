@@ -7745,6 +7745,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/business-registrations/{registrationId}/planned-change/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: withdrawPlannedRegistrationChange
+      summary: Take back a planned business registration change
+      description: Takes back everything planned for one day, for whoever may change the certificate. The last planned day goes first.
+        It leaves every read but the revisions, where it stays as planned and taken back. A VAT unit the company would have taken from that day because of it goes with it.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: registrationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+            (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit
+            a certificate''s change gives the company), `planned_change_first`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/business-registrations/{registrationId}/reissues:
     post:
       tags:
@@ -22504,6 +22567,69 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '404':
           description: name_review_not_found (unknown, settled or another legal entity's) or not in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/legal-entities/{entityId}/planned-change/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: withdrawPlannedLegalEntityChange
+      summary: Take back a planned legal entity change
+      description: Takes back everything planned for one day, for whoever may change the legal entity. The last planned day goes first.
+        It leaves every read but the revisions, where it stays as planned and taken back.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+            (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit
+            a certificate''s change gives the company), `planned_change_first`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
           content:
             application/json:
               schema:
@@ -40668,6 +40794,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workplaces/{workplaceId}/planned-change/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: withdrawPlannedWorkplaceChange
+      summary: Take back a planned workplace change
+      description: Takes back everything planned for one day, for whoever may change the workplace. The last planned day goes first.
+        It leaves every read but the revisions, where it stays as planned and taken back.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+            (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit
+            a certificate''s change gives the company), `planned_change_first`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/workplaces/{workplaceId}/registration-changes:
     post:
       tags:
@@ -56717,6 +56906,12 @@ components:
           format: uuid
           description: The kept business registration certificate a registration revision was recorded from (certificate reissue / correction); null
             otherwise.
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When this planned change was taken back before its day; null for one that stands.
     EntityRevisionList:
       type: object
       required:
@@ -80690,6 +80885,22 @@ components:
         requested_at:
           type: string
           format: date-time
+    WithdrawPlannedChangeRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - effective_from
+      - expected_version
+      properties:
+        effective_from:
+          type: string
+          format: date
+          description: The day the planned change would have applied from.
+        expected_version:
+          type: integer
+          minimum: 1
+          description: The newest version the client read; a later one is 409 stale_revision.
     WithdrawRecruitOfferRequest:
       type: object
       required:

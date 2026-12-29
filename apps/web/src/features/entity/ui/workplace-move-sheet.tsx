@@ -12,6 +12,7 @@ import { Sheet } from "../../../ui/sheet/sheet";
 import { ENTITY_READS, readVersion, reviseWorkplace } from "../api";
 import { toAddr, toKr, type Addr } from "../domain/record-values";
 import { addressLine, workplaceInput, workplaceName } from "../domain/view";
+import { scheduledFrom } from "../domain/revise";
 import { moveChange } from "../domain/workplace-change";
 import { AddressEdit } from "./record-address-edit";
 import { EntityError } from "./entity-error";
@@ -37,9 +38,10 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, setu
   const [addr, setAddr] = useState<Addr | null>(() => (asEntered ? toAddr(w.current?.address) : null));
   const [on, setOn] = useState("");
   const base = workplaceInput(e, w);
+  const planned = scheduledFrom(w);
   const next = toKr(addr, w.current?.address);
   const changed = next !== null && (addressLine(next) !== addressLine(w.current?.address) || (next.zip_no ?? null) !== (w.current?.address?.zip_no ?? null));
-  const ready = mode !== null && changed && !lacksDistrict(addr) && (mode === "CORRECTION" || on !== "") && base !== null;
+  const ready = mode !== null && changed && !lacksDistrict(addr) && (mode === "CORRECTION" ? !planned : on !== "" && !(planned && on < planned)) && base !== null;
   const save = useCommand({
     run: (_: undefined, key: string) =>
       reviseWorkplace(key, w.id, { ...moveChange((mode === "MOVE" && workplaceInput(e, w, on)) || base!, next!, mode!, on, w.current?.effective_from ?? today), expected_version: readVersion(w) }),
@@ -48,7 +50,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, setu
     announce: () => t(mode === "MOVE" ? "entityOps.move.done" : "entityOps.move.fixed", { name }),
     onSuccess: onClose,
   });
-  const hold = mode === null ? t("entityOps.move.pickMode") : !changed ? t("entityOps.move.sameAddress") : t("entityOps.move.pickDate");
+  const hold = mode === null ? t("entityOps.move.pickMode") : planned && mode === "CORRECTION" ? t("entityRecord.planned.first", { date: fmtDate(planned) }) : !changed ? t("entityOps.move.sameAddress") : t("entityOps.move.pickDate");
   return (
     <Sheet
       open
@@ -83,7 +85,7 @@ export function WorkplaceMoveSheet({ e: initialEntity, w: initialWorkplace, setu
         }}
       />}
       <AddressEdit label={t(mode === "CORRECTION" ? "entityOps.move.fixedAddress" : "entityOps.move.newAddress")} v={addr} set={setAddr} />
-      {mode === "MOVE" && <DateField label={t("entityOps.move.on")} required value={on} onChange={setOn} today={today}  />}
+      {mode === "MOVE" && <DateField label={t("entityOps.move.on")} required value={on} onChange={setOn} today={today} minFrom={planned ? { date: planned, reason: t("entityRecord.revise.beforeScheduled", { date: fmtDate(planned) }) } : undefined} />}
       {mode === "MOVE" && w.headcount > 0 && <p className="notice">{t("entityOps.move.people", { count: w.headcount })}</p>}
       {mode === "MOVE" && <p className="muted">{t("entityOps.move.filings")}</p>}
     </Sheet>

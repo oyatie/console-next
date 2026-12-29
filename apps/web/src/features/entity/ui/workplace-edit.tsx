@@ -87,6 +87,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
   const [reason, setReason] = useState<string | null>(null);
   // A state already planned holds the uncorrected value from its day on, so with one the date is asked.
   const planned = w.scheduled?.at(-1)?.effective_from;
+  const notBefore = field === "insurance" ? undefined : planned;
   const inPlace = asEntered || (reason === "ENTRY_CORRECTION" && field !== "insurance" && !planned);
   const changed = changedRows(before, ins, from, w.insurance_scheduled);
   const problems = insuranceProblems({ ...ins, rows: changed }, true);
@@ -119,7 +120,7 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
     onSuccess: onClose,
   });
   const valid = name.trim() !== "" && !lacksDistrict(d.mail) && !(phone && !phoneE164(phone)) && !(d.fax && !phoneE164(d.fax)) && !(email && !validEmail(email)) && (d.openedOn !== "" || (field !== "openedOn" && !base?.opened_on)) && (field !== "insurance" || insuranceUnserved || Object.keys(problems).length === 0);
-  const ready = (contact || insured) && valid && (inPlace || (from !== "" && reason !== null));
+  const ready = (contact || insured) && valid && (inPlace || (from !== "" && !(notBefore && from < notBefore) && reason !== null));
   const until = insured ? reachesUntil(changed, from) : undefined;
   const note = !(contact || insured) ? t("entity.edit.nothing") : until && t("entityOps.insurance.until", { date: fmtDate(until) });
   const saveLabel = t(firstEntry ? "composer.verb.enter" : "entity.edit.save");
@@ -139,12 +140,12 @@ export function WorkplaceEdit(props: { e: LegalEntity; w: Workplace; field: Info
         {!asEntered && (
           <div className="grid-3">
             <ChoiceField label={t("entity.edit.reason")} required options={REASONS.map((r) => ({ value: r, label: t(`workplace.reason.${r}`) }))} value={reason} onChange={setReason} />
-            {!inPlace && <DateField label={t("entity.edit.from")} required value={from} onChange={setFrom} today={today} />}
+            {!inPlace && <DateField label={t("entity.edit.from")} required value={from} onChange={setFrom} today={today} minFrom={notBefore ? { date: notBefore, reason: t("entityRecord.revise.beforeScheduled", { date: fmtDate(notBefore) }) } : undefined} />}
           </div>
         )}
         {note && <p className="muted">{note}</p>}
         <PathNote path={firstEntry ? props.setup ? "setup" : "revision" : field === "openedOn" ? "correction" : props.setup ? "setup" : reason === "ENTRY_CORRECTION" ? "correction" : "revision"} />
-        {!unserved(save.error) && <EntityError error={save.error} />}
+        {!unserved(save.error) && <EntityError error={save.error} planned={planned} />}
         <div className="form__actions">
           <Button onClick={onClose}>{t("common.back")}</Button>
           {ready ? <Button type="submit" variant="primary" disabled={save.isPending}>{saveLabel}</Button> : <DisabledReason layout="inline" reason={t(inPlace ? "entity.edit.notReady.asEntered" : "entity.edit.notReady")} control={(p) => <Button variant="primary" {...p}>{saveLabel}</Button>} />}

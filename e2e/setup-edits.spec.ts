@@ -131,4 +131,30 @@ test("neither an opening day corrected back nor a change scheduled ahead blocks 
     await edit.getByRole("button", { name: "변경 저장" }).click();
     await expect(edit).toBeHidden();
   }
+  // Both changes of that day stand under the values they change, and one press takes the day back; its undo plans it again.
+  const day = shownDate(kstDate(7));
+  const planned = panel.getByText(t("entityRecord.planned.value", { date: day, value: "" }).trim());
+  const cancel = panel.getByRole("button", { name: t("entityRecord.planned.withdraw", { count: 2 }) });
+  await expect(planned).toHaveCount(2);
+  await expectAccessible(admin, "workplace with a planned change");
+  await cancel.first().click();
+  await expect(admin.getByRole("status").filter({ hasText: t("entityRecord.planned.withdrawn", { date: day }) })).toBeVisible();
+  await expect(planned).toHaveCount(0);
+  await admin.getByRole("button", { name: t("uiReceipt.undoApplied") }).click();
+  await expect(planned).toHaveCount(2);
+  await cancel.last().click();
+  await expect(planned).toHaveCount(0);
+  // Nothing is planned any more, so a change from today is taken again.
+  const field = t("workplace.field.phone");
+  const change = t("uiRecordActions.of", { field, verb: t("uiRecordActions.edit") });
+  await panel.getByRole("button", { name: change }).click();
+  const edit = admin.getByRole("dialog", { name: change });
+  await edit.getByLabel(field).fill("02-555-0179");
+  await fillDate(edit, kstDate(), t("entity.edit.from"));
+  await option(admin, t("entity.edit.reason"), t("workplace.reason.CONTACT_CHANGE")).click();
+  await edit.getByRole("button", { name: t("entity.edit.save") }).click();
+  await expect(edit).toBeHidden();
+  await expect(panel.getByRole("definition").filter({ hasText: /^02-555-0179$/ })).toBeVisible();
+  // The history keeps the two changes as they were planned, and the state the undo planned again.
+  await expect(panel.getByText(t("entityRecord.history.withdrawn", { date: shownDate(kstDate()) }))).toHaveCount(3);
 });

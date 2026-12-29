@@ -272,7 +272,7 @@ export const koSetup: Record<keyof typeof enSetup, string> = {
   "setup.entityBulk.datedNeeded": "변경일과 변경 사유를 입력하십시오.",
   "setup.entityBulk.records": "법인 · 사업장",
   "setup.entityBulk.recordNeeded": "수정할 기록을 선택하십시오. 읽을 수 없는 기록은 변경하지 않습니다.",
-  "setup.entityBulk.planned": "{date}부터 적용할 변경이 예약돼 있습니다. 이 행은 제외하고 법인·사업장 화면에서 수정하십시오.",
+  "setup.entityBulk.planned": "{date}부터 적용할 변경이 예약돼 있습니다. 붙여넣은 표에서 이 행을 삭제하고, 법인·사업장 화면에서 예약을 취소하거나 수정하십시오.",
   "setup.owner.assignTitle": "단계 담당자 지정",
   "setup.owner.change": "지정",
   "setup.owner.changeLabel": "{step} 단계 담당자 변경",
