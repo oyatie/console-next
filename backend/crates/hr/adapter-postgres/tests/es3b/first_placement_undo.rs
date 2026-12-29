@@ -7,7 +7,7 @@ use console_entity_adapter_postgres::employment_hire_date::follow_hire_date_in_t
 use console_hr_domain::import::plan::ENTITY_UNDECIDED as UNDECIDED;
 
 /// An unplaced person of a company past go-live, and a department at an open workplace.
-async fn unplaced(pool: PgPool, live: bool) -> (Fixture, Uuid, Uuid) {
+pub(super) async fn unplaced(pool: PgPool, live: bool) -> (Fixture, Uuid, Uuid) {
     let f = fixture(pool, live).await;
     let (workplace, unit) = target(&f, "2020-03-02", "2021-05-01").await;
     seed(
@@ -23,7 +23,7 @@ async fn unplaced(pool: PgPool, live: bool) -> (Fixture, Uuid, Uuid) {
 }
 
 /// Places the person through the bulk act; the event it recorded and its batch.
-async fn placed(f: &Fixture, unit: Uuid, on: &str) -> (Value, Uuid) {
+pub(super) async fn placed(f: &Fixture, unit: Uuid, on: &str) -> (Value, Uuid) {
     let done =
         f.hr.bulk_lifecycle_events(
             f.principal.clone(),
@@ -37,7 +37,7 @@ async fn placed(f: &Fixture, unit: Uuid, on: &str) -> (Value, Uuid) {
 }
 
 /// `(company, has a department, is in the queue of unplaced people)`.
-async fn head(f: &Fixture) -> (String, bool, bool) {
+pub(super) async fn head(f: &Fixture) -> (String, bool, bool) {
     sqlx::query_as(
         "SELECT e.company, e.org_unit_id IS NOT NULL, \
            EXISTS (SELECT 1 FROM employment_unplaced_people u WHERE u.employee_id = e.id) \
@@ -49,7 +49,7 @@ async fn head(f: &Fixture) -> (String, bool, bool) {
     .unwrap()
 }
 
-fn nowhere() -> (String, bool, bool) {
+pub(super) fn nowhere() -> (String, bool, bool) {
     (UNDECIDED.into(), false, true)
 }
 

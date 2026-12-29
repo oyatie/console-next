@@ -7,7 +7,7 @@ use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
 
-use super::fixture::{HIRE, day, tenant};
+use super::fixture::{HIRE, day, seed, tenant};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn moving_a_dept_to_another_workplace_moves_its_people_as_dated_transfers(pool: PgPool) {
@@ -122,4 +122,31 @@ async fn created_units_keep_the_projected_operation_identity_in_canonical_receip
         created.push(unit);
     }
     assert_ne!(created[0], created[1]);
+}
+
+/// Whoever has no legal entity goes along to the new department and stays unplaced: one such
+/// person does not stop an approved change on its date.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_change_takes_somebody_without_a_legal_entity_along(pool: PgPool) {
+    let t = tenant(pool).await;
+    let from = t.dept("영업3팀", t.sites[0]).await;
+    let to = t.dept("판교연구소", t.sites[1]).await;
+    let person = t.person("미정인", from, t.workplaces[0], "ACTIVE").await;
+    let sql = format!("DELETE FROM employment_assignments WHERE employee_id = '{person}'");
+    seed(&t.owner, t.org, sql).await;
+    let ops = json!([
+        {"op": "REASSIGN_ORG_UNIT", "fromOrgUnit": from, "toOrgUnit": to, "scope": {"company": "Co"}},
+        {"op": "DISSOLVE_ORG_UNIT", "orgUnitId": from},
+    ]);
+    let (status, applied) = t.change("DISSOLVE", from, ops, &day(0)).await;
+    assert_eq!(
+        (status, &applied["status"]),
+        (StatusCode::OK, &json!("APPLIED")),
+        "{applied}"
+    );
+    assert_eq!(t.unit_of(person).await, Some(to));
+    assert_eq!(
+        (t.events(person).await.len(), t.live(person).await.len()),
+        (1, 0)
+    );
 }
