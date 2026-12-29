@@ -71,7 +71,8 @@ export function DateField({ label, required, value, onChange, onDraftChange, onI
   const details = [
     filled ? echo : null,
     basis,
-    why,
+    // Told beforehand, not once more under the line that refuses an earlier date with it.
+    problemShown || shown === below ? null : why,
     !why && presets?.some((pr) => !inBounds(pr.date, min, max)) ? t("uiDate.outOfRange") : null,
     disabled.size > 0 ? t("uiDate.disabled") : null,
   ].filter((detail) => detail != null);

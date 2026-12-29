@@ -234,6 +234,8 @@ test("a change dated on a scheduled one builds on it and names the newest versio
   // The form says from which day before one is entered, and an earlier one is held.
   await dialog.getByText(t("entityRecord.revise.beforeScheduled", { date: fmtDate("2026-04-01") })).waitFor();
   await from.fill("2026-03-31");
+  await from.blur();
+  expect(await dialog.getByText(t("entityRecord.revise.beforeScheduled", { date: fmtDate("2026-04-01") })).count()).toBe(1);
   expect(await save.getAttribute("aria-disabled")).toBe("true");
   await from.fill("2026-04-01");
   await save.click();

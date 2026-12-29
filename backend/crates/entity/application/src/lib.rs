@@ -237,6 +237,7 @@ pub struct VoidRecord {
 
 /// Take back what is planned for a day of a legal entity, a business registration or a workplace.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct WithdrawPlanned {
     /// The version the client read. Required, as in [`Revision`].
     pub expected_version: Option<i32>,
