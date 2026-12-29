@@ -28,8 +28,10 @@ pub(super) async fn departments_around(
     on: Date,
     replaced: Option<Uuid>,
 ) -> Result<Option<(Department, Department)>, HrError> {
-    let row = sqlx::query(
-        "WITH orders AS (SELECT l.id, entity_try_iso_date(l.effective_date) AS on_day, \
+    let row = sqlx::query(concat!(
+        "WITH orders AS (SELECT l.id,",
+        console_platform_db::act_day!("l"),
+        "AS on_day, \
              COALESCE(l.applied_at, l.created_at) AS recorded_at, \
              l.from_org_unit_id, l.from_org_unit, l.to_org_unit_id, l.to_org_unit \
            FROM employee_lifecycle_events l \
@@ -46,7 +48,7 @@ pub(super) async fn departments_around(
          CROSS JOIN (SELECT * FROM orders WHERE on_day IS NOT NULL \
                ORDER BY on_day > $3, CASE WHEN on_day <= $3 THEN on_day END DESC, \
                  CASE WHEN on_day <= $3 THEN recorded_at END DESC, recorded_at, on_day LIMIT 1) h",
-    )
+    ))
     .bind(org)
     .bind(employee)
     .bind(on)

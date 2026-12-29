@@ -43,7 +43,7 @@ macro_rules! placement_rows {
                     ELSE (array_agg(m.from_org_unit_id ORDER BY m.recorded_at, m.moved_on)
                           FILTER (WHERE m.moved_on > r.period_end))[1] END AS org_unit_id
         FROM (
-            SELECT entity_try_iso_date(h.effective_date) AS moved_on,
+            SELECT"#, console_platform_db::act_day!("h"), r#"AS moved_on,
                    COALESCE(h.applied_at, h.created_at) AS recorded_at,
                    h.from_org_unit_id, h.to_org_unit_id
             FROM employee_lifecycle_events h
@@ -54,6 +54,7 @@ macro_rules! placement_rows {
                   SELECT 1 FROM employee_lifecycle_events v
                   WHERE v.org_id = h.org_id AND v.voids_event_id = h.id AND v.state = 'APPLIED'
               )
+            OFFSET 0 -- each day is worked out once
         ) m
     ) mv ON TRUE
     LEFT JOIN LATERAL (

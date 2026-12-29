@@ -7,6 +7,7 @@
 //! GROUP_TRANSFER (group transfer) moves them to another legal entity with the
 //! consent and the continuity choice, until rescinded.
 
+mod after_first_placement;
 mod cross_entity;
 mod filing_review;
 mod first_placement_undo;

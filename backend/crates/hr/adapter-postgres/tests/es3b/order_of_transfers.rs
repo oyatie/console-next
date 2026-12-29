@@ -39,17 +39,32 @@ async fn placed(pool: PgPool) -> (Fixture, [Uuid; 4]) {
 
 impl Fixture {
     /// The chart shows a department from its day on, not from the minute the fixture made it.
-    async fn date_departments(&self) {
+    pub(super) async fn date_departments(&self) {
         let since = "UPDATE org_unit_revisions SET attributes = attributes || '{\"effective_from\": \"2026-01-01\"}'";
         seed(&self.owner, self.org, since.to_owned()).await;
     }
 
-    async fn transfer(&self, on: i64, unit: Uuid) -> Value {
+    pub(super) async fn transfer(&self, on: i64, unit: Uuid) -> Value {
         self.record(transfer(on, unit)).await.unwrap()
     }
 
+    /// The department that `act` says it left.
+    pub(super) async fn left(&self, act: &Value) -> Option<Uuid> {
+        sqlx::query_scalar(
+            "SELECT from_org_unit_id FROM employee_lifecycle_events WHERE id = $1::uuid",
+        )
+        .bind(act["id"].as_str().unwrap())
+        .fetch_one(&self.owner)
+        .await
+        .unwrap()
+    }
+
     /// The department on the record (card, staff list, grants), then the chart's on `days`.
-    async fn departments(&self, units: &[Uuid], days: &[i64]) -> (Option<Uuid>, Vec<Option<Uuid>>) {
+    pub(super) async fn departments(
+        &self,
+        units: &[Uuid],
+        days: &[i64],
+    ) -> (Option<Uuid>, Vec<Option<Uuid>>) {
         let record = sqlx::query_scalar("SELECT org_unit_id FROM employees WHERE id = $1")
             .bind(self.employee)
             .fetch_one(&self.owner)
@@ -135,13 +150,8 @@ async fn an_order_for_an_earlier_day_leaves_the_present_department(pool: PgPool)
             .await
             .unwrap();
     // It left what the one it replaces had left.
-    let left: Option<Uuid> =
-        sqlx::query_scalar("SELECT from_org_unit_id FROM employee_lifecycle_events WHERE id = $1")
-            .bind(corrected.id)
-            .fetch_one(&f.owner)
-            .await
-            .unwrap();
-    assert_eq!(left, third);
+    let corrected = serde_json::to_value(corrected).unwrap();
+    assert_eq!(f.left(&corrected).await, third);
     let on_each_day = vec![first, first, second, second];
     assert_eq!(f.departments(&units, &days).await, (second, on_each_day));
     let mut several = transfer(-12, units[3]);
@@ -163,7 +173,7 @@ async fn an_order_for_an_earlier_day_leaves_the_present_department(pool: PgPool)
     f.hr.rescind_lifecycle_batch(f.principal.clone(), batch, undo())
         .await
         .unwrap();
-    f.rescind(&serde_json::to_value(corrected).unwrap()).await;
+    f.rescind(&corrected).await;
     f.rescind(&earlier).await;
     let on_each_day = vec![first, first, second, second];
     assert_eq!(f.departments(&units, &days).await, (second, on_each_day));
