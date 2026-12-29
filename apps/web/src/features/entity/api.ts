@@ -53,9 +53,7 @@ type Dated = { effective_from: string; reason_code: string; expected_version: nu
 /** Every write carries the user intent's Idempotency-Key: a retry with the same key replays the first result. */
 const once = (key: string) => ({ "Idempotency-Key": key });
 export { stepKey } from "../../reference/entity/api";
-/** The newest revision read: the one in force or a later one already scheduled. */
-export const readVersion = (r: { current?: { version: number } | null; scheduled?: readonly { version: number }[] }) =>
-  Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
+export { readVersion } from "./domain/revise";
 
 export const createEntity = (key: string, body: LegalEntityInput) => unwrap(api.POST("/api/v1/legal-entities", { params: { header: once(key) }, body }));
 export const reviseEntity = (key: string, entityId: string, body: LegalEntityInput & Dated) =>

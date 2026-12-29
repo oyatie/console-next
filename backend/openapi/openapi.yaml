@@ -47551,6 +47551,15 @@ components:
           anyOf:
           - $ref: '#/components/schemas/RegistrationState'
           - type: 'null'
+        scheduled:
+          type: array
+          description: Revisions dated after today (KST), oldest first; always sent.
+          items:
+            $ref: '#/components/schemas/RegistrationState'
+        newest_version:
+          type: integer
+          description: The newest revision of the registration, whatever its date (0 when it has none); always sent. A revision
+            names it as `expected_version`.
         nts_check:
           $ref: '#/components/schemas/RegistrationCheckEvidence'
         voided:
@@ -61844,6 +61853,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LegalEntityState'
+        newest_version:
+          type: integer
+          description: The newest revision of the legal entity, whatever its date (0 when it has none); always sent. A revision
+            names it as `expected_version`.
         registrations:
           type: array
           items:
@@ -62004,8 +62017,8 @@ components:
           expected_version:
             type: integer
             minimum: 1
-            description: The version the client read. A later revision since then is 409 stale_revision, with
-              error.current_version.
+            description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+              stale_revision, with error.current_version.
           effective_from:
             type: string
             format: date
@@ -74739,8 +74752,8 @@ components:
           expected_version:
             type: integer
             minimum: 1
-            description: The version the client read. A later revision since then is 409 stale_revision, with
-              error.current_version.
+            description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+              stale_revision, with error.current_version.
           effective_from:
             type: string
             format: date
@@ -82235,9 +82248,13 @@ components:
           - type: 'null'
         scheduled:
           type: array
-          description: Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled.
+          description: Revisions dated after today (KST), oldest first; always sent.
           items:
             $ref: '#/components/schemas/WorkplaceState'
+        newest_version:
+          type: integer
+          description: The newest revision of the workplace, whatever its date (0 when it has none); always sent. A revision
+            names it as `expected_version`.
         insurance:
           type: array
           items:
@@ -82794,8 +82811,8 @@ components:
           expected_version:
             type: integer
             minimum: 1
-            description: The version the client read. A later revision since then is 409 stale_revision, with
-              error.current_version.
+            description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+              stale_revision, with error.current_version.
           effective_from:
             type: string
             format: date
@@ -82840,6 +82857,7 @@ components:
           - string
           - 'null'
           format: date
+          description: When the workplace opened, as last recorded; the same in every state of the workplace.
         representative_name:
           type:
           - string

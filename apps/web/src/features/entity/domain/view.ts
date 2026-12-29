@@ -63,10 +63,9 @@ export function entityInput(e: LegalEntity, c: LegalEntity["current"] = e.curren
   };
 }
 
-/** A registration's current state as a full input (null before it has one). One typed in part leaves out what it does not know yet. */
-export function registrationInput(e: LegalEntity, id: string): RegistrationInput | null {
+/** A registration's current state (or `c`, another of its states) as a full input (null before it has one). One typed in part leaves out what it does not know yet. */
+export function registrationInput(e: LegalEntity, id: string, c = registrationOf(e, id)?.current): RegistrationInput | null {
   const r = registrationOf(e, id);
-  const c = r?.current;
   if (!r || !c) return null;
   return {
     ...(e.biz_kind === "INDIVIDUAL" ? { trade_name: c.trade_name } : {}),

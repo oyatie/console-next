@@ -2,7 +2,7 @@
 // from a date on; the earlier period keeps the old value) or correction (COR) (COR, it was wrong from the start; the same
 // period is recorded again and the old value stays in the history as a correction). Pure.
 import type { LegalEntity, LegalEntityInput, RegistrationInput } from "@console/api/pending";
-import { entityInput, registrationInput, stateOn } from "./view";
+import { entityInput, registrationInput, registrationOf, stateOn } from "./view";
 
 export type Verb = "rev" | "cor";
 /** The date chips of a change, none preselected: today, the first of next month, or typed. */
@@ -34,7 +34,7 @@ export function effectiveFrom(verb: Verb, chosen: string, inForceFrom: string | 
 }
 
 /** When the newest scheduled state starts, if any: a change before it would be undone by it, so it starts from there. */
-export const scheduledFrom = (e: Pick<LegalEntity, "scheduled">) => e.scheduled.reduce<string | undefined>((a, x) => (!a || x.effective_from > a ? x.effective_from : a), undefined);
+export const scheduledFrom = (r: { scheduled?: readonly { effective_from: string }[] }) => (r.scheduled ?? []).reduce<string | undefined>((a, x) => (!a || x.effective_from > a ? x.effective_from : a), undefined);
 
 /**
  * A change refused locally: it cannot start before the period in force began (that is a correction), nor before a
@@ -52,8 +52,9 @@ export function revProblem(chosen: string, inForceFrom: string | undefined, sche
   return scheduled && chosen < scheduled ? "beforeScheduled" : null;
 }
 
-/** The newest revision read: the one in force or a later one already scheduled (a later one is refused as stale). */
-const readVersion = (e: LegalEntity) => Math.max(e.current?.version ?? 0, ...e.scheduled.map((x) => x.version));
+type Versioned = { newest_version?: number; current?: { version: number } | null; scheduled?: readonly { version: number }[] };
+/** The newest revision read, whatever its date (one recorded since is refused as stale). The previous server gives only those in force and later. */
+export const readVersion = (r: Versioned) => r.newest_version ?? Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
 
 export type EntityPatch = Partial<LegalEntityInput>;
 export type RegistrationPatch = Partial<RegistrationInput>;
@@ -69,18 +70,19 @@ export function entityRevision(e: LegalEntity, patch: EntityPatch, verb: Verb, c
 
 /** A certificate's full state with the patch applied, for PUT /business-registrations/{id}. */
 export function registrationRevision(e: LegalEntity, registrationId: string, patch: RegistrationPatch, verb: Verb, chosen: string) {
-  const base = registrationInput(e, registrationId);
-  const r = e.registrations.find((x) => x.id === registrationId);
-  if (!base || !r?.current) return null;
+  const r = registrationOf(e, registrationId);
+  const c = r && (verb === "rev" ? stateOn(r, chosen) : r.current);
+  const base = registrationInput(e, registrationId, c);
+  if (!base || !c) return null;
   return {
     ...base,
     ...patch,
-    status: r.current.status,
-    status_since: r.current.status_since ?? null,
+    status: c.status,
+    status_since: c.status_since ?? null,
     // A suspension's expected end rides along with any other revision of the certificate (never cleared unasked).
-    status_until: r.current.status_until ?? null,
-    effective_from: effectiveFrom(verb, chosen, r.current.effective_from),
+    status_until: c.status_until ?? null,
+    effective_from: effectiveFrom(verb, chosen, r.current?.effective_from),
     reason_code: REASON[verb],
-    expected_version: r.current.version,
+    expected_version: readVersion(r),
   };
 }

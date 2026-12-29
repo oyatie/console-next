@@ -42,7 +42,7 @@
     "apps/web/src/features/people/ui/register-run-page.tsx#RegisterRunPage": 60,
     "apps/web/src/features/people/ui/company-mappings.tsx#CompanyMappings": 37,
     "apps/web/src/features/attendance/ui/person-schedule-sheet.tsx#PersonScheduleSheet": 47,
-    "apps/web/src/features/entity/ui/entity-record.tsx#EntityScreen": 247,
+    "apps/web/src/features/entity/ui/entity-record.tsx#EntityScreen": 246,
     "apps/web/src/features/entity/ui/entity-wizard.tsx#NewEntityScreen": 93
   },
   "newScreens": {

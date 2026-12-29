@@ -64,6 +64,9 @@ export type Act = {
  * then asks from when (today · first of next month · typed, again none preselected) and shows both periods side by side.
  * A correct-only field skips the choice. Nothing is saved until every choice is made.
  */
+/** The record a field belongs to: the legal entity itself, or one of its certificates. */
+const recordOf = (e: LegalEntity, id: string) => (e.id === id ? e : e.registrations.find((r) => r.id === id));
+
 /** A label ending in a parenthesis ("name (alias)") reads its particle off the word before it (company-22). */
 const josaLabel = (label: string) => label.replace(/\s*\([^()]*\)$/, "");
 
@@ -81,10 +84,11 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
   const [when, setWhen] = useState<When | null>(null);
   const [typed, setTyped] = useState("");
   const [value, setValue] = useState<V>(spec.initial);
-  const reg = spec.owner.kind === "registration" ? e.registrations.find((r) => r.id === (spec.owner as { id: string }).id) : undefined;
-  const since = (reg ? reg.current?.effective_from : e.current?.effective_from) ?? today;
+  const ownerId = spec.owner.kind === "entity" ? e.id : spec.owner.id;
+  const record = recordOf(e, ownerId);
+  const since = record?.current?.effective_from ?? today;
   const chosen = dateOf(when, typed, today);
-  const sched = spec.owner.kind === "entity" ? scheduledFrom(e) : undefined;
+  const sched = record && scheduledFrom(record);
   const early = verb === "rev" ? revProblem(chosen, since, sched) : null;
   const earlyText = early === "beforeScheduled" ? t("entityRecord.revise.beforeScheduled", { date: fmtDate(sched!) }) : early ? t("entityRecord.revise.beforeInForce", { date: fmtDate(since) }) : undefined;
   const ready = verb !== null && (verb === "cor" || (chosen !== "" && !early)) && spec.ready(value);
@@ -110,8 +114,7 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
   const newText = spec.show(value);
   const stale = isStale(save.error);
   const fresh = latest.isSuccess && latest.dataUpdatedAt > save.submittedAt;
-  const owner = spec.owner.kind === "entity" ? { kind: "entity" as const, id: e.id } : { kind: "registration" as const, id: spec.owner.id };
-  const read = owner.kind === "entity" ? readVersion(e) : (reg?.current?.version ?? 0);
+  const read = record ? readVersion(record) : 0;
   const titleVerb = t(spec.empty ? "composer.verb.enter" : spec.corOnly ? "uiRecordVerbs.verb.correct" : "uiRecordActions.edit");
   const title = t("uiRecordActions.of", { field: spec.label, verb: titleVerb });
   // A change frame for this record while the sheet is open (an open sheet holds re-reads, so the frame itself is the signal).
@@ -121,15 +124,15 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
   useEffect(
     () =>
       onRecordChange((c) => {
-        if (c.id !== owner.id) return;
+        if (c.id !== ownerId) return;
         void readEntity(opened.id)
           .then((now) => {
-            const v = owner.kind === "entity" ? readVersion(now) : (now.registrations.find((r) => r.id === owner.id)?.current?.version ?? 0);
-            if (v > read) setMoved(c.at);
+            const newer = recordOf(now, ownerId);
+            if (newer && readVersion(newer) > read) setMoved(c.at);
           })
           .catch(() => undefined);
       }),
-    [owner.id, owner.kind, opened.id, read],
+    [ownerId, opened.id, read],
   );
   // the spec (its "now" line and `ready`) stays the one built from the record as opened; rebuild it from
   // `latest` when a conflict on the same field must show that field's newest value in the head too.
@@ -220,7 +223,7 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
           </ul>
         </section>
       )}
-      {stale && <Conflict entityId={e.id} owner={owner} read={read} subject={entityName(e)} mine={newText} fresh={fresh} onReapply={reapply} onDrop={onClose} />}
+      {stale && <Conflict entityId={e.id} owner={{ ...spec.owner, id: ownerId }} read={read} subject={entityName(e)} mine={newText} fresh={fresh} onReapply={reapply} onDrop={onClose} />}
       {/* worst-case-33 (#27): another tab or person saved this record while the sheet is open; say so before a save meets the
           conflict. Last in the body, so its arrival moves nothing on screen. */}
       {moved && !save.isPending && !save.error && !stale && !rebased && <Banner tone="warn" live="polite">{t("entityRecord.conflict.movedUnder", { time: fmtDateTime(moved) })}</Banner>}

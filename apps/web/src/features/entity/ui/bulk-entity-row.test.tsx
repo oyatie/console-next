@@ -3,9 +3,10 @@ import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { emptyDraft } from "../domain/draft";
-import type { EntitySetupItem } from "@console/api/pending";
+import type { EntitySetupItem, LegalEntity } from "@console/api/pending";
 import { BulkEntityRow } from "./bulk-entity-row";
 
 const inputs = vi.hoisted(() => new Map<string, { value: string; onChange: (event: { target: { value: string } }) => void }>());
@@ -76,6 +77,15 @@ test("correcting an imported workplace name updates both the displayed and submi
   inputs.get("Before")!.onChange({ target: { value: "After" } });
   expect(setRow).toHaveBeenCalledTimes(1);
   expect(setRow.mock.calls[0]![0]).toMatchObject({ workplaceName: "After", draft: { name: "After" } });
+});
+
+test("a row whose record has a planned change names its day", () => {
+  const row = { line: 2, op: "REVISE_WORKPLACE" as const, id: "site", draft: { ...emptyDraft(), name: "After" } };
+  const state = { effective_from: "2026-01-01", version: 4, name: "Before" };
+  const site = { id: "site", current: state, scheduled: [{ effective_from: "2027-02-01", version: 5 }] };
+  const entity = { id: "entity", current: state, registrations: [], workplaces: [site] } as unknown as LegalEntity;
+  const html = renderRow(<BulkEntityRow row={row} set={() => undefined} records={[entity]} />);
+  expect(html).toContain(t("setup.entityBulk.planned", { date: fmtDate("2027-02-01") }));
 });
 
 test.each([

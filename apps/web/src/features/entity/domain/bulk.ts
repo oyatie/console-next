@@ -3,6 +3,7 @@ import { entityBody, entityGaps } from "./create";
 import type { BizKind, EntitySetupOp, KrAddress, LegalEntity, RepresentationMode } from "@console/api/pending";
 import { emptyDraft, type Draft } from "./draft";
 import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
+import { readVersion, scheduledFrom } from "./revise";
 import { entityInput, workplaceInput } from "./view";
 
 export const BULK_FIELDS = [
@@ -174,6 +175,7 @@ export function bulkGaps(row: EntityRow, records?: readonly LegalEntity[]): stri
     if (!row.id) gaps.push("id");
     if (row.expectedVersion != null && (!Number.isSafeInteger(row.expectedVersion) || row.expectedVersion < 1)) gaps.push("version");
     if (records && !revisionBase(row, records)) gaps.push("record");
+    if (records && plannedFrom(row, records)) gaps.push("planned");
     return gaps;
   }
   const gaps: string[] = entityGaps(row.draft);
@@ -186,16 +188,22 @@ export function bulkGaps(row: EntityRow, records?: readonly LegalEntity[]): stri
   return gaps;
 }
 
+/** The day a planned change of the row's record starts, if any: the row carries today's values, which would undo it. */
+export function plannedFrom(row: EntityRow, records: readonly LegalEntity[]) {
+  const record = (row.op === "REVISE_ENTITY" ? records : records.flatMap((e) => e.workplaces)).find((r) => r.id === row.id);
+  return record && scheduledFrom(record);
+}
+
 function revisionBase(row: EntityRow, records: readonly LegalEntity[]) {
   if (row.op === "REVISE_ENTITY") {
     const entity = records.find((e) => e.id === row.id && !e.read_only && !e.closed_on);
     const input = entity && entityInput(entity);
-    return input && entity ? { entity: input, version: Math.max(entity.current!.version, ...(entity.scheduled ?? []).map((s) => s.version)) } : null;
+    return input && entity ? { entity: input, version: readVersion(entity) } : null;
   }
   const entity = records.find((e) => e.workplaces.some((site) => site.id === row.id) && !e.read_only && !e.closed_on);
   const w = entity?.workplaces.find((site) => site.id === row.id && !site.read_only && !site.closed_on);
   const input = entity && w && workplaceInput(entity, w);
-  return input && w ? { workplace: input, version: w.current!.version } : null;
+  return input && w ? { workplace: input, version: readVersion(w) } : null;
 }
 
 /** Each mapped address column replaces only that part; unmapped detail stays with the record. */

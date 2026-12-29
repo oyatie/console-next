@@ -117,7 +117,8 @@ test("revise overlays mapped fields on the read entity without clearing registry
 });
 
 test("a workplace rename retains its serial, opening date, contacts and statutory facts", () => {
-  const workplace = { id: "33333333-3333-3333-3333-333333333333", registration_id: "reg", sub_serial: "0002",
+  // A row dated before the state in force is the newest: the version named is that one's.
+  const workplace = { id: "33333333-3333-3333-3333-333333333333", registration_id: "reg", sub_serial: "0002", newest_version: 5,
     current: { version: 4, name: "Before", opened_on: "2019-04-03", phone: { value: "+82212345678" },
       representative_name: "Kim", main_product: "Parts", withholding_mode: "OWN", independent_lsa_unit: true,
       independent_lsa_evidence: "Separate work rules", status: "SUSPENDED", status_until: "2026-12-31" } };
@@ -128,7 +129,19 @@ test("a workplace rename retains its serial, opening date, contacts and statutor
   expect(result.workplace).toMatchObject({ name: "After", registration_id: "reg", sub_serial: "0002", opened_on: "2019-04-03",
     phone: "+82212345678", representative_name: "Kim", main_product: "Parts", withholding_mode: "OWN",
     independent_lsa_unit: true, independent_lsa_evidence: "Separate work rules", status_until: "2026-12-31" });
-  expect(result.expected_version).toBe(4);
+  expect(result.expected_version).toBe(5);
+});
+
+test.each(["REVISE_ENTITY", "REVISE_WORKPLACE"] as const)("%s is held while a change of the record is planned, which today's values would undo", (op) => {
+  const planned = { effective_from: "2027-02-01", version: 5 };
+  const state = { effective_from: "2026-01-01", version: 4, name: "Before", representatives: ["Kim"], representation_mode: "SINGLE" };
+  const site = { id: "site", registration_id: null, newest_version: 5, current: state, scheduled: [planned] };
+  const entity = { id: "entity", biz_kind: "INDIVIDUAL", current: state, scheduled: [planned], registrations: [], workplaces: [site] } as unknown as import("@console/api/pending").LegalEntity;
+  const row = entityRows([[], ["After", op, op === "REVISE_ENTITY" ? "entity" : "site"]], 0,
+    { ...emptyColumns(), name: 0, op: 1, id: 2 }, kinds, modes)[0]!;
+  expect(bulkGaps(row, [entity])).toEqual(["planned"]);
+  const settled = { ...entity, scheduled: [], workplaces: [{ ...site, scheduled: [] }] } as unknown as typeof entity;
+  expect(bulkGaps(row, [settled])).toEqual([]);
 });
 
 test("workplace creation is held for the existing statutory-answers flow", () => {

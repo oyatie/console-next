@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import type { LegalEntity } from "@console/api/pending";
-import { dateOf, dayBefore, effectiveFrom, entityRevision, keepsOldPeriod, nextMonthFirst, revProblem } from "./revise";
+import { dateOf, dayBefore, effectiveFrom, entityRevision, keepsOldPeriod, nextMonthFirst, readVersion, registrationRevision, revProblem, scheduledFrom } from "./revise";
 
 test("the date chips resolve to today, the first of next month (across a year end) or the typed date; none is preselected", () => {
   expect(nextMonthFirst("2026-10-06")).toBe("2026-11-01");
@@ -28,4 +28,22 @@ test("a change dated after a scheduled one builds on it, so the scheduled change
   expect(entityRevision(e, { main_phone: "+8225550142" }, "rev", "2026-12-01")).toMatchObject({ representatives: ["홍길동", "한지원"], effective_from: "2026-12-01", expected_version: 2 });
   expect(entityRevision(e, { main_phone: "+8225550142" }, "rev", "2026-10-20")).toMatchObject({ representatives: ["홍길동"] });
   expect(entityRevision(e, { main_phone: "+8225550142" }, "cor", "")).toMatchObject({ representatives: ["홍길동"], effective_from: "2026-10-06" });
+});
+
+test("a revision names the newest version the server gives, whatever its date; the previous server gives the states alone", () => {
+  const states = { current: { version: 1 }, scheduled: [{ version: 3 }] };
+  expect(readVersion({ ...states, newest_version: 4 })).toBe(4);
+  expect(readVersion(states)).toBe(3);
+  expect(readVersion({ current: { version: 2 } })).toBe(2);
+});
+
+test("a certificate's change builds on the state planned by its day, and names the newest version", () => {
+  const state = (version: number, from: string, office: string) => ({ version, effective_from: from, tax_office_label: office, business_types: [], status: "CONTINUING" });
+  const r = { id: "r1", current: state(1, "2026-10-06", "Gangnam"), scheduled: [state(3, "2026-11-01", "Jongno")], newest_version: 4 };
+  const e = { id: "e1", biz_kind: "CORPORATION", registrations: [r] } as unknown as LegalEntity;
+  const mail = { e_invoice_email: "tax@example.com" };
+  expect(scheduledFrom(r)).toBe("2026-11-01");
+  expect(registrationRevision(e, "r1", mail, "rev", "2026-12-01")).toMatchObject({ ...mail, tax_office_label: "Jongno", effective_from: "2026-12-01", expected_version: 4 });
+  expect(registrationRevision(e, "r1", mail, "rev", "2026-10-20")).toMatchObject({ tax_office_label: "Gangnam" });
+  expect(registrationRevision(e, "r1", mail, "cor", "")).toMatchObject({ tax_office_label: "Gangnam", effective_from: "2026-10-06" });
 });

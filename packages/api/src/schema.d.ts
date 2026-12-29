@@ -21271,6 +21271,10 @@ export interface components {
             /** Format: date */
             closed_on?: string | null;
             current?: components["schemas"]["RegistrationState"] | null;
+            /** @description Revisions dated after today (KST), oldest first; always sent. */
+            scheduled?: components["schemas"]["RegistrationState"][];
+            /** @description The newest revision of the registration, whatever its date (0 when it has none); always sent. A revision names it as `expected_version`. */
+            newest_version?: number;
             nts_check?: components["schemas"]["RegistrationCheckEvidence"];
             /** @description True only for a voided registration; recorded closure does not prevent authority rechecks. */
             voided?: boolean;
@@ -28684,6 +28688,8 @@ export interface components {
             head_office_has_no_workplace: boolean;
             current?: components["schemas"]["LegalEntityState"] | null;
             scheduled: components["schemas"]["LegalEntityState"][];
+            /** @description The newest revision of the legal entity, whatever its date (0 when it has none); always sent. A revision names it as `expected_version`. */
+            newest_version?: number;
             registrations: components["schemas"]["BusinessRegistration"][];
             workplaces: components["schemas"]["Workplace"][];
             regular_workers: components["schemas"]["RegularWorkers"];
@@ -28742,7 +28748,7 @@ export interface components {
             registration_name: string;
         };
         LegalEntityRevisionRequest: components["schemas"]["LegalEntityInput"] & {
-            /** @description The version the client read. A later revision since then is 409 stale_revision, with error.current_version. */
+            /** @description The record's `newest_version` the client read. A revision since then, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /**
              * Format: date
@@ -34867,7 +34873,7 @@ export interface components {
             });
         };
         RegistrationRevisionRequest: components["schemas"]["RegistrationInput"] & {
-            /** @description The version the client read. A later revision since then is 409 stale_revision, with error.current_version. */
+            /** @description The record's `newest_version` the client read. A revision since then, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /**
              * Format: date
@@ -38185,8 +38191,10 @@ export interface components {
             /** Format: date */
             closed_on?: string | null;
             current?: components["schemas"]["WorkplaceState"] | null;
-            /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
+            /** @description Revisions dated after today (KST), oldest first; always sent. */
             scheduled?: components["schemas"]["WorkplaceState"][];
+            /** @description The newest revision of the workplace, whatever its date (0 when it has none); always sent. A revision names it as `expected_version`. */
+            newest_version?: number;
             insurance: components["schemas"]["InsuranceRelation"][];
             /** @description Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent. */
             insurance_scheduled?: components["schemas"]["InsuranceRelation"][];
@@ -38430,7 +38438,7 @@ export interface components {
             reason_code: string;
         };
         WorkplaceRevisionRequest: components["schemas"]["WorkplaceInput"] & {
-            /** @description The version the client read. A later revision since then is 409 stale_revision, with error.current_version. */
+            /** @description The record's `newest_version` the client read. A revision since then, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /**
              * Format: date
@@ -38450,7 +38458,10 @@ export interface components {
             same_address_as_registration?: boolean;
             address?: components["schemas"]["KrAddress"] | null;
             mail_address?: components["schemas"]["KrAddress"] | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description When the workplace opened, as last recorded; the same in every state of the workplace.
+             */
             opened_on?: string | null;
             /** @description The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace. */
             representative_name?: string | null;
