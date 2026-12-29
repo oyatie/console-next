@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Outlet, useChildMatches, useLocation } from "@tanstack/react-router";
+import { ahead } from "../../../lib/chunk-guard";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { accessRefusal, type AccessRequirement } from "../../../reference/authz/domain/access";
@@ -7,11 +8,10 @@ import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { People } from "../People";
 import { parsePeopleTab } from "../domain/people-tabs";
 import { RegisterToast } from "./register-toast";
-import { consoleRosterLayout } from "./use-roster-layout";
 import s from "./roster.module.css";
 
-// Opened at the roster itself, its table's code comes with the page's own, not after the first answers.
-if (globalThis.location?.pathname === "/people" && !/[?&](tab|view)=/.test(location.search)) void consoleRosterLayout.preload().catch(() => undefined);
+// Opened at the roster itself, its table's code comes with the page's own. It is only fetched here: the page mounts it after it asked for its rows.
+if (globalThis.location?.pathname === "/people" && !/[?&](tab|view)=/.test(location.search)) void ahead(() => import("./roster-console"));
 
 const REGISTER: AccessRequirement = { domain: "hr_basic", level: "edit" };
 
