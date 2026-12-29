@@ -191,18 +191,24 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
       )}
     </>
   );
+  // A row without a name is never planned: it is no answer the apply waits for, only a row of the file it leaves out.
+  const nameless = dry.nameless_rows ?? [];
+  const leftOutRows = unsettledRows.length + nameless.length;
   const downloadUnresolved = () =>
     downloadCsv(
       "employee-import-unresolved.csv",
       ["sheet", "row", "source_key", "employee_number", "outcome", "reason"],
-      unsettledRows.map((r) => [
-        r.sheet,
-        r.row,
-        r.source_key,
-        r.employee_number ?? "",
-        r.outcome,
-        dry.review.items.find((i) => i.sheet === r.sheet && i.row === r.row)?.reason ?? r.exclusion_code ?? "",
-      ]),
+      [
+        ...unsettledRows.map((r) => [
+          r.sheet,
+          r.row,
+          r.source_key,
+          r.employee_number ?? "",
+          r.outcome,
+          dry.review.items.find((i) => i.sheet === r.sheet && i.row === r.row)?.reason ?? r.exclusion_code ?? "",
+        ]),
+        ...nameless.map((r) => [r.sheet, r.row, r.source_key, r.employee_number ?? "", r.outcome, r.reason_code ?? ""]),
+      ],
     );
   const noticeBlock = (
     <>
@@ -219,8 +225,8 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
       ) : (
         <Button variant={block.pending ? "primary" : "secondary"} disabled={rerun.isPending} onClick={() => (setChanged(0), rerun.mutate(picks))}>{t("import.rerun")}</Button>
       )}
-      {unsettledRows.length > 0 && (
-        <Button onClick={downloadUnresolved}>{t("import.downloadUnresolvedCsv", { count: unsettledRows.length })}</Button>
+      {leftOutRows > 0 && (
+        <Button onClick={downloadUnresolved}>{t("import.downloadUnresolvedCsv", { count: leftOutRows })}</Button>
       )}
       {reason ? (
         <DisabledReason control={(p) => <Button {...p} variant={block.pending ? "secondary" : "primary"}>{applyLabel}</Button>} reason={reason} />

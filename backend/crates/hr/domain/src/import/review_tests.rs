@@ -278,6 +278,27 @@ fn a_note_that_repeats_its_rows_refusal_is_one_item() {
     );
 }
 
+/// Two cells of one row that do not read are two items, each with an id of its own.
+#[test]
+fn two_unreadable_cells_of_one_row_are_two_items() {
+    let notes = ["F4", "G4"].map(|cell| Note {
+        reason: "fact_invalid",
+        blocking: false,
+        sheet: "Roster".into(),
+        row: Some(4),
+        cell: Some(cell.into()),
+    });
+    let queue = review_queue(&[], &[], &notes, &|_, _| None);
+    let ids: Vec<_> = queue.items.iter().map(|i| i.id.as_str()).collect();
+    assert_eq!(
+        ids,
+        [
+            "sheet:Roster#fact_invalid@F4",
+            "sheet:Roster#fact_invalid@G4"
+        ]
+    );
+}
+
 /// A home address or personal email the record already holds, and the uploader cannot read,
 /// is kept and named per person: never blocking, never a value.
 #[test]

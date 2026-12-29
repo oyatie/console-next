@@ -114,6 +114,26 @@ properties:
     description: 'W02: new people who come in with no employment type (the apply button names it).'
   unplaced:
     $ref: '#/components/schemas/EmployeeImportUnplaced'
+  nameless_rows:
+    type: array
+    description: Rows of the file that hold something but no name. None is planned (rows and the counts leave them out),
+      and the apply reports them in skipped_rows. Absent when there is none.
+    items:
+      type: object
+      required: [sheet, row, source_key, outcome]
+      properties:
+        sheet:
+          type: string
+        row:
+          type: integer
+        source_key:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        outcome:
+          type: string
+        reason_code:
+          type: [string, 'null']
   phone_unstored_rows:
     type: integer
     minimum: 0

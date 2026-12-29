@@ -70,3 +70,11 @@ test("a phone the import does not store says the record's phone stays, not that 
   expect(html).toContain(t("importReview.info.phone_unstored"));
   expect(html).not.toContain(t("importReview.info.other"));
 });
+
+test.each(["name_missing", "fact_invalid"])("%s says it is not imported, never that it is applied as written", (reason) => {
+  const item: ReviewItem = { id: `sheet:Roster#${reason}@B4`, reason, blocking: false, sheet: "Roster", row: 4, cell: "B4", rows: 1 };
+  const html = renderToStaticMarkup(<ReviewResolve item={item} dry={{ rows: [] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  expect(html).toContain(t(`importReview.reason.${reason as "name_missing"}`));
+  expect(html).toContain(t("importReview.info.not_imported"));
+  expect(html).not.toContain(t("importReview.info.other"));
+});

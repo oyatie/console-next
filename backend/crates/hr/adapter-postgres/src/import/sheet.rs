@@ -174,6 +174,17 @@ pub fn sheet_rows(
                 .push(note("summary_row_skipped", Some(source_row), None));
         }
         let name = targets.text(row, "name").filter(|_| !summary);
+        // A row without a name is nobody's and stays out, so it is said. One that holds only what
+        // no column takes (a running number, a formula's result) is an empty row of the form.
+        if name.is_none()
+            && !summary
+            && let Some(column) = targets.column("name")
+            && (targets.0.iter()).any(|c| c.target.is_some() && !row.text(c.column).is_empty())
+        {
+            let at = cell_ref(column, row.index);
+            out.notes
+                .push(note("name_missing", Some(source_row), Some(at)));
+        }
         let source_key = format!(
             "filename:{}|sheet:{}|row:{source_row}",
             ctx.filename, sheet.name

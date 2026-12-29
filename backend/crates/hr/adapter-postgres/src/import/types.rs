@@ -260,6 +260,9 @@ pub struct EmployeeImportDryRunSummary {
     /// W03: new people who come in unplaced, by reason (the apply button names it): with no
     /// workplace, or with a department text that bound no department.
     pub unplaced: Unplaced,
+    /// Rows without a name: never planned, left out by the apply.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nameless_rows: Vec<SkippedImportRow>,
     /// W12: rows whose mobile phone is not stored: a person on file, whose
     /// phone is changed on the personnel card (a new person's phone is kept).
     pub phone_unstored_rows: usize,

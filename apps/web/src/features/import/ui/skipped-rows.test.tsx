@@ -16,13 +16,14 @@ beforeAll(() => loadCatalog("ko"));
 const run = {
   id: "synthetic-run", source_filename: "synthetic.xlsx", status: "APPLIED", apply_job_state: "done",
   created_at: "2026-12-01T01:00:00Z", applied_at: "2026-12-01T02:00:00Z", applied_by: null,
-  apply_summary: { input_rows: 4, inserted: 2, updated: 0, skipped: 2, companies: [] },
+  apply_summary: { input_rows: 5, inserted: 2, updated: 0, skipped: 3, companies: [] },
   rolled_back_at: null, rolled_back_by: null, rollback_reason_code: null, rollback_note: null,
   rollback: { job: null, mode: "SETUP", window_until: null, window_days: 14, pending_request: null, refusal_code: null }, allowed: [],
 } as unknown as ImportRun;
 const skipped = [
   { sheet: "S1", row: 3, source_key: "S1:3", employee_number: "E-3", outcome: "refused", reason_code: "rrn_invalid" },
   { sheet: "S1", row: 4, source_key: "S1:4", employee_number: null, outcome: "refused", reason_code: "identity_number_required" },
+  { sheet: "S1", row: 6, source_key: "S1:6", employee_number: "E-6", outcome: "refused", reason_code: "name_missing" },
 ];
 
 const held = [{ sheet: "S1", row: 5, source_key: "S1:5", name: "Own Clerk", employee_number: "E-5", outcome: "unchanged" as const, deferred: [
@@ -34,7 +35,7 @@ async function screen(node: ReactNode) {
   await client.prefetchQuery({ ...runQuery(run.id), queryFn: async () => run });
   await client.prefetchQuery({ ...runsQuery, queryFn: async () => ({ items: [run], next_cursor: null }) });
   await client.prefetchQuery({ ...applyJobQuery(run.id), queryFn: async () => ({
-    run_id: run.id, state: "done", total: 4, done: 4, report: { input_rows: 4, inserted: 2, updated: 0, skipped: 2, companies: [], skipped_rows: skipped, held_rows: held },
+    run_id: run.id, state: "done", total: 4, done: 4, report: { input_rows: 5, inserted: 2, updated: 0, skipped: 3, companies: [], skipped_rows: skipped, held_rows: held },
   }) });
   const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
   return renderToStaticMarkup(<RouterContextProvider router={router}><QueryClientProvider client={client}>{node}</QueryClientProvider></RouterContextProvider>);
@@ -42,10 +43,11 @@ async function screen(node: ReactNode) {
 
 test("a stored result lists the rows it did not apply with where they are and why", async () => {
   const out = await screen(<DoneStep runId={run.id} />);
-  expect(out).toContain(t("import.done.skipped", { count: 2 }));
+  expect(out).toContain(t("import.done.skipped", { count: 3 }));
   expect(out).toContain(t("importReview.place", { sheet: "S1", cell: "3" }));
   expect(out).toContain(refusalLabel("rrn_invalid"));
   expect(out).toContain(refusalLabel("identity_number_required"));
+  expect(out).toContain(t("importReview.refusal.name_missing"));
   expect(out).toContain('href="/people/import"');
 });
 
@@ -54,14 +56,15 @@ test("the own line of whoever imported can be read later by the colleague who wr
   expect(out).toContain("Own Clerk");
   expect(out).toContain("Assistant → Manager");
   expect(out).toContain(t("importChanges.makersRecord"));
-  expect(out).toContain(t("import.downloadSkippedCsv", { count: 3 }));
+  expect(out).toContain(t("import.downloadSkippedCsv", { count: 4 }));
   const change = t("import.rows.change", { field: t("import.target.position"), before: "Assistant", after: "Manager" });
-  expect(leftOut(skipped, held)[2]).toEqual(["S1", 5, "S1:5", "E-5", "unchanged", "makers_record", `${change}; ${t("import.target.rrn")}`]);
+  expect(leftOut(skipped, held)[2]).toEqual(["S1", 6, "S1:6", "E-6", "refused", "name_missing", ""]);
+  expect(leftOut(skipped, held)[3]).toEqual(["S1", 5, "S1:5", "E-5", "unchanged", "makers_record", `${change}; ${t("import.target.rrn")}`]);
   expect(LEFT_OUT).toHaveLength(leftOut(skipped, held)[0]!.length);
 });
 
 test("the import list counts a run's rows not applied beside the rows it wrote", async () => {
   const out = await screen(<RecentRuns />);
-  expect(out).toContain(t("import.summary", { inserted: 2, updated: 0, skipped: 2 }));
+  expect(out).toContain(t("import.summary", { inserted: 2, updated: 0, skipped: 3 }));
   expect(out).toContain(`href="/people/import?run=${run.id}"`);
 });

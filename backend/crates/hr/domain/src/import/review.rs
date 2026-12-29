@@ -187,7 +187,12 @@ pub fn review_queue(
         });
         b.items.push(ReviewItem {
             source_column: None,
-            id: note.row.map_or(id.clone(), |r| format!("{id}@{r}")),
+            // Two cells of one row may both be unreadable: each is its own item.
+            id: match (note.row, &note.cell) {
+                (Some(_), Some(cell)) => format!("{id}@{cell}"),
+                (Some(row), None) => format!("{id}@{row}"),
+                (None, _) => id,
+            },
             reason: note.reason,
             blocking: note.blocking,
             sheet: note.sheet.clone(),
