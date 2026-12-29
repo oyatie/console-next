@@ -6,7 +6,7 @@ import { fmtDate } from "@console/i18n/format";
 import { openBrowserTestPage, type Page } from "../../../lib/browser-test";
 import { todayKst } from "../../../lib/pure/today";
 import { fillText } from "../present";
-import { board, entry, plan, serveDayBoard } from "./day-console-view.browser-harness";
+import { board, entry, plan, recognition, serveDayBoard } from "./day-console-view.browser-harness";
 
 const served = serveDayBoard(".cache/vite-day-console-test");
 let page: Page;
