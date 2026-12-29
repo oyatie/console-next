@@ -3,7 +3,7 @@ import { entityBody, entityGaps } from "./create";
 import type { BizKind, EntitySetupOp, KrAddress, LegalEntity, RepresentationMode } from "@console/api/pending";
 import { emptyDraft, type Draft } from "./draft";
 import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
-import { readVersion } from "./revise";
+import { readVersion, scheduledFrom } from "./revise";
 import { entityInput, workplaceInput } from "./view";
 
 export const BULK_FIELDS = [
@@ -175,6 +175,7 @@ export function bulkGaps(row: EntityRow, records?: readonly LegalEntity[]): stri
     if (!row.id) gaps.push("id");
     if (row.expectedVersion != null && (!Number.isSafeInteger(row.expectedVersion) || row.expectedVersion < 1)) gaps.push("version");
     if (records && !revisionBase(row, records)) gaps.push("record");
+    if (records && plannedFrom(row, records)) gaps.push("planned");
     return gaps;
   }
   const gaps: string[] = entityGaps(row.draft);
@@ -185,6 +186,12 @@ export function bulkGaps(row: EntityRow, records?: readonly LegalEntity[]): stri
   if (!gaps.includes("representationMode") && ((row.modeUnrecognized && !mode) ||
     (count === 1 && mode && mode !== "SINGLE") || (count > 1 && mode === "SINGLE"))) gaps.push("representationMode");
   return gaps;
+}
+
+/** The day a planned change of the row's record starts, if any: the row carries today's values, which would undo it. */
+export function plannedFrom(row: EntityRow, records: readonly LegalEntity[]) {
+  const record = (row.op === "REVISE_ENTITY" ? records : records.flatMap((e) => e.workplaces)).find((r) => r.id === row.id);
+  return record && scheduledFrom(record);
 }
 
 function revisionBase(row: EntityRow, records: readonly LegalEntity[]) {
