@@ -76,8 +76,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
       <Field
         required
         label={t("audit.upload.original")}
-        hint={document?.name}
-        example={t("audit.upload.originalHint")}
+        hint={document?.name ?? t("audit.upload.originalHint")}
         error={invalidDocument ? t("audit.upload.originalHint") : undefined}
       >
         {(p) => <TextInput {...p} type="file" onClick={empty} onDrop={empty} onChange={(e) => setDocument(e.target.files?.[0])} />}
@@ -85,8 +84,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
       <Field
         required
         label={t("audit.upload.token")}
-        hint={token?.name}
-        example={t("audit.upload.tokenHint")}
+        hint={token?.name ?? t("audit.upload.tokenHint")}
         error={invalidToken ? t("audit.upload.tokenHint") : undefined}
       >
         {(p) => <TextInput {...p} type="file" onClick={empty} onDrop={empty} onChange={(e) => setToken(e.target.files?.[0])} />}
