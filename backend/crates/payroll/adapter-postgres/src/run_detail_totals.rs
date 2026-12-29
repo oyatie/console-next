@@ -4,8 +4,7 @@ use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use super::RunDetailFilter;
-use crate::PgPayrollError;
+use crate::{PgPayrollError, RunDetailFilter};
 
 /// Totals are `None` unless every one of the lines calculated, as in `RunCalcSummary`.
 #[derive(Debug, Clone, Serialize)]
@@ -18,7 +17,7 @@ pub struct LinesCalcSummary {
 }
 
 /// The count and the figures of the lines the filter keeps, from one statement so they never disagree.
-pub(super) async fn filtered_totals_in_tx(
+pub(in super::super) async fn filtered_totals_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
     filter: &RunDetailFilter<'_>,

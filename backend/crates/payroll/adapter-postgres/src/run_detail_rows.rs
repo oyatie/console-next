@@ -7,6 +7,11 @@ use uuid::Uuid;
 use super::{PayrollLineDeduction, PayrollLineSummary, RunDetailFilter};
 use crate::PgPayrollError;
 
+#[path = "run_detail_totals.rs"]
+mod totals;
+pub use totals::LinesCalcSummary;
+pub(super) use totals::filtered_totals_in_tx;
+
 pub(super) fn escape_like(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for ch in value.chars() {
