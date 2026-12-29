@@ -74,14 +74,14 @@ impl Shop {
     }
 
     /// One press for every open question of the run.
-    async fn confirm_all(&self, run: Uuid) {
+    pub(super) async fn confirm_all(&self, run: Uuid) {
         let open = self.asked(run).await.into_iter().filter(|q| q.2 == "OPEN");
         let ids: Vec<String> = open.map(|q| q.0).collect();
         let yes = json!({"action": "CONFIRM", "exception_ids": ids, "expected_version": self.version(run).await});
         self.done(run, "exceptions/resolve", Some(yes)).await;
     }
 
-    async fn decide(&self, run: Uuid, decision: &str) -> (StatusCode, Value) {
+    pub(super) async fn decide(&self, run: Uuid, decision: &str) -> (StatusCode, Value) {
         let body = json!({"decision": decision, "reason": "Hours to check", "expected_version": self.version(run).await});
         self.call(&self.decider, "POST", run, "decision", Some(body))
             .await

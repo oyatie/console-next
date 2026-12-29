@@ -84,6 +84,8 @@ async fn a_run_asks_about_the_days_before_a_first_placement(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(open, 0);
+    // Their pay is the same for more days, which is another question.
+    shop.confirm_all(run).await;
     shop.done(run, "submit", None).await;
 }
 
