@@ -9,7 +9,7 @@ import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { foundChange } from "./api/stale-fields";
-import { FIELDS, type Field } from "./domain/corrections";
+import type { Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
 import type { Kind, Row } from "./domain/bulk";
 import { failureText } from "../../lib/refusal";
@@ -204,14 +204,10 @@ export const valueText = (f: Field, v: unknown) =>
   : f === "employment_type" ? label(EMPLOYMENT_TYPE, String(v))
   : f === "base_pay" ? fmtKrw(String(v))
   : String(v);
-/** A requested value; a pay cannot be cleared, so a missing one is a pay this reader may not see. */
-export const requestedText = (f: Field, v: unknown) => (f === "base_pay" && v == null ? t("facts.pay.withheld") : valueText(f, v));
 
-/** The fields a correction request asks to change, in the form's order. */
-export const requestedChanges = (r: ChangeRequest) => {
-  const c = ((r.payload as { changes?: Record<string, unknown> }).changes ?? {}) as Partial<Record<Field, unknown>>;
-  return FIELDS.filter((f) => f in c).map((f) => ({ field: f, value: c[f] }));
-};
+/** Every field a correction request asks to change, with the value as the list serves it (personal ones masked). */
+export const requestedChanges = (r: ChangeRequest): components["schemas"]["ChangeRequestValues"]["changes"] =>
+  Object.entries((r.payload as { changes?: Record<string, unknown> }).changes ?? {}).map(([field, after]) => ({ field, after }));
 /** Who a sheet is about, under its title: employee number, unit and position (those on record). */
 export const whoLine = (e: { employee_number?: string | null; org_unit?: string | null; position?: string | null }) =>
   [e.employee_number, e.org_unit, e.position].filter(Boolean).join(" · ");

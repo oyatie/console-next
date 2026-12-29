@@ -75,6 +75,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.snooze_past_legal_due": "법정 기한이 있는 항목입니다. 기한 전날까지의 날짜를 선택하십시오.",
   "common.failed.code.snooze_not_allowed": "다른 사람이 이 결정을 기다리고 있어 미룰 수 없습니다.",
   "common.failed.code.change_request_self_decision": "본인이 보낸 변경 요청은 직접 처리할 수 없습니다. 다른 담당자에게 처리를 요청하십시오.",
+  "common.failed.code.change_request_values_masked": "1시간 열람 한도에 도달해 요청한 값이 가려져 있습니다. 나중에 다시 열어 승인하거나 다른 담당자에게 처리를 요청하십시오.",
   "common.failed.code.change_request_not_assignee": "이 요청의 담당자만 처리할 수 있습니다. 요청 목록에서 담당자를 확인하십시오.",
   "common.failed.code.change_request_not_requester": "본인이 보낸 요청만 철회할 수 있습니다. 요청 목록에서 요청자를 확인하십시오.",
   "common.failed.code.pay_right_required": "급여 권한이 있어야 기록된 기본급과 급여 단위를 변경할 수 있습니다. 다른 항목은 급여를 제외하고 저장하십시오.",

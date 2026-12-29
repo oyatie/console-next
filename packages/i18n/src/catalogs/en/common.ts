@@ -61,6 +61,7 @@ export const enCommon = {
   "common.failed.code.change_request_self_decision": "You cannot decide a change request you sent. Ask another handler to decide it.",
   "common.failed.code.filter_invalid": "Choose an available filter option and dates within the review month, then try again.",
   "common.failed.code.search_invalid": "Remove control characters and shorten the search term, then search again.",
+  "common.failed.code.change_request_values_masked": "The values asked for are masked because you reached the hourly limit for opening requests. Open the request later, or ask another handler to decide it.",
   "common.failed.code.change_request_not_assignee": "Only the assigned handler can decide this request. Check the assignee in the request list.",
   "common.failed.code.change_request_not_requester": "You can only withdraw requests you sent. Check the requester in the request list.",
   "common.more": "More",

@@ -4099,9 +4099,29 @@ export interface paths {
         put?: never;
         /**
          * Apply, decline or withdraw a change request
-         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction. The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier. A correction of base_pay or pay_unit is applied or declined only with the payroll right over the person as well (403 pay_right_required).
+         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction; whoever has opened as many requests as an hour allows and still reads this one masked cannot apply it (429 change_request_values_masked). The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier. A correction of base_pay or pay_unit is applied or declined only with the payroll right over the person as well (403 pay_right_required).
          */
         post: operations["decideChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/change-requests/{id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what an open correction request changes, before and after
+         * @description The values of a PROFILE_CORRECTION, for whoever sees the request. Whoever may decide it while it is open reads an address, a birth date, a phone number and a personal e-mail in full, with what the record holds now; each read is in the access log. A person opens up to 300 requests an hour this way, the same one any number of times, apart from the reveal limit; past it the values are masked and readable_at says when they are shown again. Everybody else, and everybody once the request is closed, reads them masked and without the present value.
+         */
+        get: operations["getChangeRequestValues"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -21413,6 +21433,20 @@ export interface components {
             me: number;
             /** Format: int64 */
             role: number;
+        };
+        ChangeRequestValues: {
+            changes: {
+                field: string;
+                /** @description What the record holds now; null when it holds nothing, absent when the reader may not decide. */
+                before?: unknown;
+                /** @description The value asked for; masked when the reader may not decide, null for a pay without the payroll right over the person. */
+                after: unknown;
+            }[];
+            /**
+             * Format: date-time
+             * @description Present when whoever decides has opened as many requests as an hour allows: the values are masked, and are shown again from this time. A request already opened in the hour stays readable.
+             */
+            readable_at?: string;
         };
         ChangeSetDetail: components["schemas"]["ChangeSetSummary"] & {
             lines: components["schemas"]["ChangeSetLine"][];
@@ -46270,6 +46304,41 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getChangeRequestValues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per field the request changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestValues"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The employee record was merged into another one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     listChangeSets: {
