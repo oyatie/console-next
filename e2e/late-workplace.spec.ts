@@ -37,12 +37,18 @@ test("people placed after operations start belong there from their hire date and
   const ids = Object.fromEntries((await read<{ items: { id: string; name: string }[] }>("/employees?limit=10")).items.map((p) => [p.name, p.id]));
   expect(await unplaced()).toBe(3);
 
-  // The legal entity by its name and numbers alone.
+  // The legal entity with what it needs to be saved: when it was founded is not asked.
   await go(admin, "/org/entities/new");
   await option(admin, t("entityCreate.kind.label"), t("enum.bizKind.CORPORATION")).click();
   await admin.getByRole("main").getByRole("textbox", { name: t("entityCreate.field.corpName") }).fill("Late Place Co");
   await admin.getByRole("button", { name: t("entityCreate.foot.next"), exact: true }).click();
   await wizardBrn(admin).fill(REGISTRATION_FIXTURES.primary.brn);
+  for (const [field, value] of [["crn", REGISTRATION_FIXTURES.primary.crn], ["representative", "Dana Owner"]] as const)
+    await admin.getByRole("main").getByRole("textbox", { name: t(`entityCreate.field.${field}`) }).fill(value);
+  await typeAddress(admin, t("entityCreate.field.businessAddress"), "152 Teheran-ro", "06236");
+  const sameOffice = admin.getByRole("main").getByRole("checkbox", { name: t("entityCreate.field.headOfficeSame") });
+  await sameOffice.press("Space");
+  await expect(sameOffice).toBeChecked();
   await admin.getByRole("button", { name: t("entityCreate.foot.saveHere"), exact: true }).click();
   await admin.waitForURL(/\/org\/entities\/[0-9a-f-]{36}$/);
   const entity = new URL(admin.url()).pathname;
