@@ -161,7 +161,7 @@ export const koSettingsHub: Record<keyof typeof enSettingsHub, string> = {
   "settingsHub.policy.workerConsentRequired": "근로자의 과반수로 조직된 노동조합(없으면 근로자의 과반수)의 동의를 받았습니다",
   "settingsHub.policy.problem.consent": "불리 변경 동의 절차를 확인하십시오.",
   "settingsHub.error.setting_scope_not_allowed": "이 설정은 선택한 하위 범위에서 재정의할 수 없습니다.",
-  "settingsHub.error.setting_tenant_root_disallowed": "승인한 연장근로만 지급하는 기준은 법인 이하에서만 정할 수 있습니다.",
+  "settingsHub.error.setting_tenant_root_disallowed": "기록된 연장근로를 확인 없이 모두 지급하는 기준은 법인 이하에서만 정할 수 있습니다.",
   "settingsHub.error.setting_person_disfavorable": "개인별 재정의는 상위 기준보다 근로자에게 불리하게 정할 수 없습니다.",
   "settingsHub.approvalPolicy.title": "결재선 정책",
   "settingsHub.approvalPolicy.docClassLabel": "문서 유형",
