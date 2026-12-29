@@ -53906,8 +53906,8 @@ components:
           $ref: '#/components/schemas/EmployeeImportUnplaced'
         nameless_rows:
           type: array
-          description: Rows of the file that hold something but no name. None is planned (rows and the counts leave them out),
-            and the apply reports them in skipped_rows. Absent when there is none.
+          description: Rows of the file that hold something but no name. They are never planned, so rows does not hold them;
+            the apply reports them in skipped_rows. Absent when there is none.
           items:
             type: object
             required: [sheet, row, source_key, outcome]
