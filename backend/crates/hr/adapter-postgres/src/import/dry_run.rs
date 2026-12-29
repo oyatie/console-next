@@ -226,7 +226,16 @@ impl HrService {
                     plan: rows,
                     answers,
                     setup,
-                } = plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
+                    ..
+                } = plan_run(
+                    tx,
+                    org_uuid,
+                    run_id,
+                    principal.user_id,
+                    &decisions,
+                    rrn_vault.as_deref(),
+                )
+                .await?;
                 let digest = plan_digest(&rows)?;
                 let review =
                     review_of(tx, org_uuid, run_id, &stored, &import_rows, &rows, &answers).await?;
@@ -243,7 +252,8 @@ impl HrService {
                 summary.setup_creates = SetupCreates::of(&setup);
                 sqlx::query(
                     "UPDATE data_import_runs SET status = 'DRY_RUN', dry_run_summary = $3, \
-                            dry_run_digest = $4, dry_run_decisions = $5, updated_at = now() \
+                            dry_run_digest = $4, dry_run_decisions = $5, updated_at = now(), \
+                            planned_by = array_append(array_remove(planned_by, $6), $6) \
                      WHERE org_id = $1 AND id = $2",
                 )
                 .bind(org_uuid)
@@ -251,9 +261,13 @@ impl HrService {
                 .bind(json!(&summary))
                 .bind(&summary.dry_run_digest)
                 .bind(json!(&summary.decisions))
+                .bind(principal.user_id.as_uuid())
                 .execute(tx.as_mut())
                 .await?;
-                // After the store: the changed note goes to a caller who reads it on the record.
+                // After the store, for this reader: whose held line it is, and the changed note for a
+                // caller who reads it on the record.
+                crate::import::own_lines::say_whose(tx, org, principal.user_id, &mut summary.rows)
+                    .await?;
                 if crate::authz::authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)
                     .is_ok()
                 {

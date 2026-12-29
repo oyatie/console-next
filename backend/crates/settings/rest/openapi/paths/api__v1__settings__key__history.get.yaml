@@ -1,6 +1,7 @@
 operationId: listSettingHistory
 summary: List one setting's stored overrides
-description: Every stored override row of the key, all scopes, newest first.
+description: The stored override rows of the key at the requested scope, the scopes above it and the tenant, newest
+  first, with who set them. For those who may change settings at that scope.
 tags:
 - Settings
 security:
@@ -11,6 +12,12 @@ parameters:
   required: true
   schema:
     type: string
+- name: entity
+  in: query
+  required: false
+  description: Legal entity, workplace, department or person; omitted = tenant-wide.
+  schema:
+    $ref: '#/components/schemas/Uuid'
 responses:
   '200':
     description: Stored rows, newest first.
@@ -31,5 +38,7 @@ responses:
     $ref: '#/components/responses/Forbidden'
   '404':
     $ref: '#/components/responses/NotFound'
+  '422':
+    $ref: '#/components/responses/ValidationError'
   '503':
     $ref: '#/components/responses/ServiceUnavailable'

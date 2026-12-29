@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+#[path = "erased_actor.rs"]
+mod erased_actor;
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn super_admin_audit_read_arms_org_and_isolates_cross_org_as_runtime_role(pool: PgPool) {
     let signing_key = SigningKey::generate();

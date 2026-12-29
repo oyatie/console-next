@@ -7,7 +7,7 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use console_kernel_core::{ErrorKind, KernelError};
-use console_settings_adapter_postgres::PgSettingsError;
+use console_settings_adapter_postgres::{PgSettingsError, STEP_UP_FAILED};
 use serde_json::json;
 
 #[derive(Debug)]
@@ -20,8 +20,12 @@ pub(crate) struct ApiError {
 
 impl From<KernelError> for ApiError {
     fn from(error: KernelError) -> Self {
-        let status =
-            StatusCode::from_u16(error.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+        // A signature that does not verify asks for a new one, as an exit's does; 403 would mean the right is missing.
+        let status = if error.code == Some(STEP_UP_FAILED) {
+            StatusCode::UNAUTHORIZED
+        } else {
+            StatusCode::from_u16(error.status_code()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+        };
         Self {
             status,
             error,
@@ -75,6 +79,7 @@ impl IntoResponse for ApiError {
                 Ok(value) => value,
                 Err(error) => return Self::from(error).into_response(),
             };
+            body["error"]["details"] = json!({ "earliest_effective_from": earliest });
             body["error"]["earliest_effective_from"] = json!(earliest);
         }
         if let Some(field) = self.error.field {
@@ -115,6 +120,10 @@ mod tests {
             if status == StatusCode::CONFLICT {
                 assert_eq!(
                     body["error"]["earliest_effective_from"],
+                    "2026-11-05T03:31:02.238349Z"
+                );
+                assert_eq!(
+                    body["error"]["details"]["earliest_effective_from"],
                     "2026-11-05T03:31:02.238349Z"
                 );
             } else {

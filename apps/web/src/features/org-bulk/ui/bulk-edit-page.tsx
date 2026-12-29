@@ -34,7 +34,7 @@ function BulkEditWorkspace() {
   const [open, setOpen] = useState(false);
 
   const all: (EditRow & { entityId: string; kindCode?: string | null })[] = (q.data?.items ?? []).flatMap((e) =>
-    e.workplaces.filter((w) => !w.closed_on).map((w) => ({ id: w.id, name: w.current?.name ?? "", entity: entityName(e), entityId: e.id, insurance: w.insurance, kindCode: w.kind_code })),
+    e.workplaces.filter((w) => !w.closed_on).map((w) => ({ id: w.id, name: w.current?.name ?? "", entity: entityName(e), entityId: e.id, insurance: w.insurance, scheduled: w.insurance_scheduled, version: w.insurance_version ?? 0, kindCode: w.kind_code })),
   );
   const rows = all.filter((r) => chosen.has(r.id));
   const toggleLabel = t("uiLongTable.selection.toggleAll", { count: all.length, unit: "item" });

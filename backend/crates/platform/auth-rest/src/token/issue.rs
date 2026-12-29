@@ -119,7 +119,14 @@ pub(crate) fn issue_access_token(
     let deadline = refresh
         .expires_at
         .min(refresh.family_created_at + services.refresh_family_absolute_ttl);
-    let issued = if enrollment {
+    let issued = if let Some(until) = user.former_until {
+        services.jwt_issuer.issue_former_session_access_token(
+            input,
+            refresh.family_id,
+            deadline,
+            until,
+        )
+    } else if enrollment {
         services.jwt_issuer.issue_enrollment_session_access_token(
             input,
             user.group_roles.clone(),

@@ -13,6 +13,8 @@ pub struct MyAccessLogEvent {
     pub event_id: Uuid,
     pub occurred_at: String,
     pub actor_name: String,
+    pub actor_erased: bool,
+    pub emptied_at: Option<String>,
     pub actor_team: Option<String>,
     pub action: String,
     pub field: Option<String>,

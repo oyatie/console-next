@@ -31,5 +31,6 @@ test("an edited head office keeps its codes for a new unit, and is replaced for 
   const district = { code: "1111000000", label: "서울특별시 종로구", version: "2026-10-01" };
   expect(addressChange(old, { ...draft, district })).toMatchObject({ adm_cd: "1111000000", sgg_nm: "종로구", detail: "3층", as_printed: "종로 세종대로" });
   expect(addressChange({ ...old, adm_cd: "1111000000" }, { ...draft, district: { ...district, version: "" } })).toBeUndefined();
+  expect(addressChange(old, { ...draft, zip: "03155" })).toMatchObject({ road_addr_part1: old.road_addr_part1, zip_no: "03155" });
   expect(addressChange(old, { ...draft, road: "부산광역시 중구 중앙대로 2" })).toMatchObject({ road_addr_part1: "부산광역시 중구 중앙대로 2", si_nm: "부산광역시" });
 });

@@ -50,9 +50,10 @@ export function useStructureGesturesBare(s: Structure, cmd: Commands) {
       !canEdit ? undefined : setup
         ? cmd.apply({ ops: [{ op: "CREATE", name, ...(parent.kind === "site" ? { workplace_id: parent.id } : { parent_org_unit_id: parent.id }) }], ...setupDated(t("structure.receipt.created", { name }), values.effectiveDate), onDone: () => onDone() })
         : cmd.propose({ kind: "create", parentUnitId: parent.unitId ?? parent.id, name, ...values, onDone: () => onDone() }),
-    rename: (n: ChartNode, name: string, values: InlineUnitValues, onDone?: () => void) =>
+    /** `at`: the version the name was opened on. */
+    rename: (n: ChartNode, name: string, values: InlineUnitValues, at: number, onDone?: () => void) =>
       !canEdit ? undefined : setup
-        ? cmd.apply({ ops: [{ op: "RENAME", org_unit_id: n.id, expected_version: n.version ?? 1, name }], ...setupDated(t("structure.receipt.renamed", { from: n.name, name }), values.effectiveDate), onDone: () => onDone?.() })
+        ? cmd.apply({ ops: [{ op: "RENAME", org_unit_id: n.id, expected_version: at, name }], ...setupDated(t("structure.receipt.renamed", { from: n.name, name }), values.effectiveDate), onDone: () => onDone?.() })
         : cmd.propose({ kind: "rename", orgUnitId: n.id, fromName: n.name, name, ...values, onDone }),
   };
 }

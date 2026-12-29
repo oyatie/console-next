@@ -18,7 +18,9 @@ register, and the renewal horizon uses `hr.contract_soon_days`.
 | Due approved change | OrgChange / org_change_apply | Inline consequence-confirmed application |
 | Own change awaiting someone else | OrgChange / org_change_waiting | Organization change, current step |
 | Future approved change | OrgChange / org_change_scheduled | Organization change, effective date |
+| First sign-in code used up by three wrong birth dates | LoginCodeFailed / login_code_failed | Open the account to make a new code |
 | Access on a department that closes, or closed | AccessMoves / access_move | Inline choice per person: move or end |
+| Loosening of a setting that somebody else planned, until it starts | PlannedSettings / setting_planned | The setting at its scope, where it can be taken back |
 | HR/HQ exit confirmation and settlement | HrExit / hr_exit_confirm, hr_exit_confirm_hq, hr_exit_settle | Exit case at its next action (`j5-exit.spec.ts`, HQ confirmation / settlement / rejection) |
 | Failed scheduled action | HrLifecycle / lifecycle_apply_failed | Personnel card, failure reason |
 | Open correction request | HrRequests / hr_request | Change request selected by id |
@@ -26,6 +28,8 @@ register, and the renewal horizon uses `hr.contract_soon_days`.
 | Identity confirmation | HrIdentity / identity_review | Personnel card |
 | Not placed in a department, one row for everybody | HrUnplaced / unplaced | Personnel card, or the roster filtered to them |
 | Contract ending in reminder window | HrContract / contract_renewal | Personnel card, renewal sheet (`j3-renewal.spec.ts`) |
+| Contract recorded without a wage | HrContractPay / contract_pay | Personnel card, contracts; for payroll without the staff record right, the person's pay page |
+| Stay ending within 60 days, or over | HrResidence / residence_ending | Personnel card, end date of the stay |
 | Pending insurance filing | HrInsurance / insurance_filing | Statutory filing panel |
 | Unlock needing a second person | PeriodUnlock / period_unlock | Period lock, selected request (`period-unlock-approve.spec.ts`, live arrival / reject / approve) |
 | Unconfirmed own grant | GrantNotice / grant_notice | Inline notice confirmation (`period-unlock-approve.spec.ts`, disclosure / confirmation) |

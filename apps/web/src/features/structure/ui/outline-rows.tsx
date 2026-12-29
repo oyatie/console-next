@@ -2,6 +2,7 @@ import { useInlineUnitValues } from "../../../reference/org/ui/use-inline-unit-v
 import type { InlineUnitValues } from "../../../reference/org/api";
 import { EntityName } from "../../../reference/entity/ui/entity-name";
 import { useEffect, useState, type KeyboardEvent } from "react";
+import { useOpenedAt } from "../../../lib/react/use-opened";
 import { ChevronDown, ChevronRight, GripVertical } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
@@ -87,10 +88,10 @@ export function OutlineRows(p: {
     else if (key === "ArrowRight") p.setCursor((n.children[0] ?? n).id);
     else if (key === "ArrowLeft" && opened) fold(false);
     else if (key === "ArrowLeft") p.setCursor(n.parentId && n.parentId !== s.root.id ? n.parentId : n.id);
-    else if (key === "Enter" && g.canEdit) {
+    else if (key === "Enter" && g.canEdit && !n.locked) {
       if (n.kind === "site") p.setEdit({ kind: "new", parent: n.id });
       else if (n.kind === "dept" && n.parentId) p.setEdit({ kind: "new", parent: n.parentId });
-    } else if (key === "F2" && g.canEdit && n.kind === "dept") p.setEdit({ kind: "rename", id: n.id });
+    } else if (key === "F2" && g.canEdit && movable(n)) p.setEdit({ kind: "rename", id: n.id });
     else if (key === " ") p.onSelect(new Set([n.id]));
     else if (key === "Escape" && p.sel.size > 0) p.onSelect(new Set());
     // By position, so a Korean layout moves too; in setup the picker asks where, after go-live the move page does.
@@ -109,9 +110,9 @@ export function OutlineRows(p: {
       asOf={s.asOf}
       pending={p.cmd.pending}
       renaming={renaming}
-      onSave={(name, date, done) => {
+      onSave={(name, date, done, at) => {
         if (!renaming) return g.create(parent, name, date, done);
-        g.rename(renaming, name, date, () => { done(); p.setEdit(null); });
+        g.rename(renaming, name, date, at, () => { done(); p.setEdit(null); });
       }}
       onIndent={(dir) => {
         if (renaming || edit?.kind !== "new") return;
@@ -161,12 +162,12 @@ export function OutlineRows(p: {
               <span className={css.name} ref={place({ "padding-left": (n.depth - 1) * 24 })}>
                 <GripVertical size={14} aria-hidden className={css.grip} />
                 {n.children.length ? (!p.closed.has(n.id) ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />) : <span className={css.sp} />}
-                {renaming ? input(s.byId.get(n.parentId!)!, n) : <span className={n.kind === "dept" ? undefined : css.strong} onDoubleClick={() => g.canEdit && n.kind === "dept" && p.setEdit({ kind: "rename", id: n.id })}>{n.kind === "entity" ? <EntityName name={n.name} alias={n.alias} /> : n.name}</span>}
+                {renaming ? input(s.byId.get(n.parentId!)!, n) : <span className={n.kind === "dept" ? undefined : css.strong} onDoubleClick={() => g.canEdit && movable(n) && p.setEdit({ kind: "rename", id: n.id })}>{n.kind === "entity" ? <EntityName name={n.name} alias={n.alias} /> : n.name}</span>}
                 {temporalLabel(n) && <Chip>{temporalLabel(n)}</Chip>}
               </span>
               <span className={css.level}>{t(`structure.level.${n.kind}`)}</span>
               <span className="num">{t("common.headcount", { count: n.headcount })}</span>
-              {g.canEdit && <AddUnit n={n} onAdd={g.canEdit ? () => { p.setCursor(n.id); p.setClosed(new Set([...p.closed].filter((id) => id !== n.id))); p.setEdit({ kind: "new", parent: n.id }); } : undefined} />}
+              {g.canEdit && !n.locked && <AddUnit n={n} onAdd={() => { p.setCursor(n.id); p.setClosed(new Set([...p.closed].filter((id) => id !== n.id))); p.setEdit({ kind: "new", parent: n.id }); }} />}
             </div>
             {lineAfter === n.id && over && <div className={css.insert} role="presentation" data-insert ref={place({ "margin-left": (reorder ? over.depth - 1 : over.depth) * 24 })} />}
             {newHere && (
@@ -191,17 +192,18 @@ const pathHas = (s: Structure, n: ChartNode, id: string): boolean => {
   return false;
 };
 
-export function InlineUnitInput({ parent, renaming, setup = true, asOf, pending, onSave, onIndent, onDone }: { parent: ChartNode; renaming?: ChartNode; setup?: boolean; asOf?: string; pending: boolean; onSave: (name: string, values: InlineUnitValues, done: () => void) => void; onIndent?: (dir: 1 | -1) => void; onDone: () => void }) {
+export function InlineUnitInput({ parent, renaming, setup = true, asOf, pending, onSave, onIndent, onDone }: { parent: ChartNode; renaming?: ChartNode; setup?: boolean; asOf?: string; pending: boolean; onSave: (name: string, values: InlineUnitValues, done: () => void, at: number) => void; onIndent?: (dir: 1 | -1) => void; onDone: () => void }) {
   const state = useInlineUnitValues(setup, asOf, renaming ? "rename" : "create");
   const [baseParent, setBaseParent] = useState(parent);
   const [baseRenaming] = useState(renaming);
+  const opened = useOpenedAt(renaming?.name, renaming?.version ?? 1);
   if (!pending && baseParent !== parent) setBaseParent(parent);
   const [name, setName] = useState(baseRenaming?.name ?? "");
   const trimmed = name.trim();
   const clash = trimmed && nameClash(baseParent, trimmed, baseRenaming?.id);
   const save = (send = true) => {
     if (baseRenaming && trimmed === baseRenaming.name) return onDone();
-    if (trimmed && !clash && !pending && state.attempt()) onSave(trimmed, { ...state.values, submit: send }, () => setName(""));
+    if (trimmed && !clash && !pending && state.attempt()) onSave(trimmed, { ...state.values, submit: send }, () => setName(""), opened.at);
   };
   return (
     <span className={css.edit}>

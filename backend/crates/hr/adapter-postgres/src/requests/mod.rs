@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::pay_right::is_pay_field;
 
 /// Convert the domain's class name at the settings boundary; unknown keys fail closed.
 pub fn approval_class(
@@ -101,6 +102,22 @@ pub struct ChangeRequestResponse {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub decided_at: Option<OffsetDateTime>,
+}
+
+impl ChangeRequestResponse {
+    /// Leaves out the pay asked for, and the notes, which may name it: a reviewer without the payroll
+    /// right neither reads nor decides it.
+    pub(crate) fn withhold_pay(&mut self) {
+        self.can_review = false;
+        (self.note, self.decision_note) = (None, None);
+        if let Some(changes) = (self.payload.get_mut("changes")).and_then(Value::as_object_mut) {
+            for (field, value) in changes.iter_mut() {
+                if is_pay_field(field) {
+                    *value = Value::Null;
+                }
+            }
+        }
+    }
 }
 
 /// A request names a value the reveal governs only by its mask: once applied it is the record.

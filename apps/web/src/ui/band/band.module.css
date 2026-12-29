@@ -3,3 +3,4 @@
 .band[data-tone="canvas"] { background: var(--canvas); }
 .band[data-edge="bottom"] { border-bottom: 1px solid var(--border); }
 .band[data-edge="top"] { border-top: 1px solid var(--border); }
+.band[data-inset] { padding-inline: var(--space-4); }

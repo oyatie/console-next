@@ -198,6 +198,7 @@ async fn snapshot(pool: PgPool, workplace: bool, filtered: bool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_unscheduled_month_refuses_the_close_and_names_its_blocking_marks(pool: PgPool) {
     let (admin, _) = world(&pool).await;
+    crate::go_live::go_live(&pool, admin.org).await;
     let (status, body) = admin
         .call(
             "POST",

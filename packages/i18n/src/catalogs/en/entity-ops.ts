@@ -42,6 +42,8 @@ export const enEntityOps = {
   "entityOps.info.none": "—",
   "entityOps.info.openedHint": "First recorded {date}",
   "entityOps.info.openedIsCorrection": "The opening date is when the place opened and does not change. If it was typed wrong, select the reason “Entry correction”.",
+  "entityOps.insurance.from": "{insurer} from {date}",
+  "entityOps.insurance.until": "From {date} the values already recorded apply. To change those too, choose that day",
   "entityOps.withholding.headSelf": "Head office · files the entity's withholding here",
   "entityOps.status.since": "from {since}",
   "entityOps.status.window": "from {since}, expected until {until}",

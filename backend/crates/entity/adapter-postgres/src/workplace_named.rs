@@ -41,7 +41,7 @@ fn named_only(cmd: &CreateWorkplace) -> Option<Draft> {
     });
     let name = cmd.input.name.as_deref().map(str::trim);
     let name = name.filter(|n| !n.is_empty() && n.chars().count() <= 200)?;
-    let opened = match cmd.input.opened_on.as_deref() {
+    let opened_on = match cmd.input.opened_on.as_deref() {
         Some(d) => {
             Some(time::Date::parse(d, &time::format_description::well_known::Iso8601::DATE).ok()?)
         }
@@ -50,6 +50,7 @@ fn named_only(cmd: &CreateWorkplace) -> Option<Draft> {
     bare.then(|| Draft {
         id: Uuid::new_v4(),
         name: name.to_owned(),
-        opened,
+        opened: None,
+        opened_on,
     })
 }

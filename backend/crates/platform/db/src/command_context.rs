@@ -9,6 +9,7 @@ pub struct CommandContext {
     pub audit: AuditCommandContext,
     pub attempts: RefCell<Vec<AuditEvent>>,
     execution: Option<uuid::Uuid>,
+    places: RefCell<Vec<uuid::Uuid>>,
 }
 tokio::task_local! { static CURRENT: CommandContext; }
 pub async fn scope<F: Future>(audit: AuditCommandContext, work: F) -> F::Output {
@@ -25,6 +26,7 @@ pub async fn scope_execution<F: Future>(
                 audit,
                 execution,
                 attempts: RefCell::new(Vec::new()),
+                places: RefCell::new(Vec::new()),
             },
             work,
         )
@@ -35,6 +37,11 @@ pub fn execution() -> Option<uuid::Uuid> {
 }
 pub fn current() -> Option<AuditCommandContext> {
     CURRENT.try_with(|c| c.audit.clone()).ok()
+}
+/// The place the command acts on, once the write has found it: every audit row written from then
+/// on names it in its scope, the refusal of the command included.
+pub fn at_place(id: uuid::Uuid) {
+    let _ = CURRENT.try_with(|c| c.places.borrow_mut().push(id));
 }
 pub fn attempts() -> Vec<AuditEvent> {
     CURRENT
@@ -148,6 +155,7 @@ pub fn for_event(mut context: AuditCommandContext, event: &AuditEvent) -> AuditC
     if let Some(branch) = event.branch_id {
         context.scope_ids.push(*branch.as_uuid());
     }
+    let _ = CURRENT.try_with(|c| context.scope_ids.extend(c.places.borrow().iter()));
     context.scope_ids.sort();
     context.scope_ids.dedup();
     if let Some(code) = event

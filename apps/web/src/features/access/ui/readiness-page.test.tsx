@@ -8,8 +8,8 @@ import type { AccessGrant } from "../api";
 import { GrantsPage } from "./grants-page";
 import { ReadinessPage } from "./readiness-page";
 
-const state = vi.hoisted(() => ({ grants: [] as AccessGrant[], linked: false }));
-vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: () => ({ data: { items: state.grants }, isPending: false, isError: false }) }));
+const state = vi.hoisted(() => ({ grants: [] as AccessGrant[], linked: false, whole: true }));
+vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQuery: (query: object) => ({ data: JSON.stringify(query).includes("include_ended") ? state.grants : { items: state.grants }, isPending: false, isError: false }) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to, params, search: _search, ...props }: { children: ReactNode; to: string; params?: Record<string, string>; search?: unknown }) => <a {...props} href={to.replace(/\$([A-Za-z]+)/g, (_, key: string) => params?.[key] ?? "")}>{children}</a> }));
 vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   accounts: [
@@ -20,18 +20,35 @@ vi.mock("./use-access-context", () => ({ useAccessContext: () => ({
   ops: "ops", roles: [], setup: true,
   q: { data: true, isPending: false, error: null },
 }) }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => (feature: string, scope?: string) => feature === "user_manage" && scope === "tenant" && state.whole, useMayInvite: () => true }));
 vi.mock("./use-org-roots", () => ({ useOrgRoots: () => [] }));
 vi.mock("./access-head", () => ({ AccessHead: () => null, AccessNavTabs: () => null }));
 vi.mock("./access-requests", () => ({ AccessRequests: () => null }));
 vi.mock("./grant-change", () => ({ GrantChange: () => null }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.grants = []; state.linked = false; });
+beforeEach(() => { state.grants = []; state.linked = false; state.whole = true; });
 
-test("each readiness grant link names its person with the visible disambiguator", () => {
+test("each account without a grant is linked by a name that tells it from its namesake", () => {
   const html = renderToStaticMarkup(<ReadinessPage />);
-  const names = [...html.matchAll(/<a\b[^>]*aria-label="([^"]+)"[^>]*>/g)].map((m) => m[1]);
-  expect(names).toEqual(["1234", "5678"].map((suffix) => t("people.label.grant", { name: `Namesake · w••••${suffix}@example.test` })));
-  expect(new Set(names).size).toBe(2);
+  expect(html).toContain(t("access.facts.no_grant", { count: 2 }));
+  for (const [id, suffix] of [["a", "1234"], ["b", "5678"]]) expect(html).toMatch(new RegExp(`href="/access/people/${id}"[^>]*>Namesake · w••••${suffix}@example.test</a>`));
+});
+
+test("employees who never held a role are a number that opens the accounts list; one whose role was taken away is named", () => {
+  state.linked = true;
+  const html = renderToStaticMarkup(<ReadinessPage />);
+  expect(html).toContain(`<a href="/people">${t("access.facts.employees_without_role", { count: 2 })}</a>`);
+  state.grants = [{ id: "g", account_id: "a", role_id: "r", role_name_ko: "Officer", scope: { kind: "TENANT", include_descendants: true }, enforcement: "REVOKED" } as AccessGrant];
+  const after = renderToStaticMarkup(<ReadinessPage />);
+  expect(after).toContain(t("access.facts.grants_ended", { count: 1 }));
+  expect(after).toMatch(/href="\/access\/people\/a"[^>]*>Namesake/);
+  expect(after).toContain(t("access.facts.employees_without_role", { count: 1 }));
+  expect(after, "a role that ended is in no list of what holds now").not.toContain("Officer");
+  state.whole = false;
+  const oneCompany = renderToStaticMarkup(<ReadinessPage />);
+  expect(oneCompany).toContain(t("access.facts.employees_without_role", { count: 1 }));
+  expect(oneCompany, "the list on them answers only for the whole company").not.toContain(`href="/people"`);
+  for (const fact of ["before_sign_in", "grants_ended", "no_grant"] as const) expect(html).not.toContain(t(`access.facts.${fact}`, { count: 2 }));
 });
 
 test.each([["readiness", ReadinessPage], ["grants", GrantsPage]] as const)("%s rows retain separate, uniquely named person-card links for employee namesakes", (_name, Page) => {

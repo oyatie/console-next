@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { createElement, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Check, FileText, Info } from "lucide-react";
@@ -13,6 +13,7 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { FileDrop } from "../../../ui/file-drop/file-drop";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { Sheet } from "../../../ui/sheet/sheet";
+import { SheetDraftProvider } from "../../../ui/sheet/sheet-draft";
 import { CERT_FILES, CERT_MAX_BYTES, correctIdentifier, correctRegistrationNumber, ENTITY_READS, uploadDocument } from "../api";
 import { takenBrn } from "../domain/create";
 import { entityName } from "../../../reference/entity/domain/names";
@@ -59,7 +60,9 @@ export function IdentifierSheet({ e: opened, field, registrationId, operating, o
     },
   });
   const where = field === "brn" ? `${entityName(e)} › ${holder?.current?.name ?? t("entityRecord.id.certificate")}` : entityName(e);
-  return (
+  // Once the request is in, nothing in here is unsaved.
+  const draft = pendingException ? { dirty: false, discard: () => {}, problem: null, restored: false } : undefined;
+  return createElement(SheetDraftProvider, { draft },
     <Sheet
       open
       onClose={onClose}

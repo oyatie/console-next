@@ -9,6 +9,7 @@
 //! a head view or index if a tenant's tree grows past a few thousand units.
 
 use console_entity_application::Actor;
+use console_entity_domain::Refusal;
 use serde_json::Value;
 use sqlx::Row;
 use uuid::Uuid;
@@ -143,6 +144,49 @@ pub(crate) async fn workplace_of(
     .bind(unit)
     .fetch_optional(tx.as_mut())
     .await?)
+}
+
+/// Refuses `actor` any of `units` that lies outside the places its right names, by the place each
+/// unit has in this transaction: its own, or that of the nearest unit above it. A unit without a
+/// place, and one that does not exist, lie outside every right short of the whole company, and are
+/// refused alike. The places are named in the command's audit rows, its refusal included.
+pub(crate) async fn require_reach(
+    tx: &mut Tx<'_>,
+    actor: &Actor,
+    units: &[Uuid],
+) -> Result<(), PgEntityError> {
+    let Some(granted) = actor.scope.granted() else {
+        return Ok(());
+    };
+    let places: Vec<(Option<Uuid>, Option<Uuid>)> = sqlx::query_as(concat!(
+        "WITH RECURSIVE ",
+        heads!(),
+        ", up AS (SELECT u.id AS unit, h.org_unit_id, h.attributes, 0 AS depth \
+            FROM unnest($1::uuid[]) AS u(id) LEFT JOIN heads h ON h.org_unit_id = u.id \
+          UNION SELECT u.unit, h.org_unit_id, h.attributes, u.depth + 1 FROM heads h JOIN up u \
+            ON h.org_unit_id::text = u.attributes->>'parent_id' WHERE u.depth < 64) \
+         SELECT DISTINCT ON (up.unit) w.id, w.legal_entity_id FROM up \
+           LEFT JOIN org_unit_placements p ON p.org_unit_id = up.org_unit_id \
+             AND p.valid_to IS NULL AND p.workplace_id IS NOT NULL \
+           LEFT JOIN workplaces w ON w.id = p.workplace_id AND w.voided_at IS NULL \
+          ORDER BY up.unit, (p.workplace_id IS NULL), up.depth"
+    ))
+    .bind(units)
+    .fetch_all(tx.as_mut())
+    .await?;
+    places
+        .iter()
+        .filter_map(|(workplace, _)| *workplace)
+        .for_each(console_platform_db::command_context::at_place);
+    let inside = |id: &Option<Uuid>| id.is_some_and(|id| granted.contains(&id));
+    if (places.iter()).all(|(workplace, entity)| inside(workplace) || inside(entity)) {
+        return Ok(());
+    }
+    Err(Refusal::forbidden(
+        "out_of_scope",
+        "this is outside the scope this account holds",
+    )
+    .into())
 }
 
 /// Whether the workplace (and its legal entity) is open for new departments and people.

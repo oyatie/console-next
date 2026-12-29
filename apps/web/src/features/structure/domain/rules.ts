@@ -6,11 +6,11 @@ import { moved } from "../../../reference/org/domain/order";
 import { descendants, type ChartNode, type Structure } from "./model";
 
 /** Why a node is not a target: each value is a catalog suffix (structure.drop.<reason>). */
-export type DropReason = "entityOnlySites" | "ownSubtree" | "deptOtherEntity" | "here" | "notMovable" | "siteOtherEntity" | "siteOrderOnly" | "entityOrderOnly";
+export type DropReason = "entityOnlySites" | "ownSubtree" | "deptOtherEntity" | "here" | "notMovable" | "siteOtherEntity" | "siteOrderOnly" | "entityOrderOnly" | "outOfReach";
 export type Verdict = { ok: true } | { ok: false; reason: DropReason };
 
-/** Only a department moves to a new parent (drag or M); a legal entity or a workplace is dragged only to change its order (orderVerdicts). */
-export const movable = (n: ChartNode) => n.kind === "dept";
+/** Only a department the reader may change moves to a new parent (drag or M); a legal entity or a workplace is dragged only to change its order (orderVerdicts). */
+export const movable = (n: ChartNode) => n.kind === "dept" && !n.locked;
 /** Dragged only to change its place among its siblings: a legal entity in the tenant, a workplace in its legal entity. */
 export const reorderedByDrag = (n: ChartNode) => (n.kind === "entity" || n.kind === "site") && Boolean(n.parentId);
 
@@ -33,11 +33,16 @@ export function orderVerdicts(s: Structure, node: ChartNode): Map<string, Verdic
 const orderKey = (parent: ChartNode): Omit<ReorderRequest, "children"> =>
   parent.kind === "tenant" ? {} : parent.kind === "entity" ? { legal_entity_id: parent.id } : parent.kind === "site" ? { workplace_id: parent.id } : { org_unit_id: parent.id };
 
-/** `n`'s siblings of its level, as read: the order a reorder pins (expected_children, so a stale one is refused). */
+/**
+ * `n`'s siblings of its level, as read: the order a reorder pins (expected_children, so a stale one is refused). None
+ * where the reader may not order them: workplaces take the right at their legal entity, all else a company-wide one.
+ */
 function siblings(s: Structure, n: ChartNode) {
   const parent = n.parentId ? s.byId.get(n.parentId) : undefined;
-  return parent && { parent, ids: parent.children.filter((c) => c.kind === n.kind).map((c) => c.id) };
+  return parent && !(parent.kind === "entity" ? parent : s.root).locked && { parent, ids: parent.children.filter((c) => c.kind === n.kind).map((c) => c.id) };
 }
+/** Whether dragging `n` may change its place among its siblings. */
+export const sortable = (s: Structure, n: ChartNode) => reorderedByDrag(n) && Boolean(siblings(s, n));
 const request = (parent: ChartNode, children: string[], read: string[]): ReorderRequest => ({ ...orderKey(parent), children, expected_children: read });
 
 /** The order request that puts `node` right after `target` among its siblings. */
@@ -56,6 +61,7 @@ export function canDrop(moving: ChartNode, target: ChartNode, below: ReadonlySet
   if (target.kind === "tenant" || target.kind === "entity") return { ok: false, reason: "entityOnlySites" };
   if (target.entityId !== moving.entityId) return { ok: false, reason: "deptOtherEntity" };
   if (target.id === moving.parentId) return { ok: false, reason: "here" };
+  if (target.locked) return { ok: false, reason: "outOfReach" };
   return { ok: true };
 }
 

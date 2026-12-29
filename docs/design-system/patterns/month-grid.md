@@ -22,4 +22,4 @@
 ## Accessibility & WCAG 2.2 contract
 
 - **Landmarks & headings:** One `<main>` and one `<h1>`, `<h2>` pane headings, and `role="grid"` with roving active descendant inside `PersonDayGrid`/`MonthGrid`.
-- **Reflow (WCAG 1.4.10):** `grid` scrolls inside its own `overflow-x: auto` container (`overscroll-behavior: contain`) with zero document-level horizontal overflow at `390px`.
+- **Reflow (WCAG 1.4.10):** `grid` scrolls inside its own `overflow-x: auto` container (`overscroll-behavior-x: contain`) with zero document-level horizontal overflow at `390px`.

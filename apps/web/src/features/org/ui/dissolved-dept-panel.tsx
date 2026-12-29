@@ -9,7 +9,7 @@ import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
-import { STRUCTURE_READS } from "../../../reference/org/api";
+import { STRUCTURE_READS, unitEndQuery } from "../../../reference/org/api";
 import { Actions, Facts, PanelShell, Sec } from "../../../reference/org/ui/panel-shell";
 import { useUnitEdit } from "../../../reference/org/ui/use-unit-edit";
 import css from "../../../reference/org/ui/structure.module.css";
@@ -41,7 +41,9 @@ export function DissolvedDeptPanel({
   onClose: () => void;
   readOnly?: boolean;
 }) {
-  const canEdit = useUnitEdit(setup, readOnly);
+  // Its end options say by its own place whether the reader may open it again; nothing is offered before they do.
+  const end = useQuery(unitEndQuery(unit.id)).data;
+  const canEdit = useUnitEdit(setup, readOnly || !end?.can_manage);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const detail = useQuery(get("/api/v1/org-units/{id}", { params: { path: { id: unit.id } } }));
   const revisions = detail.data?.revisions ?? [];

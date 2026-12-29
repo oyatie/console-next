@@ -9,17 +9,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use console_entity_adapter_postgres::workplace_close_plan::{
     ClosePerson, CloseScope, ScopeUnit, open_workplace_of, unit_active,
 };
-use console_kernel_core::OrgId;
+use console_platform_authz::Feature;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+use super::Planner;
 use super::exits::checked_reason;
 use super::rows::NewLine;
 use super::types::{
     PersonAction, UnitAction, WorkplaceClosePlanRequest, entity_error, plan_refused,
 };
 use crate::HrError;
+use crate::authz::{APPOINTMENT_KEYS, authorize_hr_place_any};
 
 pub(super) type Tx<'a, 'b> = &'a mut Transaction<'b, Postgres>;
 
@@ -30,10 +32,12 @@ pub(crate) struct Holdings<'a> {
     pub people: &'a [ClosePerson],
 }
 
-/// The checked plan: its lines, units first (moves, then dissolutions), then people.
+/// The checked plan: its lines, units first (moves, then dissolutions), then people. Each receives
+/// at a place inside the planner's own grants, as a single move does: a department where they may
+/// change departments, a person where they may place people (403 `out_of_scope`, nothing written).
 pub(crate) async fn check(
     tx: Tx<'_, '_>,
-    org: OrgId,
+    who: &Planner,
     at: &Holdings<'_>,
     body: &WorkplaceClosePlanRequest,
 ) -> Result<Vec<NewLine>, HrError> {
@@ -141,7 +145,7 @@ pub(crate) async fn check(
                 }
             }
             PersonAction::Exit => {
-                match checked_reason(tx, org, e, line.exit_reason_code.as_deref()).await? {
+                match checked_reason(tx, who.org, e, line.exit_reason_code.as_deref()).await? {
                     Ok(code) => lines.push(NewLine {
                         employee_id: Some(e),
                         org_unit_id: None,
@@ -180,6 +184,15 @@ pub(crate) async fn check(
     }
     if !refusals.is_empty() {
         return Err(plan_refused("close_plan_refused", refusals));
+    }
+    for line in &lines {
+        let keys: &[Feature] = match line.action {
+            "MOVE" => &[Feature::OrgChangeApply],
+            "TRANSFER" | "GROUP_TRANSFER" => &APPOINTMENT_KEYS,
+            _ => continue,
+        };
+        let place = (None, line.target_workplace_id, line.target_unit_id);
+        authorize_hr_place_any(tx, &who.principal, keys, place).await?;
     }
     Ok(lines)
 }

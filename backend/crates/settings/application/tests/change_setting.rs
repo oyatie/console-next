@@ -9,10 +9,10 @@ use console_kernel_core::{
     AuditRequestContext, KernelError, OrgId, Timestamp, TraceContext, UserId,
 };
 use console_settings_application::{
-    Actor, ChangeFacts, ChangeSetting, InsertedOverride, NewOverride, SettingsStore, StoreFacts,
-    change_setting,
+    Actor, ChangeFacts, ChangeSetting, InsertedOverride, NewOverride, ScopeImpact, ScopedRows,
+    SettingsStore, StoreFacts, change_setting,
 };
-use console_settings_domain::{Direction, OverrideRow, SettingKey};
+use console_settings_domain::{Direction, OverrideRow, ScopeCeiling, SettingKey, SettingValue};
 use serde_json::json;
 use time::{Duration, macros::datetime};
 use uuid::Uuid;
@@ -49,23 +49,48 @@ impl SettingsStore for Fake {
         .map_err(Into::into)
     }
 
-    async fn resolve_step_up(
+    async fn record_step_up(
         &mut self,
         _actor: Actor,
-        ceremony_id: Option<Uuid>,
         _scope_entity_id: Option<Uuid>,
         _key: SettingKey,
-        _value: &console_settings_domain::SettingValue,
-    ) -> Result<bool, KernelError> {
-        Ok(ceremony_id.is_some())
+        _value: &SettingValue,
+    ) -> Result<Option<Uuid>, KernelError> {
+        Ok(None)
     }
 
     async fn rows(
         &mut self,
         _key: SettingKey,
         _entity: Option<Uuid>,
-    ) -> Result<(Vec<Uuid>, Vec<OverrideRow>), KernelError> {
-        Ok((_entity.into_iter().collect(), Vec::new()))
+    ) -> Result<ScopedRows, KernelError> {
+        Ok(ScopedRows {
+            layer: ScopeCeiling::Tenant,
+            chain: _entity.into_iter().collect(),
+            rows: Vec::new(),
+        })
+    }
+
+    async fn planned(
+        &mut self,
+        _: SettingKey,
+        _: Uuid,
+    ) -> Result<Option<OverrideRow>, KernelError> {
+        Ok(None)
+    }
+
+    async fn cancel(&mut self, _: &[Uuid]) -> Result<(), KernelError> {
+        panic!("nothing is planned")
+    }
+
+    async fn scope_impact(
+        &mut self,
+        _: SettingKey,
+        _: Option<Uuid>,
+        _: SettingValue,
+        _: Timestamp,
+    ) -> Result<ScopeImpact, KernelError> {
+        panic!("a write of this setting counts nobody")
     }
 
     async fn keeps_own_value(
@@ -98,8 +123,8 @@ fn cmd(value: serde_json::Value, effective_from: Option<Timestamp>) -> ChangeSet
         effective_from,
         reason_code: "POLICY_REVIEW".to_owned(),
         reason_note: None,
-        step_up_assertion_id: None,
         expected_version: None,
+        worker_consent: false,
     }
 }
 
@@ -200,16 +225,21 @@ async fn a_broken_rule_checks_authority_but_never_reaches_the_store() {
 async fn a_loosening_waits_the_delay_unless_the_tenant_is_onboarding() {
     let mut store = Fake::default();
     let mut seen = None;
-    let err = run(&mut store, cmd(json!(40), None), &mut seen, true)
+    let later = NOW + Duration::hours(24);
+    let early = later - Duration::seconds(1);
+    let err = run(&mut store, cmd(json!(40), Some(early)), &mut seen, true)
         .await
         .unwrap_err();
     assert_eq!(err.code, Some("setting_loosening_too_soon"));
 
-    let later = NOW + Duration::hours(24);
-    run(&mut store, cmd(json!(40), Some(later)), &mut seen, true)
-        .await
-        .unwrap();
-    assert_eq!(seen.as_ref().unwrap().direction, Direction::Loosen);
+    for date in [Some(later), None] {
+        run(&mut store, cmd(json!(40), date), &mut seen, true)
+            .await
+            .unwrap();
+        assert_eq!(seen.as_ref().unwrap().direction, Direction::Loosen);
+        let row = store.inserted.last().unwrap();
+        assert_eq!(row.effective_from, later, "omitted = the earliest allowed");
+    }
 
     let mut onboarding = Fake {
         onboarding: true,
@@ -219,6 +249,7 @@ async fn a_loosening_waits_the_delay_unless_the_tenant_is_onboarding() {
         .await
         .unwrap();
     assert_eq!(onboarding.inserted.len(), 1);
+    assert_eq!(onboarding.inserted[0].effective_from, NOW);
 }
 
 #[tokio::test]

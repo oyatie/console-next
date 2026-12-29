@@ -43,9 +43,12 @@ for (const path of ["/", "/inbox"]) {
     expect(await page.evaluate(() => window.history.length)).toBe(history);
     // 해야 할 일 is the inbox's first tab, so its address carries no tab.
     if (path === "/inbox") expect(new URL(page.url()).searchParams.get("tab")).toBeNull();
-    await page.keyboard.press("/");
-    await expect(page.getByRole("searchbox", { name: t("home.worklist.find"), exact: true })).toBeFocused();
     await listRows.first().focus();
+    // `/` opens the search it is drawn on, from the list too; Escape gives the cursor back.
+    await page.keyboard.press("/");
+    await expect(page.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(listRows.first()).toBeFocused();
     await page.keyboard.press("Enter");
     await expect.poll(() => pane.evaluate(el => el.contains(document.activeElement))).toBe(true);
     await page.keyboard.press("Escape");

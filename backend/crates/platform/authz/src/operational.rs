@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Branch-scoped operations use the authenticated session ceiling and currently
 //! effective grants. Dated grants are separate and require a time-aware door.
+use crate::access::NodeKind;
 use crate::{Action, Feature, Principal, decide};
 use console_kernel_core::{BranchAudience, BranchId, KernelError};
 use policy::{Decision, Target};
@@ -52,6 +53,16 @@ pub fn permit_organization(
     action: impl Into<Action>,
 ) -> Result<(), KernelError> {
     permit(principal, action.into(), Target::Organization)
+}
+/// Decide an operation that counts for the whole company by where its own right is held. The data its
+/// holder reads besides, which [`permit_organization`] asks as well, takes nothing away: a right to
+/// manage access moves no data scope, so one workplace's records beside it narrow the session.
+pub fn permit_company_wide(principal: &Principal, feature: Feature) -> Result<(), KernelError> {
+    permit_organization(principal, feature).or_else(|refused| {
+        let everywhere = principal.support.is_none()
+            && (principal.scopes_for(feature)).any(|held| held.kind == NodeKind::Tenant);
+        if everywhere { Ok(()) } else { Err(refused) }
+    })
 }
 /// Decide an operation on a resource with no branch; a single grant must cover the full session.
 pub fn permit_capability(

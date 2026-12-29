@@ -5,7 +5,6 @@ use console_identity_application::AccountStatus;
 use console_identity_application::DirectoryListQuery;
 use console_identity_application::EmployeeLinkStatus;
 use console_identity_application::MAX_DIRECTORY_PAGE_LIMIT;
-use console_identity_application::UserPage;
 use console_identity_application::UserSummary;
 use console_identity_domain::Team;
 use console_identity_domain::normalize_directory_search;
@@ -44,6 +43,10 @@ pub struct VisibleDirectoryPerson {
 pub(crate) struct DirectoryListRequest {
     #[serde(default)]
     pub(crate) search: Option<String>,
+    #[serde(default)]
+    pub(crate) employee_id: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) without_role: bool,
     #[serde(default)]
     pub(crate) team: Option<String>,
     #[serde(default)]
@@ -95,6 +98,8 @@ impl DirectoryListRequest {
         Ok(DirectoryListQuery {
             search: normalize_directory_search(self.search.as_deref())
                 .map_err(RestError::from_kernel)?,
+            employee_id: self.employee_id,
+            without_role: self.without_role,
             team,
             branch_id,
             roles,
@@ -128,9 +133,19 @@ pub(crate) struct DirectoryPerson {
     pub(crate) roles: Vec<String>,
     pub(crate) branch_ids: Vec<BranchId>,
     pub(crate) is_active: bool,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) former_until: Option<Timestamp>,
     pub(crate) is_tenant_ops: bool,
     pub(crate) has_passkey: bool,
     pub(crate) account_status: AccountStatus,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub(crate) login_closed_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) created_at: Timestamp,
 }
@@ -164,9 +179,11 @@ impl TryFrom<UserSummary> for VisibleDirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until: _,
             is_tenant_ops: _,
             has_passkey,
             account_status,
+            login_closed_at: _,
             created_at,
         } = user;
         Ok(Self {
@@ -236,9 +253,11 @@ impl From<UserSummary> for DirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until,
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         } = user;
         Self {
@@ -260,36 +279,12 @@ impl From<UserSummary> for DirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until,
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
-        }
-    }
-}
-
-/// Directory-only page. Items never include a `phone` key.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct DirectoryPage {
-    pub(crate) items: Vec<DirectoryPerson>,
-    pub(crate) limit: i64,
-    pub(crate) offset: i64,
-    pub(crate) total: i64,
-}
-
-impl From<UserPage> for DirectoryPage {
-    fn from(page: UserPage) -> Self {
-        let UserPage {
-            items,
-            limit,
-            offset,
-            total,
-        } = page;
-        Self {
-            items: items.into_iter().map(DirectoryPerson::from).collect(),
-            limit,
-            offset,
-            total,
         }
     }
 }
@@ -309,6 +304,7 @@ mod directory_query_tests {
     use super::*;
     use crate::OPENAPI_FRAGMENT;
     use crate::authz::directory_read_scope;
+    use crate::directory::page::DirectoryPage;
     use axum::http::StatusCode;
     use console_identity_application::AccountStatus;
     use console_identity_application::EmployeeLinkStatus;
@@ -402,6 +398,8 @@ mod directory_query_tests {
             team: Some("unknown".to_owned()),
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: None,
             offset: None,
@@ -416,6 +414,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(10),
             offset: Some(-1),
@@ -430,6 +430,8 @@ mod directory_query_tests {
             team: None,
             branch_id: None,
             role: None,
+            employee_id: None,
+            without_role: false,
             include_inactive: false,
             limit: Some(MAX_DIRECTORY_PAGE_LIMIT + 1),
             offset: None,
@@ -468,9 +470,11 @@ mod directory_query_tests {
             roles: vec!["MECHANIC".to_owned()],
             branch_ids: vec![BranchId::new()],
             is_active: true,
+            former_until: None,
             is_tenant_ops: false,
             has_passkey: true,
             account_status: AccountStatus::Active,
+            login_closed_at: None,
             created_at: OffsetDateTime::now_utc(),
         };
         let mut invalid = user.clone();

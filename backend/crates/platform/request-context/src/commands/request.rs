@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use axum::extract::Request;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -36,6 +37,14 @@ fn redact(value: &mut Value) {
         _ => {}
     }
 }
+
+/// The command a key belongs to: method, path, and whether the answer is a receipt to come back for.
+pub(super) fn name(request: &Request) -> String {
+    let later = (request.headers().get("prefer")).is_some_and(|v| v.as_bytes() == b"respond-async");
+    let later = if later { " [respond-async]" } else { "" };
+    format!("{} {}{later}", request.method(), request.uri().path())
+}
+
 pub(super) fn target(path: &str) -> Option<(String, String, Option<Uuid>)> {
     let parts: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
     let (kind, id) = match parts.as_slice() {

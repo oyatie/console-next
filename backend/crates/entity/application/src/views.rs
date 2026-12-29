@@ -174,9 +174,13 @@ pub struct BusinessTypeView {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkplaceView {
-    /// First date both the workplace and its employer exist, shared with placement admission.
+    /// First date both the workplace and its employer exist.
     #[serde(with = "crate::iso_date::option")]
     pub placement_opens_on: Option<time::Date>,
+    /// First date a placement may start, as every placement is checked: `None` during setup while
+    /// nobody entered an opening date.
+    #[serde(with = "crate::iso_date::option")]
+    pub placement_admits_from: Option<time::Date>,
     /// What the opening date rests on: `ENTERED`, or `EARLIEST_PLACEMENT` or `NOT_ENTERED` while
     /// nobody has entered one (before and after go-live).
     pub opened_on_basis: String,
@@ -214,6 +218,10 @@ pub struct WorkplaceView {
     /// Revisions dated after today (KST), oldest first.
     pub scheduled: Vec<WorkplaceState>,
     pub insurance: Vec<InsuranceView>,
+    /// Insurance changes dated after the row of their insurer in `insurance`, by date.
+    pub insurance_scheduled: Vec<InsuranceView>,
+    /// The newest insurance change, whatever its date (0: none): the next one names it.
+    pub insurance_version: i32,
     pub withholding: WithholdingTarget,
     /// Active people assigned here today (KST).
     pub headcount: i64,

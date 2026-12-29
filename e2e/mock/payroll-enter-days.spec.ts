@@ -8,7 +8,7 @@ import { domainText } from "../../apps/web/src/reference/periods/present";
 import { expectAxe, fits } from "../a11y";
 import { test } from "../locale-fixture";
 import { payrollScreens } from "../states/payroll";
-import { saeonAttendanceMonthGrid, saeonAttendanceScheduleTree } from "./attendance-saeon";
+import { saeonAttendanceMonthGrid, saeonAttendancePersonMonth, saeonAttendanceScheduleTree } from "./attendance-saeon";
 import { failure, id, modules, screenAccess } from "./fixtures";
 import { mockRoute } from "./route";
 import { saeonAdminToken, saeonAdminUser, saeonPayGroups, saeonPayrollRunDetail } from "./saeon";
@@ -60,7 +60,9 @@ async function setup(page: Page, { second = false, closedBy = "company", there =
     const rows = month.rows.filter(r => there === true || (r === row) === (there === "later" && more)).map(r => ({ ...r, month_state: state }));
     return { status: 200, json: { ...month, rows, next_cursor: there === true || more ? null : "more" } };
   });
-  await mockRoute(page, "get", "/api/v1/attendance/people/{employee_id}/month", there === "later" ? { status: 403, json: failure("forbidden") } : { status: 404, json: failure("scope_not_found") });
+  // The server answers for whoever has a day this reader may see, with those days alone.
+  const theirs = saeonAttendancePersonMonth(row.employee_id, "2026-10");
+  await mockRoute(page, "get", "/api/v1/attendance/people/{employee_id}/month", there === "later" ? { status: 200, json: { ...theirs, days: theirs.days.filter(d => d.date >= FIRST) } } : { status: 404, json: failure("scope_not_found") });
   await mockRoute(page, "post", "/api/v1/auth/passkey/step-up/start", request => ({ status: 200, json: { ceremony_id: "ceremony", challenge: { publicKey: { challenge: "Y2hhbGxlbmdl" } }, expires_at: "2027-01-01T00:00:00Z", binding: (request.postDataJSON() as { binding: S["MobilePasskeyStepUpEnvelope"]["binding"] }).binding } }));
   const asked: { reasonCode: string; relockAt: string }[] = [];
   await mockRoute(page, "post", "/api/v1/period-locks/{lockId}/unlock", request => {
@@ -97,7 +99,7 @@ test("from a question about days without a record: to the days, by the unlock fi
   await expect(page).toHaveURL(/\/attendance\?/);
   expect(asked).toEqual([{ reasonCode: "RETRO_CORRECTION", relockAt: expect.stringMatching(/T00:00:00\+09:00$/) }]);
   await expect(picked(page)).toHaveCount(4);
-  await expect(grid(page)).toBeFocused();
+  await expect(picked(page).locator(":focus")).toHaveCount(1);
   await expectAxe(page, "days selected");
   await fits(page, "days selected");
   await asScheduled(page).click();
@@ -135,7 +137,9 @@ for (const typed of ["", "2027-03-01"]) test(`the unlock waits for a last day it
 test("a month closed by the workplace offers no unlock of the pay group's lock", async ({ page }) => {
   await setup(page, { closedBy: "workplace" });
   await expect(picked(page)).toHaveCount(4);
-  await expect(page.getByText(t("attendanceRecords.month.closedNoLock", { month: fmtMonth("2026-10") }))).toBeVisible();
+  const month = { month: fmtMonth("2026-10") };
+  await expect(page.getByText(t("attendanceRecords.card.closed", month), { exact: true })).toBeVisible();
+  await expect(page.getByText(t("attendanceRecords.month.closedNoLock", month))).toHaveCount(0);
   await expect(unlock(page)).toHaveCount(0);
   await expect(asScheduled(page)).toHaveCount(0);
 });

@@ -103,7 +103,8 @@ pub async fn activate_in_tx(
     .await?;
     let row = sqlx::query(
         "SELECT g.account_id, g.granted_by, g.role_id, g.status, g.valid_to, r.status AS role_status,
-                u.is_active AS target_active
+                u.is_active AS target_active,
+                COALESCE(g.valid_to <= g.valid_from + interval '1 microsecond', false) AS never_begins
            FROM access_grants g JOIN access_roles r ON r.org_id=g.org_id AND r.id=g.role_id
            JOIN users u ON u.org_id=g.org_id AND u.id=g.account_id
           WHERE g.org_id=$1 AND g.id=$2 FOR UPDATE OF g FOR SHARE OF r")
@@ -112,6 +113,7 @@ pub async fn activate_in_tx(
         || row
             .try_get::<Option<OffsetDateTime>, _>("valid_to")?
             .is_some_and(|to| to <= now)
+        || row.try_get::<bool, _>("never_begins")?
         || row.try_get::<String, _>("role_status")? != "ACTIVE"
         || !row.try_get::<bool, _>("target_active")?
     {

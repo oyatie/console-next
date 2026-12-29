@@ -52,6 +52,13 @@ const replay = (page: Page, bearer: string) =>
     return { read: read.status, refresh: refresh.status, code: ((await refresh.json()) as { error?: { code?: string } }).error?.code };
   }, bearer);
 
+/** The page does not wait for the server's answer to a sign-out; what the server does with it holds from that answer on. */
+async function signOutAnswered(page: Page) {
+  const answer = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/logout" && r.status() === 204);
+  await signOut(page);
+  await answer;
+}
+
 test("a session that ends in use signs back in over the same screen, the draft intact", { tag: "@auth" }, async ({ browser }) => {
   const { admin: page } = await tenantInSetup(browser, "idleco", "유휴주식회사");
 
@@ -179,12 +186,12 @@ test("the event stream is not activity: an idle minute sends no request, and sig
   expect(sent.slice(idle), "requests in an idle minute").toEqual([]);
 
   // Signing out closes the stream, and the signed-out bearer no longer opens one (BW-24 / INF-03).
-  await signOut(page);
-  await expect(page).toHaveURL(/\/login$/);
+  await signOutAnswered(page);
   const out = sent.length;
   const refused = await page.request.get(STREAM, { headers: { authorization: bearer, accept: "text/event-stream" }, timeout: 10_000 });
   expect(refused.status()).toBe(401);
   await page.waitForTimeout(3_000); // past the stream's first reconnect backoff
+  await expect(page).toHaveURL(/\/login$/);
   expect(sent.slice(out).filter((r) => r.endsWith(STREAM)), "no stream after sign-out").toEqual([]);
 });
 
@@ -275,7 +282,7 @@ test("idle past the timeout, a returning user signs in again at once, told why; 
   await page.clock.runFor(1_000);
   const dialog = page.getByRole("dialog", { name: "다시 로그인" });
   await expect(dialog).toContainText(IDLE_OUT);
-  await expect(dialog).toContainText("작성 중인 내용은 이 화면에 그대로 있으니");
+  await expect(dialog).toContainText("작성 중인 내용은 그대로 있으니");
   expect(warned(), "no warning naming a cut-off already past").toBe(false);
   await expectAccessible(page, "re-auth after idle");
 
@@ -325,7 +332,7 @@ test("refresh and logout commit allowed audit rows tied to their session family"
   const rotation = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/auth/token/refresh");
   await page.reload();
   expect((await rotation).status()).toBe(200);
-  await signOut(page);
+  await signOutAnswered(page);
   await expect(page).toHaveURL(/\/login$/);
   const rows = refreshAuditRows(slug);
   expect(rows.map((row) => row.action)).toEqual(expect.arrayContaining(["auth.refresh", "auth.logout"]));

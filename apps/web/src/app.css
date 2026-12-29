@@ -332,7 +332,7 @@ aside.panel { position: sticky; top: 0; }
 
 /* ── dialog ────────────────────────────────────────── */
 .overlay { position: fixed; inset: 0; z-index: var(--z-sheet); display: grid; place-items: center; overflow: hidden; padding: var(--space-4); background: color-mix(in srgb, var(--ink) 40%, transparent); }
-.dialog { width: min(100%, var(--dialog-w-md)); max-height: calc(100dvh - var(--space-6)); overflow: auto; padding: var(--space-5); color: var(--ink); }
+.dialog { position: relative; width: min(100%, var(--dialog-w-md)); max-height: calc(100dvh - var(--space-6)); overflow: auto; padding: var(--space-5); color: var(--ink); }
 .dialog[data-size="sm"] { width: min(100%, var(--dialog-w-sm)); }
 .dialog__body { display: flex; flex-direction: column; gap: var(--space-4); outline: none; }
 .dialog__body--read { min-block-size: min(var(--panel-w), calc(100dvh - var(--space-6) - var(--space-5) * 2)); }
@@ -414,11 +414,12 @@ dl.row, dl.row > dd { margin: 0; }
 /* ── react-aria rules the production CSP drops ────────
    react-aria injects these as <style> elements, which `style-src 'self'` blocks (browser-support.md S2, FB-3).
    Copied from usePress.mjs (no click delay from double-tap zoom on touch screens) and usePreventScroll.mjs (no
-   scroll chaining out of an open modal; react-aria applies it on iOS only). Anonymous layers, as react-aria
+   scroll chaining out of an open modal; its inner boxes hold the scroll on iOS only, as there: in Chrome a box with
+   nothing to scroll would keep the dialog from turning). Anonymous layers, as react-aria
    uses, so app rules still win. The HTML stylesheet link carries the press rule's id to prevent its duplicate
    injection. shortcut: the id follows react-aria's injection guard, revisit when upgrading react-aria. */
 @layer { [data-react-aria-pressable] { touch-action: pan-x pan-y pinch-zoom; } }
-@layer { .overlay, .overlay * { overscroll-behavior: contain; } }
+@layer { .overlay { overscroll-behavior: contain; } @supports (-webkit-touch-callout: none) { .overlay * { overscroll-behavior: contain; } } }
 
 /* ── forced colors (high contrast) ────────────────── */
 @media (forced-colors: active) {

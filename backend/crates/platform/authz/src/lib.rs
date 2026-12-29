@@ -13,6 +13,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod access;
+mod account_scope;
 mod action;
 pub mod cedar_pbac;
 mod cedar_stack;
@@ -24,7 +25,8 @@ pub use equipment::{
     visible_feature_scope,
 };
 pub use operational::{
-    feature_branches, permit_branch, permit_capability, permit_consulting, permit_organization,
+    feature_branches, permit_branch, permit_capability, permit_company_wide, permit_consulting,
+    permit_organization,
 };
 mod feature;
 mod grants;
@@ -41,6 +43,7 @@ mod temporal;
 pub use resource_branch::{BranchScopedResource, ResourceBranch};
 pub use temporal::{GrantValidity, enforce_assignment_non_overlap};
 
+pub use account_scope::*;
 pub use action::*;
 pub use decide::*;
 pub use feature::*;
@@ -365,6 +368,44 @@ mod tests {
 
         assert!(authorize_capability(&partial, Action::new(Feature::CompletionReview)).is_err());
         assert!(authorize_capability(&org_wide, Action::new(Feature::CompletionReview)).is_ok());
+    }
+
+    /// A door to accounts asks whether logins are managed anywhere; which ones, `account_scope` says behind it.
+    #[test]
+    fn account_management_adds_up_grants_that_no_other_capability_adds_up() {
+        let (seoul, busan) = (BranchId::new(), BranchId::new());
+        let holder = |grants: &[(Feature, PermissionLevel, BranchId)]| {
+            principal_with(
+                [Role::Member],
+                BranchScope::Branches(std::collections::BTreeSet::from([seoul, busan])),
+            )
+            .with_effective_feature_grants(
+                grants
+                    .iter()
+                    .map(|(feature, level, branch)| {
+                        EffectiveFeatureGrant::new(*feature, *level, BranchScope::single(*branch))
+                    })
+                    .collect(),
+            )
+        };
+        let (users, allow) = (Feature::UserManage, PermissionLevel::Allow);
+        for held in [
+            holder(&[(users, allow, seoul), (users, allow, busan)]),
+            holder(&[
+                (users, allow, seoul),
+                (Feature::CompletionReview, allow, busan),
+            ]),
+        ] {
+            assert!(authorize_account_management(&held).is_ok());
+            assert!(authorize_capability(&held, Action::new(users)).is_err());
+        }
+        for none in [
+            holder(&[(users, PermissionLevel::Limited, seoul)]),
+            holder(&[(Feature::CompletionReview, allow, seoul)]),
+            principal_with([Role::Member], BranchScope::none()),
+        ] {
+            assert!(authorize_account_management(&none).is_err());
+        }
     }
 
     /// A principal with zero memberships is denied whatever it holds — matching

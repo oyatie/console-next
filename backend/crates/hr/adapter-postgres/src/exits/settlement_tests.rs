@@ -29,6 +29,7 @@ fn missing_hire_date_returns_needs_source_without_fabricating_severance() {
         branch_name: Some("HQ".into()),
         status: "HR_CONFIRMED".into(),
         hr_confirmed_by: Some(Uuid::new_v4()),
+        hr_confirmed_at: None,
         effective_exit_date: "2026-10-31".into(),
         site_manager_note: String::new(),
     };
@@ -150,6 +151,7 @@ fn severance_multiplies_the_exact_ordinary_daily_wage_and_rounds_up_once() {
         branch_name: None,
         status: "HR_CONFIRMED".into(),
         hr_confirmed_by: None,
+        hr_confirmed_at: None,
         effective_exit_date: "2026-10-31".into(),
         site_manager_note: String::new(),
     };

@@ -32,6 +32,10 @@ pub enum SettingKind {
         unit: Unit,
         min: Option<i64>,
         max: Option<i64>,
+        /// The value is an hour on the clock, not a duration. Beside `unit`, because a page that
+        /// does not know the mark still reads the value in hours.
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        hour_of_day: bool,
     },
     Bool,
     /// Allowed codes, **strictest first**: a later code is looser.
@@ -121,7 +125,27 @@ impl SettingDef {
         looser_when: LooserWhen,
     ) -> Self {
         Self::new(
-            SettingKind::Int { unit, min, max },
+            SettingKind::Int {
+                unit,
+                min,
+                max,
+                hour_of_day: false,
+            },
+            Some(SettingValue::Int(default)),
+            looser_when,
+        )
+    }
+
+    /// A whole hour on the clock, 0 to 23.
+    #[must_use]
+    pub const fn hour_of_day(default: i64, looser_when: LooserWhen) -> Self {
+        Self::new(
+            SettingKind::Int {
+                unit: Unit::Hours,
+                min: Some(0),
+                max: Some(23),
+                hour_of_day: true,
+            },
             Some(SettingValue::Int(default)),
             looser_when,
         )
@@ -135,6 +159,7 @@ impl SettingDef {
                 unit,
                 min: None,
                 max: None,
+                hour_of_day: false,
             },
             None,
             looser_when,
@@ -149,6 +174,7 @@ impl SettingDef {
                 unit: Unit::Days,
                 min: Some(0),
                 max: None,
+                hour_of_day: false,
             },
             None,
             looser_when,

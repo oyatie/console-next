@@ -138,6 +138,7 @@ pub fn employee_lifecycle_event_from_row(
         // code-only reason is admitted.
         comment: Option::unwrap_or_default(row.try_get("comment")?),
         comment_code: row.try_get("comment_code")?,
+        reason_withheld: false,
         signoffs,
         created_by: row.try_get("created_by")?,
         created_by_name: row.try_get("created_by_name")?,

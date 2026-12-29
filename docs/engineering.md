@@ -38,6 +38,13 @@ the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`
 (`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
 the nightly production run (`.github/workflows/e2e-live.yml`).
 
+Most database tests start from a copy of a migrated database: `scripts/backend-tests.mjs --db` applies the branch's
+migrations once to `template1`, and sqlx then only compares checksums. Tests with `migrations = false` or a bare
+`#[sqlx::test]` run first, on an empty one. A test that creates its own database names `TEMPLATE template0`, and a
+query on `pg_locks` filters by database, because a table has the same id in every copy. A run fails when its copies
+leave a server role changed. After a killed run, `node scripts/test-database-template.mjs empty` makes new databases
+start empty again.
+
 The nightly production run tests the `dev` tip at the moment it starts. A green `dev` push platform run wakes it as
 soon as that run ends, so the tip is proven once its images exist; the wake plans only while that run's commit is
 still the tip, and a wake from any other platform run plans nothing and queues alone. It is also scheduled at 10:07
@@ -112,13 +119,17 @@ The database workflow display name is `Database tests` (formerly `db-tests`), an
 `Database tests · shard <number>` (formerly `db-tests (<number>)`). Its workflow filename, job IDs,
 artifact names and timing lookups remain stable. Repository settings are managed separately.
 
+CI runs `check:static` apart from the unit tests and splits their files into three parts of equal measured time
+(`scripts/web-test-timings.json`). When one part takes clearly longer than the others, renew the table from the logs of
+its three jobs in a green run: `node scripts/web-test-parts.mjs <log> <log> <log>`.
+
 A workflow uploads an artifact through `./.github/actions/upload` and fetches one through
 `./.github/actions/download`. Each tries a second time when the first one fails. A job without a checkout, such as
 `ci-ok`, writes out the same two tries.
 
 | Touched | Run |
 |---|---|
-| Web client | `npm run check` (contract, types, lint, unit tests, build, secret scan, licence headers) |
+| Web client | `npm run check`: `npm run check:static` (contract, types, lint, build, secret scan, licence headers), then the unit tests |
 | A screen | also its state and mock specs: `npm run e2e:states -- e2e/states/<area>.spec.ts e2e/mock/<screen>.spec.ts`, or by test title, `npm run e2e:states -- --grep '<screen key>: '` (see below). Without a filter the command runs every mock and state spec, far more than its ten-minute limit allows on one machine; CI runs them in shards |
 | A journey | the spec you changed, against the [local stack](../deploy/dev/README.md) (Docker Compose and a backend built with `full,e2e-test-support`): `npx playwright test e2e/<spec>.spec.ts --project=parallel` |
 | Backend code | in `backend/`: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` for the touched packages, and their tests |

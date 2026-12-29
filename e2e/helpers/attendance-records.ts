@@ -38,9 +38,9 @@ export async function pastWorkDay(api: ReturnType<typeof apiOf>, employeeId: str
 }
 
 /**
- * The month timesheet of `month` (the month the tab opens on, or an earlier one). The tab opens on the address's
- * month, this month when it names none; each "이전 달" press then waits for the stepper to show the month it moved to,
- * in the product's own month format, so a press that cannot land fails at once instead of stepping past the month.
+ * The month timesheet of `month`. The tab opens on the address's month, else the one this window opened last, else this
+ * month; each step then waits for the stepper to show the month it moved to, in the product's own month format, so a
+ * press that cannot land fails at once instead of stepping past the month.
  * The grid keeps the month it shows until the stepped-to month's read lands: it is returned once it draws that month.
  */
 export async function openMonth(admin: Page, month: string) {
@@ -48,14 +48,14 @@ export async function openMonth(admin: Page, month: string) {
   await admin.getByRole("navigation", { name: t("attendance.tabs"), exact: true }).getByRole("link", { name: t("attendance.tab.month"), exact: true }).click();
   await expect(admin).toHaveURL(/[?&]tab=month(&|$)/);
   const period = admin.getByRole("group", { name: t("attendance.period.label"), exact: true });
-  let shown = new URL(admin.url()).searchParams.get("month") ?? kstDate().slice(0, 7);
-  if (month > shown) throw new Error(`openMonth steps back only: ${month} is after the ${shown} the tab opens on`);
+  let shown = new URL(admin.url()).searchParams.get("month") ?? await admin.evaluate(() => sessionStorage.getItem("console.attendanceMonth")) ?? kstDate().slice(0, 7);
   await expect(period.getByText(fmtMonth(shown), { exact: true })).toBeVisible();
   while (shown !== month) {
-    const previous = period.getByRole("button", { name: t("attendanceRecords.toolbar.prevMonth"), exact: true });
-    await expect(previous).toBeEnabled();
-    await previous.click();
-    shown = shiftMonth(shown, -1);
+    const back = month < shown;
+    const step = period.getByRole("button", { name: t(back ? "attendanceRecords.toolbar.prevMonth" : "attendanceRecords.toolbar.nextMonth"), exact: true });
+    await expect(step).toBeEnabled();
+    await step.click();
+    shown = shiftMonth(shown, back ? -1 : 1);
     await expect(period.getByText(fmtMonth(shown), { exact: true })).toBeVisible();
   }
   const grid = admin.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });

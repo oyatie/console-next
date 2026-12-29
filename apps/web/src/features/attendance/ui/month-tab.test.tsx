@@ -17,31 +17,36 @@ const state = vi.hoisted(() => ({
   load: "ready" as "ready" | "loading" | "error" | "refused",
   blocking: 0,
   unscheduled: false,
+  level: "edit", own: false, picked: false,
   tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
   treeDates: [] as (string | undefined)[],
-  orgWide: true,
+  orgWide: true, team: false, elsewhere: 0,
 }));
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return { ...actual, useState: (initial: unknown) => {
     const at = state.cursor++;
+    if (at === 0 && state.picked) return [{ anchor: { row: "person", col: "2026-10-01" }, focus: { row: "person", col: "2026-10-06" } }, vi.fn()];
     if (at === 1 && state.saveDock) return [{ kind: "save" }, vi.fn()];
     if (at === 3 && state.receipt) return [{ saved: 1, opens: { blocking: 0, decision: 0 } }, vi.fn()];
     return actual.useState(initial);
   } };
 });
 vi.mock("@tanstack/react-router", () => ({
-  getRouteApi: () => ({ useSearch: () => ({ month: "2026-10" }), useNavigate: () => vi.fn() }),
+  useLocation: () => "entry",
+  getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", ...(state.elsewhere ? { row: "elsewhere", from: "2026-10-01", to: "2026-10-02" } : {}) }), useNavigate: () => vi.fn() }),
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => <span data-href={to} className={className}>{children}</span>,
 }));
 vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(),
   // The head's phase line reads the access answer the page waits for; the other reads (the user's own among them) stay pending.
   useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me"
-    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: [{ domain: "attendance", level: "edit", enforcement: "ENFORCED", grant_id: "g-attendance", scope: { kind: state.orgWide ? "TENANT" : "WORKPLACE" } }] } }
+    ? { isPending: false, error: null, data: { phase: "OPERATING", is_ops: false, entries: (state.team ? [["attendance", "view"]] : [["attendance", state.level], ["hr_basic", "view"]]).map(([domain, level]) => ({ domain, level, enforcement: "ENFORCED", grant_id: `g-${domain}`, scope: { kind: state.team ? "DEPARTMENT" : state.orgWide ? "TENANT" : "WORKPLACE" } })) } }
     : queryPath(q) === "/api/v1/attendance/schedule/tree" && state.tree
       ? { isPending: false, error: null, data: state.tree }
+    : state.elsewhere && queryPath(q) === "/api/v1/attendance/people/{employee_id}/month"
+      ? { isPending: false, error: new ApiError(state.elsewhere, "", "", []), data: undefined }
       : { isPending: true, error: null, data: undefined },
-  useInfiniteQuery: () => ({
+  useInfiniteQuery: () => ({ hasNextPage: state.elsewhere > 0,
   isPending: state.load === "loading", isSuccess: state.load === "ready", isError: state.load === "error" || state.load === "refused",
   error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "ref-month") : null,
   data: state.load === "ready" ? { pages: [{ people_total: state.people, rows: state.people ? [
@@ -49,12 +54,17 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
       employee_id: "person",
       employee_number: "10587",
       name: "Person",
-      own: false,
+      own: state.own,
       month_state: { state: "OPEN" },
       totals: { recognised: 9600, approved: 120, unrecognised: 60, not_worked: 0, blocking: state.blocking, decision: 1 },
       cells: [
         { date: "2026-10-01", plan_kind: state.unscheduled ? "NO_SCHEDULE" : "WORK", recognised: 480, unrecognised: 0, not_worked: 0, marks: state.blocking > 0 ? ["NO_RECORD"] : [] },
         { date: "2026-10-05", plan_kind: state.unscheduled ? "NO_SCHEDULE" : "SUBSTITUTE_HOLIDAY", recognised: 0, unrecognised: 0, not_worked: 0, marks: [] },
+        ...(state.picked ? [
+          { date: "2026-10-02", plan_kind: "WORK", entry_id: "entry-2", recognised: 540, unrecognised: 60, not_worked: 0 },
+          { date: "2026-10-06", plan_kind: "WORK", entry_id: "entry-6", recognised: 560, unrecognised: 80, not_worked: 0 },
+          { date: "2026-10-03", plan_kind: "WORK", entry_id: "entry-3", recognised: 560, unrecognised: 80, not_worked: 0, month_state: { state: "CLOSED", lock_id: "lock" } },
+        ] : []),
       ],
     },
   ] : [] }] } : undefined,
@@ -68,7 +78,7 @@ vi.mock("../../../lib/react/arrival", () => ({ useFreshOnArrival: <T,>(q: T) => 
 vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts }) }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./month-grid-view", () => ({ MonthGridView: () => null }));
-vi.mock("./save-dock", () => ({ SaveDock: () => <span data-testid="save-dock" /> }));
+vi.mock("./attendance-parts", async (original) => ({ ...await original<typeof import("./attendance-parts")>(), SaveDock: () => <span data-testid="save-dock" /> }));
 
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
@@ -80,9 +90,14 @@ beforeEach(() => {
   state.load = "ready";
   state.blocking = 0;
   state.unscheduled = false;
+  state.level = "edit";
+  state.own = false;
+  state.picked = false;
   state.tree = undefined;
   state.treeDates = [];
   state.orgWide = true;
+  state.team = false;
+  state.elsewhere = 0;
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><MonthTab /></QueryClientProvider>);
 
@@ -115,6 +130,17 @@ test("the first draft exposes save status and command", () => {
   expect(html).toContain(`role="status"`);
   expect(html).toContain(`${t("attendanceRecords.toolbar.unsaved", { count: 1, refused: 0 })}</bdi><button`);
   expect(html).toContain(`>${t("attendanceRecords.toolbar.save")} `);
+});
+
+test("the open minutes of the chosen days are approved together, by someone who may, never on the own row or a closed day", () => {
+  state.picked = true;
+  const verb = t("attendance.overtime.press.POST_APPROVED", { amount: t("attendance.overtime.press.amount", { count: 2, minutes: "2:20" }) });
+  const shown = () => (state.cursor = 0, render());
+  expect(shown()).not.toContain(verb);
+  state.level = "approve";
+  expect(shown()).toContain(`>${verb}</button>`);
+  state.own = true;
+  expect(shown()).not.toContain(verb);
 });
 
 const standardWeek = () => commitLabel({ kind: "attendanceStandardWeek", mode: "apply" });
@@ -243,4 +269,27 @@ test("a refused Console month names the server's refusal inside its disclosure",
   const html = render();
   expect(html).toContain(t("common.denied.title.plain"));
   expect(html).toContain(refusalText("forbidden")!);
+});
+
+test("whoever has only a team reads its month: no typing, no schedule, no closing", () => {
+  state.unscheduled = true;
+  const ways = [t("attendanceRecords.rail.asScheduled"), t("attendance.firstRun.month.title"), `>${t("attendance.tab.close")}<`, `>${t("attendance.tab.schedule")}<`];
+  // With squares chosen and without.
+  const shown = () => [true, false].map((picked) => (Object.assign(state, { picked, cursor: 0 }), render())).join("");
+  const whole = shown();
+  for (const way of ways) expect(whole).toContain(way);
+  state.team = true;
+  const html = shown();
+  expect(html).toContain('data-pattern="month-grid"');
+  for (const way of ways) expect(html).not.toContain(way);
+  state.people = 0;
+  state.cursor = 0;
+  expect(render()).not.toContain(t("attendanceRecords.empty.toSchedule"));
+});
+
+test.each([404, 403])("a link to somebody the reader may not see says so, whether they exist or not (%i)", (status) => {
+  expect(render()).not.toContain(t("attendanceRecords.scope.personUnavailable"));
+  state.elsewhere = status;
+  state.cursor = 0;
+  expect(render()).toContain(t("attendanceRecords.scope.personUnavailable"));
 });

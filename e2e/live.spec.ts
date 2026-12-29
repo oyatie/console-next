@@ -10,7 +10,7 @@ import { expectStable } from "./stability";
 import { sheet as actSheet } from "./sheet";
 import { addDepartments } from "./structure-flows";
 import { hrAct } from "./record";
-import { expectStreamBack, expectStreamDown } from "./helpers/stream";
+import { expectOffline, expectStreamBack, expectStreamDown } from "./helpers/stream";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 
 // Decision #27 (FE-RT-7 subset): what one session changes reaches another session's open screen through the shell's
@@ -97,13 +97,15 @@ test("a change in one session reaches another without reload or polling, survive
   await outsider.waitForTimeout(1_000); // past the 250 ms invalidation debounce
   expect(out.rereads(outBefore), "out of scope: no frame, no re-read").toEqual([]);
 
-  // The stream is cut and cannot come back: the shell says so; A withdraws the report meanwhile. Whether going offline
-  // ends an in-flight streaming fetch is not verified: if it does not, the reader aborts the silent connection after
-  // two missed heartbeats (2 × 25 s), so this step may take ~55 s.
+  // The line goes, and with it the stream, which cannot come back: the shell says that the computer is offline, then, with
+  // the line back, that what it shows may be out of date; A withdraws the report meanwhile. Whether going offline ends an
+  // in-flight streaming fetch is not verified: if it does not, the reader aborts the silent connection after two missed
+  // heartbeats (2 × 25 s), so this step may take ~55 s.
   await b.page.route(`**${STREAM}`, (r) => r.abort());
   await b.page.context().setOffline(true);
-  await expectStreamDown(b.page, 60_000);
+  await expectOffline(b.page, 5_000);
   await b.page.context().setOffline(false);
+  await expectStreamDown(b.page, 60_000);
   await admin.getByRole("button", { name: "퇴직 취소" }).click();
   const withdraw = admin.getByRole("dialog", { name: "퇴직 취소" });
   await withdraw.getByLabel("취소 사유").fill("실시간 재연결 확인");

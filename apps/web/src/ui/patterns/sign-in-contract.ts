@@ -24,7 +24,7 @@ export type SignInPatternProps = {
   notices?: ReactNode;
   /** Primary authentication or consent-enrollment body. */
   body: ReactNode;
-  /** Optional secondary sign-in method (e.g. collapsible one-time code disclosure). */
+  /** Optional secondary sign-in method (e.g. collapsible sign-in code disclosure). */
   secondary?: ReactNode;
   /** Optional trailing footer actions or cancellation links. */
   foot?: ReactNode;

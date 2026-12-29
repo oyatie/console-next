@@ -18,6 +18,7 @@ function page(tagName = "H2") {
     toggleAttribute: (_: string, force: boolean) => { state.managedCalls++; state.targetManaged = force; },
   };
   vi.stubGlobal("document", {
+    documentElement: { dataset: {} },
     addEventListener: input.addEventListener.bind(input),
     // Node's EventTarget requires the options object to remove capture listeners like a browser.
     removeEventListener: (type: string, listener: EventListener, capture = false) => input.removeEventListener(type, listener, { capture }),
@@ -204,7 +205,7 @@ test("a target still rendering is waited for (a tab a navigation opens), not giv
   vi.stubGlobal("document", {
     addEventListener: vi.fn(),
     removeEventListener: vi.fn(),
-    getElementById: (id: string) => (rendered && id === "ev-1" ? { focus: () => (state.focused = "row") } : null),
+    getElementById: (id: string) => (rendered && id === "ev-1" ? { closest: () => null, focus: () => (state.focused = "row") } : null),
     querySelectorAll: () => [],
   });
   vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => queue.push(cb));

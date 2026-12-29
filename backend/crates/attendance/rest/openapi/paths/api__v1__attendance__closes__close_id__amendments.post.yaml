@@ -1,5 +1,6 @@
 tags: [attendance]
 operationId: amendAttendanceClose
+deprecated: true
 summary: Append an idempotent post-close amendment
 security: [{ bearerAuth: [] }]
 parameters:

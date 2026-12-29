@@ -14,8 +14,10 @@ export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
     ...(r.deferred ?? []).map((d) => ({ key: r.source_key, number: r.employee_number, name: r.name, field: d.field, from: d.from, to: d.to, route: d.route })),
   ]);
 
+export type HeldRow = Pick<ImportRow, "source_key" | "name" | "outcome" | "deferred">;
+
 /** The differences of applied rows that the import did not write, so the done step names each and the flow that makes it. */
-export const heldChanges = (rows: readonly ImportRow[]): { key: string; name: string; change: ImportDeferred }[] =>
+export const heldChanges = (rows: readonly HeldRow[]): { key: string; name: string; change: ImportDeferred }[] =>
   rows
     .filter((r) => r.outcome === "insert" || r.outcome === "update" || r.outcome === "unchanged")
     .flatMap((r) => (r.deferred ?? []).map((change) => ({ key: `${r.source_key}:${change.field}`, name: r.name, change })));

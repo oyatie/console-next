@@ -8,7 +8,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::HrError;
-use crate::import::types::{EmployeeImportReport, RegisterGaps, SkippedImportRow};
+use crate::import::types::{EmployeeImportReport, HeldImportRow, RegisterGaps, SkippedImportRow};
+use console_hr_domain::import::plan_own::{MAKERS_RECORD, OWN_RECORD};
 use console_hr_domain::import::summary::Unplaced;
 
 /// The leave command's report plus what the settle and the plan add.
@@ -57,6 +58,47 @@ pub async fn final_report(
             reason_code: row["refusal_code"].as_str().map(str::to_owned),
         })
         .collect();
+    Ok(report)
+}
+
+/// What the applied rows asked for and the import did not write. Whoever reads it may be anybody.
+pub async fn held_rows(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+    run_id: Uuid,
+) -> Result<Vec<HeldImportRow>, HrError> {
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT line FROM data_import_runs r, jsonb_array_elements(r.dry_run_summary->'rows') line \
+         WHERE r.org_id = $1 AND r.id = $2 AND line->>'outcome' IN ('insert', 'update', 'unchanged') \
+           AND jsonb_array_length(COALESCE(line->'deferred', '[]')) > 0",
+    )
+    .bind(org)
+    .bind(run_id)
+    .fetch_all(tx.as_mut())
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let mut row: HeldImportRow = serde_json::from_value(row)
+                .map_err(|_| HrError::internal("stored import plan is unreadable"))?;
+            for change in row.deferred.iter_mut().filter(|c| c.route == OWN_RECORD) {
+                change.route = MAKERS_RECORD.to_owned();
+            }
+            Ok(row)
+        })
+        .collect()
+}
+
+/// `report` with its [`held_rows`].
+pub async fn with_held(
+    pool: &PgPool,
+    org: OrgId,
+    run_id: Uuid,
+    mut report: EmployeeImportReport,
+) -> Result<EmployeeImportReport, HrError> {
+    report.held_rows = with_org_conn::<_, _, HrError>(pool, org, move |tx| {
+        Box::pin(async move { held_rows(tx, *org.as_uuid(), run_id).await })
+    })
+    .await?;
     Ok(report)
 }
 

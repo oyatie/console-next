@@ -93,9 +93,10 @@ pub async fn close_import_employments_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     run: Uuid,
+    left: &[Uuid],
 ) -> Result<(), sqlx::Error> {
     sqlx::query("UPDATE employment_heads h SET valid_to=greatest(clock_timestamp(),h.valid_from+interval '1 microsecond') \
         FROM import_run_effects f WHERE f.org_id=$1 AND f.run_id=$2 AND f.effect='employment_opened' \
-        AND h.org_id=f.org_id AND h.id=f.target_id AND h.valid_to IS NULL")
-        .bind(org).bind(run).execute(tx.as_mut()).await.map(drop)
+        AND h.org_id=f.org_id AND h.id=f.target_id AND h.valid_to IS NULL AND f.employee_id <> ALL($3)")
+        .bind(org).bind(run).bind(left).execute(tx.as_mut()).await.map(drop)
 }

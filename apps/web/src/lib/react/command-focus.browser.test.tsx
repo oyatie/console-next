@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect as element, type Page } from "@playwright/test";
 import { afterAll, beforeAll, test } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
 import { mountBrowserModule, type MountedGallery } from "../gallery-browser-test";
 
 let mounted: MountedGallery;
 beforeAll(async () => {
+  await loadCatalog("ko");
   mounted = await mountBrowserModule({
     slug: "command-focus-test",
     readySelector: "h2",
@@ -18,13 +20,23 @@ beforeAll(async () => {
       import { ApiError } from '@console/api'; import { loadCatalog } from '@console/i18n';
       import { useCommand } from '/apps/web/src/lib/react/command.ts'; import { CommandError } from '/apps/web/src/lib/react/command-error.tsx';
       import { focusIfLost, focusSoon } from '/apps/web/src/lib/react/announce.ts';
+      import { Composer } from '/apps/web/src/ui/composer/composer.tsx'; import { Field, TextInput } from '/apps/web/src/ui/field/field.tsx';
       await loadCatalog('ko');
+      // A side form: nothing in it takes a key while it is sent. One refusal marks a field, another only says why.
+      const Side = ({ onClose }) => {
+        const [name, setName] = useState('');
+        const save = useCommand({ run: (_, key) => new Promise((done, refuse) => { window.refuse = (code, status = 409) => refuse(new ApiError(status, code, '', [], undefined, true, [], { requestKey: key })); }) });
+        return h(Composer, { open: true, title: 'Side form', action: { kind: 'appointment', mode: 'schedule' }, commitId: 'send', pending: save.isPending, onClose, onSubmit: () => save.mutate(), notice: h(CommandError, { error: save.error }) },
+          h(Field, { label: 'First', required: false }, p => h(TextInput, p)),
+          h(Field, { label: 'Name', required: true, error: save.error?.code === 'taken' ? 'Taken' : undefined }, p => h(TextInput, { ...p, value: name, onChange: e => setName(e.target.value) })));
+      };
       const App = () => {
+        const [side, setSide] = useState(false);
         const [dialog, setDialog] = useState(false), [said, setSaid] = useState('');
         const save = useCommand({ run: (_, key) => new Promise((done, refuse) => { window.answer = done; window.refuse = code => refuse(new ApiError(code === 'forbidden' ? 403 : 422, code, '', [], undefined, true, [], { requestKey: key, errors: code === 'forbidden' ? [] : [{ field: 'memo', code: 'required' }] })); }), onSuccess: out => { setDialog(false); setSaid(out); if (out === 'Saved') focusSoon('done'); } });
         useEffect(() => said === 'Read again' ? focusIfLost('done') : undefined, [said]);
         return h('main', null, h('h2', { id: 'done', tabIndex: -1 }, 'Record'), h('p', { role: 'status' }, said), h(CommandError, { error: save.error, focusOnRefusal: true }),
-          h('button', { onClick: () => save.mutate() }, 'Save'), h('button', { onClick: () => setDialog(true) }, 'Open'), h('input', { 'aria-label': 'Memo' }),
+          h('button', { onClick: () => save.mutate() }, 'Save'), h('button', { onClick: () => setDialog(true) }, 'Open'), h('button', { onClick: () => setSide(true) }, 'Side'), side && h(Side, { onClose: () => setSide(false) }), h('input', { 'aria-label': 'Memo' }),
           h('section', { tabIndex: -1 }, 'Section'), h('div', { tabIndex: -1 }, 'Block'), dialog && h('div', { role: 'dialog', tabIndex: -1 }, 'Window', h('button', { onClick: () => save.mutate() }, 'Save here'), h('input', { 'aria-label': 'Note' })));
       };
       window.reopen = () => { root?.unmount(); root = createRoot(document.getElementById('root')); root.render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterContextProvider, { router }, h(App)))); };
@@ -84,4 +96,23 @@ test("a refusal takes it from where the press left it or from a place that takes
     await element(refusal).toBeVisible();
     await element(on === "Memo" ? page.getByLabel("Memo") : refusal).toBeFocused();
   }
+});
+
+test.each<[string, string, string, number, (page: Page) => Promise<unknown>, boolean?]>([
+  ["the button that was pressed", "send", "closed", 409, page => page.locator("#send").press("Enter")],
+  ["the field it was sent from", "First", "closed", 409, page => page.getByLabel("First").press("ControlOrMeta+Enter")],
+  ["the field the refusal marks", "Name", "taken", 409, page => page.locator("#send").press("Enter")],
+  ["the field a fast refusal marks", "Name", "taken", 409, page => page.locator("#send").press("Enter"), true],
+  ["the way to ask for a lost answer", "check", "network", 0, page => page.locator("#send").press("Enter")],
+])("a refusal in a side form gives the cursor to %s", async (_, holds, code, status, send, fast) => {
+  const { page } = mounted;
+  await page.evaluate(() => (window as unknown as { reopen: () => void }).reopen());
+  await press(page, "Side");
+  await element(page.getByRole("dialog", { name: "Side form" })).toBeVisible();
+  await send(page);
+  await element(page.locator("#send")).toBeDisabled();
+  // An answer takes long enough for the browser to let go of what takes no keys any more; a fast one comes before that.
+  if (!fast) await element.poll(() => page.evaluate(() => document.activeElement?.matches(":disabled, [inert] *") ?? true)).toBe(false);
+  await page.evaluate(([sent, as]) => (window as unknown as { refuse: (code: string, status: number) => void }).refuse(sent as string, as as number), [code, status]);
+  await element(holds === "send" ? page.locator("#send") : holds === "check" ? page.getByRole("button", { name: t("requestOutcome.check") }) : page.getByLabel(holds)).toBeFocused();
 });

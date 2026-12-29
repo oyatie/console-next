@@ -74,5 +74,7 @@ export function useRegisterFocus({ reg, turn, body }: Pick<RegisterForm, "turn" 
       else focusFirstInput(body);
     });
   }, [reg.isSending, reg.isChecking, turn, body, within, whenQuiet]);
-  return { sending: () => void (sentFrom.current = unfocused() ? null : document.activeElement), taken: () => void (begun.current = turn), whenQuiet };
+  // Asking for a lost answer finishes the first send, so what came back leads to where that one was sent from.
+  const sending = () => void (reg.isChecking || (sentFrom.current = unfocused() ? null : document.activeElement));
+  return { sending, taken: () => void (begun.current = turn), whenQuiet };
 }

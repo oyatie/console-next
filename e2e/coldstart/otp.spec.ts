@@ -12,7 +12,7 @@ test("cold-start code rejects replay before its enrollment session finishes", as
   await page.goto("/login");
   await openCodeSignIn(page);
   const otp = readDevSecrets().coldstartOtp;
-  await page.getByLabel("일회용 코드").fill(otp);
+  await page.getByLabel("로그인 코드", { exact: true }).fill(otp);
   const signedIn = page.waitForResponse((response) => response.url().endsWith("/api/v1/auth/otp/redeem"));
   await page.getByRole("button", { name: "코드로 로그인" }).click();
   const response = await signedIn;
@@ -22,7 +22,7 @@ test("cold-start code rejects replay before its enrollment session finishes", as
   for (const code of [otp, otp.replaceAll("-", "").toLowerCase()]) {
     const replay = await context.request.post("/api/v1/auth/otp/redeem", { data: { otp: code } });
     expect(replay.status()).toBe(401);
-    expect(await replay.json()).toMatchObject({ error: { code: "unauthorized" } });
+    expect(await replay.json()).toMatchObject({ error: { code: "code_used" } });
   }
 
   // Claiming the code must leave its original enrollment session usable.

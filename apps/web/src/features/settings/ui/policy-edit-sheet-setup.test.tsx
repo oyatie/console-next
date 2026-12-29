@@ -17,7 +17,7 @@ vi.mock("../../../ui/composer/composer", () => ({
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => { tenant.phase = "SETUP"; });
 
-const entry = { key: "approval.delegation.max_days", kind: { type: "int", min: 1, max: 90 }, value: 30, version: null } as unknown as SettingEntry;
+const entry = { key: "approval.delegation.max_days", kind: { type: "int", min: 1, max: 90 }, value: 30, version: null, scheduled: [] } as unknown as SettingEntry;
 const render = () => renderToStaticMarkup(<PolicyEditSheet entry={entry} onClose={() => undefined} />);
 
 test("in setup a setting changes with no reason asked", () => {

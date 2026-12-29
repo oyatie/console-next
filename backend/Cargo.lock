@@ -1029,6 +1029,7 @@ dependencies = [
  "console-attendance-domain",
  "console-kernel-core",
  "console-orgchange-domain",
+ "console-platform-authz",
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
@@ -2093,8 +2094,10 @@ dependencies = [
  "console-platform-db",
  "console-platform-excel",
  "console-platform-preconditions",
+ "console-platform-provisioning",
  "console-platform-request-context",
  "console-platform-test-support",
+ "console-refdata-domain",
  "console-settings-adapter-postgres",
  "console-settings-domain",
  "futures",
@@ -3124,6 +3127,7 @@ dependencies = [
  "console-platform-db",
  "console-platform-request-context",
  "console-platform-test-support",
+ "console-refdata-domain",
  "console-settings-domain",
  "console-workflow-domain",
  "serde",
@@ -3219,6 +3223,7 @@ dependencies = [
  "console-platform-access",
  "console-platform-auth",
  "console-platform-authz",
+ "console-platform-provisioning",
  "console-platform-request-context",
  "console-platform-test-support",
  "p256",
@@ -3242,6 +3247,7 @@ dependencies = [
  "console-platform-test-support",
  "futures",
  "hex",
+ "metrics",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3792,6 +3798,15 @@ name = "console-refdata"
 version = "0.1.0"
 dependencies = [
  "console-entity-domain",
+ "console-refdata-domain",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "console-refdata-domain"
+version = "0.1.0"
+dependencies = [
  "serde",
  "serde_json",
 ]
@@ -3992,6 +4007,7 @@ name = "console-settings-adapter-postgres"
 version = "0.1.0"
 dependencies = [
  "console-kernel-core",
+ "console-platform-auth",
  "console-platform-db",
  "console-platform-test-support",
  "console-settings-application",

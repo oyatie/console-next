@@ -1,23 +1,17 @@
-//! Monthly work roster (A3-grid) and one person's month (A7-card).
+//! Monthly work roster (A3-grid).
 
 use std::collections::HashMap;
 
 use console_attendance_application::CallerScope;
-use console_attendance_application::records_read::{
-    GridRow, GridTotals, HistoryRow, MonthGrid, PersonMonth,
-};
-use console_attendance_domain::records::EntryKind;
-use console_attendance_domain::schedule::DayKind;
+use console_attendance_application::records_read::{GridRow, GridTotals, MonthGrid};
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::clocks::clocks;
-use super::day::{add, as_shown, day_read, grid_cell};
+use super::day::{add, grid_cell};
 use super::decisions::DayRecords;
-use super::entries::history;
 use super::grid_summary::{load_positions, summarize_month_grid, summarize_work_patterns};
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -28,7 +22,7 @@ use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
 use crate::schedule::read::month_range;
 use crate::schedule::universe::{Universe, today_kst};
-use crate::schedule::{Closes, ScheduleStoreError, codes};
+use crate::schedule::{Closes, ScheduleStoreError};
 
 #[derive(Debug, Clone, Default)]
 pub struct GridQuery {
@@ -93,7 +87,7 @@ impl PgAttendanceStore {
                     let mut whole = HashMap::new();
                     for mut member in load_members(tx, lead, last, None).await? {
                         whole.insert(member.id, member.clone());
-                        if !member.restrict_to_grants(&access, first, last, false)? {
+                        if !member.restrict_to_grants(&access, first, last)? {
                             continue;
                         }
                         let mut visible = false;
@@ -127,8 +121,9 @@ impl PgAttendanceStore {
                     let ids: Vec<Uuid> = page.iter().map(|m| m.id).collect();
                     let mut records = DayRecords::load(tx, caller.org_id, lead, last, &ids).await?;
                     let part_time = PartTime::load(tx, &ids, lead, last).await?;
-                    let closes = Closes::load(tx).await?;
-                    let positions = load_positions(tx, &ids).await?;
+                    let may_lock = access(BoardReadTarget::PeriodLocks)?;
+                    let closes = Closes::shown(tx, first, may_lock).await?;
+                    let positions = load_positions(tx, page, &access).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
                     let rows = page
@@ -139,6 +134,8 @@ impl PgAttendanceStore {
                                 .iter()
                                 .filter_map(|d| m.on(*d).map(|p| branch_of(&u, &p)))
                                 .collect();
+                            let month_state = closes.state(first, &branches);
+                            let moved = branches.windows(2).any(|w| w[0] != w[1]);
                             let cells = person_days(
                                 &u,
                                 &whole[&m.id],
@@ -154,22 +151,28 @@ impl PgAttendanceStore {
                             .filter(|x| x.0 >= first && m.on(x.0).is_some())
                             .map(|(d, _, e, entry)| {
                                 add(&mut totals, &e);
-                                grid_cell(d, &e, entry.as_ref())
+                                let own = m.on(d).filter(|_| moved);
+                                let own = own.map(|p| closes.state(d, &[branch_of(&u, &p)]));
+                                grid_cell(d, &e, entry.as_ref(), own.filter(|s| *s != month_state))
                             })
                             .collect();
+                            // The department they had on the row's days, which another may have since.
+                            let shown = m.on(today.clamp(first, last));
+                            let shown =
+                                shown.or_else(|| days.iter().rev().find_map(|day| m.on(*day)));
                             Ok(GridRow {
                                 employee_id: m.id,
                                 employee_number: m.number.clone(),
                                 name: m.name.clone(),
-                                unit_name: m
-                                    .unit
+                                unit_name: shown
+                                    .and_then(|p| p.unit)
                                     .and_then(|x| u.org.units.get(&x))
                                     .map(|x| x.name.clone()),
                                 position: positions.get(&m.id).cloned(),
                                 own: own == Some(m.id),
                                 cells,
                                 totals,
-                                month_state: closes.state(first, &branches),
+                                month_state,
                             })
                         })
                         .collect::<Result<Vec<_>, ScheduleStoreError>>()?;
@@ -181,121 +184,6 @@ impl PgAttendanceStore {
                         next_cursor,
                         work_pattern_summary,
                         summary: Some(summary),
-                    })
-                })
-            },
-        )
-        .await
-    }
-
-    pub async fn person_month_with_access<F>(
-        &self,
-        caller: &CallerScope,
-        employee: Uuid,
-        month: String,
-        load_access: F,
-    ) -> Result<PersonMonth, ScheduleStoreError>
-    where
-        F: for<'a> FnOnce(&'a mut Transaction<'_, Postgres>) -> BoardAccessFuture<'a>
-            + Send
-            + 'static,
-    {
-        let caller = caller.clone();
-        with_org_snapshot::<_, _, ScheduleStoreError>(
-            &self.pool,
-            OrgId::from_uuid(caller.org_id),
-            move |tx| {
-                Box::pin(async move {
-                    let (first, last) = month_range(&month)?;
-                    let today = today_kst();
-                    let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (first.year() - 1, first.year())).await?;
-                    let access = once_per_target(load_access(tx).await?);
-                    let mut m = load_members(tx, first, last, Some(&[employee]))
-                        .await?
-                        .pop()
-                        .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;
-                    if !m.restrict_to_grants(&access, first, last, true)? {
-                        return Err(ScheduleStoreError::Forbidden);
-                    }
-                    // A grant over the employee's time does not extend to the
-                    // operator who entered it, possibly from a different site.
-                    let show_operators = access(BoardReadTarget::Person { workplace: None })?;
-                    let mut days = Vec::new();
-                    let mut totals = GridTotals::default();
-                    let mut branches = Vec::new();
-                    let lead = lead(first);
-                    let mut records =
-                        DayRecords::load(tx, caller.org_id, lead, last, &[employee]).await?;
-                    // The week counts every day the person worked, whatever the reader may see.
-                    let whole = load_members(tx, lead, last, Some(&[employee]))
-                        .await?
-                        .pop()
-                        .unwrap_or_else(|| m.clone());
-                    let settings =
-                        RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
-                    let rules = FirstRuleMonths::load(tx).await?;
-                    let part_time = PartTime::load(tx, &[employee], lead, last).await?;
-                    for (d, p, e, mut entry) in person_days(
-                        &u,
-                        &whole,
-                        lead,
-                        last,
-                        &mut records,
-                        &settings,
-                        today,
-                        &part_time,
-                        |d| rules.weekly(d),
-                    )? {
-                        if d < first || m.on(d).is_none() {
-                            continue;
-                        }
-                        branches.push(branch_of(&u, &p));
-                        if !show_operators && let Some(entry) = &mut entry {
-                            entry.created_by_name.clear();
-                        }
-                        add(&mut totals, &e);
-                        days.push(day_read(d, e, entry));
-                    }
-                    let mut clocks = clocks(tx, &[employee], first, last).await?;
-                    let mut clocks = clocks.remove(&employee).unwrap_or_default();
-                    for day in &mut days {
-                        let clock = clocks.remove(&day.date);
-                        let entry = day.entry.as_ref();
-                        day.clock =
-                            clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void));
-                    }
-                    let month_state = Closes::load(tx).await?.state(first, &branches);
-                    // Each version shows as the day does: a filled break only while unscheduled.
-                    let kinds: HashMap<Date, DayKind> =
-                        days.iter().map(|d| (d.date, d.plan.kind)).collect();
-                    let mut history: Vec<_> = history(tx, employee, first, last)
-                        .await?
-                        .into_iter()
-                        .filter(|(date, _)| show_operators || kinds.contains_key(date))
-                        .map(|(date, entry)| HistoryRow {
-                            date,
-                            entry: match kinds.get(&date) {
-                                Some(kind) => as_shown(*kind, entry),
-                                None => entry,
-                            },
-                        })
-                        .collect();
-                    if !show_operators {
-                        for item in &mut history {
-                            item.entry.created_by_name.clear();
-                        }
-                    }
-                    Ok(PersonMonth {
-                        employee_id: employee,
-                        employee_number: m.number.clone(),
-                        name: m.name.clone(),
-                        month,
-                        days,
-                        history,
-                        totals,
-                        provisional: month_state.takes_writes(),
-                        month_state,
                     })
                 })
             },

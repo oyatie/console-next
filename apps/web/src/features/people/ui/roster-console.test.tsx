@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderToReadableStream, renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { ListRecordProps } from "../../../ui/patterns/list-record-contract";
 import { checklistRef, entitiesRef } from "../../../reference/entity/api";
-import { myAccessQuery } from "../../../reference/authz/api";
+import { authzQuery, myAccessQuery } from "../../../reference/authz/api";
 import { jobsQuery } from "../../../reference/bulk-job/api";
 import { employeeViewsQuery } from "../api/roster";
 import { NO_SELECTION } from "../../../ui/long-table/selection";
@@ -22,12 +22,13 @@ vi.mock("@tanstack/react-router", async original => ({
 // Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
 // while the head keeps its controls and their reads).
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, rail, notes, list, foot }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><div>{notes}</div><section>{list}</section><footer>{foot}</footer></>,
+  ListRecord: ({ head, find, tools, rail, indexBar, notes, list, foot, overlays }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><nav>{indexBar}</nav><div>{notes}</div><section>{list}</section><footer>{foot}</footer>{overlays}</>,
 }));
 vi.mock("../../../reference/bulk-job/ui/bulk-job-strip", () => ({
   BulkJobStrip: ({ of, offered }: { of: { act: string }; offered: boolean }) => <i data-strip={of.act} data-offered={String(offered)} />,
 }));
 vi.mock("./roster-table", () => ({ RosterTable: ({ unselectable }: { unselectable?: readonly string[] }) => <div role="grid" data-unselectable={unselectable?.join(" ")} /> }));
+vi.mock("./logins-sheet", () => ({ LoginsOfList: () => <i data-logins="" /> }));
 const searchField = vi.hoisted(() => ({ props: {} as { onChange?: (value: string) => void; onKeyDown?: (event: unknown) => void } }));
 vi.mock("../../../ui/patterns/worklist-parts", async original => ({
   ...await original<object>(),
@@ -99,6 +100,21 @@ test("the roster search filters as typed and opens a person only on Enter", asyn
   expect(find).toHaveBeenLastCalledWith("E-12");
 });
 
+// Setup and the import link here: whoever manages accounts need not be allowed to register people, nor the other way round.
+test.each([
+  { manage: false, of: ["user_manage", true], opens: true },
+  { manage: true, of: ["user_manage", false], opens: false },
+  { manage: true, of: ["employee_directory_manage", true], opens: false },
+] as const)("the sign-in codes of the list open for whoever manages every account ($manage, $of)", async ({ manage, of: [feature, orgWide], opens }) => {
+  const client = new QueryClient();
+  await client.fetchQuery({ ...authzQuery, queryFn: async () => ({ capabilities: [{ feature, permission: "allow", org_wide: orgWide, scoped: !orgWide }] }) as never });
+  const s = screen(false);
+  Object.assign(s, { search: { bulk: "logins" } });
+  const stream = await renderToReadableStream(<QueryClientProvider client={client}><RosterConsole manage={manage} screen={s} /></QueryClientProvider>);
+  await stream.allReady;
+  expect((await new Response(stream).text()).includes("data-logins")).toBe(opens);
+});
+
 test("footer employment-type totals come from server facets instead of the current loaded page", async () => {
   const s = screen(false);
   (s.r as unknown as { total: number; rows: unknown[]; facets: unknown }).total = 350;
@@ -163,4 +179,18 @@ test("an empty roster in setup waits for the jobs read before choosing its layou
 test("only a roster manager is offered the exit job line", async () => {
   expect(await rosterWith("OPERATING", [], 3, true)).toContain('data-strip="exit_report" data-offered="true"');
   expect(await rosterWith("OPERATING", [], 3, false)).toContain('data-strip="exit_report" data-offered="false"');
+});
+
+test("a typed name offers the teams it fits, with their people, and takes the letters away", () => {
+  const s = screen(false);
+  const letters = (html: string) => html.split("<nav>")[1]!.split("</nav>")[0]!.match(/aria-pressed/g)?.length ?? 0;
+  const draw = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RosterConsole manage screen={s} /></QueryClientProvider>);
+  expect(letters(draw())).toBe(14);
+  const departments = [{ id: "d1", name: "Sales", parent_id: null, legal_entity_id: null, workplace_id: null, count: 12 }];
+  Object.assign(s, { q: "sal" });
+  Object.assign(s.r, { everywhere: { legal_entity: [], workplace: [], departments } });
+  const html = draw();
+  expect(letters(html)).toBe(0);
+  expect(html).toContain('title="Sales">Sales</bdi>');
+  expect(html).toContain(t("common.headcount", { count: 12 }));
 });

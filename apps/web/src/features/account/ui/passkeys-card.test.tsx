@@ -46,12 +46,13 @@ beforeAll(async () => {
         import { loadCatalog } from '@console/i18n';
         import { passkeysQuery } from '/apps/web/src/features/account/api.ts';
         import { PasskeysCard } from '/apps/web/src/features/account/ui/passkeys-card.tsx';
+        import { SignOut } from '/apps/web/src/features/account/ui/sign-out.tsx';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
         configure({baseUrl:location.origin,refresh:{kind:'cookie'},passkeys:{get:async()=>({id:'asserted-key'}),create:async()=>({id:'created-key'})}});
         function Demo() {
           const passkeys = useQuery(passkeysQuery);
-          return h('main', null, h('h1',null,'내 계정'), h(PasskeysCard,{ops:false,passkeys}));
+          return h('main', null, h('h1',null,'내 계정'), h(SignOut), h(PasskeysCard,{ops:false,passkeys}));
         }
         const router = createRouter({ routeTree: createRootRoute({ component: Demo }), history: createMemoryHistory({ initialEntries: ['/account'] }) });
         await router.load();
@@ -96,6 +97,22 @@ test("registration asks for an optional name and submits its supplied or default
     await page.getByRole("button", { name: `${expected} 이름 변경`, exact: true }).waitFor();
   }
   expect(labels).toEqual(["개인 키", "패스키 3"]);
+}, 30_000);
+
+test("signing out everywhere stays on the page with a word when it failed", async () => {
+  await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: [key] }));
+  let answer = 422;
+  await page.route("**/api/v1/auth/logout-everywhere", route => route.fulfill(answer === 204 ? { status: 204 } : { status: answer, json: { error: { code: "invalid", message: "" } } }));
+  await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
+  await page.getByRole("table").waitFor();
+  const everywhere = page.getByRole("button", { name: t("account.logout.everywhere"), exact: true });
+  await everywhere.click();
+  await page.getByRole("alert").waitFor();
+  answer = 204;
+  const sent = page.waitForRequest("**/api/v1/auth/logout-everywhere");
+  await everywhere.click();
+  expect((await sent).method()).toBe("POST");
+  await page.getByRole("alert").waitFor({ state: "detached" });
 }, 30_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
@@ -166,7 +183,7 @@ test("the naming field reads the server limit and invalid names never start regi
   await page.route("**/api/v1/auth/passkeys", route => route.fulfill({ json: [key] }));
   await page.route("**/api/v1/auth/passkey/register/start", route => { starts++; return route.fulfill({ status: 422, json: { error: { code: "passkey_label_invalid", message: "invalid label" } } }); });
   await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
-  await page.getByRole("button", { name: "패스키 등록", exact: true }).click();
+  await page.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
   const dialog = page.getByRole("dialog");
   const field = dialog.getByLabel("패스키 이름");
   await field.waitFor();
@@ -174,7 +191,7 @@ test("the naming field reads the server limit and invalid names never start regi
   await field.fill("가".repeat(13));
   expect(await field.inputValue()).toBe("가".repeat(12));
   await field.fill("개인\u007f키");
-  expect(await dialog.getByRole("button", { name: "패스키 등록", exact: true }).isDisabled()).toBe(true);
+  expect(await dialog.getByRole("button", { name: t("account.passkey.add"), exact: true }).isDisabled()).toBe(true);
   expect(starts).toBe(0);
 });
 
@@ -206,20 +223,20 @@ test("a failed cached policy keeps naming visible and blocks registration until 
     ? { status: 503, json: { error: { code: "policy_outage", message: "raw upstream detail" } } }
     : { json: { label_max_length: 12 } }));
   await page.goto(`${server.resolvedUrls!.local[0]}passkeys-test`);
-  await page.getByRole("button", { name: "패스키 등록", exact: true }).click();
+  await page.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect.poll(() => dialog.getByLabel("패스키 이름").getAttribute("maxlength")).toBe("12");
   await dialog.getByRole("button", { name: "닫기", exact: true }).click();
   failing = true;
   await page.clock.setSystemTime(new Date(Date.now() + STALE_TIME_MS + 1));
-  await page.getByRole("button", { name: "패스키 등록", exact: true }).click();
+  await page.getByRole("button", { name: t("account.passkey.add"), exact: true }).click();
   await page.getByRole("button", { name: "다시 불러오기", exact: true }).waitFor();
   expect(await dialog.getByLabel("패스키 이름").count()).toBe(1);
-  expect(await dialog.getByRole("button", { name: "패스키 등록", exact: true }).isDisabled()).toBe(true);
+  expect(await dialog.getByRole("button", { name: t("account.passkey.add"), exact: true }).isDisabled()).toBe(true);
   expect(await dialog.innerText()).not.toContain("raw upstream detail");
   failing = false;
   await dialog.getByRole("button", { name: "다시 불러오기", exact: true }).click();
-  await expect.poll(() => dialog.getByRole("button", { name: "패스키 등록", exact: true }).isEnabled()).toBe(true);
+  await expect.poll(() => dialog.getByRole("button", { name: t("account.passkey.add"), exact: true }).isEnabled()).toBe(true);
 }, 30_000);
 
 test("naming dialog stays dismissible via Cancel when rename hits an uncertain 500 error", async () => {

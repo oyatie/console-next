@@ -78,4 +78,5 @@ export const enShellRoutes = {
   "shellRoutes.jump.recent": "Recent destinations",
   "shellRoutes.jump.modules": "Modules",
   "shellRoutes.jump.actions": "Quick actions",
+  "shellRoutes.jump.words.schedule": "roster shift timetable",
 } as const;

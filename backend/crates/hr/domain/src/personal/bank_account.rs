@@ -3,9 +3,9 @@
 //! holder's name. The number is digits only, is sealed by the vault before it is stored, and is
 //! shown only as its bank and last four digits unless revealed. `Debug` is redacted.
 //!
-//! The standard bank code list is held until its licence is granted, so a code is checked for its
-//! shape only, and a number for digits and a length any bank issues.
-// shortcut: no per-bank length rule, as no sourced table exists here; add one with the bank code list.
+//! A code is checked for its shape only, since a new bank is not on the bundled list yet
+//! (`console_refdata_domain::bank`), and a number for digits and a length any bank issues.
+// shortcut: no per-bank length rule, as no sourced table exists here; add one when a bank publishes it.
 
 use console_kernel_core::KernelError;
 use uuid::Uuid;

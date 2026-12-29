@@ -159,6 +159,30 @@ async fn check_open(
     Ok(())
 }
 
+/// Whether an effective lock already covers a day of `start..=end`. One over the same days is
+/// refused then: of everyone beside any lock, of a pay group beside everyone's or its own.
+/// Whoever is told to lock a period is told by this same question.
+pub async fn period_lock_overlaps(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    pay_group: Option<Uuid>,
+    start: Date,
+    end: Date,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM period_locks \
+         WHERE domain = $1 AND period_lock_effective(period_locks) \
+           AND (pay_group_id IS NULL OR $4::uuid IS NULL OR pay_group_id = $4) \
+           AND period_start <= $3 AND period_end >= $2)",
+    )
+    .bind(domain.as_str())
+    .bind(start)
+    .bind(end)
+    .bind(pay_group)
+    .fetch_one(tx.as_mut())
+    .await
+}
+
 /// Serialize a period-lock CREATE with every gated write that re-checks the
 /// freeze window, by taking one per-tenant, per-domain advisory lock on BOTH
 /// sides of the race.

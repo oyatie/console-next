@@ -13,6 +13,7 @@ import { ReadSkeleton, Skeleton, type ReadLayout } from "../../ui/skeleton/skele
 import { isRetiredRead, readAuthorityGeneration } from "./retired-read";
 import { queryView, type ReadState } from "./query-view";
 import { ReadReference } from "./read-reference";
+import { LineStripContext } from "./line-strip-context";
 import { ReadFailureContext } from "./read-failure-context";
 import type { AccessRequirement } from "../../reference/authz/domain/access";
 import { SidePanelReadContext } from "../../ui/side-panel/read-context";
@@ -29,7 +30,10 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, denied
   const online = useOnline();
   const panel = useContext(SidePanelReadContext);
   const recovery = useContext(ReadFailureContext);
-  const answer = queryView(online ? q : { ...q, fetchStatus: "paused" });
+  const saidAbove = useContext(LineStripContext);
+  const seen = queryView(online ? q : { ...q, fetchStatus: "paused" });
+  // The window says why, once; a read without an answer keeps its place and goes on by itself.
+  const answer = seen === "offline" && saidAbove && q.data === undefined ? "loading" : seen;
   const error = q.error instanceof ApiError ? q.error : null;
   const [refusal, setRefusal] = useState<ApiError | null>(null);
   if ((answer === "denied" || answer === "not-found") && error && refusal !== error) setRefusal(error);
@@ -66,7 +70,11 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, denied
     ? <EmptyState title={t("common.denied.panel")} reason={e ? own?.(e.code) ?? readFailureText(e) : null} meta={<ReadReference error={e} />} />
     : <Denied error={e} title={deniedTitle} reason={e ? own?.(e.code) : undefined} back={back} need={need} />);
   if (view === "not-found" && !lost) return <div className="page"><EmptyState title={t("common.read.notFound.title")} reason={q.data !== undefined && removed ? removed : e && own?.(e.code) || t("common.read.notFound.reason")} actions={<Link to={back?.to ?? "/"} search={back?.search} className="btn">{back?.label ?? t("common.notFound.action")}</Link>} /></div>;
-  if (view === "loading" && !retainedRefetch) return loading !== undefined ? loading : (layout ? <ReadSkeleton layout={layout} /> : <Skeleton bones={["line"]} label={t("common.loading")} />);
+  if (view === "loading" && !retainedRefetch) return <>
+    {/* A grey button beside the read keeps its reason while no failure is drawn that could carry it. */}
+    {seen === "offline" && failedActions}
+    {loading !== undefined ? loading : layout ? <ReadSkeleton layout={layout} /> : <Skeleton bones={["line"]} label={t("common.loading")} />}
+  </>;
   if ((view === "failed" && !retainedRefetch) || (offline && q.data === undefined && !retainedRefetch)) {
     const failure = (
       <EmptyState
@@ -86,7 +94,7 @@ export function QueryState<T>({ q, empty, children, own, loading, denied, denied
   if (view === "ready" && !q.isPlaceholderData && (content == null || typeof content === "boolean")) return null;
   return (
     <div className={s.region} data-read-region aria-busy={q.isPlaceholderData || (retainedRefetch && view === "loading") || undefined}>
-      {lost || (retainedRefetch && view === "failed") || view === "stale" || offline ? notice : null}
+      {lost || (retainedRefetch && view === "failed") || view === "stale" || (offline && !saidAbove) ? notice : null}
       {keepOnLoss ? <div inert={lost || undefined}>{retainedRefetch ? retained.content : content}</div> : retainedRefetch ? retained.content : content}
     </div>
   );

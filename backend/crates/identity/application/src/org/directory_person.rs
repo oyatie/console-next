@@ -42,6 +42,13 @@ pub struct UserSummary {
     pub roles: Vec<String>,
     pub branch_ids: Vec<BranchId>,
     pub is_active: bool,
+    /// On a login that is off: until when it still opens the leaver's own pay slips and certificates.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub former_until: Option<Timestamp>,
     /// The tenant's one ops account (break-glass; never a role). The console
     /// shows it as "Operations account" and offers no "Deactivate" on it.
     pub is_tenant_ops: bool,
@@ -50,6 +57,13 @@ pub struct UserSummary {
     pub has_passkey: bool,
     /// Derived setup state (`is_active` + `has_passkey`) for the console badge.
     pub account_status: AccountStatus,
+    /// When a login that is closed today was closed, by an exit or by hand.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub login_closed_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: Timestamp,
 }
@@ -81,11 +95,25 @@ pub struct DirectoryPerson {
     pub roles: Vec<String>,
     pub branch_ids: Vec<BranchId>,
     pub is_active: bool,
+    /// On a login that is off: until when it still opens the leaver's own pay slips and certificates.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub former_until: Option<Timestamp>,
     /// The tenant's one ops account (break-glass; never a role). The console
     /// shows it as "Operations account" and offers no "Deactivate" on it.
     pub is_tenant_ops: bool,
     pub has_passkey: bool,
     pub account_status: AccountStatus,
+    /// When a login that is closed today was closed, by an exit or by hand.
+    #[serde(
+        default,
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub login_closed_at: Option<Timestamp>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: Timestamp,
 }
@@ -117,9 +145,11 @@ impl From<UserSummary> for DirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until,
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         } = user;
         Self {
@@ -141,9 +171,11 @@ impl From<UserSummary> for DirectoryPerson {
             roles,
             branch_ids,
             is_active,
+            former_until,
             is_tenant_ops,
             has_passkey,
             account_status,
+            login_closed_at,
             created_at,
         }
     }
@@ -186,4 +218,43 @@ pub struct UserListQuery {
     pub offset: Option<i64>,
     #[serde(default)]
     pub search: Option<String>,
+}
+
+/// Maximum directory page size accepted at the public REST boundary.
+///
+/// Persistence retains a defensive clamp for non-REST callers, but external
+/// requests above this limit are rejected rather than silently rewritten.
+pub const MAX_DIRECTORY_PAGE_LIMIT: i64 = 200;
+
+/// Validated filters for a tenant people-directory query.
+///
+/// The persistence adapter must apply every filter to both its count and page
+/// queries, and order by `(display_name, id)` — `display_name` under the
+/// `und-x-icu` (ICU root) collation, so paging is identical on every server
+/// without abandoning human name order — before applying pagination.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectoryListQuery {
+    /// Lowercase, trimmed search term; `None` means no name search filter.
+    pub search: Option<String>,
+    /// Only the accounts linked to this employee.
+    #[serde(default)]
+    pub employee_id: Option<uuid::Uuid>,
+    /// Only employees' accounts that never held a role.
+    #[serde(default)]
+    pub without_role: bool,
+    /// Optional exact team affiliation.
+    pub team: Option<Team>,
+    /// Optional branch filter, intersected with the caller's effective scope.
+    pub branch_id: Option<BranchId>,
+    /// System role keys; a person matches when they hold any of them. Empty
+    /// means no role filter.
+    #[serde(default)]
+    pub roles: Vec<String>,
+    pub include_inactive: bool,
+    /// Page size; REST accepts `1..=MAX_DIRECTORY_PAGE_LIMIT` and defaults a
+    /// missing value. The adapter retains a defensive bound for non-REST calls.
+    pub limit: Option<i64>,
+    /// Zero-based row offset into the fully filtered, `(display_name, id)`
+    /// ordered roster. `None` starts at the first page.
+    pub offset: Option<i64>,
 }

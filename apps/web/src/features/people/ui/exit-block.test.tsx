@@ -17,7 +17,7 @@ vi.mock("@tanstack/react-query", () => ({
     : { data: reads.error ? undefined : reads.detail ?? q.placeholderData, isSuccess: !reads.error && (reads.detail !== undefined || q.placeholderData !== undefined), isPlaceholderData: !reads.error && reads.detail === undefined, isError: !!reads.error, error: reads.error, refetch: vi.fn() },
 }));
 vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useNavigate: () => vi.fn() }), Link: () => null }));
-vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => true }));
+vi.mock("../../../reference/authz/ui/use-can", () => ({ useMayInvite: () => true, useCan: () => () => true }));
 vi.mock("../api", () => ({
   exitCasesQuery: () => ({ read: "cases" }),
   caseQuery: () => ({ read: "case" }),
@@ -31,8 +31,6 @@ vi.mock("./exit-axis", () => ({ StepForm: ({ c, sheet: spec, aside }: { c: Case;
 vi.mock("./exit-close", () => ({ CloseForm: () => null }));
 vi.mock("./exit-report", () => ({ ReportForm: () => null }));
 vi.mock("./exit-facts", () => ({ RelDay: () => null }));
-
-vi.mock("./person-act", async () => ({ ...await import("./exit-axis"), ...await import("./exit-close"), ...await import("./exit-report") }));
 
 beforeAll(() => loadCatalog("ko"));
 

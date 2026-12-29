@@ -58,6 +58,10 @@ properties:
     type: [string, 'null']
     pattern: '^[A-Z]-[1-9][0-9]*$'
     description: Residence status code of the official catalog; null when not entered.
+  residence_end_date:
+    type: [string, 'null']
+    format: date
+    description: The last day of the recorded stay; null when not entered or without an end.
   residence_statuses:
     type: array
     description: Residence statuses in force in the official catalog, for the editor.

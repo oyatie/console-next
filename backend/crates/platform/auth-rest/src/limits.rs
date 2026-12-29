@@ -2,18 +2,19 @@ use time::Duration;
 
 pub(crate) const GROUP_ADMIN_TENANT_CONTEXT_TTL: Duration = Duration::minutes(15);
 
-/// Default admin-issued OTP lifetime when the issuer omits a TTL. Tightened to
-/// 4h (from 24h): a bootstrap OTP is a bearer secret relayed out-of-band, so a
-/// shorter default shrinks the window in which a leaked code is redeemable while
-/// still comfortably spanning a single onboarding session. An issuer who needs
-/// longer can pass an explicit `ttl_seconds`, clamped to [`MAX_OTP_TTL`].
-pub(crate) const DEFAULT_OTP_TTL: Duration = Duration::hours(4);
+/// How long a first code lives when the issuer names no time, for an account that is
+/// more than a plain employee login (that one: `issue_first_sign_in_tx`). The same day
+/// as for an invitation: whoever hands out a code must not have to know where it was issued.
+pub(crate) const DEFAULT_OTP_TTL: Duration = Duration::hours(24);
+/// A code that one operations holder has mailed to the other. It opens every door of the
+/// company and is read at once.
+pub(crate) const OPS_PEER_RESET_OTP_TTL: Duration = Duration::hours(4);
 /// Upper bound on a caller-specified OTP TTL; rejects absurd values. Tightened to
 /// 24h (from 30d): no legitimate first sign-in needs a code that outlives a day.
 pub(crate) const MAX_OTP_TTL: Duration = Duration::hours(24);
 
 /// Lifetime of a cross-device passkey-enrollment HANDOFF code. Deliberately SHORT
-/// (5 min, distinct from the 4h admin OTP): the handoff is minted by the user for
+/// (5 min, distinct from an admin-issued code): the handoff is minted by the user for
 /// themselves and scanned onto a second device within seconds, so a tight window
 /// keeps the leaked-code blast radius minimal for this credential-handoff path.
 pub(crate) const ENROLL_HANDOFF_TTL: Duration = Duration::minutes(5);
@@ -34,6 +35,8 @@ pub(crate) const RATE_LIMIT_GLOBAL: i64 = 100;
 /// Per-caller cap per window on admin credential actions (OTP issue, reset),
 /// which mint sign-in codes for other users.
 pub(crate) const RATE_LIMIT_PER_CALLER: i64 = 10;
+/// Per-caller cap per window on saving a recovery address, which mails that address.
+pub(crate) const RATE_LIMIT_RECOVERY_CONTACT: i64 = 3;
 /// Per-IP cap per window on passkey login start and device-login start. Sized
 /// for a whole office behind one NAT address (hundreds of people signing in at
 /// 9am); a start only mints a challenge, so it guards nothing guessable.

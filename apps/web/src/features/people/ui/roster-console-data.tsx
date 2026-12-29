@@ -2,7 +2,7 @@
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { AlertTriangle, Check as CheckIcon } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { type StatRowItem } from "../../../ui/key-value/key-value";
 import { selectionCount, type Selection } from "../../../ui/long-table/selection";
 import { HeldCount } from "../../../ui/widest/widest";
@@ -68,23 +68,24 @@ export function buildStatItems({
 }: {
   status: StatusView;
   review: readonly Review[];
-  statusTotals: Partial<Record<"ACTIVE" | "ON_LEAVE" | "PRE_HIRE" | "EXITED", number>>;
+  statusTotals: Partial<Record<"current" | "ACTIVE" | "ON_LEAVE" | "PRE_HIRE" | "EXITED", number>>;
   registerMissingCount: number;
   setFilter: (patch: { status?: StatusView; review?: Review[] }) => void;
 }): StatRowItem[] {
-  const isActiveView = status === "ACTIVE" || status === "current";
   return [
     {
+      key: "current",
+      label: t("roster.view.current"),
+      value: statusTotals.current !== undefined ? fmtNumber(statusTotals.current) : "—",
+      active: status === "current" && !review.includes("register"),
+      onPress: () => setFilter({ status: "current", review: [] }),
+    },
+    {
       key: "active",
-      label: (
-        <>
-          {isActiveView && !review.includes("register") ? <CheckIcon size={12} aria-hidden="true" /> : null}
-          <bdi>{t(isActiveView ? "people.stat.activeViewing" : "roster.status.ACTIVE")}</bdi>
-        </>
-      ),
+      label: t("roster.status.ACTIVE"),
       value: statusTotals.ACTIVE !== undefined ? fmtNumber(statusTotals.ACTIVE) : "—",
-      active: isActiveView && !review.includes("register"),
-      onPress: () => setFilter({ status: "ACTIVE", review: [] }),
+      active: status === "ACTIVE" && !review.includes("register"),
+      onPress: () => setFilter({ status: status === "ACTIVE" ? "current" : "ACTIVE", review: [] }),
     },
     {
       key: "leave",

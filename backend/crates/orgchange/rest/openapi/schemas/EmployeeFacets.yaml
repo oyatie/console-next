@@ -16,15 +16,44 @@ properties:
   legal_entity:
     type: array
     description: Counts per legal_entity_id (value is the id; null counts rows with no assignment), with every
-      filter except legal_entity_id.
+      filter except the place filters, so a count is what choosing that place lists.
     items:
       $ref: '#/components/schemas/EmployeeFacetCount'
   workplace:
     type: array
     description: Counts per workplace_id (value is the id; null counts rows with no workplace), with every filter
-      except workplace_id.
+      except the place filters.
     items:
       $ref: '#/components/schemas/EmployeeFacetCount'
+  departments:
+    type: array
+    description: With with_departments, each department in the reader's range that has people, counted with the units
+      under it and with every filter except the place filters.
+    items:
+      type: object
+      required: [id, name, parent_id, legal_entity_id, workplace_id, count]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        name:
+          type: string
+        parent_id:
+          description: The nearest department above it in this list; null directly under a workplace.
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        legal_entity_id:
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        workplace_id:
+          description: The workplace it sits at today.
+          oneOf:
+          - $ref: '#/components/schemas/Uuid'
+          - type: 'null'
+        count:
+          type: integer
+          format: int64
   review:
     type: object
     required: [register_review_required, identity_review_required, home_branch_review_required, lifecycle_apply_failed, contract_ended,

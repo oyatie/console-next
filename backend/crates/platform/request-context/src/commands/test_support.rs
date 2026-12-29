@@ -69,10 +69,15 @@ impl Fixture {
         Router::new()
             .route(
                 "/probe",
-                post(move |axum::Json(body): axum::Json<Value>| {
-                    let f = route.clone();
-                    async move { apply(f, body).await }
-                }),
+                post(
+                    move |headers: http::HeaderMap, axum::Json(mut body): axum::Json<Value>| {
+                        let f = route.clone();
+                        if body["mode"] == "key" {
+                            body["value"] = json!(headers["idempotency-key"].to_str().unwrap());
+                        }
+                        async move { apply(f, body).await }
+                    },
+                ),
             )
             .layer(from_fn(move |request: Request, next: Next| {
                 let f = boundary.clone();

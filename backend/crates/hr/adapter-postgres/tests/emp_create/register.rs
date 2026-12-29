@@ -92,7 +92,7 @@ async fn every_employment_type_registers_with_its_facts_in_one_call(pool: PgPool
         assert_eq!(contracts.items.len(), 1, "{kind:?}");
         assert_eq!(contracts.items[0].kind.as_str(), contract_kind);
         assert_eq!(contracts.items[0].start_date, "2026-09-01");
-        assert_eq!(contracts.items[0].wage_won, 3_000_000);
+        assert_eq!(contracts.items[0].wage_won, Some(3_000_000));
 
         let checklist =
             f.hr.onboarding_checklist(f.principal.clone(), id)

@@ -73,7 +73,7 @@ export async function rosterFrames(a: Page) {
   await expect(a.getByRole("heading", { name: "단축키" })).toBeVisible();
   await shot(a, "E1-keys");
   await a.keyboard.press("Escape");
-  // 퇴직 · 3년 보관 (E9-exited) and the 근로자 명부 export (E10-register).
+  // 퇴직 · 3년 보관 (E9-exited).
   await a.getByRole("button", { name: /^퇴직 · 3년 보관/ }).click();
   await expect(a.getByText(/보존 기한 = /)).toBeVisible();
   await expect(a.getByRole("row", { name: /최도현/ })).toBeVisible();
@@ -83,15 +83,4 @@ export async function rosterFrames(a: Page) {
   await expect(a.getByRole("complementary").getByText(/빠짐$|모두 있음$/).first()).toBeVisible();
   await shot(a, "E9-exited");
   await a.keyboard.press("Escape");
-  await go(a, "/people?export=register");
-  await a.getByRole("radiogroup", { name: /사업장/ }).getByText(/평택공장/).click();
-  await a.getByRole("radiogroup", { name: /왜 내보냅니까/ }).getByText("감사 대응", { exact: true }).click();
-  await expect(a.getByText(/근로자 [1-9]\d*명/)).toBeVisible();
-  await expect(a.getByRole("table", { name: "명부 미리 보기" }).getByRole("row")).not.toHaveCount(1);
-  await expect(a.getByRole("table", { name: "명부 미리 보기" })).not.toContainText("…", { timeout: 15_000 });
-  await shot(a, "E10-register");
-  await shot(a, "E10-register--full", { full: true });
-  await shot(a, "E10-register--dark", { dark: true });
-  await shot(a, "E10-register--dark--full", { dark: true, full: true });
-  await a.getByRole("button", { name: "닫고 직원 목록으로" }).click();
 }

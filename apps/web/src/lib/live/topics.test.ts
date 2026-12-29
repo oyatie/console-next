@@ -137,9 +137,10 @@ test("recovery events re-read the vendor panel and tenant card only", () => {
   expect(m("/api/v1/employees", null)).toBe(false);
 });
 
- test("the account inbox hint invalidates only the queue", () => {
+ test("the account inbox hint invalidates only the queue and the passkeys", () => {
   const match = matchChange("inbox", null);
   expect(match("/api/v1/me/action-inbox", null)).toBe(true);
+  expect(match("/api/v1/auth/passkeys", null)).toBe(true);
   expect(match("/api/v1/employees", null)).toBe(false);
 });
 

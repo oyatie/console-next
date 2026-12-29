@@ -1,5 +1,5 @@
 export { ApiError } from "@console/api";
-import { api, assertBoundPasskey, assertPasskey, bankAccountBinding, consentDocuments, consentStatus, logout, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
+import { api, assertBoundPasskey, assertPasskey, bankAccountBinding, consentDocuments, consentStatus, logout, logoutEverywhere, meProfileApi, registerPasskey, session, unwrap } from "@console/api";
 import { generateRecoveryCodes, recoveryStatus, upsertRecoveryContact } from "@console/api/recovery";
 import { isMessageId, t } from "@console/i18n";
 import type { PrivacyRightsReceipt } from "@console/api/pending";
@@ -65,12 +65,18 @@ export const consentQuery = { ...read("/api/v1/auth/privacy-consent/status", con
 export const claims = () => session.claims;
 /** Signing out on this device also forgets the domains this browser signed into (auth/sign-in-id.ts). */
 export const signOutHere = () => (forgetDomains(), logout());
+/** The passkeys stay; the domains are forgotten only once every session has ended. */
+export const signOutEverywhere = () => logoutEverywhere().then(forgetDomains);
 
 const list = async () => ({ data: await passkeysQuery.queryFn() });
 
 /** Adds a passkey after a step-up with an existing one. Registration has no idempotency key: a lost response counts as done when the list grew. */
 export const addPasskey = (before: number, label?: string) =>
   landed(() => registerPasskey({ stepUp: true, label }), list, (d) => d.length > before);
+
+/** A five-minute code that lets one further phone register; it costs an assertion here, which stands for the one that phone cannot give. */
+export const startFurtherPhone = async () =>
+  unwrap(api.POST("/api/v1/auth/passkey/enroll-handoff", { body: { step_up: await assertPasskey() } }));
 
 /** Display metadata only; credential changes still require the existing step-up flow. */
 export const renamePasskey = (id: string, label: string) =>
@@ -104,8 +110,6 @@ export const cancelTenantRecovery = async (orgId: string, id: string, reason: st
 
 export const recoveryStatusQuery = read("/api/v1/auth/recovery/status", recoveryStatus);
 export const opsHoldersQuery = { ...get("/api/v1/access/ops"), refetchOnMount: "always" as const };
-export const candidateUsersQuery = { ...get("/api/v1/users", { params: { query: { limit: 200 } } }), refetchOnMount: "always" as const };
-export const activeGrantsQuery = { ...get("/api/v1/access/grants"), refetchOnMount: "always" as const };
 
 export const saveMyRecoveryContact = (value: string) =>
   upsertRecoveryContact({ channel: "EMAIL", value, consentAccepted: true, stepUp: true });

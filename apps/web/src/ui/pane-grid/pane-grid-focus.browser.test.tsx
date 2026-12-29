@@ -24,10 +24,12 @@ beforeAll(async () => {
         const [selected, setSelected] = useState(null);
         const [restoreCalls, setRestoreCalls] = useState(0);
         const [reading, setReading] = useState(false);
+        const [saving, setSaving] = useState(false);
         window.read = () => setReading(false);
         const rowA = useRef(null), rowB = useRef(null);
         return React.createElement('main', { 'data-focus-race-grid': '', 'data-restore-calls': String(restoreCalls) },
           React.createElement('button', { type: 'button', 'data-outside': '' }, 'Outside'),
+          React.createElement('button', { type: 'button', onClick: () => { setSelected(null); setSaving(true); } }, 'Save'),
           React.createElement('button', { type: 'button', 'data-reset': '', onClick: () => { setSelected(null); setRestoreCalls(0); } }, 'Reset'),
           React.createElement(PaneGrid, {
             onSelect: setSelected,
@@ -35,7 +37,10 @@ beforeAll(async () => {
               !reading && React.createElement('button', { ref: rowA, type: 'button', 'data-row-id': 'a', onClick: () => setSelected('a') }, 'Row A'),
               React.createElement('button', { ref: rowB, type: 'button', 'data-row-id': 'b' }, 'Row B'),
             ),
-            record: selected ? {
+            record: saving ? {
+              id: 'save', label: 'Save pane', title: 'Save 2 days', takesFocus: true, onClose: () => setSaving(false), returnFocus: () => rowB.current,
+              children: React.createElement('button', { type: 'button' }, 'Confirm'),
+            } : selected ? {
               id: selected, label: 'Record pane', title: 'Record ' + selected,
               // The row to return to can be read again as the pane closes.
               onClose: () => { setSelected(null); setReading(Boolean(window.late)); },
@@ -182,4 +187,12 @@ test("Escape from an unfolded tree row closes the record pane, and an open selec
   expect(await unfolded.getAttribute("aria-expanded")).toBe("true");
   await unfolded.press("Escape");
   await expect.poll(() => record.count()).toBe(0);
+});
+
+test("a pane that is a task takes the focus as it opens and gives it back to the place it names", async () => {
+  const { page } = mounted;
+  await page.getByRole("button", { name: "Save", exact: true }).press("Enter");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Save 2 days");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Row B");
 });

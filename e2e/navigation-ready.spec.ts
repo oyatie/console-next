@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { expect, test, type Page } from "@playwright/test";
 import { browserTestOptimizeDeps } from "../apps/web/src/lib/browser-test";
-import { go } from "./flows";
+import { go, gotoAndWait, reloadAndWait } from "./flows";
 
 // Observe longer than the two-frame publish while the loader/read is still held.
 async function expectUnready(page: Page) {
@@ -181,6 +181,27 @@ test("a missing route signal cannot produce a green absence check", async ({ pag
   page.setDefaultTimeout(200);
   await expect(go(page, "/destination")).rejects.toThrow("page.waitForFunction: Timeout");
 });
+
+for (const load of ["goto", "reload"] as const) {
+  test(`a full load (${load}) returns once a late page is ready, and names one that never is`, async ({ page }) => {
+    const address = new URL("/destination?revision=slow", server.resolvedUrls!.local[0]).href;
+    const loaded = (limit?: number) => load === "goto" ? gotoAndWait(page, address, limit) : reloadAndWait(page, limit);
+    const read = Promise.withResolvers<void>();
+    await page.route("**/loader", route => route.fulfill({ body: "loaded" }));
+    await page.goto(address);
+    await page.route("**/read?*", async route => { await read.promise; await route.fulfill({ body: "Late action" }); });
+    let returned = false;
+    const loading = loaded().then(() => { returned = true; });
+    await expect(page.getByRole("main").getByRole("status")).toHaveText("Loading");
+    await expectUnready(page);
+    expect(returned, "the page still waits for its read").toBe(false);
+    read.resolve();
+    await loading;
+    expect(await page.getByRole("button", { name: "Late action" }).count()).toBe(1);
+    await page.route("**/*", route => route.fulfill({ contentType: "text/html", body: "<main><h1>Unready</h1></main>" }));
+    await expect(loaded(200)).rejects.toThrow(`The page at ${address} never said it was ready`);
+  });
+}
 
 test("go refuses an unexpected redirect unless mayRedirect is explicit", async ({ page }) => {
   await page.route("**/loader", route => route.fulfill({ body: "loaded" }));

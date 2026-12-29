@@ -85,8 +85,8 @@ async fn platform_command_preserves_correlated_events_after_release_and_removal(
         .bind(target).bind(actor).fetch_one(&mut *tx).await.unwrap();
     assert_eq!(outcome, "removed");
     tx.commit().await.unwrap();
-    let events = sqlx::query("SELECT action, actor, trace_id, span_id, occurred_at::text AS occurred_at, after_snap FROM audit_events WHERE org_id = '00000000-0000-0000-0000-00000000face' AND target_id = $1 ORDER BY action")
-        .bind(target.to_string()).fetch_all(&pool).await.unwrap();
+    let events = sqlx::query("SELECT action, actor, trace_id, span_id, occurred_at::text AS occurred_at, after_snap FROM audit_events WHERE org_id = $1 AND action LIKE 'audit.legal_hold.%' ORDER BY action")
+        .bind(target).fetch_all(&pool).await.unwrap();
     assert_eq!(events.len(), 2);
     for (event, action, trace, span, hour) in [
         (&events[0], "audit.legal_hold.placed", "a", "b", "09"),
@@ -99,7 +99,7 @@ async fn platform_command_preserves_correlated_events_after_release_and_removal(
             event.get::<String, _>("occurred_at"),
             format!("2026-10-22 {hour}:00:00+00")
         );
-        assert_eq!(event.get::<Option<Uuid>, _>("actor"), None);
+        assert_eq!(event.get::<Option<Uuid>, _>("actor"), Some(actor));
         assert_eq!(
             event.get::<serde_json::Value, _>("after_snap")["hold_id"],
             hold.to_string()

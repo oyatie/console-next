@@ -55,7 +55,7 @@ function FactsView({ f, name, calm, onEdit }: { f: Facts; name: string; calm?: b
             <dt>{t("facts.employmentType")}</dt><dd>{m.employment_type ? label(EMPLOYMENT_TYPE, m.employment_type) : t("empCard.missing")}</dd>
             <dt>{t("facts.workerClass")}</dt><dd>{m.worker_classification ? label(WORKER_CLASS, m.worker_classification) : t("empCard.missing")}</dd>
             <dt>{t("facts.basePay")}</dt>
-            <dd className="num">{m.base_pay_won != null && m.pay_unit ? t("facts.basePay.value", { unit: label(PAY_UNIT, m.pay_unit), amount: fmtNumber(m.base_pay_won) }) : notSet}</dd>
+            <dd className="num">{m.pay_withheld ? <Muted>{t("facts.pay.withheld")}</Muted> : m.base_pay_won != null && m.pay_unit ? t("facts.basePay.value", { unit: label(PAY_UNIT, m.pay_unit), amount: fmtNumber(m.base_pay_won) }) : notSet}</dd>
           </>
         )}
       </dl>

@@ -21,7 +21,7 @@
     "apps/web/src/features/payroll/ui/run-lifecycle-sheets.tsx#RunLifecycleSheet": 29,
     "apps/web/src/features/payroll/ui/run-open-exceptions-blocker.tsx#RunOpenExceptionsBlocker": 4,
     "apps/web/src/features/settings/ui/policy-edit-sheet.tsx#PolicyEditSheet": 37,
-    "apps/web/src/features/settings/ui/policy-inspector.tsx#PolicyInspector": 11,
+    "apps/web/src/features/settings/ui/policy-inspector.tsx#PolicyInspector": 10,
     "apps/web/src/features/settings/ui/policy-reasons-panel.tsx#ReasonCodesPanel": 19,
     "apps/web/src/features/settings/ui/policy-sections.tsx#PolicyCategoryPanel": 5
   },

@@ -10,6 +10,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod access_facts;
+mod account_facts;
 mod choices;
 mod facts;
 mod go_live;
@@ -88,12 +89,11 @@ fn refused(kind: ErrorKind, code: &'static str, remedy: Option<&'static str>) ->
     }
 }
 
-/// Who is acting (from the verified token) and with which roles.
+/// Who is acting (from the verified token); what they may do is decided from their live grants.
 #[derive(Debug, Clone)]
 pub struct OnboardingActor {
     pub org: OrgId,
     pub user: UserId,
-    pub roles: Vec<String>,
     pub trace: TraceContext,
 }
 
@@ -240,7 +240,7 @@ impl PgOnboardingStore {
         let (user, org) = (*actor.user.as_uuid(), actor.org);
         let result = with_org_conn(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
-                viewer::require_ops(tx, &actor).await?;
+                viewer::require_go_live(tx, &actor).await?;
                 let p = phase(tx, false).await?;
                 let (f, records, details) =
                     facts::setup_facts(tx, (org, user), p == TenantPhase::Setup).await?;

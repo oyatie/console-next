@@ -1,7 +1,7 @@
 //! Kept originals (`entity_documents`): upload, attach to the record they
 //! back, list, and read the bytes back (audited, restricted callers only).
 
-use console_entity_application::{Actor, EntityDocumentView};
+use console_entity_application::{Actor, EntityDocumentView, Target};
 use console_entity_domain::Refusal;
 use console_entity_domain::document::{DocumentKind, DocumentUpload};
 use console_kernel_core::{AuditAction, AuditEvent};
@@ -11,6 +11,7 @@ use sqlx::Row;
 use sqlx::postgres::PgRow;
 use uuid::Uuid;
 
+use crate::scope::reaches_target;
 use crate::{PgEntityError, PgEntityStore, Tx};
 
 const RETENTION_KEY: &str = "retention.entity_registration_document";
@@ -175,7 +176,8 @@ impl PgEntityStore {
         .await
     }
 
-    /// One document's record (no bytes).
+    /// One document's record (no bytes). It is read where the legal entity it backs is read, and before it backs
+    /// one by whoever uploaded it or a reader of the whole company; anywhere else it reads as one that does not exist.
     ///
     /// # Errors
     /// `document_not_found`, or database faults.
@@ -184,8 +186,30 @@ impl PgEntityStore {
         actor: &Actor,
         id: Uuid,
     ) -> Result<EntityDocumentView, PgEntityError> {
+        let actor = actor.clone();
         with_org_conn(&self.pool, actor.org, move |tx| {
-            Box::pin(async move { one(tx, id, false).await })
+            Box::pin(async move {
+                let doc = one(tx, id, false).await?;
+                let Some(granted) = actor.scope.granted() else {
+                    return Ok(doc);
+                };
+                let read = match doc.legal_entity_id {
+                    Some(entity) => reaches_target(tx, granted, Target::Entity(entity)).await?,
+                    None => {
+                        sqlx::query_scalar(
+                            "SELECT uploaded_by = $2 FROM entity_documents WHERE id = $1",
+                        )
+                        .bind(id)
+                        .bind(*actor.user.as_uuid())
+                        .fetch_one(tx.as_mut())
+                        .await?
+                    }
+                };
+                match read {
+                    true => Ok(doc),
+                    false => Err(Refusal::not_found("document_not_found").into()),
+                }
+            })
         })
         .await
     }

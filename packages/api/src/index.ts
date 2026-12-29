@@ -1,4 +1,5 @@
 export * from "./session";
+export * from "./interaction";
 export * from "./client";
 export * from "./auth";
 export * from "./step-up";

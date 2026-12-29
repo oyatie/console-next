@@ -3,12 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vitest";
 import { enterTarget } from "../domain/roster";
 import { bulkReceipt } from "../api/bulk-receipt";
+import { bulkSelection } from "./use-bulk-selection";
 import { useRosterScreen } from "./use-roster-screen";
 
 const state = vi.hoisted(() => ({ search: {} as Record<string, string>, navigate: vi.fn(), read: vi.fn(), windowFailed: false, path: "/people", entry: "entry-1", roster: { rows: [] as unknown[], total: 0 as number | undefined, loading: false } }));
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => state.navigate, useMatch: ({ select }: { select: (m: { pathname: string }) => unknown }) => select({ pathname: "/people" }) }),
-  useLocation: ({ select }: { select: (l: { pathname: string; state: { __TSR_key: string } }) => unknown }) => select({ pathname: state.path, state: { __TSR_key: state.entry } }),
+  useLocation: ({ select }: { select: (l: { pathname: string; href: string; state: { __TSR_key: string } }) => unknown }) => select({ pathname: state.path, href: [state.path, new URLSearchParams(state.search)].filter(String).join("?"), state: { __TSR_key: state.entry } }),
 }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: undefined, isError: state.windowFailed, isPending: false }) }));
 vi.mock("../../../lib/react/announce", () => ({ focusSoon: vi.fn() }));
@@ -53,6 +54,24 @@ test("the people picked in the list are still picked after a record is opened an
   expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
 });
 
+test("the people a bulk workspace was opened on are picked again in the list it was opened from, until the picks change there", () => {
+  const picked = { kind: "ids" as const, ids: new Set(["p-1", "p-2"]) };
+  render().setSel(picked);
+  bulkSelection.hand(new Map([["p-1", "Kim"], ["p-2", "Lee"]]), picked, { state: { location: { href: "/people", search: {} } }, subscribe: () => () => {} } as never);
+  // Cancel is another history entry; another filter is another list.
+  state.entry = "entry-2";
+  expect(render().sel).toEqual(picked);
+  state.search = { status: "EXITED" };
+  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
+  state.search = {};
+  const next = { kind: "ids" as const, ids: new Set(["p-3"]) };
+  render().setSel(next);
+  expect(render().sel).toEqual(next);
+  // An exit was reported for them, or they were unticked: the list opens with nobody.
+  render().setSel({ kind: "ids", ids: new Set() });
+  expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
+});
+
 test("a select-all is not brought back: unkept filters (letter, types, date) could widen what it means", () => {
   render().setSel({ kind: "all", excluded: new Set() });
   expect(render().sel).toEqual({ kind: "ids", ids: new Set() });
@@ -66,12 +85,12 @@ test("URL filters and both selected panes reach the screen without changing the 
 });
 
 test("changing a filter closes both panes and keeps unrelated URL state", () => {
-  state.search = { sel: "person", sel2: "department", export: "register", sort: "hire_date" };
+  state.search = { sel: "person", sel2: "department", placement: "unplaced", sort: "hire_date" };
   const screen = render();
   screen.setFilter({ status: "current", review: [], unit: null });
   const navigation = state.navigate.mock.calls[0]![0];
   expect(navigation.replace).toBe(true);
-  expect(navigation.search(state.search)).toEqual({ sel: undefined, sel2: undefined, export: "register", sort: "hire_date", status: undefined, review: undefined, unit: undefined });
+  expect(navigation.search(state.search)).toEqual({ sel: undefined, sel2: undefined, placement: "unplaced", sort: "hire_date", status: undefined, review: undefined, unit: undefined });
 });
 
 test("a settings failure keeps the roster read enabled without a stale contract window", () => {
@@ -168,4 +187,26 @@ test("a bulk appointment recorded on another tab opens the roster on its receipt
   bulkReceipt.hand("Transferred 503 people on 2026-12-11", [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }]);
   expect(render()).toMatchObject({ recorded: "Transferred 503 people on 2026-12-11", batches: [{ id: "batch-1", count: 500 }, { id: "batch-2", count: 3 }] });
   bulkReceipt.clear();
+});
+
+test("typing a name lets go of a chosen letter, which is no longer on screen to be released", () => {
+  let first = true;
+  const letters: unknown[] = [];
+  renderToStaticMarkup(<Fixture onRead={screen => letters.push([screen.q, screen.activeChosung])} act={screen => {
+    if (!first) return;
+    first = false;
+    screen.setActiveChosung("A");
+    screen.find("Sales", false);
+  }} />);
+  expect(letters.at(-1)).toEqual(["Sales", null]);
+});
+
+test("the hire dates come from the address and leave it with a reset", () => {
+  state.search = { hiredFrom: "2024-01-01", hiredTo: "2024-12-31" };
+  const screen = render();
+  expect(screen).toMatchObject({ hired: { from: "2024-01-01", to: "2024-12-31" }, filtered: true, customFilters: true });
+  expect(state.read).toHaveBeenCalledWith(expect.objectContaining({ hiredFrom: "2024-01-01", hiredTo: "2024-12-31" }), undefined, true);
+  screen.reset();
+  const kept = state.navigate.mock.calls.reduce((search, [to]) => to.search(search), { ...state.search });
+  expect(kept).toMatchObject({ hiredFrom: undefined, hiredTo: undefined });
 });

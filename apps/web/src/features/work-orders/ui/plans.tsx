@@ -43,7 +43,8 @@ export function WorkPlans() {
               {...p}
               label={t("workOps.planDate")}
               value={date}
-              onChange={(value) => {
+              onChange={(value, entered) => {
+                if (!entered) return;
                 filter(value);
                 select("");
                 page(0);

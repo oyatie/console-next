@@ -2,6 +2,9 @@
 import type { enHome } from "../en/home";
 export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.privacyRequest": "권리 요구",
+  "home.inbox.formerJobRoles": "퇴직한 법인의 권한 확인",
+  "home.inbox.lostPhone": "휴대전화 분실 신고",
+  "home.inbox.loginCodeFailed": "생년월일 3회 오류",
   "home.inbox.correction.decide": "정정 요청 검토",
   "home.requests.review": "요청 검토",
   "home.inbox.bucket.overdue": "기한 지남",
@@ -77,6 +80,8 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.attention.overdue": "기한 지남",
   "home.inbox.aging": "{days, number}일째 대기",
   "home.inbox.action.contract": "계약 조건 확인",
+  "home.inbox.action.contractPay": "급여 입력",
+  "home.inbox.action.residence": "연장 기록",
   "home.inbox.action.register": "빠진 정보 입력",
   "home.inbox.reason.identifier_correction_waiting": "정정 요청을 검토하고 있습니다",
   "home.inbox.reason.identifier_correction_decide": "정정 요청 검토가 필요합니다",
@@ -95,10 +100,13 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.reason.hr_exit_settle": "퇴직 정산 준비가 필요합니다",
   "home.inbox.reason.hr_request": "변경 요청이 검토를 기다립니다",
   "home.inbox.reason.contract_renewal": "계약 만료가 다가옵니다",
+  "home.inbox.reason.setting_planned": "기준 완화가 예정되어 있습니다",
   "home.inbox.reason.period_unlock": "잠금 해제 요청이 검토를 기다립니다",
   "home.inbox.reason.unplaced": "사업장 없음",
+  "home.inbox.reason.ops_handover": "마지막 보유자가 퇴직합니다",
   "home.inbox.open": "열기",
   "home.inbox.place": "배치",
+  "home.inbox.atLeast": "{count, number}건 이상",
   "home.inbox.foldCount": "{kind} · {count, number}건",
   "home.inbox.reviewCount": "{kind} {count, number}건",
   "home.inbox.viewAll": "모두 보기",
@@ -108,6 +116,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.inbox.unknown": "업무",
 
   "home.review.register": "누락 정보",
+  "home.part.residence": "체류기간 만료",
   "home.part.insurance": "4대보험 신고",
 
   // Home
@@ -210,6 +219,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.worklist.strip.unlock": "마감",
   "home.worklist.strip.payroll": "급여",
   "home.worklist.strip.contract": "계약",
+  "home.worklist.strip.residence": "체류",
   "home.worklist.strip.register": "누락 정보",
   "home.worklist.strip.identity": "신원",
   "home.worklist.strip.unplaced": "미배치",
@@ -218,6 +228,7 @@ export const koHome: Record<keyof typeof enHome, string> = {
   "home.worklist.strip.privacy": "권리",
   "home.worklist.strip.nts": "사업자",
   "home.worklist.strip.correction": "정정",
+  "home.worklist.strip.setting": "설정",
   "home.worklist.strip.support": "지원",
   "home.worklist.strip.grant": "권한",
   "home.worklist.strip.security": "보안",

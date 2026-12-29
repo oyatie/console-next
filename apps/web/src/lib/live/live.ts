@@ -4,6 +4,7 @@
 import { notifyManager, type QueryClient } from "@tanstack/react-query";
 import { ApiError, refresh, session } from "@console/api";
 import { openEventStream, type EventStream, type StreamFrame, type StreamOptions, type StreamSnapshot } from "@console/api/events";
+import { askLine, lineAway } from "../chunk-guard";
 import { invalidateWhere, shownWhere } from "../query";
 import { INVALIDATE_DEBOUNCE_MS, OWN_ECHO_MS, REALTIME, RESET_JITTER_MAX_MS } from "../freshness";
 import { ALL, matchChange, matchRecord, touches, type Match } from "./topics";
@@ -146,7 +147,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     pending.push(m);
   };
   applyHeld = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.isInvalidated });
-  retryQueries = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" || q.state.isInvalidated });
+  // What a hold keeps back stays back: read now, it would change the page under an open form.
+  retryQueries = () => qc.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" || (!holds && q.state.isInvalidated) });
 
   let policyQueued = false;
   const refreshGrants = () => {
@@ -182,8 +184,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
       void invalidateWhere(qc, matchChange(d.type, str(d.id)), true);
       return;
     }
-    // Imports and bulk jobs keep running, recovery has another actor: a recent write cannot suppress their next step.
-    if (d.type !== "import_run" && d.type !== "bulk_job" && d.type !== "bulk_job_own" && d.type !== "ops_recovery" && ownWrite(qc, d.type)) {
+    // Imports and bulk jobs keep running, recovery and the erasure of a customer have other actors: a recent write cannot suppress their next step.
+    if (d.type !== "import_run" && d.type !== "bulk_job" && d.type !== "bulk_job_own" && d.type !== "ops_recovery" && d.type !== "tenant_erase" && ownWrite(qc, d.type)) {
       const changed = matchChange(d.type, str(d.id));
       // An approver can decide before the drafter's submit leaves its echo window.
       if (d.type === "org_change") queue((path, params) => path !== "/api/v1/me/action-inbox" && changed(path, params));
@@ -222,6 +224,7 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
       if (state === "connecting") cursor = s.lastEventId;
       if (state === "live" && wasLive && !cursor) queue(ALL);
       if (state === "live") wasLive = true;
+      if (prev === "live") askLine();
       prev = state;
     }
     statusListeners.forEach((l) => l());
@@ -230,6 +233,16 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
   // it is back before the backoff ends: either way, reconnect now, so the outage shows and ends when it happens.
   const kick = () => s.reconnect();
   for (const type of NETWORK) globalThis.addEventListener?.(type, kick);
+  // A read that got no answer asks whether there is a line at all. Once there is, what failed without it is read again.
+  const offReads = qc.getQueryCache().subscribe(event => {
+    if (event.type === "updated" && "error" in event.action && event.action.error instanceof TypeError) askLine();
+  });
+  let away = lineAway.get();
+  const offLine = lineAway.subscribe(() => {
+    const back = away && !lineAway.get();
+    away = lineAway.get();
+    if (back) void retryLive();
+  });
   // A renewed access token (packages/api session.ts renews it before expiry) reopens the stream at once, before the
   // server closes the old one at its expiry: the reconnect never presents an expired token (no 401).
   let opened = session.token;
@@ -247,6 +260,8 @@ export function openLive(qc: QueryClient, url = `${location.origin}/api/v1/event
     emitHeld();
     for (const type of NETWORK) globalThis.removeEventListener?.(type, kick);
     offSession();
+    offReads();
+    offLine();
     unsubscribe();
     timers.forEach(clearTimeout);
     s.close();

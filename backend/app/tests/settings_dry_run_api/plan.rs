@@ -1,6 +1,31 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
 
+/// After a lost answer the page asks by the request's number, then looks for the row that request saved.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_saved_row_names_the_request_that_saved_it(pool: PgPool) {
+    let (org, service, token) = fixture(&pool).await;
+    let change = json!({"value": 20, "reason_code": "POLICY_REVIEW"});
+    let (status, saved) = send(&service, "POST", PATH, Some(&token), Some(change)).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let number: String =
+        sqlx::query_scalar("SELECT idempotency_key FROM command_outcomes WHERE org_id=$1")
+            .bind(org)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let path = format!("/api/v1/requests/{number}");
+    let (_, request) = send(&service, "GET", &path, Some(&token), None).await;
+    assert_eq!(request["state"], "APPLIED", "{request}");
+    let path = format!("{PATH}/history");
+    let (_, history) = send(&service, "GET", &path, Some(&token), None).await;
+    let row = &history["items"][0];
+    assert_eq!(
+        (&row["id"], &row["command_id"]),
+        (&saved["id"], &request["id"])
+    );
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn stale_expected_version_is_409_and_compares_now_not_scheduled_value(pool: PgPool) {
     let (org, service, token) = fixture(&pool).await;

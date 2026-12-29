@@ -48,6 +48,26 @@ export function formatEntryValue(entry: SettingEntry, value: SettingValue | null
   return typeof value === "string" ? value : String(value);
 }
 
+/** What is really applied: until the work rules are confirmed that need not be the stored choice. */
+export function formatValueInForce(entry: SettingEntry, t: SummaryCopy): string {
+  const applied = entry.until_confirmed;
+  return applied === undefined || applied === entry.value
+    ? formatEntryValue(entry, entry.value, t)
+    : t("settingsHub.policy.beforeConfirmation", { value: formatEntryValue(entry, applied, t) });
+}
+
+/** Whether `value` applies only once the work rules are confirmed. */
+export const waitsForConfirmation = (entry: SettingEntry, value: SettingValue) =>
+  entry.until_confirmed !== undefined && value !== entry.until_confirmed;
+
+/** What a saved change says: a value that waits for its confirmation is given no day. */
+export function formatSaved(entry: SettingEntry, saved: { value: SettingValue; effective_from: string }, t: SummaryCopy, date: (iso: string) => string): string {
+  const key = formatEntryLabel(entry, t);
+  return waitsForConfirmation(entry, saved.value)
+    ? t("settingsHub.policy.savedWaiting", { key, when: t("settingsHub.policy.heldAfterConfirmation") })
+    : t("settingsHub.policy.saved", { key, value: formatEntryValue(entry, saved.value, t), date: date(saved.effective_from) });
+}
+
 export function formatEntryDefault(entry: SettingEntry, t: SummaryCopy): string | null {
   if (entry.default === null) return null;
   return formatEntryValue(entry, entry.default, t);

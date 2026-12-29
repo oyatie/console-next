@@ -34,14 +34,16 @@ test("base and input restore only under the same account, route, record and form
   expect(readDraft(key, initial).yours).toEqual(initial);
 });
 
-test("explicit sign-out purges all drafts without touching other session storage", () => {
+test("explicit sign-out purges the drafts and whatever else is not a setting of the device", () => {
   const store = storage();
   syncDraftPrincipal("account-a");
   store.setItem(key, JSON.stringify({ base: initial, yours }));
-  store.setItem("unrelated", "keep");
+  store.setItem("unrelated", "typed");
+  store.setItem("console.theme", "dark");
   syncDraftPrincipal(null);
   expect(store.getItem(key)).toBeNull();
-  expect(store.getItem("unrelated")).toBe("keep");
+  expect(store.getItem("unrelated")).toBeNull();
+  expect(store.getItem("console.theme")).toBe("dark");
 });
 
 test.each(["{broken", "null", "[]", JSON.stringify({ base: initial, yours: { ...yours, note: 17 } }), JSON.stringify({ base: initial, yours: { ...yours, extra: "unknown" } })])("unreadable draft %s remains intact and is reported", (raw) => {

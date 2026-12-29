@@ -1,6 +1,9 @@
 // The role editor's permission grid (design §2.6, §9.2): domain rows × view / create & edit / approve / export.
 // view is implied by any other level (shown as "included", never a separate choice the user must remember).
 
+import { peopleNamesAccess } from "../../../reference/authz/domain/people-names";
+import type { ScopeKind } from "./scope";
+
 export const LEVELS = ["view", "edit", "approve", "export"] as const;
 export type Level = (typeof LEVELS)[number];
 
@@ -38,7 +41,11 @@ export const fromLines = (lines: readonly { domain: string; levels: readonly Lev
 /** Nothing chosen anywhere: a role with no line grants nothing and cannot be saved. */
 export const isEmpty = (grid: Chosen) => Object.values(grid).every((v) => !v.length);
 
-type Offered = { domain: string; grantable: boolean; levels: readonly Level[]; operations: readonly { level: Level }[] };
+/** Where each level of a domain opens something for this customer now: the server's own list. */
+type Enforced = { domain: string; enforced?: readonly { level: Level; scope_kinds: readonly ScopeKind[] }[] };
+type Offered = Enforced & { grantable: boolean; levels: readonly Level[]; operations: readonly { level: Level }[] };
+// shortcut: the release before sends no `enforced`; its operations and the two lists below stand in. Drop them, and the
+// fallback in `liveLevels`, one release later.
 /** Domains with no console screen in the MVP (Org + HR first): listed as "not yet", never sold as a permission. */
 const NO_SCREEN = new Set(["notice", "todo_request"]);
 /** Domains whose screen is gated behind a release toggle stay hidden in role setup until released. */
@@ -52,16 +59,45 @@ export type Routed = ReadonlySet<string> | undefined;
 export const isRoutedApproval = (domain: string, routed: Routed) => routed instanceof Set && domain in ROUTE_CLASS && routed.has(ROUTE_CLASS[domain]!);
 /** Org authority prepares approval; exit confirmation and exception decisions keep their own words. */
 export const approveWord = (domain: string, routed: Routed): "routed" | "confirm" | "decide" =>
-  (domain === "org" || isRoutedApproval(domain, routed)) ? "routed" : domain === "exit" ? "confirm" : "decide";
+  (domain === "org" || isRoutedApproval(domain, routed)) ? "routed" : domain === "exit" || domain === "audit" ? "confirm" : "decide";
 /**
- * The levels a domain really offers: those the platform tags an operation with, plus view wherever anything is offered
- * (it is implied by every other level); routing controls execution, not which catalogued permissions can be configured.
+ * The levels a domain really offers: those the server enforces for this customer. Routing controls execution, not which
+ * permissions can be configured.
  */
 export const liveLevels = (d: Offered, _routed?: Routed): Level[] =>
-  d.levels.filter((l) => (d.operations.some((o) => o.level === l) || (l === "view" && d.operations.length > 0)));
+  d.enforced
+    ? LEVELS.filter((l) => d.enforced!.some((e) => e.level === l))
+    : d.levels.filter((l) => (d.operations.some((o) => o.level === l) || (l === "view" && d.operations.length > 0)));
 /** A domain a role can hold today: grantable, with a released screen, and at least one level that does something. */
 export const sellable = (d: Offered, routed?: Routed, releases?: ReadonlySet<string>) =>
-  d.grantable && hasScreen(d.domain, releases) && liveLevels(d, routed).length > 0;
+  d.grantable && (d.enforced !== undefined || hasScreen(d.domain, releases)) && liveLevels(d, routed).length > 0;
+/** What a role's row opens: the levels chosen and included, without a stored one that opens nothing. */
+export const opened = (d: Offered, chosen: readonly Level[]) => effective(chosen, d.levels).filter((l) => liveLevels(d).includes(l));
+
+type Line = { domain: string; levels: readonly Level[] };
+const worksAt = (domains: readonly Enforced[], l: Line, level: Level) =>
+  domains.find((d) => d.domain === l.domain)?.enforced?.find((e) => e.level === level)?.scope_kinds ?? [];
+
+/**
+ * The scope kinds a grant of these lines can name: those at which at least one of them opens something. Every kind stays
+ * while no role is picked, and for a server that does not say.
+ */
+export function rulesFor<R extends { kind: ScopeKind }>(rules: readonly R[], lines: readonly Line[] | undefined, domains: readonly Enforced[]): readonly R[] {
+  const kinds = new Set(lines?.flatMap((l) => l.levels.flatMap((level) => worksAt(domains, l, level))));
+  return kinds.size ? rules.filter((r) => kinds.has(r.kind)) : rules;
+}
+
+/** The part of these lines that opens nothing at `kind`; a view that only came along with another level is not named. */
+export const idleAt = (lines: readonly Line[], domains: readonly Enforced[], kind: ScopeKind): Line[] =>
+  lines
+    .filter((l) => domains.find((d) => d.domain === l.domain)?.enforced)
+    .map((l) => ({ ...l, levels: l.levels.filter((v) => !worksAt(domains, l, v).includes(kind) && (v !== "view" || l.levels.length === 1)) }))
+    .filter((l) => l.levels.length);
+/** Whether these lines name the people they are about to a holder who does not read the directory by them. */
+export const namesPeople = (lines: readonly Line[]) =>
+  !lines.some((l) => l.domain === "hr_basic") &&
+  lines.some((l) => peopleNamesAccess.destinations.some((n) => n.domain === l.domain && (n.level === "view" || l.levels.includes(n.level))));
+
 /** The grid's columns: only levels some sellable domain offers. */
 export const liveColumns = (domains: readonly Offered[], routed?: Routed, releases?: ReadonlySet<string>): Level[] =>
   LEVELS.filter((l) => domains.some((d) => sellable(d, routed, releases) && liveLevels(d, routed).includes(l)));

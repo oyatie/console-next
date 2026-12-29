@@ -3,7 +3,7 @@
 # (public-readiness H-4): the web workspace and the backend
 # workspace, each standalone. Fork pull requests run with a read-only token and no secrets (plain pull_request,
 # never pull_request_target); the repository setting "Require approval for all outside collaborators" gates them.
-# web runs in two shards that split the Vitest files; shard 1 runs `npm run check`: the client-contract check against backend/openapi, typecheck, lint, unit tests, build,
+# web runs the Vitest files in three parts and, apart from them, `npm run check:static`: the client-contract check against backend/openapi, typecheck, lint, build,
 # bundle budget, gitleaks over the whole history and the build, licence headers on added files, fixture ids
 # (checksum-valid RRNs, whole or Excel-stripped) and the npm licence gate.
 # backend also runs non-database Rust tests, including full-feature OpenAPI drift, with nextest
@@ -56,6 +56,8 @@ jobs:
           node scripts/check-hangul.mjs --report
       - run: node --test scripts/ci-affected.test.mjs
         if: github.event_name != 'push'
+      - run: node --test scripts/step-up-kinds.test.mjs
+        if: github.event_name != 'push'
       - name: Classify changes against the merge base
         if: github.event_name != 'push'
         id: paths
@@ -101,7 +103,9 @@ jobs:
 
   workflows:
     name: Commit and workflow checks
-    if: github.event_name != 'push'
+    # Both jobs take about a minute; one after the other they hold one of the 20 runners a pull request may have at once.
+    needs: [supply-chain]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     permissions: {contents: read}
     uses: ./.github/workflows/workflows-check.yml
 
@@ -114,20 +118,26 @@ jobs:
     uses: ./.github/workflows/db-tests.yml
 
   web:
-    name: Web unit tests and build · shard ${{ matrix.shard }}
+    name: Web ${{ matrix.part }}
     needs: [affected]
     if: &web-affected ${{ github.event_name != 'push' && needs.affected.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
-    # 12m setup (9m observed browser install + 3m checkout/npm/artifacts) + 45m Web checks + 5m script tests + 10m grid-table + 5m ops cockpit.
-    timeout-minutes: 77
+    # 12m setup (9m observed browser install + 3m checkout/npm/artifacts) + 45m unit tests, or 25m static checks + 5m script tests + 10m grid table + 5m ops cockpit.
+    timeout-minutes: 57
     permissions:
       contents: read
-    # The Vitest files outgrew one runner's 45 minutes; shard 1 adds the static and build checks, shard 2 the browser specs.
+    # Three parts of equal measured time keep the unit tests under 25 minutes on a slow runner. What needs no unit test
+    # runs apart from them, so a red type or text check shows in minutes.
     strategy:
       fail-fast: false
-      matrix: {shard: [1, 2]}
+      matrix:
+        include:
+          - {part: build and static checks, shard: static}
+          - {part: unit tests · 1 of 3, shard: 1}
+          - {part: unit tests · 2 of 3, shard: 2}
+          - {part: unit tests · 3 of 3, shard: 3}
     env:
-      VITEST_SHARD: ${{ matrix.shard }}/2
+      VITEST_SHARD: ${{ matrix.shard }}/3
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -138,7 +148,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Repository text gates for documentation
-        if: matrix.shard == 1 && needs.affected.outputs.backend == 'false' && needs.affected.outputs.docs != 'none'
+        if: matrix.shard == 'static' && needs.affected.outputs.backend == 'false' && needs.affected.outputs.docs != 'none'
         working-directory: backend
         run: |
           cargo run --locked -p console-gate-vendor-lockin
@@ -157,7 +167,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Verify npm registry signatures and provenance
-        if: matrix.shard == 1 && needs.affected.outputs.lockfile != 'false'
+        if: matrix.shard == 'static' && needs.affected.outputs.lockfile != 'false'
         run: |
           test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
           npm audit signatures
@@ -191,21 +201,21 @@ jobs:
           trap report_install_duration EXIT
           npx playwright install --with-deps --only-shell chromium
       - name: Export browser cache for dev
-        if: matrix.shard == 1 && github.event_name == 'merge_group'
+        if: matrix.shard == 'static' && github.event_name == 'merge_group'
         run: tar -czf "$RUNNER_TEMP/playwright.tgz" -C "$HOME/.cache" ms-playwright
       - uses: ./.github/actions/upload
-        if: matrix.shard == 1 && github.event_name == 'merge_group'
+        if: matrix.shard == 'static' && github.event_name == 'merge_group'
         with: {name: playwright-cache, path: '${{ runner.temp }}/playwright.tgz', retention-days: 1, if-no-files-found: error}
       - name: Web checks
-        if: matrix.shard == 1
-        timeout-minutes: 45
-        run: npm run check
+        if: matrix.shard == 'static'
+        timeout-minutes: 25
+        run: npm run check:static
       - name: Web unit tests
-        if: matrix.shard == 2
+        if: matrix.shard != 'static'
         timeout-minutes: 45
         run: npm test
       - name: CI and evidence script tests
-        if: matrix.shard == 1
+        if: matrix.shard == 'static'
         timeout-minutes: 5
         run: |
           node --test scripts/ci-backend.test.mjs
@@ -218,11 +228,11 @@ jobs:
           python3 scripts/d8_evidence_test.py
           python3 scripts/pull_measured_evidence_test.py
       - name: Grid table browser tests
-        if: matrix.shard == 2
+        if: ${{ !cancelled() && matrix.shard == 'static' }}
         timeout-minutes: 10
         run: CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts grid-page-list.spec.ts grid-page-check.spec.ts
       - name: Ops cockpit browser tests
-        if: matrix.shard == 2
+        if: ${{ !cancelled() && matrix.shard == 'static' }}
         timeout-minutes: 5
         run: E2E_WORKERS=2 npx playwright test --config playwright.ops.config.ts
 

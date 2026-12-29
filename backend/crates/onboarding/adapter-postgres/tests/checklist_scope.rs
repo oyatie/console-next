@@ -166,6 +166,15 @@ async fn a_legal_entity_holder_counts_its_own_legal_entity_and_people_only(owner
         go_live(&whole),
         "go-live is the whole tenant's step"
     );
+    // The codes for everybody are issued over the whole company, so only its account is offered them.
+    let logins = |c: &Checklist| {
+        c.steps
+            .iter()
+            .find(|s| s.key == "logins")
+            .map(|s| (s.remedy, s.count))
+    };
+    assert_eq!(logins(&whole), Some((Some("hand_out_logins"), Some(6))));
+    assert_eq!(logins(&mine), None);
 }
 
 /// A grant over the tenant in another domain (here settings) does not widen what HR basics over one legal entity

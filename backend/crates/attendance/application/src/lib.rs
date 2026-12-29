@@ -25,7 +25,10 @@ pub mod punch_import;
 pub mod records;
 pub mod records_read;
 pub mod schedule;
-pub use close_checks::{CloseCheckRead, CloseChecks, ClosePreflightRead, UndecidedLeaveRead};
+pub use close_checks::{
+    CloseCheckRead, CloseChecks, ClosePreflightRead, DaysBeforeStart, NamedPerson,
+    UndecidedLeaveRead,
+};
 pub use inputs::{CallerScope, ListSubstitutions, validate_idempotency_key, validate_text};
 pub use self_service::{
     ListOwnExceptions, OwnAttendanceExceptionPage, OwnAttendanceExceptionRead,

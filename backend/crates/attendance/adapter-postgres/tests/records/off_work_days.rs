@@ -12,6 +12,7 @@ use time::macros::date;
 use super::close_marks::marks;
 use super::save::{cell, save, scheduled};
 use super::support::{TestReads, key, seed, world};
+use super::unscheduled::planned_once;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(owner: PgPool) {
@@ -24,6 +25,7 @@ async fn a_leave_of_absence_owes_no_schedule_on_the_grid_the_board_or_the_close(
     let (org, admin, kim) = (w.org, w.admin, w.people[0]);
     // Nobody has a schedule in September; the first person is on a leave of absence for ten of its days and records
     // time on one of them.
+    planned_once(&w).await;
     seed(
         &w.owner,
         format!(

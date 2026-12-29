@@ -10,7 +10,8 @@ use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use crate::{AttendanceStoreError, ScheduleStoreError, month_after, records};
+use crate::records::close_marks::{CloseDays, close_days};
+use crate::{AttendanceStoreError, ScheduleStoreError, month_after};
 
 /// Leave of the month still waiting for a decision, up to the person's last day of work. A branch's
 /// close waits for the days the person is placed there, as it then keeps them from being approved.
@@ -61,7 +62,7 @@ pub(crate) async fn close_checks(
     org: Uuid,
     month: Date,
     branch: Option<Uuid>,
-) -> Result<CloseChecks, AttendanceStoreError> {
+) -> Result<(CloseChecks, CloseDays), AttendanceStoreError> {
     // An unknown branch would otherwise have zero blocking marks and appear safe to close.
     if let Some(id) = branch {
         let exists: bool = sqlx::query_scalar(
@@ -77,15 +78,12 @@ pub(crate) async fn close_checks(
     }
     let next = month_after(month)?;
     // The grid reads the same sources the counts below do; one it cannot read makes the check unavailable.
-    let blocking_marks =
-        records::close_marks::blocking_marks(tx, org, month, next - Duration::days(1), branch)
-            .await
-            .map_err(|error| match error {
-                ScheduleStoreError::Sql(source) => {
-                    AttendanceStoreError::CloseSourceUnavailable(source)
-                }
-                other => other.into(),
-            })?;
+    let mut days = close_days(tx, org, month, next - Duration::days(1), branch)
+        .await
+        .map_err(|error| match error {
+            ScheduleStoreError::Sql(source) => AttendanceStoreError::CloseSourceUnavailable(source),
+            other => other.into(),
+        })?;
     let open:i64=sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     let pending: i64 = sqlx::query_scalar(concat!("SELECT count(*)", undecided_leave!()))
         .bind(month)
@@ -101,12 +99,15 @@ pub(crate) async fn close_checks(
     .bind(branch)
     .fetch_one(tx.as_mut())
     .await?;
-    Ok(CloseChecks {
+    let checks = CloseChecks {
         open_exceptions: open,
         pending_leave: pending,
         already_closed: closed,
-        blocking_marks: Some(blocking_marks),
-    })
+        blocking_marks: Some(std::mem::take(&mut days.marks)),
+        still_working: days.still_working,
+        before_start: Some(days.before_start.iter().map(|s| s.days * s.people).sum()),
+    };
+    Ok((checks, days))
 }
 pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, AttendanceStoreError> {
     let open_exceptions = value
@@ -128,8 +129,11 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
             serde_json::from_value(marks.clone()).map_err(|_| AttendanceStoreError::Conflict)?,
         ),
     };
+    // Closes recorded before those days were counted carry no such key either.
+    let before_start = value.get("before_start").and_then(Value::as_i64);
     if open_exceptions < 0
         || pending_leave < 0
+        || before_start.is_some_and(|count| count < 0)
         || blocking_marks.iter().flatten().any(|(_, count)| *count < 0)
     {
         return Err(AttendanceStoreError::Conflict);
@@ -139,6 +143,9 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
         pending_leave,
         already_closed,
         blocking_marks,
+        // It holds a close, so none was recorded with it.
+        still_working: 0,
+        before_start,
     })
 }
 

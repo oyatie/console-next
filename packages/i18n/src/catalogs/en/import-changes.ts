@@ -10,4 +10,6 @@ export const enImportChanges = {
   "importChanges.col.file": "File",
   "importChanges.col.record": "Recorded as",
   "importChanges.correction": "Correction",
+  "importChanges.ownRecord": "your own row · someone else handles it",
+  "importChanges.makersRecord": "the importer’s own row · someone else handles it",
 } as const;

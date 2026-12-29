@@ -60,6 +60,8 @@ pub struct PersonalFactsResponse {
     pub group_service_start_date: Option<String>,
     /// Residence status code (`E-9`); null = not entered.
     pub residence_status: Option<String>,
+    /// The last day of the recorded stay; null = not entered.
+    pub residence_end_date: Option<String>,
     /// Residence statuses in force, for the editor.
     pub residence_statuses: Vec<ResidenceStatusOption>,
     pub first_hire_date: Option<String>,
@@ -193,6 +195,7 @@ impl HrService {
                     photo,
                     group_service_start_date: row.group_service_start_date,
                     residence_status: row.residence_status,
+                    residence_end_date: row.residence_end_date,
                     residence_statuses,
                     first_hire_date: row.first_hire_date,
                     leave_base_date: row.leave_base_date,

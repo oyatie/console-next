@@ -12,6 +12,8 @@ use uuid::Uuid;
 use crate::authz::{HrReach, Tier, hr_reach_in};
 use crate::{HrError, HrService};
 
+#[path = "run_left.rs"]
+mod left;
 #[path = "run_page.rs"]
 mod page;
 #[path = "run_policy.rs"]
@@ -68,6 +70,9 @@ pub struct RunRollback {
     pub window_days: i64,
     pub pending_request: Option<PendingRollback>,
     pub job: Option<super::rollback::job::RollbackJobStatus>,
+    /// Whose own line stayed when the run was undone; somebody else changes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<RunActor>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -202,6 +207,7 @@ fn record(row: PgRow, policy: &ReadPolicy) -> Result<EmployeeImportRun, HrError>
             window_days: policy.window_days,
             pending_request,
             job,
+            left: Vec::new(),
         },
         allowed: if can_preview {
             vec!["preview_rollback"]
@@ -240,7 +246,9 @@ impl HrService {
                     .await?
                     .ok_or_else(not_found)?;
                 let policy = policy_in_tx(tx, *principal.org_id.as_uuid()).await?;
-                record(row, &policy)
+                let mut run = record(row, &policy)?;
+                left::name(tx, *principal.org_id.as_uuid(), &mut run).await?;
+                Ok(run)
             })
         })
         .await

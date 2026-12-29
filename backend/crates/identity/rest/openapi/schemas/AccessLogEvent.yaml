@@ -16,6 +16,13 @@ properties:
     format: uuid
   actor_name:
     type: string
+  actor_erased:
+    type: boolean
+    description: The account that acted belonged to a company that has been erased.
+  emptied_at:
+    type: [string, 'null']
+    format: date-time
+    description: When the names, address and device were removed because the retention of the act had passed.
   principal_type:
     type: string
   action:

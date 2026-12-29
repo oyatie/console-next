@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { ApiError, type Group, type OperatorSummary, type Org, type SupportSessionMetadata } from "../api";
+import { CodeDialog } from "./code-dialog";
 import { DomainDialog } from "./domain-dialog";
 import { AssignOrgDialog, CreateGroupAccountDialog } from "./group-dialogs";
 import { InviteOperatorDialog, OperatorConsolePanel } from "./operator-console-panel";
@@ -17,6 +19,7 @@ import { EraseControls } from "./tenant-erase";
 
 const state = vi.hoisted(() => ({
   error: undefined as unknown,
+  commands: [] as { run: (input: unknown, key: string) => Promise<unknown>; onSuccess: (out: unknown) => void }[],
   recoveryData: {
     state: null,
     recovery_available: true,
@@ -32,11 +35,15 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../ui/dialog", () => ({
-  Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? <div role="dialog">{children}</div> : null),
+  Dialog: ({ open, title, children }: { open: boolean; title: string; children: ReactNode }) => (open ? <div role="dialog" aria-label={title}>{children}</div> : null),
 }));
 vi.mock("../../../lib/react/command", async (original) => ({
   ...(await original<typeof import("../../../lib/react/command")>()),
-  useCommand: () => ({ mutate: vi.fn(), reset: vi.fn(), isPending: false, error: state.error }),
+  useCommand: (command: (typeof state.commands)[number]) => (state.commands.push(command), { mutate: vi.fn(), reset: vi.fn(), isPending: false, error: state.error }),
+}));
+vi.mock("../api", async (original) => ({
+  ...(await original<typeof import("../api")>()),
+  recoveryWrite: async () => ({ request_id: "r1", otp: "SYNTHETIC", expires_at: "2026-10-22T00:00:00Z" }),
 }));
 vi.mock("@tanstack/react-query", async (original) => ({
   ...(await original<typeof import("@tanstack/react-query")>()),
@@ -119,6 +126,7 @@ const session: SupportSessionMetadata = {
 };
 
 const noop = () => undefined;
+const recovery = { id: "r1", target_user_id: "u1", requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", hold_until: null, cancelled_at: null, cancel_reason: null, issued_at: null, approved_by: "op-2", cancelled_by: null };
 
 test("step-up UIs suppress passkey_cancelled without alert or networkError", () => {
   i18n.set("ko");
@@ -169,32 +177,36 @@ test("OperatorConsolePanel uses secondary revoke trigger and TenantConsolePanel 
   expect(opHtml).toContain(t("tenants.operators.revoke"));
   expect(opHtml).not.toContain("btn--danger");
 
-  const tenantHtml = render(
+  const panel = (health: ComponentProps<typeof TenantConsolePanel>["health"]) => render(
     <TenantConsolePanel
-      org={org}
-      health={{
-        id: org.id,
-        slug: org.slug,
-        name: org.name,
-        status: "ACTIVE",
-        group_id: null,
-        group_slug: null,
-        group_name: null,
-        user_count: 10,
-        active_user_count: 10,
-        active_work_orders: 1,
-        open_work_orders: 1,
-        zero_legacy_release_cycles: 2,
-        route_adoption: [],
-        last_activity_at: "2026-10-25T00:00:00Z",
-      }}
+      org={{ ...org, audit_rows_late_days: 5, audit_rows_days_left: 2 }}
+      health={health}
       onIssued={noop}
       onRecorded={noop}
       onRemoved={noop}
       onOpenSupport={noop}
     />,
   );
+  const tenantHtml = panel({
+    id: org.id,
+    slug: org.slug,
+    name: org.name,
+    status: "ACTIVE",
+    group_id: null,
+    group_slug: null,
+    group_name: null,
+    user_count: 10,
+    active_user_count: 10,
+    active_work_orders: 1,
+    open_work_orders: 1,
+    zero_legacy_release_cycles: 2,
+    route_adoption: [],
+    last_activity_at: "2026-10-25T00:00:00Z",
+  });
+  const rows = (html: string) => html.split("</dt>").length;
+  expect(rows(panel(undefined))).toBe(rows(tenantHtml));
   expect(tenantHtml).toContain(t("tenants.section.code"));
+  expect(tenantHtml).toContain(t("tenants.auditRows.waits", { days: 5, left: 2 }));
   expect(tenantHtml).toContain(t("opsRecovery.title"));
   expect(tenantHtml).toContain(t("tenants.panel.healthWorkOrders"));
   expect(tenantHtml).toContain(t("tenants.status.suspend", { org: org.name }));
@@ -216,4 +228,53 @@ test("ops recovery inside the Console record pane stays a single region named by
   // RecordPaneSection owns the <section aria-labelledby> region above embedded OpsRecovery so regions never nest.
   expect(html.startsWith("<div")).toBe(true);
   expect(html).not.toContain("<section");
+});
+
+test("both operators see whom the code is for before they confirm", () => {
+  i18n.set("ko");
+  state.error = undefined;
+  const facts = { ...state.recoveryData, holder_name: "Synthetic Holder" };
+  const holder = "Synthetic Holder";
+  const shown = (over: object) => render(<OpsRecovery org={org} data={{ ...facts, ...over }} onIssued={noop} />);
+  state.recoveryData = facts;
+  expect(render(<OpsRecoveryOpenSheet org={org} data={facts} onClose={noop} />)).toContain(holder);
+  const waiting = shown({ request: recovery, state: "WAITING_APPROVAL" });
+  expect(waiting).toContain(t("opsRecovery.approve"));
+  expect(waiting).toContain(holder);
+  // After the end of a request the name is the next one's.
+  expect(shown({ request: recovery, state: "ISSUED" })).not.toContain(holder);
+});
+
+test("the window with the code names whom it was issued for, not the next request's holder", async () => {
+  i18n.set("ko");
+  const issued = vi.fn();
+  const command = (over: object) => {
+    state.commands = [];
+    render(<OpsRecovery org={org} data={{ ...state.recoveryData, ...over }} onIssued={issued} />);
+    return state.commands[0]!;
+  };
+  const out = await command({ request: recovery, state: "READY", holder_name: "Synthetic Holder" }).run({ action: "issue" }, "key");
+  command({ request: recovery, state: "ISSUED", holder_name: "Next Holder" }).onSuccess(out);
+  expect(render(<CodeDialog issued={issued.mock.calls[0]![0]} onClose={noop} />)).toContain("Synthetic Holder");
+});
+
+test("a scheduled erasure says when it runs, and a failed one what stopped it", () => {
+  i18n.set("ko");
+  state.error = undefined;
+  const request = { id: "e1", target_org_id: org.id, requested_by: "op-1", opened_at: "2026-10-20T00:00:00Z", approved_by: "op-2", approved_at: "2026-10-21T00:00:00Z", cooling_until: "2026-10-24T00:00:00Z", cancelled_at: null, erased_at: null };
+  const facts = { archived: true, legal_hold: false, second_operator_available: true, cooling_hours: 72 };
+  const shown = (over: object, held = {}) => render(<EraseControls org={org} data={{ ...facts, ...held, request: { ...request, ...over } }} />);
+  expect(shown({})).toContain(t("tenants.erase.scheduled"));
+  const failed = shown({ failed_at: "2026-10-24T01:00:00Z", failure: "23503 later_module" });
+  expect(failed).toContain(t("tenants.erase.failed"));
+  expect(failed).toContain("23503 later_module");
+  expect(failed).not.toContain(t("tenants.erase.scheduled"));
+  // A hold placed after the approval is the reason, whatever the last attempt said.
+  const refused = { failed_at: "2026-10-24T01:00:00Z", failure: "23514" };
+  const held = shown(refused, { legal_hold: true, hold_reason: "Court order 7" });
+  expect(held).toContain(t("tenants.erase.held", { why: "Court order 7" }));
+  expect(held).not.toContain(t("tenants.erase.failed"));
+  expect(held).not.toContain("23514");
+  const kept = shown(refused, { legal_hold: true, hold_until: "2027-03-02" });
+  expect(kept).toContain(t("tenants.erase.held", { why: t("tenants.erase.heldUntil", { at: fmtDate("2027-03-02") }) }));
 });

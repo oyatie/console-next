@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [error]
+properties:
+  error:
+    type: object
+    required: [code, message]
+    properties:
+      code:
+        type: string
+        enum:
+          - account_link.refuse.employee_taken
+          - account_link.refuse.employee_left
+      message:
+        type: string

@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { AttentionInboxItem } from "./inbox-filter";
 import {
   buildScheduleWindow,
+  hasDistinctTaskLead,
   inlineDecisionClass,
   isInlineApprovalDecidable,
   isStatutoryDeadline,
@@ -166,6 +167,25 @@ test("approval_run items participate in inline approval decisions and canonical 
   expect(isInlineApprovalDecidable(leaveApproval)).toBe(true);
   expect(isInlineApprovalDecidable({ ...leaveApproval, can_decide: false })).toBe(false);
   expect(worklistItemHref(leaveApproval)).toBe("/approvals/run-123");
+});
+
+test("a reported phone opens where the login is reset, named by the person", () => {
+  const reported = (kind: string) => sample({ kind: "lost_phone", title: "Cook One", links: [{ kind, id: "1" }] });
+  expect(worklistItemHref(reported("employee"))).toBe("/people/1?tab=access");
+  expect(worklistItemHref(reported("user"))).toBe("/people?view=accounts&sel=1");
+  expect(hasDistinctTaskLead(reported("employee"))).toBe(false);
+});
+
+test("a code used up by wrong birth dates opens the account that needs a new one, named by the person", () => {
+  const failed = sample({ kind: "login_code_failed", title: "Cook One", links: [{ kind: "user", id: "1" }] });
+  expect(worklistItemHref(failed)).toBe("/people?view=accounts&sel=1");
+  expect(hasDistinctTaskLead(failed)).toBe(false);
+});
+
+test("roles from before a job ended open where they are kept or ended, named by the person", () => {
+  const asked = sample({ kind: "former_job_roles", title: "Cook One", site: "First Co", links: [{ kind: "account_access", id: "1" }] });
+  expect(worklistItemHref(asked)).toBe("/access/people/1");
+  expect(hasDistinctTaskLead(asked)).toBe(false);
 });
 
 test("a payroll run waiting for approval is opened from its row, not approved there", () => {

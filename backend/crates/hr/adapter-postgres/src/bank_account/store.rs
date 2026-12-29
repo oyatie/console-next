@@ -3,6 +3,7 @@
 //! and updates the sealed row in place; the readiness flag payroll reads follows the account.
 use console_hr_domain::personal::bank_account::SealedAccount;
 use console_kernel_core::KernelError;
+use console_refdata_domain::bank::check;
 use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -24,9 +25,12 @@ pub(super) async fn masked(
         .fetch_optional(tx.as_mut())
         .await?;
     row.map(|r| -> Result<MaskedAccount, HrError> {
+        let (bank_code, bank_name): (String, String) =
+            (r.try_get("bank_code")?, r.try_get("bank_name")?);
         Ok(MaskedAccount {
-            bank_code: r.try_get("bank_code")?,
-            bank_name: r.try_get("bank_name")?,
+            doubt: check(&bank_code, &bank_name),
+            bank_code,
+            bank_name,
             account_last4: r.try_get("account_last4")?,
             holder_name: r.try_get("holder_name")?,
             source: r.try_get("source")?,

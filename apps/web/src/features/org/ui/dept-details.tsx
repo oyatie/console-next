@@ -29,9 +29,10 @@ const LIVE: ("ACTIVE" | "ON_LEAVE")[] = ["ACTIVE", "ON_LEAVE"];
  * A department's head and code (G5, D19; CRUD: in either phase): both sent as their full new values, applied at once — in
  * setup undoable, after go-live recorded as a governed change while the tenant does not route org changes (else 409
  * org_change_routed, said in words). The head is anyone who has not left; someone from another unit keeps their placement
- * and is shown as concurrent. The unit's own members are offered first; typing searches everyone.
+ * and is shown as concurrent. The unit's own members are offered first; typing searches everyone. In setup the server dates
+ * the head by the later of the department's and the person's start, which the panel then shows; after go-live, from today.
  */
-export function DeptDetails({ node, onDone, appoint = false }: { node: Node; onDone: () => void; appoint?: boolean }) {
+export function DeptDetails({ node, onDone, appoint = false, setup = false }: { node: Node; onDone: () => void; appoint?: boolean; setup?: boolean }) {
   const headAppointmentsEnabled = useReleaseToggle("org-head-appointments");
   const [opened] = useState(node);
   const [code, setCode] = useState(opened.code ?? "");
@@ -58,7 +59,7 @@ export function DeptDetails({ node, onDone, appoint = false }: { node: Node; onD
     onSuccess: onDone,
   });
   return (
-    <Composer kicker={appoint ? opened.name : undefined} title={t(appoint ? "structure.head.appoint" : "orgUnit.details.title")} layout={appoint ? "drawer" : "inline"} headingLevel={appoint ? 2 : 3} action={appoint ? { kind: "orgHead", mode: "assign" } : { kind: "orgDetails", mode: "change", count: 1 }} error={save.error} notice={<CommandError error={save.error} own={ownRefusal} />} pending={save.isPending} onClose={onDone} blocked={same ? { reason: t("orgChange.edit.nothing") } : undefined} consequence={appoint && head && t("structure.head.effective", { date: fmtDate(todayKst()) })} onSubmit={() => { if (!bad && !same) save.mutate(undefined); }}>
+    <Composer kicker={appoint ? opened.name : undefined} title={t(appoint ? "structure.head.appoint" : "orgUnit.details.title")} layout={appoint ? "drawer" : "inline"} headingLevel={appoint ? 2 : 3} action={appoint ? { kind: "orgHead", mode: "assign" } : { kind: "orgDetails", mode: "change", count: 1 }} error={save.error} notice={<CommandError error={save.error} own={ownRefusal} />} pending={save.isPending} onClose={onDone} blocked={same ? { reason: t("orgChange.edit.nothing") } : undefined} consequence={appoint && head && !setup && t("structure.head.effective", { date: fmtDate(todayKst()) })} onSubmit={() => { if (!bad && !same) save.mutate(undefined); }}>
       <div ref={box} className={css.stack}>
         <ServerPicker
           label={t("orgUnit.fact.head")}
@@ -76,7 +77,7 @@ export function DeptDetails({ node, onDone, appoint = false }: { node: Node; onD
         {!appoint && <Field label={t("orgUnit.fact.code")} required={null} hint={t("orgUnit.code.hint")} error={bad ? t("orgUnit.code.invalid") : undefined}>
           {(p) => <TextInput {...p} maxLength={30} value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === "Escape" && onDone()} />}
         </Field>}
-        {headAppointmentsEnabled && <HeadAppointmentsPanel targetKind="ORG_UNIT" targetId={opened.id} memberUnitId={opened.id} />}
+        {headAppointmentsEnabled && <HeadAppointmentsPanel targetKind="ORG_UNIT" targetId={opened.id} memberUnitId={opened.id} canManage={opened.can_manage} />}
       </div>
     </Composer>
   );

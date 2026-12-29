@@ -20,9 +20,9 @@ test("accounts: invite with no role, continue into 권한 부여, find the exist
   await expect(sheet.getByRole("radio")).toHaveCount(0);
   await expect(sheet).not.toContainText(/최고 관리자|구성원|소속 지점/);
   await expect(sheet).not.toContainText("초대한 계정에는 권한이 없습니다");
-  await expect(sheet).toContainText("정하늘(HK-4112) 계정을 생성하고 첫 로그인 코드를 발급합니다. 계정에는 아직 아무 권한이 없으며");
+  await expect(sheet).toContainText("정하늘(HK-4112) 계정을 생성하고 로그인 코드를 발급합니다. 계정에는 아직 아무 권한이 없으며");
   await expectAccessible(admin, "invite sheet");
-  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   // The one-time code offers to continue into 권한 부여 for this account.
   await expect(admin.getByRole("dialog").getByRole("link", { name: "전달하고 권한 부여로" })).toBeVisible();
   await takeCode(admin);
@@ -35,7 +35,7 @@ test("accounts: invite with no role, continue into 권한 부여, find the exist
   expect(account.principal_kind).toBe("TENANT_PERSON");
 
   const panel = admin.getByRole("complementary", { name: "정하늘" });
-  await expect(panel.getByRole("status")).toContainText("정하늘님의 계정을 생성하고 첫 로그인 코드를 발급했습니다");
+  await expect(panel.getByRole("status")).toContainText("정하늘님의 계정을 생성하고 로그인 코드를 발급했습니다");
   // Created already linked to the employee record (one request); access is a link, never a title.
   await expect(panel.getByRole("region", { name: "직원 연결", exact: true }).getByRole("link", { name: /정하늘.*HK-4112.*계정상사.*채용팀/ })).toBeVisible();
   await expect(panel.getByRole("button", { name: "역할 변경" })).toHaveCount(0);
@@ -59,15 +59,15 @@ test("accounts: invite with no role, continue into 권한 부여, find the exist
   await expect(admin.getByRole("dialog", { name: "권한 부여" })).toContainText("정하늘");
   await admin.getByRole("dialog", { name: "권한 부여" }).getByRole("button", { name: "취소" }).click();
 
-  // The ops account is the one preset: named 운영 계정, and 비활성화 is replaced by its reason (governance-22).
+  // The ops account is the one preset: named 운영 계정, and 로그인 차단 is replaced by its reason (governance-22).
   await go(admin, "/people?view=accounts");
   const ops = admin.getByRole("row", { name: /운영 계정/ });
   await expect(ops).toBeVisible();
   await expect(admin.getByRole("row", { name: /Tenant Admin/ })).toHaveCount(0);
   await ops.click();
   const opsPanel = admin.getByRole("complementary", { name: "운영 계정" });
-  await expect(opsPanel).toContainText("운영 계정은 비활성화할 수 없습니다");
+  await expect(opsPanel).toContainText("운영 계정의 로그인은 차단할 수 없습니다");
   await expect(opsPanel).toContainText("역할 없이 모든 권한");
-  await expect(opsPanel.getByRole("button", { name: "계정 비활성화" })).toHaveCount(0);
+  await expect(opsPanel.getByRole("button", { name: "로그인 차단" })).toHaveCount(0);
   await expectAccessible(admin, "ops account panel");
 });

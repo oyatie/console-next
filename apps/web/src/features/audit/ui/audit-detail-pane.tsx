@@ -2,6 +2,7 @@
 import { Link } from "@tanstack/react-router";
 import { useServedCapability } from "../../../reference/authz/ui/use-documents-served";
 import { lifecycleTarget } from "../present";
+import { auditActor } from "../../../lib/audit-actor";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { Banner } from "../../../ui/banner/banner";
@@ -31,7 +32,7 @@ export function AuditDetailPane({
   return (
     <div className={s.paneDetail}>
       <RecordIdentityBar
-        name={selected.actor_display ?? selected.actor ?? "—"}
+        name={auditActor(selected, selected.actor_display ?? selected.actor ?? "—")}
         badges={<Chip tone={selected.anomaly ? "warn" : selected.outcome === "DENIED" ? "danger" : "ok"}>{outcomeLabel}</Chip>}
         roleLine={fmtDateTime(selected.occurred_at)}
         path={selected.action ? <code translate="no" className="mono t-xs muted">{selected.action}</code> : undefined}

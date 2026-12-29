@@ -66,11 +66,14 @@ impl InboxFilter {
                     | S::HrRegister
                     | S::HrRequests
                     | S::HrLifecycle
+                    | S::HrContractPay
                     | S::Setup
                     | S::GrantNotice
                     | S::Payroll
                     | S::Governance
                     | S::RegistrationChecks
+                    | S::LostPhone
+                    | S::LoginCodeFailed
                     | S::TodoRequested
             ),
             _ => true,
@@ -324,6 +327,7 @@ mod tests {
             S::HrExit,
             S::HrInsurance,
             S::HrContract,
+            S::HrResidence,
             S::PeriodUnlock,
             S::SupportAccess,
             S::EntityCorrections,
@@ -332,6 +336,7 @@ mod tests {
             S::Leave,
             S::SoleHolderReview,
             S::AccessMoves,
+            S::PlannedSettings,
             S::TodoAssigned,
         ];
         // The requester's side is never the caller's turn, so the turn view does not read it.

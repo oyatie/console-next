@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { go, passkeyLogin, routeReady, stepUp } from "./flows";
+import { go, passkeyLogin, routeReady, stepUp, reloadAndWait } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { expectSignedInAs, setTheme, signOut } from "./shell";
 
@@ -35,7 +35,7 @@ test("onboarding creates every account through the product", { tag: "@smoke" }, 
   await expect(admin.getByText("아직 직원이 없습니다")).toBeVisible();
   await expectAccessible(admin, "people list (empty)");
   // A reload drops the in-memory access token; the refresh cookie restores the session.
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByText("아직 직원이 없습니다")).toBeVisible();
 
   // Passkey sign-in after sign-out (usernameless, discoverable credential).
@@ -55,14 +55,14 @@ test("onboarding creates every account through the product", { tag: "@smoke" }, 
   await expect(panel.getByRole("button", { name: "역할 변경" })).toHaveCount(0);
   await expect(panel.getByRole("link", { name: "이 사람이 할 수 있는 일" })).toBeVisible();
 
-  await panel.getByRole("button", { name: "계정 비활성화" }).click();
-  const off = admin.getByRole("dialog", { name: "계정 비활성화" });
+  await panel.getByRole("button", { name: "로그인 차단" }).click();
+  const off = admin.getByRole("dialog", { name: "로그인 차단" });
   await expect(off).toContainText("로그인할 수 없습니다");
   // Deactivating asks for the admin's own passkey first (step-up).
-  await stepUp(off, "패스키로 확인하고 계정 비활성화", panel.getByRole("button", { name: "계정 활성화" }));
+  await stepUp(off, "패스키로 확인하고 로그인 차단", panel.getByRole("button", { name: "로그인 차단 해제" }));
   await expect(admin.getByRole("row", { name: /이임원/ })).toHaveCount(0);
-  await admin.getByRole("button", { name: "비활성 계정 포함" }).click();
-  await expect(admin.getByRole("row", { name: /이임원/ })).toContainText("비활성화됨");
-  await panel.getByRole("button", { name: "계정 활성화" }).click();
-  await expect(admin.getByRole("row", { name: /이임원/ })).not.toContainText("비활성화됨");
+  await admin.getByRole("button", { name: "로그인 차단된 계정 포함" }).click();
+  await expect(admin.getByRole("row", { name: /이임원/ })).toContainText("로그인 차단됨");
+  await panel.getByRole("button", { name: "로그인 차단 해제" }).click();
+  await expect(admin.getByRole("row", { name: /이임원/ })).not.toContainText("로그인 차단됨");
 });

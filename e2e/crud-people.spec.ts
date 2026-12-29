@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { soloTenant } from "./chaos";
-import { go, kstDate, option, registerEmployee, routeReady } from "./flows";
+import { go, kstDate, option, registerEmployee, routeReady, reloadAndWait } from "./flows";
 import { openUnit } from "./helpers/structure";
 import { setupCompany, startOperations } from "./setup-flows";
 import { signOff } from "./sheet";
@@ -146,7 +146,7 @@ test("an account without the permission sees 퇴직 and 등록 취소 refused wi
     const body = await res.json();
     await r.fulfill({ response: res, json: { ...body, can_cancel: false, can_report_exit: false } });
   });
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(actions(admin)).toContainText("이 계정에는 이 일을 할 권한이 없습니다");
   await expect(actions(admin).getByRole("button", { name: "등록 취소" })).toHaveAttribute("aria-disabled", "true");
   await actions(admin).getByRole("button", { name: "등록 취소" }).click({ force: true });

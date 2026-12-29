@@ -15,7 +15,7 @@
 
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::DeactivateUserCommand;
-use console_kernel_core::{OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, OrgId, TraceContext, UserId};
 use console_platform_auth::{RefreshSuccessorKey, RefreshTokenStore, RefreshTokenUseError};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
@@ -152,6 +152,14 @@ async fn deactivate_revokes_passkeys_and_sessions_as_runtime_role(owner_pool: Pg
         .issue_family(&rt_pool, user_id, sae, now, Duration::days(30))
         .await
         .expect("issue_family must pass RLS as console_rt");
+    // ... and a sign-in code nobody used yet.
+    sqlx::query("INSERT INTO auth_bootstrap_credentials (id,user_id,token_hash,issued_at,expires_at,org_id) VALUES (gen_random_uuid(),$1,$2,clock_timestamp(),clock_timestamp()+interval '1 hour',$3)")
+        .bind(user_id)
+        .bind(vec![7_u8; 32])
+        .bind(sae.as_uuid())
+        .execute(&owner_pool)
+        .await
+        .unwrap();
 
     // Deactivate via the REAL adapter, with the org task-local armed exactly as
     // the request-context middleware arms it on the authenticated route.
@@ -160,6 +168,7 @@ async fn deactivate_revokes_passkeys_and_sessions_as_runtime_role(owner_pool: Pg
         .scope(
             sae,
             store.deactivate_user(DeactivateUserCommand {
+                scope: BranchScope::All,
                 actor: UserId::from_uuid(actor_id),
                 user_id: UserId::from_uuid(user_id),
                 trace: TraceContext::generate(),
@@ -200,6 +209,16 @@ async fn deactivate_revokes_passkeys_and_sessions_as_runtime_role(owner_pool: Pg
         .await
         .expect_err("a deactivated user's refresh token must not rotate");
     assert_eq!(rotate, RefreshTokenUseError::AccountDeactivated);
+
+    // An account opened again later must not revive the code from before.
+    let open_codes: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM auth_bootstrap_credentials WHERE user_id=$1 AND revoked_at IS NULL",
+    )
+    .bind(user_id)
+    .fetch_one(&owner_pool)
+    .await
+    .unwrap();
+    assert_eq!(open_codes, 0);
 
     // 3) Each sub-action is audited (deactivate + passkey revoke + session revoke).
     assert_eq!(
