@@ -18,7 +18,7 @@ export function PlaceFirst({ error }: { error: unknown }) {
   const can = useCanPlace();
   return (
     <BlockedPanel domain="hr" supportRef={supportReferenceFromError(error)} kind="route" title={t("groupTransfer.refused.employee_unassigned")} code="employee_unassigned"
-      unblockers={[{ name: t(can ? "lifecycle.blocker.you" : "people.placement.who") }]} actions={<PlaceLink can={can} />}>
+      unblockers={[{ name: t("people.placement.who") }]} actions={<PlaceLink can={can} />}>
       {t("groupTransfer.refused.employee_unassigned.why")}
     </BlockedPanel>
   );

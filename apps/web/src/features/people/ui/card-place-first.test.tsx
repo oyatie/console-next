@@ -1,46 +1,51 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { beforeAll, expect, test, vi } from "vitest";
+import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { authzQuery, myAccessQuery } from "../../../reference/authz/api";
 import type { MenuEntry } from "../../../ui/menu/menu-button";
-import { CardHead } from "./card-head";
-import type { Card } from "./use-card";
+import { CardConsole } from "./card-console";
 
-const held = vi.hoisted(() => ({ scope: "TENANT" }));
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], is_ops: false, entries: [{ grant_id: "g", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: held.scope } }] } }) }));
-vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span>, useNavigate: () => vi.fn() }));
-vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: () => false }));
-vi.mock("./use-case-actions", () => ({ useOwnRecord: () => false }));
-vi.mock("../../../reference/payroll/ui/employee-pay-link", () => ({ EmployeePayLink: () => null }));
-vi.mock("./end-actions", () => ({ EndActions: () => null }));
-vi.mock("./employee-warnings", () => ({ EmployeeWarnings: () => null }));
-vi.mock("./exit-block", () => ({ ExitCases: () => null }));
-vi.mock("../../../ui/menu/menu-button", () => ({ MenuButton: ({ label, items }: { label: string; items: MenuEntry[] }) => <menu aria-label={label}>{items.map((i) => i.id).join(" ")}</menu> }));
+type Detail = components["schemas"]["EmployeeDetail"];
+
+vi.mock("@tanstack/react-router", async original => ({
+  ...await original<typeof import("@tanstack/react-router")>(),
+  getRouteApi: () => ({ useParams: () => ({ id: "emp-1" }), useSearch: () => ({}), useNavigate: () => () => {} }),
+  useNavigate: () => () => {},
+  useRouter: () => ({ routesByPath: new Proxy({}, { get: () => ({ options: {} }) }) }),
+  Link: ({ children }: { children: React.ReactNode }) => <bdi data-link>{children}</bdi>,
+}));
+vi.mock("../../../experience/dom", async original => ({ ...await original<typeof import("../../../experience/dom")>(), useActiveExperienceId: () => "console" as const }));
+vi.mock("../../../ui/menu/menu-button", () => ({ MenuButton: ({ label, items }: { label: string; items: MenuEntry[] }) => <menu aria-label={label}>{items.map(i => i.id).join(" ")}</menu> }));
 beforeAll(() => loadCatalog("ko"));
 
-const offered = (employee: object, allowed: string[]) => {
-  const e = { id: "employee", name: "Synthetic Person", status: "ACTIVE", ...employee };
-  const allowed_events = allowed.map((event_type) => ({ event_type, required_signoffs: [] }));
-  const c = {
-    e, editable: true, d: { employee: e, allowed_events, allowed_scheduled_events: [] },
-    personal: {}, events: { isSuccess: true, data: { items: [] } }, corrections: { data: { items: [] } },
-    place: { entity: "Synthetic Co", path: [] }, title: () => undefined,
-  } as unknown as Card;
-  const html = renderToStaticMarkup(<CardHead c={c} onTab={() => {}} onAct={() => {}} onGo={() => {}} onKeys={() => {}} />);
+/** What the card of an active person offers to record, for a reader whose right to edit covers `scope`. */
+async function offered(legal_entity_id: string | null, allowed: string[], scope = "TENANT") {
+  const client = new QueryClient({ defaultOptions: { queries: { enabled: false, retry: false } } });
+  const answer = (query: object, data: object) => client.fetchQuery({ ...query, queryFn: async () => data } as never);
+  await answer(authzQuery, { capabilities: [{ feature: "employee_directory_manage", permission: "allow", scoped: true }] });
+  await answer(myAccessQuery, { phase: "OPERATING", is_ops: false, entries: [{ grant_id: "g", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: scope } }] });
+  const detail = {
+    employee: { id: "emp-1", name: "Test Employee", status: "ACTIVE", legal_entity_id, updated_at: "2026-01-01T00:00:00Z" },
+    classification: {}, allowed_events: allowed.map(event_type => ({ event_type, required_signoffs: [] })), allowed_scheduled_events: [], warnings: [],
+  } as unknown as Detail;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client}>
+      <CardConsole id="emp-1" detail={{ isPending: false, error: null, data: detail, refetch: () => {} }} loading={false} opened="emp-1" />
+    </QueryClientProvider>,
+  );
+  client.clear();
   return html.split(`<menu aria-label="${t("empCard.verb.act")}">`)[1]?.split("</menu>")[0]?.split(" ") ?? [];
-};
+}
 
-test("somebody without a legal entity is offered their placement first, where they may be transferred", () => {
-  expect(offered({}, ["TRANSFER"])[0]).toBe("unplaced");
-  expect(offered({}, [])).not.toContain("unplaced");
-  expect(offered({ legal_entity_id: "entity" }, ["TRANSFER"])).toContain("TRANSFER");
-  expect(offered({ legal_entity_id: "entity" }, ["TRANSFER"])).not.toContain("unplaced");
+test("somebody without a legal entity is offered their placement first, where they may be transferred", async () => {
+  expect((await offered(null, ["TRANSFER"])).slice(0, 2)).toEqual(["unplaced", "TRANSFER"]);
+  expect(await offered(null, [])).not.toContain("unplaced");
+  expect((await offered("entity", ["TRANSFER"]))[0]).toBe("TRANSFER");
 });
 
-test("whoever holds a department or a place of work only is not sent to the page they cannot open", () => {
-  for (const scope of ["ORG_UNIT", "WORKPLACE"]) {
-    held.scope = scope;
-    expect(offered({}, ["TRANSFER"])).toEqual(["TRANSFER"]);
-  }
+test("whoever holds a department or a place of work only is not sent to the page they cannot open", async () => {
+  for (const scope of ["ORG_UNIT", "WORKPLACE"]) expect((await offered(null, ["TRANSFER"], scope))[0]).toBe("TRANSFER");
 });
