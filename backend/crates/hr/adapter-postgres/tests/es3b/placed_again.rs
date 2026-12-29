@@ -118,27 +118,49 @@ async fn somebody_who_has_only_the_department_is_placed_there(pool: PgPool) {
     assert_eq!(checked.refusals[0]["code"], "lifecycle_noop");
 }
 
-/// Somebody who left and came back into a department at no workplace: the placement of their first
-/// time here has ended, and they get one for the second.
+/// Somebody who left and came back into a department at no workplace is placed from their return,
+/// whether or not their first time here had a placement, and only once.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn somebody_who_came_back_is_placed_from_their_return(pool: PgPool) {
-    let (f, workplace, unit) = unplaced(pool, true).await;
-    let (entity, before) = f.entity(1).await;
-    f.place_from(entity, before[0], "2022-01-03").await;
-    let left = "UPDATE employment_assignments SET valid_to = '2024-02-01' WHERE employee_id = ";
-    seed(&f.owner, f.org, format!("{left}'{}'", f.employee)).await;
-    let back = "UPDATE employees SET hire_date = '2024-03-04' WHERE id = ";
-    seed(&f.owner, f.org, format!("{back}'{}'", f.employee)).await;
-    let first = f.live().await;
-    assert_eq!(first.len(), 1);
-    let done = from_hire(&f, unit).await;
-    let mut both = first.clone();
-    both.push(("2024-03-04".into(), None, Some(workplace), "HIRE".into()));
-    assert_eq!(f.live().await, both);
-    f.rescind(&done["items"][0]).await;
-    assert_eq!(f.live().await, first);
-    from_hire(&f, unit).await;
-    assert_eq!(f.live().await, both);
+    for had_a_placement in [false, true] {
+        let (f, workplace, unit) = unplaced(pool.clone(), true).await;
+        let (entity, places) = f.entity(1).await;
+        if had_a_placement {
+            f.place_from(entity, places[0], "2022-01-03").await;
+        }
+        let left = format!(
+            "UPDATE employment_assignments SET valid_to = '2024-02-01' WHERE employee_id = '{0}'; \
+             UPDATE employees SET employment_status = 'EXITED', exit_date = '2024-01-31', \
+               exit_on = '2024-01-31' WHERE id = '{0}'",
+            f.employee
+        );
+        seed(&f.owner, f.org, left).await;
+        let first = f.live().await;
+        assert_eq!(first.len(), usize::from(had_a_placement));
+        let without = f.unit_at(entity, places[0]).await;
+        let off = format!("DELETE FROM org_unit_placements WHERE org_unit_id = '{without}'");
+        seed(&f.owner, f.org, off).await;
+        let back = json!({"hire_date": day(-2), "employment_type": "REGULAR", "org_unit_id": without,
+            "position": "Staff", "acknowledge_open_exit_case": false, "idempotency_key": "back"});
+        let back = serde_json::from_value(back).unwrap();
+        f.hr.rehire_employee(f.principal.clone(), f.employee, back)
+            .await
+            .unwrap();
+        assert_eq!(f.live().await, first);
+
+        let done = from_hire(&f, unit).await;
+        let mut both = first.clone();
+        both.push((day(-2), None, Some(workplace), "HIRE".into()));
+        assert_eq!(f.live().await, both);
+        let twice = request(&[f.employee], unit, &day(0));
+        let twice =
+            f.hr.preview_bulk_lifecycle_events(f.principal.clone(), twice);
+        assert_eq!(twice.await.unwrap().refusals[0]["code"], "lifecycle_noop");
+        f.rescind(&done["items"][0]).await;
+        assert_eq!(f.live().await, first);
+        from_hire(&f, unit).await;
+        assert_eq!(f.live().await, both);
+    }
 }
 
 /// Placed today where work starts later: a correction to another place of work moves nobody.
