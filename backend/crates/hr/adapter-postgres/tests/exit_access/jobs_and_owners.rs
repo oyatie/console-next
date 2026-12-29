@@ -8,7 +8,7 @@ use console_platform_db::with_audits;
 
 pub(crate) const HOLDS: &str = "SELECT is_tenant_ops FROM users WHERE id = $1";
 const ROLES: &str = "SELECT count(*) FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE' \
-     AND (valid_to IS NULL OR valid_to > '2027-01-01')";
+     AND (valid_to IS NULL OR valid_to > now())";
 const STEP: &str = "SELECT i.status FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id = i.org_id \
      AND c.id = i.case_id WHERE c.employee_id = $1 AND i.item_key = 'X16'";
 const HANDOVERS: &str = "SELECT count(*) FROM audit_events WHERE action = 'user.access.end_on_exit' \
