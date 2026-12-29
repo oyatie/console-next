@@ -38,7 +38,12 @@ pub fn plain(v: &impl serde::Serialize) -> Value {
     fn strip(v: &mut Value) {
         match v {
             Value::Object(m) => {
-                for k in ["version", "effective_from", "before_first_record"] {
+                for k in [
+                    "version",
+                    "newest_version",
+                    "effective_from",
+                    "before_first_record",
+                ] {
                     m.remove(k);
                 }
                 m.values_mut().for_each(strip);
