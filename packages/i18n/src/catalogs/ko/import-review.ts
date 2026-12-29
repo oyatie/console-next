@@ -3,7 +3,7 @@
 import type { enImportReview } from "../en/import-review";
 export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.reason.workplace_not_open_on_date": "입사일이 사업장 또는 법인의 개설일보다 이릅니다",
-  "importReview.info.workplace_not_open_on_date": "사업장 배치는 {date}부터 반영합니다. 입사일은 원본대로 유지합니다.",
+  "importReview.info.workplace_not_open_on_date": "사업장 배치는 {date}부터 반영하고 그 전 날의 근태는 기록할 수 없습니다. 실제로 더 일찍 열었다면 사업장 개설일과 법인의 성립·개업연월일을 먼저 수정하십시오. 입사일은 원본대로 유지합니다.",
   "importReview.reason.workplace_not_open_on_date_undated": "사업장 또는 법인이 아직 개설되지 않았습니다",
   "importReview.info.workplace_not_open_on_date_undated": "사업장 배치는 사업장이 개설되는 {date}부터 반영합니다.",
 

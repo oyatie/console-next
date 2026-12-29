@@ -209,8 +209,8 @@ export function RunLifecyclePane({
                       )}
                       {exc.status === "OPEN" && (
                         <>
-                          {/* The timesheet knows whether the person's month is closed there, and by which lock. */}
-                          {exc.employee_id && daysByMonth(exc.detail.uncounted_days ?? []).map(({ month, from, to }) => (
+                          {/* The timesheet knows whether the person's month is closed there, and by which lock. It has no days before a placement. */}
+                          {exc.employee_id && daysByMonth((exc.detail.uncounted_days ?? []).filter(days => !days.placed_from)).map(({ month, from, to }) => (
                             <Link key={month} to="/attendance" search={{ tab: "month", month, row: exc.employee_id!, from, to }} preload={false}
                               className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                               {t("payrollRun.exceptions.enterDays", { month: fmtMonth(month) })}
