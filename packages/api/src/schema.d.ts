@@ -2015,7 +2015,7 @@ export interface paths {
         };
         /**
          * List visible approval documents
-         * @description Projects canonical org-change records. Cedar approval_document_list filters every box, count, facet and focus under one snapshot. Assigned upcoming and reference relationships are not stored by this source. A document is in one box per viewer: a person who decided a step keeps it under completed while later steps are pending, and its requester under requested until it is finished. Search and source apply to counts before descending created-at/UUID keyset paging.
+         * @description Projects canonical org-change records. Cedar approval_document_list filters every box, count, facet and focus under one snapshot. Assigned upcoming and reference relationships are not stored by this source. A document is in one box per viewer: a person who decided a step keeps it under completed while later steps are pending, and its requester under requested until it is finished. Search and source apply to counts before descending created-at/UUID keyset paging; under pending, leave requests come first, the one that starts soonest at the top.
          */
         get: operations["listApprovalDocuments"];
         put?: never;
@@ -2077,7 +2077,7 @@ export interface paths {
         put?: never;
         /**
          * Decide the step of an approval document that awaits the caller
-         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409 command_applied.
+         * @description An adapter over the source's own decision command, taken only where the document read offered my_actions.kind approve. Hidden and absent documents return 404 not_found first. A seen_fingerprint that no longer matches, or a source version or pending step that moved before the command ran, returns 409 approval_document_changed and decides nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain, with a note where required; note and opinion are kept in the step memo. On leave both are taken only while my_actions.send_back offers them, and without a reason_code. TIME_CHANGE is taken for leave only; without a message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409 command_applied.
          */
         post: operations["decideApprovalDocument"];
         delete?: never;
@@ -2097,7 +2097,7 @@ export interface paths {
         put?: never;
         /**
          * Record the review a decision taken alone on a sole-holder exception is due
-         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or had one decided for them; for a salary account Bank edit at the person's place. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step, any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
+         * @description For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder approved (sole_holder_review:<exception uuid>), a salary account its only Bank holder confirmed (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), or leave its only approver approved for themselves (leave_sole_holder:<exception uuid>, from its leave_sole_holder link). Only a holder of the grant the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or had one decided for them; for a salary account Bank edit at the person's place; for leave the grant that decides it. A caller without that grant, that submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll), approvals.refuse.bank_sole_holder_review_own (salary account) or approvals.refuse.leave_sole_holder_review_own (leave), and an account not linked to its person 403 payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account, leave). For a payroll step, any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception, payload_hash the SHA-256 of {"acknowledged":true}): missing answers 428 passkey_step_up_required, and one that fails or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a step-up.
          */
         post: operations["reviewSoleHolderApproval"];
         delete?: never;
@@ -10702,7 +10702,7 @@ export interface paths {
         };
         /**
          * Activity on one of my inbox items
-         * @description The record column's activity list for an item in the caller's inbox. The item is resolved through the caller's own sources, the same read as the list, so another person's item, an unknown id and a malformed id answer the same 404 inbox_item_not_found; 503 when the item was not found while a source was unavailable. Rows are the audit events on the item's own record (the request, change, lock, grant, case or to-do request its first link names; for an org change, also its approval steps), newest first, at most 50: what happened (a verb from a closed set, other for anything else), who did it (absent for system events) and when. Events on the person or account behind an item are not served, and audit snapshots never are.
+         * @description The record column's activity list for an item in the caller's inbox. The item is resolved through the caller's own sources, the same read as the list, so another person's item, an unknown id and a malformed id answer the same 404 inbox_item_not_found; 503 when the item was not found while a source was unavailable. Rows are the audit events on the item's own record (the request, change, lock, grant, case, leave or to-do request its first link names; for an org change, also its approval steps), newest first, at most 50: what happened (a verb from a closed set, other for anything else), who did it (absent for system events) and when. Events on the person or account behind an item are not served, and audit snapshots never are.
          */
         get: operations["listMyActionInboxItemActivity"];
         put?: never;
@@ -17536,6 +17536,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/leave/requests/{id}/keep-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer that the days of one's own request stay
+         * @description Self-service only, while an approver's question is open. The request keeps waiting and nobody asks again.
+         */
+        post: operations["keepLeaveDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/leave/requests/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move one's own request to other days
+         * @description Self-service only, while an approver's question is open. The request is withdrawn and the new days are filed as a request that waits for a decision, both or neither. A repeat with the same idempotency key returns that request.
+         */
+        post: operations["moveLeaveRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/leave/requests/{id}/other-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last day of the leave if it began on another day
+         * @description For the applicant and whoever may decide the request. Longer leave keeps its number of workdays, half a day stays the half it is; the days are checked as filing them would be. Reading them asks and changes nothing.
+         */
+        get: operations["getLeaveOtherDays"];
+        put?: never;
+        /**
+         * Ask the applicant whether another day would do
+         * @description For whoever may decide the request, once, while it waits and its first day has not passed. It decides nothing and refuses nothing; the applicant answers with keep-days or move. Suggested days are checked as filing them would be.
+         */
+        post: operations["askLeaveOtherDays"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/leave/requests/{id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back one's own undecided leave request
+         * @description Self-service only: the caller must be the requester. The request leaves every list and its dates can be requested again. Withdrawing it twice changes nothing.
+         */
+        post: operations["withdrawLeaveRequestV2"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/me/leave": {
         parameters: {
             query?: never;
@@ -18041,7 +18125,8 @@ export interface components {
                 time_zone: string;
                 closed: boolean;
             };
-            totals: {
+            /** @description Left out only where the caller asked for rows only. */
+            totals?: {
                 events: number;
                 flagged: number;
                 by_flag: {
@@ -18050,8 +18135,8 @@ export interface components {
             };
             items: components["schemas"]["AccessLogEvent"][];
             next_cursor: string | null;
-            /** @description Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs. */
-            filter_options: {
+            /** @description Left out only where the caller asked for rows only. Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs. */
+            filter_options?: {
                 actors: {
                     /** Format: uuid */
                     id: string;
@@ -18398,6 +18483,14 @@ export interface components {
                     action_kind: string;
                     effective_date: string;
                 };
+                leave?: {
+                    leave_type: string;
+                    partial_day_period?: string | null;
+                    start_date: string;
+                    end_date: string;
+                    /** @description What an approver asks about these days, until the applicant answers. On the applicant's leave_other_days, and on the request for whoever decides it. */
+                    other_days?: components["schemas"]["LeaveOtherDays"];
+                };
                 request?: {
                     kind: string;
                     reason_code: string;
@@ -18705,6 +18798,8 @@ export interface components {
                 decision: "APPROVE" | "REJECT" | "RETURN";
                 reason_code?: string | null;
                 comment?: string | null;
+                /** @description On leave, the charge_units the list showed. A request that costs something else by now is refused as approval_document_changed. */
+                charge_units?: string | null;
             }[];
         };
         ApprovalBulkDecisionResponse: {
@@ -18738,12 +18833,12 @@ export interface components {
         };
         ApprovalDecisionRequest: {
             /** @enum {string} */
-            decision: "APPROVE" | "REJECT" | "RETURN";
+            decision: "APPROVE" | "REJECT" | "RETURN" | "TIME_CHANGE";
             /** @description The fingerprint of the document the decision was made on. */
             seen_fingerprint: string;
-            /** @description Optional; at most the document's opinion_max characters. */
+            /** @description Optional, except with TIME_CHANGE, whose message to the applicant it is; at most the document's opinion_max characters. */
             opinion?: string;
-            /** @description Required to reject or return; a code of the action's reason_domain. */
+            /** @description Required to reject or return, except on leave; a code of the action's reason_domain. */
             reason_code?: string;
             /** @description The reason's note; required where the code requires one. */
             note?: string;
@@ -18786,6 +18881,7 @@ export interface components {
                 label: string;
             };
             status: {
+                /** @description TIME_CHANGE is a leave request whose applicant was asked for another time. */
                 key: components["schemas"]["OrgChangeStatus"];
             };
             requester: {
@@ -18837,6 +18933,7 @@ export interface components {
                     name: string;
                 } | null;
             }[];
+            leave?: components["schemas"]["ApprovalLeave"];
             viewer: {
                 kind: string;
                 /** Format: uuid */
@@ -18884,6 +18981,17 @@ export interface components {
                 return?: {
                     consequence: string;
                     reason_domain: string;
+                };
+                /** @description Leave only. The caller may ask the applicant for another time (TIME_CHANGE, with the message to them in opinion) when nobody would be left on duty at the workplace; on_duty is how many would be. */
+                time_change?: {
+                    available: boolean;
+                    on_duty: number;
+                };
+                /** @description Leave only: the caller may ask the applicant, once, whether another day would do. It decides nothing. */
+                ask_other_days?: boolean;
+                /** @description Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it, and with reject also REJECT it. That is for more days than are left and for days that cost nothing any more. One that meets a closed attendance month or payroll period, on days without a work schedule or of a person whose balance nobody entered, is only returned. Neither decision takes a reason code; a message to the applicant goes in opinion. */
+                send_back?: {
+                    reject: boolean;
                 };
                 /** @description Offered to the only holder of the decision when nobody else could decide it (they submitted it, or decided an earlier step): approve only, with an acknowledgement and a passkey step-up bound to payload_hash. The approval records a governed exception that is due for review at review_due_at, and notice_count people are told. With self_receipt, nobody else can read the notice yet and the one notice is the approver's own copy. */
                 sole_holder?: {
@@ -18965,6 +19073,64 @@ export interface components {
             offset: number;
             /** Format: int64 */
             total: number;
+        };
+        /** @description A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals. days and others come with one document and never in the list. The balance, the department and who else is away are null for a reader who once decided the request and no longer decides for its applicant. */
+        ApprovalLeave: {
+            leave_type: string;
+            partial_day_period?: string | null;
+            /** Format: date */
+            start_date: string;
+            /** Format: date */
+            end_date: string;
+            workplace?: string | null;
+            unit?: string | null;
+            /** @description Null while the work schedule of the days is unknown. */
+            charge_units?: string | null;
+            remaining_units?: string | null;
+            /** @description The balance if this request is approved; null once it is decided. */
+            remaining_after_units?: string | null;
+            /** @description People working in the applicant's department. */
+            unit_headcount?: number | null;
+            /** @description How many of the others there have leave requested or approved on any of these days. */
+            others_away?: number | null;
+            /** @description Null until an approver asks for another day. */
+            other_days?: components["schemas"]["LeaveOtherDays"] | null;
+            /** @description The request these days replace, and who had asked for another day. */
+            moved_from?: {
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+                asked_by?: string | null;
+            } | null;
+            /** @description The request that replaced this one. */
+            moved_to?: {
+                /** @description Its approval id. */
+                id: string;
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+            } | null;
+            days?: {
+                /** Format: date */
+                date: string;
+                scheduled_minutes?: number | null;
+                day_off?: string | null;
+                charge_units?: string | null;
+                others_away: number | null;
+            }[];
+            /** @description Those of the others whose leave the caller may also decide. */
+            others?: {
+                name: string;
+                leave_type: string;
+                partial_day_period?: string | null;
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+                status: string;
+            }[];
         };
         ApprovalLineOverrideStep: {
             /** @description Existing approval node key to swap; omit when appending an optional approval step. */
@@ -19314,6 +19480,14 @@ export interface components {
             branch_scope: string;
             checks: components["schemas"]["AttendanceCloseCheck"][];
             can_close: boolean;
+            /** @description Whose leave in the month still waits for a decision, the first fifty by day. The pending_leave check carries the full count. */
+            undecided_leave?: {
+                name: string;
+                /** Format: date */
+                start_date: string;
+                /** Format: date */
+                end_date: string;
+            }[];
             /** @description The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers. */
             before_start?: {
                 /** Format: date */
@@ -28172,10 +28346,29 @@ export interface components {
         LeaveApprovalPreviewStep: {
             /** Format: int32 */
             order: number;
+            /** @description approver names one who can decide; nobody, that no account can; any other kind names no one. */
             step_kind: string;
             role_label: string;
             approver_name?: string | null;
             approver_position?: string | null;
+        };
+        LeaveAskOtherDaysRequest: {
+            /**
+             * Format: int64
+             * @description The revision of the request as it was shown.
+             */
+            expected_version: number;
+            /**
+             * Format: date
+             * @description The suggested first day, together with end_date.
+             */
+            start_date?: string;
+            /**
+             * Format: date
+             * @description The last day the other-days read gives for it.
+             */
+            end_date?: string;
+            message?: string;
         };
         /**
          * @description Exact signed fixed-scale ledger days; historical imports may legitimately be negative.
@@ -28306,6 +28499,31 @@ export interface components {
             decision: "approve" | "time_change";
             /** @description Mandatory for time_change; optional for approve. */
             comment?: string;
+        };
+        LeaveMoveRequest: {
+            /** Format: uuid */
+            idempotency_key: string;
+            /** Format: date */
+            start_date: string;
+            /**
+             * Format: date
+             * @description The last day the other-days read gives for it.
+             */
+            end_date: string;
+        };
+        /** @description Whether another day would do, as an approver asked it of a request that waits. It decides nothing: the request keeps waiting until it is decided, withdrawn or moved. */
+        LeaveOtherDays: {
+            asked_by?: string | null;
+            /**
+             * Format: date
+             * @description The first day the approver suggested; null when they named none.
+             */
+            start_date?: string | null;
+            /** Format: date */
+            end_date?: string | null;
+            message?: string | null;
+            /** @description The applicant answered that their days stay. */
+            kept: boolean;
         };
         LeavePromotion: {
             /** Format: uuid */
@@ -28493,6 +28711,7 @@ export interface components {
              * @description When the requester proposed alternate dates; omitted until then.
              */
             alternate_proposed_at?: string;
+            other_days?: components["schemas"]["LeaveOtherDays"];
             /**
              * Format: uuid
              * @description The engine AP- run, when the submittable definition exists.
@@ -41340,6 +41559,8 @@ export interface operations {
                 period?: string;
                 flagged?: boolean;
                 cursor?: string;
+                /** @description For a further page, answers with the rows alone, without totals and filter_options, which the first page brought. An actor, action or target type nobody has then finds no rows instead of returning filter_invalid. */
+                rows_only?: boolean;
                 limit?: number;
             };
             header?: never;
@@ -43088,7 +43309,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>. */
+                /** @description sole_holder_review:<exception uuid> (the payroll inbox item id), bank_account_confirm:<exception uuid> or leave_sole_holder:<exception uuid>. */
                 id: string;
             };
             cookie?: never;
@@ -58964,7 +59185,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The request is not pending and cannot be decided again. */
+            /** @description The request is not pending and cannot be decided again, or an approval covers a closed period (`leave_period_closed`). */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77265,7 +77486,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Not pending, stale expected request_version (`leave_concurrent_modification`), or unresolved calendar/policy evidence. */
+            /** @description Not pending, stale expected request_version (`leave_concurrent_modification`), days inside a closed period (`leave_period_closed`), or unresolved calendar/policy evidence. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77276,6 +77497,255 @@ export interface operations {
             };
             /** @description Missing mandatory comment, unknown decision, or `time_change` without automatic coverage-shortfall eligibility (`leave_decide.time_change_ineligible`). */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    keepLeaveDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The days stay. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Nothing is asked of this request any more (`leave_other_days_ended`): it was decided, withdrawn, moved or already kept. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    moveLeaveRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description The request filed for the new days. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeaveRequestV2View"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description Nothing is asked of this request any more (`leave_other_days_ended`), its workdays changed since the last day was shown (`leave_concurrent_modification`), or the days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, `leave_other_days_same`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left (`leave_balance_insufficient`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    getLeaveOtherDays: {
+        parameters: {
+            query: {
+                start_date: string;
+            };
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The last day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date */
+                        end_date: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, or `leave_other_days_same` when they are those of the request itself. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left (`leave_balance_insufficient`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    askLeaveOtherDays: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeaveAskOtherDaysRequest"];
+            };
+        };
+        responses: {
+            /** @description The applicant is asked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request changed since it was shown (`leave_concurrent_modification`), was asked about before (`leave_other_days_already_asked`), has begun (`leave_other_days_first_day_passed`), or its applicant has no account that could answer (`leave_other_days_nobody_to_answer`). The suggested days are over (`leave_other_days_past`) or cannot be filed: `leave_overlapping_request`, `leave_period_closed`, `leave_other_days_same`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left (`leave_balance_insufficient`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description The separately credentialed leave command database is not configured or unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawLeaveRequestV2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request is withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The request is already decided (`leave_withdraw_already_decided`). */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
