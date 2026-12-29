@@ -39,6 +39,14 @@ import s from "./payroll-console.module.css";
 
 type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 
+/** The states the server takes after the one on record, the usual one first. A paid run has no such sheet. */
+const AFTER: Record<DisbursementStatus, [DisbursementStatus, ...DisbursementStatus[]]> = {
+  SCHEDULED: ["SUBMITTED_TO_BANK"],
+  SUBMITTED_TO_BANK: ["PAID", "FAILED"],
+  PAID: ["PAID"],
+  FAILED: ["SCHEDULED"],
+};
+
 export function RunLifecycleSheet({
   kind,
   detail,
@@ -67,9 +75,11 @@ export function RunLifecycleSheet({
   const [invalidDate, setInvalidDate] = useState(false);
   const [checkedAt, setCheckedAt] = useState(Date.now);
   const scheduledAt = `${scheduledDate}T${scheduledTime}:00+09:00`;
-  const [disbursementStatus, setDisbursementStatus] = useState<DisbursementStatus>("PAID");
+  // As it stood when the sheet opened: a state recorded by somebody else meanwhile never changes the choice unseen.
+  const [possible] = useState(() => AFTER[detail.disbursement?.status ?? "SCHEDULED"]);
+  const [disbursementStatus, setDisbursementStatus] = useState(possible[0]);
   const [disbursementReason, setDisbursementReason] = useState("");
-  // Whom the bank file leaves unpaid, shown before anyone attests it paid.
+  // Whom the bank file leaves unpaid, shown before anyone attests it sent or paid.
   const unpaid = unpaidByBankFile(detail.bank_transfer);
 
   const preflight = useQuery({
@@ -297,10 +307,10 @@ export function RunLifecycleSheet({
         <>
           <ChoiceField
             label={t("payrollRun.disbursement.statusLabel")} required
-            options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
+            options={possible.map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
             value={disbursementStatus} onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
           />
-          {disbursementStatus === "PAID" && unpaid && (
+          {(disbursementStatus === "SUBMITTED_TO_BANK" || disbursementStatus === "PAID") && unpaid && (
             <KeyValue readOnly density="dense" label={unpaid.title} items={unpaid.rows.map((row) => ({ key: row.key, label: row.name, value: `${row.net} · ${row.reason}` }))} />
           )}
           {disbursementStatus === "FAILED" && (

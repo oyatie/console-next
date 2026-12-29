@@ -119,6 +119,38 @@ test("an approval of figures that changed under the open sheet is refused, and o
   expect(sent).toEqual(["run-at-840000", "run-at-840000", "run-at-900000"]);
 }, 60_000);
 
+// Somebody else records the bank submission while this sheet, opened for that step, is still on screen.
+test("a payment sheet sends the step it was opened for, not the one that somebody else's record makes possible", async () => {
+  const { page } = h;
+  let status = "SCHEDULED";
+  const sent: unknown[] = [];
+  await serve(() => ({ ...runDetail("DISBURSEMENT_SCHEDULED", 840_000), disbursement: { id: id(30), run_id: RUN, status, scheduled_at: at,
+    attested_by: null, attested_at: null, reason: null, created_at: at, updated_at: at } }));
+  await page.route("**/api/v1/payroll/runs/*/disbursement/attest", route => {
+    sent.push(route.request().postDataJSON().status);
+    return route.fulfill({ status: 409, json: { error: { code: "invalid_transition", message: "" } } });
+  });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  const open = page.getByRole("button", { name: t("payrollRun.cta.attestDisbursement") }).first();
+  await open.click({ timeout: 15_000 });
+  const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.attestDisbursement") });
+  const steps = sheet.getByRole("radio");
+  await expect(steps).toHaveCount(1);
+  status = "SUBMITTED_TO_BANK";
+  const read = page.waitForResponse(`**/api/v1/payroll/runs/${RUN}*`);
+  await page.evaluate("readAgain()");
+  await read;
+  await sheet.locator('button[type="submit"]').click();
+  await expect(sheet.getByRole("alert")).toBeVisible();
+  expect(sent).toEqual(["SUBMITTED_TO_BANK"]);
+  await expect(steps).toHaveCount(1);
+  // Opened again, it starts with what is possible now.
+  await page.reload();
+  await open.click({ timeout: 15_000 });
+  await expect(steps).toHaveCount(2);
+  await expect(sheet.getByRole("radio", { name: t("payrollRun.disbursement.status.PAID") })).toBeChecked();
+}, 60_000);
+
 // Somebody else calculates the run again while its open question is on screen: four hours have become forty.
 test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation changed is refused, and only a later press answers the ones on screen", async action => {
   const { page } = h;
