@@ -7,16 +7,17 @@ import { PaperTable } from "../../../ui/paper/paper-table";
 import type { Day, DayBoard } from "../api";
 import { dueShift } from "../domain/moment";
 import { weekSheets } from "../domain/week-sheet";
-import { dateText, spanText } from "../present";
+import { breakTexts, dateText, spanText } from "../present";
 
-/** When the person comes that day. The sheet hangs where everybody reads it, so a day off or half of one is one word, whatever its reason; a day without a schedule stays empty to write in. */
+/** When the person comes that day, and each break on a line of its own. The sheet hangs where everybody reads it, so a day off or half of one is one word, whatever its reason; a day without a schedule stays empty to write in. */
 function hours(day: Day | undefined): string {
   if (!day) return "";
   const off = t("attendanceOverview.weekSheet.off"), shift = dueShift(day), half = day.half_leave?.[0];
   if (day.off_work) return off;
   if (day.plan.kind === "NO_SCHEDULE") return "";
   if (!shift) return off;
-  return half === "AM" ? `${off}\n${spanText(shift)}` : half ? `${spanText(shift)}\n${off}` : spanText(shift);
+  const due = [spanText(shift), ...breakTexts(shift)];
+  return (half === "AM" ? [off, ...due] : half ? [...due, off] : due).join("\n");
 }
 
 /** The week as a document of its own, a page for each workplace: people down, days across. */
