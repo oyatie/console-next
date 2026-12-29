@@ -34,6 +34,9 @@ Database connection environment variables are removed for this run: a missing da
 classification defect, not a reason to add an exclusion. The filter and complete identity inventory are
 published beside JUnit in the `backend-test-results-<shard>` artifacts. No baseline test list is checked in.
 
+The shards do not build integration targets that hold nothing but database tests: the database job builds and runs
+those, and it fails when one of them lists an ordinary test. Anything the source scan cannot follow is built as usual.
+
 Nextest shards run alongside clippy, gates and the release build, restoring the same trusted cache.
 The Rust cache covers both builds, keyed by runner OS/architecture, toolchain, manifests, lockfile and
 commit. Only successful pushes to dev save it; pull requests and merge groups only restore it.

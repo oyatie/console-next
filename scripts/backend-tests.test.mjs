@@ -12,7 +12,7 @@ import { MEASUREMENTS, hasItsLimit } from "./backend-measurements.mjs";
 import * as backendTests from "./backend-tests.mjs";
 import { checkPayrollEvidence, checkPayrollSources, checkRequiredCaseSource, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
 
-const { classifyTests, databaseTests, verifyJUnit } = backendTests;
+const { classifyTests, databaseOnly, databaseOnlyTargets, databaseTests, verifyJUnit } = backendTests;
 const workflow = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const suite = (names) => ({ "binary-id": "example::mixed", "package-id": "example", "package-name": "example", status: "listed", testcases: Object.fromEntries(names.map((name) => [name, { ignored: false }])) });
 const listing = (...suites) => ({ "rust-suites": Object.fromEntries(suites.map((s) => [s["binary-id"], s])) });
@@ -380,6 +380,19 @@ else {
     assert.deepEqual(dbInventory.databaseFeaturesEnabled, [["example::mixed", "feature_database"]]);
     assert.match(readFileSync(path.join(root, "db-summary.md"), "utf8"), /5\/5 database tests passed/);
     assert.match(readFileSync(path.join(root, "db-summary.md"), "utf8"), /Source-ignored database quarantine: 1 exact owned identities/);
+
+    // A test the source scan took for a database test would run nowhere: the database job, which lists every target, says so.
+    const metadataFile = path.join(root, "metadata.json"), metadata = readFileSync(metadataFile, "utf8");
+    writeFileSync(path.join(root, "mixed.rs"), "#[sqlx::test] async fn database(pool: PgPool) {}");
+    const misread = JSON.parse(metadata);
+    misread.packages[0].targets.push({ name: "mixed", kind: ["test"], src_path: path.join(root, "mixed.rs") });
+    writeFileSync(metadataFile, JSON.stringify(misread));
+    const lost = spawnSync(process.execPath, [new URL("./backend-tests.mjs", import.meta.url).pathname, "--db"], { encoding: "utf8", env: {
+      ...process.env, PATH: `${root}/bin`, FIXTURE_ROOT: root, MODE: "pass", EXPECT_DATABASE: "1", DATABASE_URL: "postgres://postgres@127.0.0.1/postgres",
+    } });
+    assert.equal(lost.status, 1, lost.stdout + lost.stderr);
+    assert.match(lost.stderr, /ordinary tests in targets the unit test job does not build/);
+    writeFileSync(metadataFile, metadata);
 
     const deadline = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     writeFileSync(sourceFile, readFileSync(sourceFile, "utf8").replace("expires=2099-01-01", `expires=${deadline}`));
@@ -1194,4 +1207,35 @@ test("archive filters and execution agree on both variants and every selected id
   assert.throws(() => backendTests.archivePlan(primary, {database: defaults.slice(1)}, database, defaults, times, 4), /pkg::0 fallback is in no packed test binary/);
   const uploads = dbWorkflow.jobs["db-test-build"].steps.filter(step => step.with?.name?.startsWith("db-test-binaries-"));
   assert.deepEqual(uploads.map(step => step.with.name.at(-1)), ["1", "2", "3", "4"]);
+});
+
+test("a target is left to the database job only when every test it can reach needs a database", () => {
+  const db = "#[sqlx::test(migrator = \"M\")]\nasync fn stored() {}\n", plain = "#[test]\nfn pure() {}\n";
+  const only = (files) => databaseOnly("/t/api.rs", (path) => files[path]);
+  assert.equal(only({ "/t/api.rs": `#![cfg(feature = "test-postgres")]\n// #[test] in a comment\n${db}` }), true);
+  assert.equal(only({ "/t/api.rs": db + plain }), false);
+  assert.equal(only({ "/t/api.rs": "fn helper() {}" }), false, "a target without a test is built and lists none");
+  for (const attribute of ["#[tokio::test(flavor = \"multi_thread\")]", "#[test_case(1)]", "#[rstest]", "#[cfg(test)]"]) {
+    assert.equal(only({ "/t/api.rs": `${db}${attribute}\nfn other() {}` }), false, attribute);
+  }
+  assert.equal(only({ "/t/api.rs": `${db}include!("shared.rs");` }), false);
+  // A module lies beside the target, in a directory of its name, or where its path says; one that is not found keeps the target.
+  for (const [root, file] of [["mod support;", "/t/support.rs"], ["mod support;", "/t/support/mod.rs"], ["#[path = \"../s/x.rs\"]\npub(crate) mod support;", "/s/x.rs"]]) {
+    assert.equal(only({ "/t/api.rs": db + root, [file]: "pub fn seed() {}" }), true, file);
+    assert.equal(only({ "/t/api.rs": db + root, [file]: plain }), false, file);
+    assert.equal(only({ "/t/api.rs": db + root }), false, `${file} missing`);
+  }
+  assert.equal(only({ "/t/api.rs": "mod cases;", "/t/cases.rs": "mod one;", "/t/cases/one.rs": db }), true);
+  assert.equal(only({ "/t/api.rs": `${db}mod cases;`, "/t/cases.rs": "mod one;", "/t/cases/one.rs": plain }), false);
+});
+
+test("the unit test shards build a name as long as one of its targets holds an ordinary test", () => {
+  const files = { "/a/api.rs": "#[sqlx::test]\nasync fn a() {}", "/a/same.rs": "#[sqlx::test]\nasync fn b() {}", "/b/same.rs": "#[test]\nfn c() {}" };
+  const target = (src_path) => ({ name: src_path.slice(3, -3), kind: ["test"], src_path });
+  const metadata = { workspace_members: ["a", "b"], packages: [
+    { id: "a", targets: [target("/a/api.rs"), target("/a/same.rs"), { name: "a", kind: ["lib"], src_path: "/a/lib.rs" }] },
+    { id: "b", targets: [target("/b/same.rs")] },
+    { id: "external", targets: [target("/c/other.rs")] },
+  ] };
+  assert.deepEqual([...databaseOnlyTargets(metadata, (path) => files[path])], ["api"]);
 });
