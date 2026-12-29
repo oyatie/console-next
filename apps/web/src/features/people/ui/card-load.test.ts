@@ -4,11 +4,11 @@ import { QueryClient } from "@tanstack/react-query";
 import { configure, session } from "@console/api";
 import { opening } from "../../../lib/opening";
 import { queryDefaults } from "../../../lib/react/query-defaults";
-import { openCard } from "./card-load";
+import { openCard } from "../api/card-load";
 
 const id = "00000000-0000-4000-8000-000000000001", card = `/api/v1/employees/${id}`;
 const everyReader = [card, "/api/v1/employment-assignments"];
-const opened = [...everyReader, `${card}/lifecycle-events`, "/api/v1/hr/exit-cases", "/api/v1/me/authz", "/api/v1/access/me"];
+const opened = [...everyReader, `${card}/lifecycle-events`, "/api/v1/hr/exit-cases", "/api/v1/access/me"];
 const manager = ["rrn", "personal-facts", "register-facts", "employment-facts", "contracts", "end-options"].map(read => `${card}/${read}`).concat("/api/v1/person-binding-reviews");
 
 let asked: string[], faults: Record<string, number>, rights: { manage: boolean; bank: boolean }, client: QueryClient;
@@ -21,8 +21,7 @@ beforeEach(() => {
     const path = new URL(request.url).pathname;
     asked.push(path);
     if ((faults[path] ?? 0) > 0) { faults[path]!--; return Response.json({ code: "unavailable" }, { status: 503 }); }
-    if (path === "/api/v1/me/authz") return Response.json({ capabilities: rights.manage ? [{ feature: "employee_directory_manage", permission: "allow", org_wide: true, scoped: false }] : [] });
-    if (path === "/api/v1/access/me") return Response.json({ is_ops: false, entries: rights.bank ? [{ domain: "bank", level: "view", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] : [] });
+    if (path === "/api/v1/access/me") return Response.json({ is_ops: false, entries: [rights.manage && ["hr_basic", "edit"], rights.bank && ["bank", "view"]].flatMap(held => held ? [{ domain: held[0], level: held[1], enforcement: "ENFORCED", scope: { kind: "WORKPLACE" } }] : []) });
     return Response.json({});
   }));
 });
@@ -34,10 +33,12 @@ test("a console opened at the card asks for its first view once, and for nothing
   await idle();
   expect(asked.toSorted()).toEqual([...opened, ...manager, `${card}/bank-account`].toSorted());
 
-  client.clear(); asked = []; rights = { manage: false, bank: false };
-  await openCard(client, id);
-  await idle();
-  expect(asked.toSorted()).toEqual(opened.toSorted());
+  for (const [held, more] of [[{ manage: false, bank: false }, []], [{ manage: false, bank: true }, [`${card}/bank-account`]], [{ manage: true, bank: false }, manager]] as const) {
+    client.clear(); asked = []; rights = held;
+    await openCard(client, id);
+    await idle();
+    expect(asked.toSorted()).toEqual([...opened, ...more].toSorted());
+  }
 });
 
 test("a card opened from another page, or already drawn when the rights answer, asks for the rest itself", async () => {
