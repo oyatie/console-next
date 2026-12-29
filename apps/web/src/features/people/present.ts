@@ -60,8 +60,8 @@ const joined = (line: string) => line.split(" · ").filter((part) => part.trim()
 
 /** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
 const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
-/** Somebody who already had the department was given their place of work there. */
-const places = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id" | "from_org_unit" | "to_org_unit">) => x.event_type === "TRANSFER" && !x.to_workplace_id && Boolean(x.to_org_unit) && x.from_org_unit === x.to_org_unit;
+/** Somebody without a department, or who already had this one, was given their place in it. */
+const places = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id" | "from_org_unit" | "to_org_unit">) => x.event_type === "TRANSFER" && !x.to_workplace_id && Boolean(x.to_org_unit) && (!x.from_org_unit || x.from_org_unit === x.to_org_unit);
 /** The receipt line a recorded lifecycle action reads with. */
 export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
 
@@ -272,7 +272,7 @@ export function eventWhat(x: LifecycleEvent, title: (id: string | null | undefin
   const what =
     x.event_type === "APPOINT" ? arrow(title(x.from_position_kind_id), title(x.to_position_kind_id)) || x.to_job || ""
     : x.event_type === "PROMOTE" ? x.to_grade_id ? t("empCard.spine.grade", { change: arrow(title(x.from_grade_id), title(x.to_grade_id)) }) : arrow(x.from_position, x.to_position)
-    : x.event_type === "TRANSFER" ? arrow(x.from_org_unit, x.to_org_unit)
+    : x.event_type === "TRANSFER" ? places(x) ? x.to_org_unit! : arrow(x.from_org_unit, x.to_org_unit)
     : x.event_type === "GROUP_TRANSFER" ? arrow(x.from_company, x.to_company)
     : x.event_type === "LEAVE_OF_ABSENCE" ? [x.leave_type && label(LEAVE_TYPE, x.leave_type), x.expected_return_date && t("empCard.spine.back", { date: fmtDate(x.expected_return_date) })].filter(Boolean).join(" → ")
     : x.event_type === "EMPLOYMENT_TYPE_CHANGE" ? arrow(x.from_employment_type && label(EMPLOYMENT_TYPE, x.from_employment_type), x.to_employment_type && label(EMPLOYMENT_TYPE, x.to_employment_type))
