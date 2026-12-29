@@ -20,6 +20,7 @@ export const koImportChanges: Record<keyof typeof enImportChanges, string> = {
   "importChanges.order.PROMOTE": "{n, number}명 직위 변경 발령 작성",
   "importChanges.openPerson": "인사카드 열기",
   "importChanges.route.placement": "미배치 처리에서 배치합니다",
+  "importChanges.route.worksite_address": "파일에 새 근무지의 주소가 없습니다. 주소를 넣어 다시 가져오거나 발령으로 처리합니다",
   "importChanges.route.former": "퇴직자의 기록은 그대로 둡니다",
   "importChanges.route.employment_type": "고용형태를 먼저 입력하십시오",
   "importChanges.route.started": "이미 입사한 직원입니다. 입사하지 않았으면 등록을 취소하고, 파일이 틀렸으면 그대로 둡니다",

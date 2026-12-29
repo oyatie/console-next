@@ -86,18 +86,19 @@ pub(super) fn existing(
             continue;
         };
         // Once live a title changes by an order with a date, as a department does. The job is a
-        // plain correction, as on the record.
-        let ordered = match field {
-            "job" => false,
-            "position" => !facts.setup,
-            _ => worksite_ordered(field, row, person, facts.setup),
+        // plain correction, as on the record. A worksite is written with its address: the order for
+        // several people does not take one yet.
+        let route = match field {
+            "position" if !facts.setup => Some("lifecycle_transfer"),
+            "worksite_name" if beside_old_address(row, person) => Some("worksite_address"),
+            _ => None,
         };
-        if ordered {
+        if let Some(route) = route {
             deferred.push(Deferred {
                 field,
                 from: on_file.clone(),
                 to: Some(to.clone()),
-                route: "lifecycle_transfer",
+                route,
             });
         } else {
             diff.push(FieldChange {
@@ -262,6 +263,7 @@ pub(super) fn existing(
     if person.status == "EXITED" {
         let orders = [
             "lifecycle_transfer",
+            "worksite_address",
             "entity_transfer",
             "placement",
             "lifecycle",
@@ -322,4 +324,4 @@ pub(super) fn refused(mut row: PlannedRow, code: &'static str, field: &'static s
 #[path = "plan_person_values.rs"]
 mod values;
 pub(super) use values::employment_type;
-use values::{exit_change, status_and_number, worksite_ordered};
+use values::{beside_old_address, exit_change, status_and_number};

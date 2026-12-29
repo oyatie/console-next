@@ -138,8 +138,8 @@ pub struct FactChange {
 /// A difference import never writes for an existing person, with where it
 /// is done instead: `lifecycle_transfer` (personnel order), `placement` (the queue of
 /// people with no workplace), `lifecycle` (contract renewal), `leave` (leave of absence),
-/// `correction`, `exit_case` (exit processing), `rehire` (rehire); `former`: nowhere, the
-/// record of someone who left stays as it is.
+/// `correction`, `exit_case` (exit processing), `rehire` (rehire); `worksite_address`: a file that
+/// gives the address with it; `former`: nowhere, the record of someone who left stays as it is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Deferred {
     pub field: &'static str,

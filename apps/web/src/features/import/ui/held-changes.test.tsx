@@ -20,9 +20,9 @@ const held = [
   change("a", "org_unit", "HQ > Finance", "lifecycle_transfer"),
   change("b", "org_unit", "Legal, Audit", "lifecycle_transfer"),
   change("c", "position", "Manager", "lifecycle_transfer"),
-  // Another legal entity is never an appointment, and neither is a place of work or a date.
+  // Another legal entity is never an appointment, and neither is a place of work without its address or a date.
   change("d", "org_unit", "Ops", "entity_transfer"),
-  change("e", "worksite_name", "Plant 2", "lifecycle_transfer"),
+  change("e", "worksite_name", "Plant 2", "worksite_address"),
   change("f", "contract_end_date", "2028-03-03", "lifecycle"),
   // The appointment sheet reads people by number: without one, the change stays listed.
   change("g", "org_unit", "Ops", "lifecycle_transfer", null),
@@ -49,6 +49,7 @@ test("the result names every held change, links the person and offers the appoin
   const all = await drawn(held, true);
   expect(all).toContain(t("import.done.held", { count: 7 }));
   expect(all).toContain(routeLabel("lifecycle_transfer"));
+  expect(all).toContain(t("importChanges.route.worksite_address"));
   expect(all).toContain("Sales → HQ &gt; Finance");
   expect(all).toContain('href="/people/id-a"');
   expect(all).toContain(t("importChanges.order.TRANSFER", { n: 2 }));

@@ -29,7 +29,7 @@ fn employed() -> OnFile {
 }
 
 #[test]
-fn a_title_and_a_work_site_wait_for_an_order_once_live() {
+fn a_title_waits_for_an_order_once_live() {
     let mut on_file = employed();
     on_file.worksite_name = Some("Site A".into());
     on_file.worksite_address = Some("1 Old Road".into());
@@ -41,15 +41,8 @@ fn a_title_and_a_work_site_wait_for_an_order_once_live() {
     let mut world = World::new(vec![on_file]);
     let live = planned(&world, changed.clone());
     let diff: Vec<_> = live.diff.iter().map(|d| d.field).collect();
-    assert_eq!(diff, ["job"], "the job is a plain correction");
-    assert_eq!(
-        held(&live),
-        [
-            ("position", "lifecycle_transfer"),
-            ("worksite_name", "lifecycle_transfer"),
-            ("worksite_address", "lifecycle_transfer"),
-        ]
-    );
+    assert_eq!(diff, ["job", "worksite_name", "worksite_address"]);
+    assert_eq!(held(&live), [("position", "lifecycle_transfer")]);
     // Before go-live the sheet is the source: every one is written.
     world.setup = true;
     let setup = planned(&world, changed);
@@ -145,7 +138,7 @@ fn contract_and_probation_ends_are_recorded_first_and_held_once_recorded() {
 }
 
 /// The worksite's name and address are one place: a new name never stands beside the address of
-/// the old one, nor a new address beside the old name.
+/// the old one, before go-live or after.
 #[test]
 fn a_work_site_keeps_its_name_and_address_together() {
     let wrote = |plan: &PlannedRow| plan.diff.iter().map(|d| d.field).collect::<Vec<_>>();
@@ -157,20 +150,20 @@ fn a_work_site_keeps_its_name_and_address_together() {
     let mut on_file = employed();
     on_file.worksite_name = Some("Site A".into());
     let mut world = World::new(vec![on_file]);
-    // The recorded place has no address: another place's is held with its name, its own is written.
-    let ordered = "lifecycle_transfer";
-    let moved = planned(&world, site(Some("Site B"), Some("2 New Road")));
-    let both = [("worksite_name", ordered), ("worksite_address", ordered)];
-    assert_eq!((wrote(&moved), held(&moved)), (vec![], both.to_vec()));
-    let completed = planned(&world, site(Some("Site A"), Some("1 Old Road")));
-    assert_eq!(wrote(&completed), ["worksite_address"]);
-    // Before go-live a sheet that names another place and no address leaves the recorded one.
-    world.setup = true;
-    world.people[0].worksite_address = Some("1 Old Road".into());
-    let named = planned(&world, site(Some("Site B"), None));
-    assert_eq!((wrote(&named), held(&named)), (vec![], both[..1].to_vec()));
-    let whole = planned(&world, site(Some("Site B"), Some("2 New Road")));
-    assert_eq!((wrote(&whole).len(), held(&whole).len()), (2, 0));
+    let waits = [("worksite_name", "worksite_address")];
+    for setup in [false, true] {
+        world.setup = setup;
+        world.people[0].worksite_address = None;
+        let named = planned(&world, site(Some("Site B"), None));
+        assert_eq!(wrote(&named), ["worksite_name"], "no address is on file");
+        let completed = planned(&world, site(Some("Site A"), Some("1 Old Road")));
+        assert_eq!(wrote(&completed), ["worksite_address"]);
+        world.people[0].worksite_address = Some("1 Old Road".into());
+        let named = planned(&world, site(Some("Site B"), None));
+        assert_eq!((wrote(&named), held(&named)), (vec![], waits.to_vec()));
+        let whole = planned(&world, site(Some("Site B"), Some("2 New Road")));
+        assert_eq!((wrote(&whole).len(), held(&whole).len()), (2, 0));
+    }
 }
 
 /// A contract end before the recorded start is held for correction, with its own reason and that

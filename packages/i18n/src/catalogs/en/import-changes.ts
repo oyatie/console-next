@@ -17,6 +17,7 @@ export const enImportChanges = {
   "importChanges.order.PROMOTE": "Draft a promotion for {n, plural, one {# person} other {# people}}",
   "importChanges.openPerson": "Open the employee record",
   "importChanges.route.placement": "placed on the unplaced people screen",
+  "importChanges.route.worksite_address": "the file gives no address for the new place of work · import it again with the address, or make an appointment",
   "importChanges.route.former": "the record of someone who left stays as it is",
   "importChanges.route.employment_type": "fill in Employment type first",
   "importChanges.route.started": "already started: cancel the registration if they never did, or leave it if the file is wrong",
