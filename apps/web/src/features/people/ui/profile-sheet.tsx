@@ -17,7 +17,7 @@ import { correctEmployee, fileRequest, type ChangeRequest, type Correction, type
 import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Field as Key } from "../domain/corrections";
 import { Composer } from "../../../ui/composer/composer";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { wholeProblem } from "../../../ui/number-field/whole-amount";
+import { farAbove, wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { ClashChoice } from "./clash-choice";
 import { useClash } from "./use-clash";
@@ -142,7 +142,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             footer={v.employment_type && <Button variant="ghost" onClick={() => set({ employment_type: "" })}>{t("profile.clear")}</Button>}
           />
           {payShown && (
-          <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")} error={tried ? pay : undefined}>
+          <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")} error={tried ? pay : undefined} warning={farAbove(v.base_pay, current.base_pay ?? "")}>
             {(p) => <WholeInput {...p} value={v.base_pay} onValue={(base_pay) => set({ base_pay })} />}
           </Field>
           )}

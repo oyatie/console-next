@@ -6,7 +6,7 @@ import { chromium, expect as element, type Browser, type Page } from "@playwrigh
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-type Labels = Record<"daily" | "days" | "paid" | "save" | "wage" | "wageWhole" | "whole", string>;
+type Labels = Record<"daily" | "days" | "hourly" | "paid" | "save" | "farAbove" | "wage" | "wageWhole" | "whole", string>;
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
@@ -31,7 +31,8 @@ beforeAll(async () => {
           flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
             key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, payClosed:schedule.pay_withheld, onClose:()=>{}, onCorrect:()=>{}}))));
           return {wage:t('facts.contract.wage'),daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
-            save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole')};
+            save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole'),
+            hourly:t('enum.payUnit.HOURLY'),farAbove:t('uiField.farAbove',{now:t('format.krw',{amount:3000000}),typed:t('format.krw',{amount:30000000})})};
         };
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -107,4 +108,23 @@ test("a correction by somebody who was not shown the wage neither asks for it no
   expect(sent[0]).not.toHaveProperty("wage_won");
   expect(sent[0]).not.toHaveProperty("pay_unit");
   await page.unroute("**/api/v1/employees/e-1/contracts");
+});
+
+test("a wage and a number of days clicked into are typed over, and a wage far above the one on record is asked about", async () => {
+  const l = await correct({ daily_minutes: 480, scheduled_days_per_week: 4, weekly_paid_minutes: 0 });
+  const wage = page.getByRole("textbox", { name: new RegExp(`^${l.wage}`) }).first();
+  const question = page.getByText(l.farAbove, { exact: true });
+  await wage.click();
+  await page.keyboard.type("30000000");
+  await element(question).toBeVisible();
+  // Another unit is another amount: nothing to compare.
+  await page.getByRole("radio", { name: l.hourly }).press("Space");
+  await element(question).toHaveCount(0);
+  await wage.click();
+  await page.keyboard.type("2800000");
+  await element(wage).toHaveValue("2800000");
+  const days = page.getByLabel(l.days, { exact: false });
+  await days.click();
+  await page.keyboard.type("3");
+  await element(days).toHaveValue("3");
 });

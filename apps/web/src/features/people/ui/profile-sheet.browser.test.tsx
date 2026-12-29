@@ -119,3 +119,10 @@ test("a rehire asks for a pay unless one is on record that this reader may not c
   await element(box).toHaveCount(0);
   await element(unit).toHaveCount(0);
 });
+
+test("a base pay far above the current one is asked about beside it", async () => {
+  const { page, labels: l } = await open({ employment_type: "REGULAR", base_pay: "2800000.00" });
+  await page.getByRole("radio").first().press("Space");
+  await page.getByRole("textbox", { name: l.pay }).fill("28000000");
+  await element(page.getByText(t("uiField.farAbove", { now: t("format.krw", { amount: 2_800_000 }), typed: t("format.krw", { amount: 28_000_000 }) }), { exact: true })).toBeVisible();
+});

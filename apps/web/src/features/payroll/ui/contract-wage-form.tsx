@@ -9,6 +9,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { DateInput } from "../../../ui/date/date-input";
 import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
 import { validationProblem } from "../../../ui/number-field/number-format";
+import { farAbove } from "../../../ui/number-field/whole-amount";
 import { recordContractWage, payGroupSchemas, type ContractWage } from "../api";
 const rules = payGroupSchemas.ContractWage.properties;
 const refusal = (code: string) => ({
@@ -16,7 +17,7 @@ const refusal = (code: string) => ({
   contract_wage_exists: t("payroll.refuse.contract_wage_exists"),
 }[code]);
 /** A new contract wage beside the draft it changes. The basis and the hours start from the wage in force: a raise rarely changes them. */
-export function ContractWageForm({ employeeId, current, onClose }: { employeeId: string; current?: Pick<ContractWage, "wage_kind" | "monthly_standard_hours"> | null; onClose: () => void }) {
+export function ContractWageForm({ employeeId, current, onClose }: { employeeId: string; current?: Pick<ContractWage, "wage_kind" | "monthly_standard_hours" | "amount_won"> | null; onClose: () => void }) {
   const formId = useId();
   const [effective, setEffective] = useState("");
   const [kind, setKind] = useState<ContractWage["wage_kind"] | "">(current?.wage_kind ?? "");
@@ -39,7 +40,7 @@ export function ContractWageForm({ employeeId, current, onClose }: { employeeId:
   }}>
     <Field label={t("payroll.employee.effective")} required>{control => <DateInput {...control} value={effective} onChange={setEffective} />}</Field>
     <Field label={t("payroll.employee.kind")} required>{control => <SelectInput {...control} value={kind} onChange={event => setKind(event.target.value as ContractWage["wage_kind"])}><option value="" disabled>{t("payroll.setup.choose")}</option>{rules.wage_kind.enum.map(value => <option key={value} value={value}>{t(`payroll.rule.${value}`)}</option>)}</SelectInput>}</Field>
-    <Field label={t("payroll.employee.amount")} required error={amountProblem ? t(`uiField.${amountProblem}`) : undefined}>{control => <MoneyField {...control} min={rules.amount_won.minimum} max={Number.MAX_SAFE_INTEGER} value={amount} onChange={setAmount} />}</Field>
+    <Field label={t("payroll.employee.amount")} required error={amountProblem ? t(`uiField.${amountProblem}`) : undefined} warning={current && kind === current.wage_kind ? farAbove(amount, String(current.amount_won)) : undefined}>{control => <MoneyField {...control} min={rules.amount_won.minimum} max={Number.MAX_SAFE_INTEGER} value={amount} onChange={setAmount} />}</Field>
     <Field label={t("payroll.employee.hours")} required>{control => <NumberField {...control} variant="integer" min={rules.monthly_standard_hours.minimum} max={rules.monthly_standard_hours.maximum} step={1} value={hours} onChange={setHours} />}</Field>
     <Field label={t("payroll.employee.source")} required>{control => <TextInput {...control} maxLength={rules.source_note.maxLength} pattern={".*\\S.*"} value={source} onChange={event => setSource(event.target.value)} />}</Field>
   </Composer>;

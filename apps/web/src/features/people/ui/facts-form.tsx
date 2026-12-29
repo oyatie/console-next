@@ -16,7 +16,7 @@ import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { farAbove, wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
@@ -110,7 +110,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
         />
         {m && !payRecorded && (
           <>
-            <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined}>
+            <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined} warning={farAbove(payText, String(form.base_pay_won.base ?? ""))}>
               {(p) => (
                 <WholeInput {...p} value={payText} onValue={(text) => { setTypedPay(text); set("base_pay_won")(payOf(text)); }} />
               )}
