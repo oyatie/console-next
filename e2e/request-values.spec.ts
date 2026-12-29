@@ -157,7 +157,8 @@ test("an employee's new address is seen by the office that decides on it and by 
   type Row = { action: string; actor_id: string };
   const log = (await json<{ items: Row[] }>("/access/access-log?limit=200")).items.filter(r => r.action === "employee.field_reveal");
   expect(log.map(r => r.actor_id)).toEqual([accounts.office]);
-  await go(admin, "/audit/access-log");
+  // Out of hours every read waits for its check, so the page opens on this action alone.
+  await go(admin, "/audit/access-log?view=all&action=employee.field_reveal");
   const line = admin.getByRole("row", { name: new RegExp(names.office) }).filter({ hasText: t("accessLog.action.employee.field_reveal") });
   await expect(line).toHaveCount(1);
   await line.click();
