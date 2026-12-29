@@ -19,10 +19,14 @@ beforeAll(async () => {
       await loadCatalog('en');
       i18n.set('en');
       const h = React.createElement;
-      const rows = Array.from({ length: 9 }, (_, n) => ({ id: 'Row ' + n, height: [3, 5].includes(n) ? 87 : 65 }));
       const columns = [{ id: 'name', header: 'Name', rowHeader: true, card: 'title', cell: r => h('span', { 'data-tall': '', style: { display: 'block', height: r.height } }, r.id) }];
-      createRoot(document.getElementById('root')).render(h('main', { style: { display: 'flex', flexDirection: 'column', height: 671 } },
-        h(LongTable, { label: 'Uneven', rows, columns, rowId: r => r.id, total: rows.length, hasMore: false, onLoadMore() {}, empty: 'None', onRowAction: id => { document.body.dataset.opened = id; } })));
+      const root = createRoot(document.getElementById('root'));
+      window.show = heights => {
+        const rows = heights.map((height, n) => ({ id: 'Row ' + n, height }));
+        root.render(h('main', { key: rows.length, style: { display: 'flex', flexDirection: 'column', height: 671 } },
+          h(LongTable, { label: 'Uneven', rows, columns, rowId: r => r.id, total: rows.length, hasMore: false, onLoadMore() {}, empty: 'None', onRowAction: id => { document.body.dataset.opened = id; } })));
+      };
+      window.show([65, 65, 65, 87, 65, 87, 65, 65, 65]);
     `,
   });
 }, 60_000);
@@ -41,4 +45,22 @@ test("a phone list whose cards differ in height opens a card from its end", asyn
   await page.waitForTimeout(500);
   await page.getByText("Row 6", { exact: true }).click({ timeout: 5_000 });
   await expect.poll(() => page.evaluate(() => document.body.dataset.opened)).toBe("Row 6");
+}, 30_000);
+
+// A card's element is used again for another row: a guess that followed the element kept two unseen cards trading places.
+test("a phone list whose cards differ in height comes to rest", async () => {
+  const { page } = mounted;
+  await page.setViewportSize({ width: 390, height: 636 });
+  await page.evaluate(() => (window as unknown as { show(heights: number[]): void }).show([65, 87, 87, 87, 87, 65, 87, 65, 87, 65, 87, 87, 65, 87, 87, 87, 87, 87]));
+  await page.getByText("Row 2", { exact: true }).waitFor();
+  const grid = page.getByRole("grid", { name: "Uneven", exact: true });
+  for (const [part, more] of [[1, 0], [0.6, 5], [0.15, 5]] as const) {
+    await grid.evaluate((el, [part, more]) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * part + more; }, [part, more] as const);
+    await page.waitForTimeout(700);
+  }
+  expect(await grid.evaluate(el => new Promise<number>(resolve => {
+    let changes = 0;
+    new MutationObserver(list => { changes += list.length; }).observe(el, { subtree: true, childList: true, attributes: true, characterData: true });
+    setTimeout(() => resolve(changes), 300);
+  }))).toBe(0);
 }, 30_000);
