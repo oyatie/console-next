@@ -28,8 +28,8 @@ pub(crate) async fn refresh_many(
       t.opens_on AS fixed_opens,COALESCE(i.opens_rule_ref,t.opens_rule_ref) AS opens_rule_ref,ct.release_disposition,s.case_opens_offset_days,s.recording_held,\
       (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date AS today, \
       lifecycle_go_live_on(c.org_id,c.employee_id,c.effective_date,c.workplace_id) AS go_live_on, \
-      COALESCE(s.filing_rule->>'filing_kind'='ACQUIRE' AND EXISTS(SELECT 1 FROM employee_lifecycle_events l \
-        JOIN employees x ON x.org_id=l.org_id AND x.id=l.employee_id WHERE l.org_id=c.org_id AND l.id=c.trigger_id AND",
+      COALESCE(s.filing_rule->>'filing_kind'='ACQUIRE' AND EXISTS(SELECT 1 FROM (SELECT l.* FROM employee_lifecycle_events l \
+        WHERE l.org_id=c.org_id AND l.id=c.trigger_id OFFSET 0) l JOIN employees x ON x.org_id=l.org_id AND x.id=l.employee_id WHERE",
       crate::hire_day_unrecorded!("l", "x.hire_date", "s.filing_rule->>'insurer'"),
       "),false) AS undated \
       FROM lifecycle_case_items i CROSS JOIN LATERAL (SELECT c.id,c.org_id,c.employee_id,c.workplace_id,c.effective_date, \
@@ -124,11 +124,16 @@ async fn observe(
       WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id AND c.id=ANY($2) AND i.item_key IN ('R1','X1','X2') \
       AND i.mode='OBSERVED' AND i.status IN ('OPEN','PENDING_TRIGGER') AND l.state='APPLIED'")
         .bind(org).bind(cases).execute(tx.as_mut()).await?;
-    sqlx::query("UPDATE lifecycle_case_items i SET status='DONE_OBSERVED',observed_ref=jsonb_build_object('table','insurance_filing_records','id',r.id),\
-      done_at=now(),version=i.version+1 FROM filing_obligations f JOIN LATERAL (SELECT r.* FROM insurance_filing_records r \
-        WHERE r.org_id=f.org_id AND COALESCE(r.event_id,r.request_id)=f.event_id AND r.filing_kind=f.filing_kind AND r.insurer=f.insurer \
-        ORDER BY r.version DESC LIMIT 1) r ON r.action='COMPLETE' \
-      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND f.org_id=i.org_id AND f.id=i.filing_obligation_id AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
+    // The recorded filings come first, each found by its item's own keys, for the same reason.
+    sqlx::query("WITH recorded AS MATERIALIZED (SELECT i.id AS item,r.id FROM lifecycle_case_items i \
+        CROSS JOIN LATERAL (SELECT f.* FROM filing_obligations f WHERE f.org_id=i.org_id AND f.id=i.filing_obligation_id OFFSET 0) f \
+        JOIN LATERAL (SELECT r.* FROM insurance_filing_records r \
+          WHERE r.org_id=f.org_id AND COALESCE(r.event_id,r.request_id)=f.event_id AND r.filing_kind=f.filing_kind AND r.insurer=f.insurer \
+          ORDER BY r.version DESC LIMIT 1) r ON r.action='COMPLETE' \
+        WHERE i.org_id=$1 AND i.case_id=ANY($2) AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')) \
+      UPDATE lifecycle_case_items i SET status='DONE_OBSERVED',observed_ref=jsonb_build_object('table','insurance_filing_records','id',r.id),\
+      done_at=now(),version=i.version+1 FROM recorded r \
+      WHERE i.org_id=$1 AND i.id=r.item AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
         .bind(org).bind(cases).execute(tx.as_mut()).await?;
     Ok(())
 }
