@@ -21,12 +21,12 @@ beforeAll(async () => {
   });
   await server.listen();
   browser = await chromium.launch();
-  for (const path of ["/guarded", "/signed-in", "/tenant"]) pages.set(path, await browser.newPage());
+  for (const path of ["/guarded", "/signed-in", "/tenant", "/unreleased"]) pages.set(path, await browser.newPage());
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 test("a page that is not released is not found for somebody without its right, and nobody is asked to grant it", async () => {
-  const page = await browser.newPage();
+  const page = pages.get("/unreleased")!;
   await page.route("**/guard-test**", route => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
   await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: false, entries: [] } }));
   await page.route("**/guard-released", route => route.fulfill({ body: "" }));

@@ -26,5 +26,5 @@ const tenant = createRoute({ getParentRoute: () => app, path: "/tenant", staticD
 const signedIn = createRoute({ getParentRoute: () => app, path: "/signed-in", staticData: { access: "signed-in", floorplan: "P-03" }, component: Page });
 const unreleased = createRoute({ getParentRoute: () => app, path: "/unreleased", staticData: { access: { domain: "org", level: "view", tenant: true }, floorplan: "P-04" }, beforeLoad: async () => { await fetch("/guard-released"); throw notFound(); }, component: Page });
 const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-const router = createRouter({ defaultNotFoundComponent: () => <h1>{t("common.notFound.title")}</h1>, routeTree: root.addChildren([app.addChildren([guarded, tenant, signedIn, unreleased])]), history: createMemoryHistory({ initialEntries: [new URL(location.href).searchParams.get("route") ?? "/guarded"] }) });
+const router = createRouter({ defaultNotFoundComponent: () => <h2>{t("common.notFound.title")}</h2>, routeTree: root.addChildren([app.addChildren([guarded, tenant, signedIn, unreleased])]), history: createMemoryHistory({ initialEntries: [new URL(location.href).searchParams.get("route") ?? "/guarded"] }) });
 createRoot(document.getElementById("root")!).render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
