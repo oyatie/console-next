@@ -115,8 +115,9 @@ async fn five_on_from_wednesday(owner: PgPool) -> (World, Uuid, Uuid) {
     let turns = five_on(&w).await;
     give(&w, 0, turns, date!(2026 - 10 - 14), None, "STANDARD").await;
     worked(&w, 0, 14..19).await;
-    let hours = w.store.create_pattern(&w.hr(), &key(), office("Office"));
-    let hours = hours.await.unwrap().0.id;
+    let hours = office("Office");
+    let hours = w.store.create_pattern(&w.hr(), &key(), hours).await;
+    let hours = hours.unwrap().0.id;
     (w, turns, hours)
 }
 
