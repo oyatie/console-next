@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use super::{PROFILE, ROWS, nameless_rows};
+use super::{ROWS, nameless_rows};
 
 /// A run of `rows` rows without a name, and one the parse did not note.
 async fn run_of(pool: &PgPool, org: Uuid, rows: i32) -> Uuid {
@@ -44,43 +44,35 @@ async fn run_of(pool: &PgPool, org: Uuid, rows: i32) -> Uuid {
     run
 }
 
-/// Rows every step of the statement's plan handed on, each time it ran.
-async fn read(pool: &PgPool, statement: &str, org: Uuid, run: Uuid) -> f64 {
-    fn steps(node: &Value) -> f64 {
-        let count = |key: &str| node[key].as_f64().unwrap_or_default();
-        let below = node["Plans"].as_array().into_iter().flatten().map(steps);
-        (count("Actual Rows") + count("Rows Removed by Filter")) * count("Actual Loops")
-            + below.sum::<f64>()
-    }
-    let explained = format!("EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) {statement}");
+/// Blocks a statement reads, those of a long value unpacked again for a row included.
+async fn blocks(pool: &PgPool, statement: &str, org: Uuid, run: Uuid) -> i64 {
+    let explained = format!("EXPLAIN (ANALYZE, BUFFERS, TIMING OFF, FORMAT JSON) {statement}");
     let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(explained))
         .bind(org)
         .bind(run)
         .fetch_one(pool)
         .await
         .unwrap();
-    steps(&plan[0]["Plan"])
+    let count = |key: &str| plan[0]["Plan"][key].as_i64().unwrap();
+    count("Shared Hit Blocks") + count("Shared Read Blocks")
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn rows_without_a_name_cost_their_number_and_not_its_square(pool: PgPool) {
+async fn rows_without_a_name_are_read_without_unpacking_the_notes_for_each(pool: PgPool) {
     let org = Uuid::new_v4();
     seed_org_and_super_admin(&pool, org, "nameless").await;
-    let mut cost = Vec::new();
-    for rows in [100, 1_000] {
-        let run = run_of(&pool, org, rows).await;
-        let mut tx = pool.begin().await.unwrap();
-        let told = nameless_rows(&mut tx, org, run).await.unwrap();
-        // The row the parse did not note names nobody either, and is no row left out.
-        assert_eq!(told.len(), usize::try_from(rows).unwrap());
-        assert_eq!(
-            (
-                told[0].source_key.as_str(),
-                told[0].employee_number.as_deref()
-            ),
-            ("S:1", Some("E-1"))
-        );
-        cost.push(read(&pool, PROFILE, org, run).await + read(&pool, ROWS, org, run).await);
-    }
-    assert!(cost[1] <= cost[0] * 11.0, "rows read: {cost:?}");
+    let run = run_of(&pool, org, 2_000).await;
+    let mut tx = pool.begin().await.unwrap();
+    let told = nameless_rows(&mut tx, org, run).await.unwrap();
+    // The row the parse did not note names nobody either, and is no row left out.
+    assert_eq!(told.len(), 2_000);
+    assert_eq!(
+        (
+            told[0].source_key.as_str(),
+            told[0].employee_number.as_deref()
+        ),
+        ("S:1", Some("E-1"))
+    );
+    let read = blocks(&pool, ROWS, org, run).await;
+    assert!(read <= 2_000, "blocks read for 2,000 rows: {read}");
 }
