@@ -2267,6 +2267,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/attendance/entries/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it */
+        post: operations["keepAttendanceRecords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/attendance/entries/preview": {
         parameters: {
             query?: never;
@@ -5149,7 +5166,7 @@ export interface paths {
         put?: never;
         /**
          * Commit a previewed bulk correction as one job (MR-27)
-         * @description The preview body plus preview_digest (and step_up when the preview said step_up_required). One transaction: the employees are locked in id order and planned again; if the plan differs from the preview, 409 rows_changed_since_preview carries the fresh preview in error.refusals and nothing is written. Otherwise CHANGE and PENDING rows are written through the correction ledger (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with review_required; REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per written employee and one employee.correct.bulk for the job.
+         * @description The preview body plus preview_digest (and step_up when the preview said step_up_required). One transaction: the employees are locked in id order and planned again; if the plan differs from the preview, 409 rows_changed_since_preview carries the fresh preview in error.refusals and nothing is written. Otherwise CHANGE and PENDING rows are written through the correction ledger (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with review_required. A commit without step_up writes every other field and names the ones it held (rows[].held); with nothing else to write it is 401 step_up_required. REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per written employee and one employee.correct.bulk for the job.
          */
         post: operations["commitBulkEmployeeCorrection"];
         delete?: never;
@@ -5278,6 +5295,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/employees/import/form/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The employee import form as an .xlsx workbook that names no company, without a sign-in
+         * @description The workbook of downloadEmployeeImportForm, in the requester's language (Accept-Language), written by the running release with no department, legal entity or workplace lists, so a client can prepare the file before anyone there has an account. It states the number of people one file takes by default.
+         */
+        get: operations["downloadGeneralEmployeeImportForm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/employees/import/form/workbook": {
         parameters: {
             query?: never;
@@ -5287,7 +5324,7 @@ export interface paths {
         };
         /**
          * The standardized employee import form as an .xlsx workbook
-         * @description The form in the requester's language: a roster sheet with one header row (required columns marked *, header frozen, registration number, phone and employee number formatted as text, dates as dates with input help, a list for every fixed-value column and, when the tenant has any, for departments and workplaces), an instructions sheet, and hidden list and marker sheets. An upload that still carries the marker and the header row as written maps every column by field key (source form), confirmed once by a person; a changed header row is detected like any other sheet. No people are written into it. 403 without org-wide employee_directory_manage.
+         * @description The form in the requester's language: a roster sheet with one header row (required columns marked *, header and name column frozen, registration number, phone and employee number formatted as text, dates as dates, input help where a cell needs it, a list for every fixed-value column and, when the tenant has any, for departments, legal entities and workplaces), a guide sheet (the rules of the file, then a table of every column), an example sheet of made-up people, and hidden list and marker sheets. An upload that still carries the marker and the header row as written maps every column by field key (source form), confirmed once by a person; a changed header row is detected like any other sheet. The guide and the example are never read as people, whatever their sheets are called. None of the tenant's people are written into it. 403 without org-wide employee_directory_manage.
          */
         get: operations["downloadEmployeeImportForm"];
         put?: never;
@@ -5311,7 +5348,7 @@ export interface paths {
          * Preview an employee workbook through the governed import ledger
          * @description Creates an immutable tenant-scoped raw import run and preserves every non-empty source row except restricted columns (resident registration number, pay, bank account, phone and similar) and any resident-registration-number-shaped value, which are dropped before anything is stored or returned; such columns are listed in `columns` as `restricted` only. Location values are masked in the response. Returns a column-to-employee schema mapping preview. No employee rows are written until dry-run and apply are completed.
          *     IMPORT-2 (decisions #25): any layout. The upload is read under the registry caps (import.upload.max_mib: 413 import_file_too_large; import.zip.max_entries, import.zip.max_expanded_mib counted while inflating, import.zip.max_ratio, import.sheet.max_grid_cells, import.workbook.max_cells: 422 workbook_too_many_entries, workbook_expands_too_far, workbook_compression_ratio, sheet_grid_too_large, workbook_too_many_cells, workbook_corrupt, workbook_protected, workbook_not_xlsx). Every sheet is detected on its own — the operator's mapping, then the tenant's remembered header labels, then the catalog aliases; a sheet with no name header is `needs_mapping` (sheets[].header_candidates), stores no cell and is a blocking needs-checking item until it is mapped or skipped. A resident registration number column is sealed apart (never in a raw row) when the server has its vault keys, dropped otherwise (rrn_unavailable). Labels the operator maps are remembered for the tenant.
-         *     BE-MIG (walkthrough W12): a totals / footer row (a 합계/총계/소계/계/total cell, a name cell that is empty, a totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped). The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not a phone number: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status skipped, source remembered) until mapping.sheets[name].skip is false.
+         *     BE-MIG (walkthrough W12): a totals / footer row (a 합계/총계/소계/계/total cell, a name cell that is empty, a totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped). The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not a phone number, or a 010 number without its eight digits: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status skipped, source remembered) until mapping.sheets[name].skip is false.
          */
         post: operations["previewEmployeeImport"];
         delete?: never;
@@ -5422,7 +5459,7 @@ export interface paths {
         /**
          * Plan every candidate row against the live roster without writing employees
          * @description BW-10 6: one planned row per candidate row — insert, update (field diff), unchanged, excluded (BW-07 import_exclude reason), refused (refusal_code, refusal_field) or unresolved_identity (candidates). Identity is the employee number only; a row without one that resembles people on file waits for an identity pick. MR-7: a unit name that binds no unit is never a question that blocks apply: the person comes in as unplaced (unit_name keeps the name); a new current person is placed at the workplace of their unit, else of the workplace text (workplace_name when it names none; a unit and a text that disagree are refused workplace_conflict); the employment type creates the employment profile (a code as is, a label through employment_type_map; unmapped is deferred value_map) and fills an empty one of a person on file (a different one is deferred correction). Apply records every change to a person on file in the BW-18 correction ledger (reason_code IMPORT_APPLY, import_run_id), and a replayed apply completes what an interrupted one left, never twice. Call again with decisions until unsettled_rows is 0; each call replaces the stored plan and its dry_run_digest.
-         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
+         *     Identity is the employee number (or an alias of an earlier employee number), then the resident or alien registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are candidates only when their stored number does not differ, and so is a person of the same name and birth date when the row's employee number is nobody's; an employee number and an RRN naming two people is identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file (field rrn). The hire date is optional: a new person without one comes in flagged (new_person.data_health_flags missing_hire_date, a non-blocking review item), bound and placed as usual; for a person on file without one, a file's hire date is deferred to a correction. A stated employment status is a setup fact of a new person (leave of absence with leave_start_date, leave_type and, for parental or maternity leave, an expected return date); unknown texts map through status_map / leave_type_map. New people without an employee number get the tenant rule's next number here (employee_number_source rule) unless import.employee_number.unnumbered is queue (no employee number assigned, employee_numbers answers). Unanswered value maps are filled from the tenant's memory (remembered); review is the counted needs-checking queue, and apply refuses while review.blocking > 0. A run older than import.staged_identity.ttl_days is 409 import_run_expired (dry run and apply): its sealed resident registration number rows are purged, so upload the file again.
          *     BE-MIG (walkthrough W02, W03, W05) — employment type labels with one meaning map without asking (정규/정규직/상용 → REGULAR, 계약/계약직/기간제 → CONTRACT, 일용 → DAILY …; listed in auto_mapped, overridable); any other label is a blocking employment_type_unmapped item (choices — the likely code first, then every code; null leaves it empty, counted in employment_type_empty_rows). A unit or workplace text that binds nothing exactly gets candidates (whitespace, width, separators, 공장/지점 (factory/branch)-style suffixes, the last segment of a path) — offered, never bound; the people come in as unplaced, counted in unplaced. Dates also read 2011년 4월 10일. A group_exclusions answer leaves out every row with that refusal (review.groups lists them). 409 apply_in_progress while the run's apply job runs; 422 import_row_limit over import.apply.max_rows.
          */
         post: operations["dryRunEmployeeImport"];
@@ -19423,6 +19460,11 @@ export interface components {
             hours?: components["schemas"]["AttendanceDeclaredHours"];
             /** @description Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller's name. */
             approves_minutes?: number;
+            /**
+             * Format: date-time
+             * @description Optional. clock_difference.clocked_at, or kept.clocked_at, of the day as the caller read it: the save then also keeps the record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.
+             */
+            clocked_at?: string;
         };
         AttendanceCellPreview: {
             employee_id: components["schemas"]["Uuid"];
@@ -19436,6 +19478,23 @@ export interface components {
             after?: components["schemas"]["AttendanceDay"];
             /** @description Overtime typed as hours that this save would approve in the caller's name, as the save decides it: the caller is an employee other than the person and may decide overtime for them. Absent when none. */
             approves_minutes?: number;
+        };
+        /** @description What was clocked on the day and what its record says differ. Given for a day clocked after a close that no record has taken in: it has none, or one that leaves minutes out. */
+        AttendanceClockDifference: {
+            /** @description Pay may change: the record leaves out more minutes than the company took notice of when the month was closed, or there is no record and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no whole day of leave on it, and the day clocked as scheduled, beside half a day of leave the other half: neither outside the schedule nor short of it by more than those minutes, with no night or holiday minutes, a clock-in and a clock-out, in a week whose recorded and planned hours stay within 40 and within a part-time contract. An early arrival, minutes before the planned start that run into the shift, is due only where it was approved; work that ended before the start is due like any other. False: clocked as scheduled or as recorded, and nothing is owed. */
+            owed: boolean;
+            /**
+             * Format: date-time
+             * @description When the last of its clock events was stored.
+             */
+            clocked_at: string;
+            entry_id?: components["schemas"]["Uuid"];
+            /** @description Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: all that was clocked, less what fixed monthly pay holds of the day: its schedule, half of it beside half a day of leave, none on a day of leave. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none, and where fixed monthly pay holds a day that has no schedule. */
+            left_out_minutes?: number;
+            /** @description The last clock-in or clock-out is missing, and the record does not answer for it, so nobody knows what comes on top of left_out_minutes. Absent when false. */
+            time_missing?: boolean;
+            /** @description Planned and not clocked, away in between included and approved leave left out, where no record can stay. Absent within the minutes the company takes notice of. */
+            short_minutes?: number;
         };
         AttendanceCloseAmendment: {
             id: components["schemas"]["Uuid"];
@@ -19551,6 +19610,11 @@ export interface components {
             hours?: components["schemas"]["AttendanceDeclaredHours"];
             /** @description Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller's name. */
             approves_minutes?: number;
+            /**
+             * Format: date-time
+             * @description Optional. clock_difference.clocked_at, or kept.clocked_at, of the day as the caller read it: the correction then also keeps the corrected record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.
+             */
+            clocked_at?: string;
         };
         AttendanceCrew: {
             id: components["schemas"]["Uuid"];
@@ -19600,7 +19664,7 @@ export interface components {
             month_state?: components["schemas"]["AttendanceMonthState"];
             /** @description On a person's month: the minutes worked in the week of the day on days this reader may not see, as one sum. Absent when there are none. */
             week_elsewhere_minutes?: number;
-            /** @description On a person's month: clock events no record of the day has taken in. Absent otherwise. */
+            /** @description On a person's month: clock events no record of the day has taken in, or that the record was kept beside. On the day board: those of a day without a record. Absent otherwise. */
             clock?: {
                 /** @description The first clock-in, in minutes of the date. */
                 in_minutes?: number;
@@ -19609,6 +19673,8 @@ export interface components {
                 /** @description Each clock-in to its clock-out, breaks included. */
                 clocked_minutes?: number;
             };
+            clock_difference?: components["schemas"]["AttendanceClockDifference"];
+            kept?: components["schemas"]["AttendanceKeptRecord"];
         };
         AttendanceDayBoard: {
             /** @description Requested-day issue counts before row filters or pagination; earliest_date is the oldest matching issue in the authorized scope within that calendar month, through the requested day, including people who left earlier in the month. */
@@ -19775,6 +19841,9 @@ export interface components {
             half_leave?: string[];
             /** @description Whether the day takes writes, by the workplace of that day. Set only where it differs from the row's, after a move in mid-month. */
             month_state?: components["schemas"]["AttendanceMonthState"];
+            clock_difference?: components["schemas"]["AttendanceClockDifference"];
+            /** @description The person clocked on the day and no record holds the times, so nothing may record the day as scheduled unseen. Absent when not. */
+            clocked?: boolean;
         };
         AttendanceGridRow: {
             employee_id: components["schemas"]["Uuid"];
@@ -19975,6 +20044,38 @@ export interface components {
             reason_code: "SCHEDULED_WORK" | "SCHEDULED_BREAK" | "PRIOR_APPROVED_OVERTIME" | "POST_APPROVED_OVERTIME" | "OPEN_OVERTIME" | "HOLIDAY_WORK" | "CONFIRMED_NOT_WORK" | "SCHEDULE_MISSING";
             rule_version: string;
         };
+        AttendanceKeepInput: {
+            /** @description True keeps the records; false takes that back, and the days are asked about again. */
+            keep: boolean;
+            days: {
+                entry_id: components["schemas"]["Uuid"];
+                /**
+                 * Format: date-time
+                 * @description As read with the day. Refused with late_clock_changed once the person has clocked again or the record has changed.
+                 */
+                clocked_at: string;
+            }[];
+        };
+        AttendanceKeepReceipt: {
+            /** @description The days this request decided. */
+            days: number;
+        };
+        /** @description The record stays as it is beside what was clocked after the close. */
+        AttendanceKeptRecord: {
+            /** @description Who decided it. Empty when the reader may not see operators. */
+            by_name: string;
+            /** Format: date-time */
+            at: string;
+            /**
+             * Format: date-time
+             * @description The clock event it was decided on.
+             */
+            clocked_at: string;
+            /** @description Clocked outside the record. Absent where nothing but a stretch without its clock-in or clock-out was. */
+            left_out_minutes?: number;
+            /** @description As on AttendanceClockDifference. */
+            time_missing?: boolean;
+        };
         AttendanceLayerSummary: {
             layer_id: components["schemas"]["Uuid"];
             pattern_id: components["schemas"]["Uuid"];
@@ -20101,6 +20202,33 @@ export interface components {
             issue_people_count: number;
             /** Format: int64 */
             overtime_people_count: number;
+            /**
+             * Format: int64
+             * @description Everyone the filters reach, not this page alone, clocked after a close with pay that may change.
+             */
+            clock_difference_people?: number;
+            /**
+             * Format: int64
+             * @description The days of clock_difference_people.
+             */
+            clock_difference_days?: number;
+            /**
+             * Format: int64
+             * @description The other days clocked after a close, as scheduled or as recorded.
+             */
+            clock_difference_as_scheduled_days?: number;
+            /**
+             * Format: int64
+             * @description Clocked after a close and in nobody's pay, left_out_minutes of the days together. All days, those that need a decision and those whose record HR kept too. Minutes that nobody knows are not in it, for want of a clock-in or a clock-out, or of a schedule that says what fixed monthly pay holds of the day.
+             */
+            clock_difference_unpaid_minutes?: number;
+            /** @description Payroll locks in force alone leave some of these days out, their attendance month having no close. */
+            clock_difference_payroll_lock?: {
+                /** @description They lock the whole month for the whole company. */
+                whole_month: boolean;
+                /** @description The names of the pay groups they are for. Empty where that is the whole company, or a group that is not named to everybody. */
+                pay_groups: string[];
+            };
         };
         /** @description Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null for a workplace's close without a lock of the whole organization); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box). */
         AttendanceMonthState: {
@@ -21089,7 +21217,7 @@ export interface components {
             /** @description SHA-256 hex; the commit's preview_digest and the step-up payload_hash. */
             preview_digest: string;
             counts: components["schemas"]["BulkEmployeeCorrectionCounts"];
-            /** @description A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id). */
+            /** @description A sole holder writes a high-risk field; the commit writes it with step_up (EXCEPTION_DECIDE bound to preview_id) and holds it without. */
             step_up_required: boolean;
             /** @description Selection only. Each requested field has one normalized value and the number of employees who will write it. */
             shared_fields?: {
@@ -21119,7 +21247,7 @@ export interface components {
                 /** @description REFUSED - the first refusal's code (see refusals). */
                 code?: string;
                 message?: string;
-                /** @description BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the whole row's (stale_record, an unknown employee, dates that disagree across two fields). */
+                /** @description BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the whole row's (stale_record, an unknown employee, dates that disagree across two fields). On a CHANGE row, a field the organization lets nobody correct alone; the row's other fields are written. */
                 refusals?: components["schemas"]["BulkCorrectionRefusal"][];
             }[];
         };
@@ -21174,6 +21302,8 @@ export interface components {
                 /** @enum {string} */
                 outcome: "CHANGE" | "PENDING" | "UNCHANGED" | "REFUSED";
                 applied: string[];
+                /** @description The fields not written because the commit carried no step_up. A row with nothing else to write is REFUSED step_up_required. */
+                held?: string[];
                 pending_request_id?: components["schemas"]["Uuid"];
                 code?: string;
             }[];
@@ -22596,6 +22726,10 @@ export interface components {
             to_job_family_id?: components["schemas"]["Uuid"] | null;
             /** @description EMPLOYMENT_TYPE_CHANGE only, required there (MR-24, employment type change). A change to CONTRACT needs contract_end_date (the window starts on effective_date); a change away from CONTRACT closes the window. 409 employment_profile_missing when the employee has no employment profile. */
             to_employment_type?: components["schemas"]["EmploymentType"] | null;
+            /** @description TRANSFER only. The recorded place of work after, as text (a client's site, for one); the registered workplace is to_workplace_id. On its own it is a TRANSFER; the same place and address is 422 lifecycle_noop. */
+            to_worksite_name?: string | null;
+            /** @description TRANSFER only, with to_worksite_name. A new place named without an address leaves none. */
+            to_worksite_address?: string | null;
             /** @description PROMOTE only (BW-13). An active catalog title; its label becomes the position (wins over to_position) and the employee's job_title_id is set. Unknown or inactive is 422 job_title_unknown. A PROMOTE by to_position alone clears the employee's catalog title. */
             to_job_title_id?: components["schemas"]["Uuid"] | null;
             /** @description TRANSFER and PROMOTE only (422 otherwise). A BW-07 code of lifecycle_transfer / lifecycle_promote (422 reason_code_invalid / reason_note_required); comment is its note. A PROMOTE from a ranked title to a lower grade_rank needs DISCIPLINARY_DEMOTION (422 demotion_reason_required). */
@@ -23950,6 +24084,8 @@ export interface components {
             /** @enum {string} */
             payroll_link_status: "LINKED";
             duplicate: boolean;
+            /** @description HR takes the day over. It was already closed and no closed record holds this time, so HR sees the day as clocked after the close until a record does. On the answer to a clock event alone; absent otherwise. */
+            waits_for_hr?: boolean;
         };
         EmployeeAttendanceRecordPage: {
             /** @description Whether the current employee may clock out from the console under the effective policy. Returned by the self endpoint. */
@@ -24567,7 +24703,7 @@ export interface components {
         EmployeeImportCrewPerson: {
             employee_id: components["schemas"]["Uuid"];
             name: string;
-            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another person who uploaded, planned or applied the file); somebody else puts these two in a crew. */
+            /** @description crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40 characters), schedule_month_closed (attendance of this or a later month is closed at the workplace), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another person who uploaded, planned or applied the file); somebody else puts these two in a crew. */
             reason: string;
         };
         EmployeeImportCrews: {
@@ -24674,7 +24810,7 @@ export interface components {
             /** @description W02: new people who come in with no employment type (the apply button names it). */
             employment_type_empty_rows: number;
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
-            /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
+            /** @description W12: rows whose mobile phone is not stored: the uploader's own, which an import never changes. A new person's phone is kept, and a person on file takes one that differs (facts phone), on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
             /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
             setup_creates?: {
@@ -24746,36 +24882,79 @@ export interface components {
              * @description update/unchanged — the person's updated_at the plan saw.
              */
             observed?: string;
-            /** @description update — the fields this row changes. */
+            /** @description update — the fields this row changes. company, workplace and org_unit are the first place of a person on file nobody had placed (first_place). */
             diff?: {
-                /** @enum {string} */
-                field: "job" | "position" | "worksite_name" | "worksite_address" | "birth_date" | "employment_type";
+                /** @description Known fields; a client must tolerate fields it does not know. */
+                field: string;
                 from?: string | null;
                 to: string;
             }[];
-            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), each written with a correction ledger row and undone by the import's rollback. */
+            /** @description insert or update — the roster facts this row records (a new person's first values, or an existing person's changed ones), and a contract or probation end written for a person on file, each written with a correction ledger row and undone by the import's rollback. */
             facts?: {
-                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. */
+                /** @description register_note - the note a row changes, its current and new text, in the dry-run answer alone and only to a caller who reads the note on the record; never stored with the run. phone - the recorded and the new number as their masks, in the dry-run answer alone. */
                 field: string;
                 /** @description The recorded value. */
                 from?: string | null;
                 /** @description The stored form; qualifications is a JSON list of names. */
                 to: string;
             }[];
-            /** @description insert or update — the home address, personal email and note this row records, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes them at the uploader's read level - the note only when it differs from the record; an address or email only while the record has none. */
+            /** @description insert or update — the home address, personal email and note this row records, and the mobile phone of a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A person on file takes the note and the phone only when they differ from the record; an address or email only while the record has none. rrn names the first registration number recorded for a person on file. */
             staged_facts?: string[];
-            /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). */
+            /** @description The home address or personal email the person's record already holds, which the uploader cannot read - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own differs, and an import never changes their own record (review reason phone_unstored). */
             staged_kept?: string[];
             /** @description Roster fact targets whose cell could not be read or that the person's record contradicts (a residence status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the row still imports. */
             facts_unread?: string[];
-            /** @description Differences this import does not write for an existing person, with the flow that does them. On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or makers_record. */
+            /** @description Values the import does not write, with the flow that does them. For a person on file every difference it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go through a leave order. For a new person the cells that need another one (leave dates and type without the status on leave). On the own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or makers_record. */
             deferred?: {
                 /** @description company (r3:worst-case-22): the file names a legal entity other than the person's; routed entity_transfer. */
                 field: string;
                 from?: string | null;
                 to?: string | null;
-                /** @description own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. */
+                /** @description entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities. On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading `legal entity > place`. placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people, and not named again while the same text waits there. former — the record of someone who left stays as it is. own_record — nobody changes their own record, so somebody else does it; makers_record — the same on the record of another person who uploaded, planned or applies the file. Of either, a value that is never sent here is named without it. employment_type — only in a run checked by an earlier release, where a contract or probation end needed the employment type first. started — the file has a pending hire who has already started: no order undoes a start. pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the heading it stands under in the file, with its column letter if another has the same, and `to` its text. */
                 route: string;
+            }[];
+            /** @description update — where a person on file whom nobody had placed is placed, as a new person is; undone by the import's rollback. A legal entity, workplace or department already recorded is never replaced. */
+            first_place?: {
+                workplace_id: components["schemas"]["Uuid"];
+                /**
+                 * Format: date
+                 * @description The day the place starts; null: the day of the apply.
+                 */
+                hire_date?: string | null;
+                /** @description The department they join; null: the file names none that is known, or they are in one already. */
+                org_unit_id?: components["schemas"]["Uuid"] | null;
+                org_unit?: string | null;
+                org_unit_path?: string[];
+                /** @description The file's department that bound none, kept on the person for the unplaced list. */
+                unresolved_org_unit?: string;
+                /** @enum {string} */
+                unplaced_reason?: "unit_unknown" | "unit_ambiguous" | "unit_left_unplaced";
+                /** @description Nobody had decided their legal entity; it becomes the workplace's. */
+                first_entity: boolean;
+                org_unit_id_before?: components["schemas"]["Uuid"];
+                /** @description The department text an earlier file left for the unplaced list, which the rollback puts back. */
+                unresolved_before?: string;
+            };
+            /** @description The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell repairs. */
+            exit_cells?: {
+                /** @description Column letter; empty for a last working day given for the person beside the file. */
+                column: string;
+                /** @description The heading, with the letter if another exit column has the same; the letter without one. */
+                label: string;
+                /** @description The cell's text as the file has it. */
+                text: string;
+                /**
+                 * @description What its column holds.
+                 * @enum {string}
+                 */
+                day: "last_day" | "day_after" | "not_exit";
+                /** @description What a person put in the cell's place, a date or `not_exit`; absent while the file's text stands. */
+                answer?: string;
+                /**
+                 * Format: date
+                 * @description The last working day it means. null — no exit, or text that is no date, which a day more than 50 years ahead is too (9999-12-31).
+                 */
+                last: string | null;
             }[];
             new_person?: {
                 /** @description IMPORT-2: the employee number apply records, shown here (never invented at apply); null — no employee number assigned. */
@@ -24847,6 +25026,11 @@ export interface components {
             /** @description same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time. */
             refusal_code?: string;
             refusal_field?: string;
+            /**
+             * Format: date
+             * @description `end_before_contract_start`: the contract start on record.
+             */
+            refusal_recorded?: string;
             /** @enum {string} */
             matched_by?: "employee_number" | "alias" | "rrn" | "pick";
             /** @description The unit name that bound no unit; the person comes in as unplaced (unit_map binds it). */
@@ -24974,6 +25158,8 @@ export interface components {
                 employee_number?: string | null;
                 outcome: string;
                 reason_code?: string | null;
+                /** @description The field whose cell the refusal is about. */
+                refusal_field?: string | null;
             }[];
             /** @description Differences of applied rows that the import did not write, with the flow that does them; read with the report, so they stay readable later. */
             held_rows?: {
@@ -24981,6 +25167,8 @@ export interface components {
                 row: number;
                 source_key: string;
                 name: string;
+                /** @description The person on file. */
+                employee_id?: components["schemas"]["Uuid"];
                 employee_number?: string;
                 /** @enum {string} */
                 outcome: "insert" | "update" | "unchanged";
@@ -24998,7 +25186,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row is the first). staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -25077,18 +25265,34 @@ export interface components {
             blockers: {
                 employee_id: components["schemas"]["Uuid"];
                 employee_number: string | null;
+                /** @description Who it is about; null for somebody no read finds any more. */
+                employee_name?: string | null;
                 /** @enum {string} */
                 kind: "work_record" | "changed_since" | "later_run" | "account_linked";
+                /** @description changed_since — the field that changed, where one is known. work_record — the kind of record that came later: order, exit, attendance, payroll or leave. */
                 field: string | null;
                 record: string;
                 since: string;
             }[];
-            /** @description During setup, the legal entities, workplaces and departments the run created that the rollback removes with its people. One somebody who stays is placed in stays and is not named. */
+            /** @description During setup, the legal entities, workplaces and departments the run created that the rollback removes with its people. One somebody who stays is placed in stays: `stays` names it. */
             removes?: {
                 legal_entities: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 workplaces: components["schemas"]["EmployeeImportRollbackRemoval"][];
                 departments: components["schemas"]["EmployeeImportRollbackRemoval"][];
             };
+            /** @description During setup, what the run created and the rollback leaves, one entry per kind: people whom it leaves are placed there. Absent when nothing stays. */
+            stays?: {
+                /** @enum {string} */
+                kind: "legal_entity" | "workplace" | "department";
+                records: components["schemas"]["EmployeeImportRollbackRemoval"][];
+                /**
+                 * Format: int64
+                 * @description How many people are placed there. 0 for departments that changed after the import or have departments added under them.
+                 */
+                people: number;
+                /** @description The first three of them by name. */
+                held_by: string[];
+            }[];
         };
         EmployeeImportRollbackRemoval: {
             id: components["schemas"]["Uuid"];
@@ -25138,10 +25342,24 @@ export interface components {
                 inserted: number;
                 updated: number;
                 skipped: number;
+                /** @description How many changes the report names as not written (report.held_rows), in the read of one run; absent for none and in the list. */
+                held_changes?: number;
                 companies: components["schemas"]["EmployeeImportCompanySummary"][];
             } & {
                 [key: string]: unknown;
             }) | null;
+            /** @description What became of each sheet of the file. Only where one run is read, and never on a restricted receipt. */
+            sheets?: {
+                name: string;
+                /** @enum {string} */
+                status: "mapped" | "needs_mapping" | "empty" | "skipped";
+                /** @description The columns with a heading and values that were not imported, as the preview's left_out names them. Absent when there are none and on runs read before columns were counted. */
+                left_out?: {
+                    /** @description Column letter. */
+                    column: string;
+                    heading: string;
+                }[];
+            }[];
             /** Format: date-time */
             rolled_back_at: string | null;
             rolled_back_by: {
@@ -25194,11 +25412,45 @@ export interface components {
             /** @description When true, a detected header awaits operator confirmation; status is needs_mapping and no values have been staged. */
             needs_confirmation?: boolean;
             rows: number;
-            /**
-             * @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name; send `skip: false` for it to read it this time.
-             * @enum {string}
-             */
-            source?: "remembered";
+            /** @description W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form — the import form's own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts them; one with none is not listed). Send `skip: false` for the sheet to read it this time. A client must tolerate values it does not know. */
+            source?: string;
+            /** @description In the response only (never stored) — the legal entity and workplace the sheet names once above its header, which every row without its own takes. */
+            place?: {
+                company?: string | null;
+                workplace?: string | null;
+            };
+            /** @description The columns read as the exit date, as they stand. A person left where the cells of theirs that hold one mean the same last working day; where they do not, the row is held (exit_dates_differ) and none goes before another. Absent when the sheet has none. */
+            exit_columns?: {
+                /** @description Column letter. */
+                column: string;
+                /** @description The column's heading, empty for a column without one. */
+                label: string;
+                /**
+                 * @description What the column holds. last_day — the last working day, as under the heading our own form gives it; day_after — the day after it, so each date is read as the day before; not_exit — another date, such as the end of an insurance, which makes nobody a former employee and is named under the row's `deferred`. null — nobody said yet.
+                 * @enum {string|null}
+                 */
+                day: "last_day" | "day_after" | "not_exit" | null;
+                /** @description In the response only (never stored) — somebody has to say what the column holds. Send the answer in the mapping's `exit_day` under the column's letter; until then the sheet is needs_mapping and no values are staged. The answer is for this column of this sheet in this file, never remembered. Absent for a column of our form's own heading and for one with nothing under it. */
+                asked?: {
+                    /** @description The first person with a date in the column, shown as the column's samples are. null, as the dates then are, when no cell of it is a date. */
+                    name: string | null;
+                    /** Format: date */
+                    date: string | null;
+                    /** Format: date */
+                    day_before: string | null;
+                    /** @description How many people have a date here and nothing in the sheet's other exit columns, so that no other date contradicts a wrong answer; 0 with no other column. */
+                    alone: number;
+                };
+            }[];
+            /** @description In the response only (never stored) — the columns with a heading and values that are not imported, in the file's order. Absent when there are none. */
+            left_out?: {
+                /** @description Column letter. */
+                column: string;
+                /** @description The column's heading by the samples rule with no header, "••••" where that rule hides it - a row read as the header by mistake holds a person's data. */
+                heading: string;
+                /** @description The field the catalogue maps the heading to, whatever the memory or a person said of the column. Absent when it knows none, for a column of registration numbers under another field's heading, and for days and hours when the upload has no pay period. */
+                catalogue_target?: string;
+            }[];
             header_row?: number;
             /** @description In the response only (never stored) — the rows (1-based) of the first data rows under the header, at most three, that each column's samples are read from. */
             sample_rows?: number[];
@@ -25359,6 +25611,14 @@ export interface components {
             from_employment_type?: components["schemas"]["EmploymentType"];
             /** @description EMPLOYMENT_TYPE_CHANGE only, the employment type after. */
             to_employment_type?: components["schemas"]["EmploymentType"];
+            /** @description A TRANSFER that names the recorded place of work, the place before. */
+            from_worksite_name?: string;
+            /** @description A TRANSFER that names the recorded place of work, the place after. */
+            to_worksite_name?: string;
+            /** @description The address of from_worksite_name. */
+            from_worksite_address?: string;
+            /** @description The address of to_worksite_name. */
+            to_worksite_address?: string;
             /** @description The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the hire date as corrected since; corrected_from then carries the date that was entered. */
             effective_date: string;
             /** @description Present when the hire date was corrected after this opening event was recorded; the date as entered. */
@@ -27670,7 +27930,7 @@ export interface components {
         };
         /** @description Map of candidate row source_key to canonical field repairs for a staged employee import run. */
         ImportCellsRepairRequest: {
-            /** @description Per-row map of canonical target field names (excluding restricted columns) to repaired string values. */
+            /** @description Per-row map of canonical target field names (excluding restricted columns) to repaired string values. A blank value takes a repair back. exit_date with a colon and a column letter (exit_date:C) answers that one exit cell of the row (its `exit_cells`) — a date is read as the same text in the file would be, not_exit says that the person did not leave on it; exit_date alone gives their last working day beside the file. */
             cells: {
                 [key: string]: {
                     [key: string]: string;
@@ -31184,7 +31444,7 @@ export interface components {
                 date: string;
                 plan: components["schemas"]["AttendancePlan"];
                 entry?: components["schemas"]["OwnAttendanceEntry"];
-                /** @description The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events. */
+                /** @description The day's clock-ins and clock-outs while no record holds them, or the record leaves minutes of them out; what is left out is in no sum. Empty for other clock events. */
                 clock?: {
                     /** @description The first clock-in */
                     in_minutes?: number;
@@ -31195,6 +31455,15 @@ export interface components {
                 };
                 /** @description Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise. */
                 missing_out?: boolean;
+                /** @description Clocked after a close that no record has taken in, and pay may change: HR takes it over. Absent otherwise. */
+                waits_for_hr?: boolean;
+                /** @description HR kept the record of the day beside these clock times. Absent otherwise. */
+                kept?: {
+                    /** @description Clocked and left out of the record. Absent while a clock-in or a clock-out is missing. */
+                    left_out_minutes?: number;
+                };
+                /** @description Clocked after a close outside the record of the day, which stands without a decision: the minutes are few, or came before the planned start; 0 where only a clock-in or a clock-out is missing beside it. Absent otherwise. */
+                left_out_minutes?: number;
                 /** @description Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule. */
                 worked_minutes?: number;
                 /** @description Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day. */
@@ -31727,6 +31996,11 @@ export interface components {
              * @description Whole KRW won. null when the delta is not derivable from a verified source.
              */
             amount_delta_won: number | null;
+            /**
+             * Format: int64
+             * @description On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime. null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
+             */
+            overtime_pay_won?: number | null;
             summary_ko: string;
             detail: {
                 attendance_holds?: ({
@@ -32400,6 +32674,13 @@ export interface components {
             exceptions_open: number;
             /** Format: int64 */
             exceptions_total: number;
+            /** @description Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional for older servers. */
+            overtime_without_pay?: {
+                /** Format: int64 */
+                people: number;
+                /** Format: int64 */
+                minutes: number;
+            } | null;
             /** @description Latest stored calculation version, over every line the caller may read. It ignores the filters, so it is the figure to submit, approve or pay on. null until the run has been calculated. */
             calculation: components["schemas"]["PayrollRunCalcSummary"] | null;
             /** @description Figures of exactly the lines that lines_total counts. It follows the filters, so it must not be used for a decision; calculation is for that. Always sent; optional for older servers. */
@@ -38336,7 +38617,7 @@ export interface components {
             reason_code: string | null;
             /** @enum {string} */
             state: "SCHEDULED" | "WAITING" | "APPLIED" | "FAILED" | "CANCELLED";
-            /** @description A FAILED apply's refusal (`code`, `message`, `refusals`). */
+            /** @description A FAILED apply's refusal (`code`, `message`, `refusals`, as a refused plan names them). */
             failure: Record<string, never> | null;
             /** Format: date-time */
             created_at: string;
@@ -43737,6 +44018,35 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    keepAttendanceRecords: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttendanceKeepInput"];
+            };
+        };
+        responses: {
+            /** @description Decided. Days already as asked are left alone, so a repeated request changes nothing. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttendanceKeepReceipt"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     previewAttendanceEntries: {
         parameters: {
             query?: never;
@@ -44183,6 +44493,8 @@ export interface operations {
                 legal_entity_id?: components["schemas"]["Uuid"];
                 workplace_id?: components["schemas"]["Uuid"];
                 unit_id?: components["schemas"]["Uuid"];
+                /** @description Only people with a day clocked after a close that waits for a decision: owed, pay may change; as_scheduled, clocked as scheduled. The summary still counts everyone. */
+                clock_difference?: "owed" | "as_scheduled";
                 cursor?: string;
                 limit?: number;
             };
@@ -49242,7 +49554,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
         };
     };
-    downloadEmployeeImportForm: {
+    downloadGeneralEmployeeImportForm: {
         parameters: {
             query?: never;
             header?: never;
@@ -49260,6 +49572,30 @@ export interface operations {
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
+        };
+    };
+    downloadEmployeeImportForm: {
+        parameters: {
+            query?: {
+                /** @description true: the roster opens with a column for why a row was left out, before the form's own columns, for the rows an apply left out. An upload maps every other column as usual and ignores that one. */
+                reason?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workbook; Content-Disposition names it in the requester's language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
+                };
+            };
+            400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
         };
@@ -49289,7 +49625,7 @@ export interface operations {
                      * @description Last day (YYYY-MM-DD) of the pay period, not before pay_period_start. With pay_period_start, or not at all.
                      */
                     pay_period_end?: string;
-                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
+                    /** @description IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns": {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null, "exit_day": {"<column letter>": "last_day" | "day_after" | "not_exit"}}}}. skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns), imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the base date the operator approves for the sheet's YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates: each reads as the one day in the hundred years up to it, unless the same two digits could also be a day in the ten years after it; without it, or for such a value, the dry run asks for four digits (two_digit_year). Several columns may be exit_date (the report's exit_columns). exit_day says what each holds: the last working day, the day after it, or no exit; without it a column with anything in it leaves the sheet needs_mapping, unless its heading is our own form's. An answer is for its column of this file only. Dates that mean different last working days hold their row in the dry run (exit_dates_differ). Columns need header_row; the sheet needs a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target, mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range, mapping_name_required, mapping_duplicate_target, mapping_restricted_column. */
                     mapping?: string;
                 };
             };
@@ -76491,7 +76827,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person). */
+            /** @description `date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on`, or on the day before it for an exit the plan opens, is named once, as `period_locked` with `day`, `domain`, `lock_id`, `period_start` and `period_end`, without a person; an exit from before the plan keeps its own date and is named as `exit_day_locked`, with `exit_case_id` and the same fields). */
             422: {
                 headers: {
                     [name: string]: unknown;
