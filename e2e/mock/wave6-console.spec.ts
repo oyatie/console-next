@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { screens } from "../states/registry";
-import { AT, authz, id, user } from "./fixtures";
+import { AT, authz, failure, id, user } from "./fixtures";
 import { setupPlatformMocks } from "./platform-console-fixtures";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
@@ -34,7 +34,8 @@ test("an approvals-enabled tenant can read its inbox when the build omits workfl
 test("a new approval is offered only to somebody who has a form to start", async ({ page }) => {
   const fixture = await mockScreen(page, screens[0], "populated");
   const form = { id: id(401), workflow_key: "general_expense", display_name: "General Approval", object_type: "general_request", active_version: 2, required_approval_line: true, required_payment_line: false, allow_approval_line_override: false };
-  let items: (typeof form)[] = [], capabilities = authz.capabilities, reads = 0;
+  const rights = [...authz.capabilities, { ...authz.capabilities[0]!, feature: "login" }];
+  let items: (typeof form)[] = [], capabilities = rights, reads = 0;
   await mockRoute(page, "get", "/api/v1/me/authz", () => ({ status: 200, json: { ...authz, capabilities } }));
   await mockRoute(page, "get", "/api/v1/workflow-studio/submittable-definitions", () => (reads++, { status: 200, json: { reviewer_role_keys: [], items } }));
   const offered = page.locator('a[href="/approvals/new"]');
@@ -56,7 +57,11 @@ test("a new approval is offered only to somebody who has a form to start", async
     await list();
     expect(reads).toBe(0);
     await expect(offered).toHaveCount(0);
-    [capabilities, items] = [authz.capabilities, [form]];
+    [capabilities, items] = [rights, [form]];
+    await list();
+    await expect(offered).toBeVisible();
+    // A list that cannot be read hides nothing: the page behind the button asks the server again.
+    await page.route("**/api/v1/workflow-studio/submittable-definitions", route => route.fulfill({ status: 500, json: failure("internal") }));
     await list();
     await expect(offered).toBeVisible();
   } finally {

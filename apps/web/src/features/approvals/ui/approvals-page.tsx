@@ -13,7 +13,7 @@ import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
-import { authzQuery } from "../../../reference/authz/api";
+import { useCan } from "../../../reference/authz/ui/use-can";
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
 import { Button, ToggleButton } from "../../../ui/button/button";
@@ -79,12 +79,12 @@ function useApprovalsSearch() {
   return { box, urlQuery, source, selection, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions };
 }
 
-/** Only where the reader has a form to start: the server lists those, and refuses the list to an account that holds no right at all. */
+/** Only where the reader has a form to start. Where that cannot be read it is offered: the page behind it asks the server again. */
 function NewApprovalLink() {
   const ready = moduleReady(useQuery(modulesQuery).data, APPROVAL_SUBMISSION_MODULE);
-  const holdsRights = Boolean(useQuery(authzQuery).data?.capabilities?.length);
-  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready && holdsRights }).data?.items;
-  return ready && forms?.length ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
+  const starts = useCan()("login");
+  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready && starts });
+  return ready && starts && (forms.isError || forms.data?.items.length) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
 }
 
 export function ApprovalsPage() {
