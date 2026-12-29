@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fits } from "../a11y";
 import { openAccount } from "../shell";
@@ -14,16 +14,10 @@ import { attendanceBoardScreens } from "../states/attendance";
 import { screens } from "../states/registry";
 import { expectStable, recordShifts } from "../stability";
 import { orgPanelReads } from "./org-work";
-import { advanceUntil } from "./clock";
+import { advanceUntil, freezeClock } from "./clock";
 import { observePaint } from "../perf/measurement";
 
 test.beforeAll(() => loadCatalog("ko"));
-
-async function freezeClock(page: Page) {
-  const start = Date.now();
-  await page.clock.install({ time: start });
-  await page.clock.pauseAt(start + 60_000);
-}
 
 for (const width of [1440, 390]) test(`a deep-linked workplace Sheet keeps focus and Escape after the phase hold at ${width}px @ui-state`, async ({ page }, info) => {
   await page.setViewportSize({ width, height: 900 });

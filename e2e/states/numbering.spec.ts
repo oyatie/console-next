@@ -2,6 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAxe, fits } from "../a11y";
+import { advanceUntil, freezeClock } from "../mock/clock";
 import { AT } from "../mock/fixtures";
 import { numberingReads } from "../mock/numbering";
 import { mockScreen } from "../mock/screen";
@@ -16,13 +17,16 @@ for (const state of Object.keys(screen.states) as NumberingState[]) for (const w
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const fixture = { ...await mockScreen(page, screens[0], "populated"), ...await numberingReads(page, state) };
+    if (state === "phase-loading") await freezeClock(page);
     try {
       await page.goto(screen.path);
       if (state === "phase-loading") {
+        await advanceUntil(page, page.locator("[data-phase-pending]").waitFor({ state: "attached" }));
         await expect(page.getByRole("main").locator("[data-phase-pending]")).toHaveAttribute("inert", "");
         await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toHaveCount(0);
         await expect(page.getByRole("main").getByRole("status", { name: t("common.loading"), exact: true })).toHaveAttribute("aria-busy", "true");
         fixture.releasePhase();
+        await page.clock.resume();
       }
       const main = page.getByRole("main");
       await expect(main.getByRole("heading", { level: 1, name: t("identifiers.numbering.title"), exact: true })).toBeVisible();
