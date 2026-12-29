@@ -56,6 +56,7 @@ jobs:
   # Each feature variant compiles once, in parallel, instead of once per shard: compiling and linking the test binaries
   # took most of every shard's time. Shards run the archived binaries from this run's artifacts.
   # The default variant holds only the crates whose features differ from the featured one; the others have the same tests in both.
+  # Its archive holds only the test binaries that can have a test of their own, all for the first shard.
   db-test-build:
     needs: db-test-timing-source
     name: Build database test binaries · ${{ matrix.variant }}

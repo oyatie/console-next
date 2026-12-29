@@ -1167,6 +1167,14 @@ if (args[0] === 'metadata') {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("only a file that asks for the lack of a feature can hold a test of the default variant alone", () => {
+  const one = (gate, name) => `${gate}\n#[sqlx::test] async fn ${name}() {}`;
+  assert.deepEqual([...backendTests.databaseTestsWithoutFeature([
+    one("", "both"), one('#[cfg(feature = "full")]', "featured"), one('#![cfg(not(feature = "full"))]', "whole_file"),
+    one('#[cfg(all(test, not(any(feature = "full", feature = "mvp"))))]', "one_test"),
+  ])], ["whole_file", "one_test"]);
+});
+
 test("archive filters and execution agree on both variants and every selected identity", () => {
   const database = Array.from({length: 12}, (_, i) => [`pkg::${i}`, "db"]);
   const selected = [["pkg::extra", "feature"], ["pkg::0", "ordinary"]];
@@ -1182,6 +1190,8 @@ test("archive filters and execution agree on both variants and every selected id
     }
   }
   assert.deepEqual(plan.shards.flatMap(s => s.tests).sort(), [...database, selected[0], ...defaults].sort());
+  assert.deepEqual(backendTests.archiveGroups(fallback, "default", times, 4).map(group => group.length), [12, 0, 0, 0]);
+  assert.throws(() => backendTests.archivePlan(primary, {database: defaults.slice(1)}, database, defaults, times, 4), /pkg::0 fallback is in no packed test binary/);
   const uploads = dbWorkflow.jobs["db-test-build"].steps.filter(step => step.with?.name?.startsWith("db-test-binaries-"));
   assert.deepEqual(uploads.map(step => step.with.name.at(-1)), ["1", "2", "3", "4"]);
 });
