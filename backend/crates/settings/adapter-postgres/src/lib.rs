@@ -10,8 +10,10 @@ pub mod approval_delegation;
 mod approval_delegation_helpers;
 pub mod approval_due;
 pub mod approval_policy;
+mod approval_route;
 pub mod attestations;
 mod impact;
+mod planned;
 mod read;
 mod reason_codes;
 mod reason_stats;
@@ -27,18 +29,22 @@ pub use approval_policy::{
     APPROVAL_POLICY_SAVE_AUDIT_ACTION, ApprovalPolicyStepView, ApprovalPolicyView,
     compute_due_at_in_tx, list_active_policies, save_policy_version,
 };
+pub use approval_route::{
+    ApprovalRoute, approval_route_configured_in_tx, approval_routes_for_read_in_tx,
+    approval_routes_in_tx,
+};
 pub use attestations::{
     NewOvertimeAttestation, OvertimeRuleAttestation, list_attestations, record_attestation,
     resolve_overtime_recognition_on_date_in_tx,
 };
+pub use planned::{PlannedLoosening, planned_loosenings_in_tx};
 pub use read::{
     EffectiveSetting, EffectiveSettings, LegalBasis, OverrideRecord, ResolvedSettings,
-    ScheduledValue, approval_route_configured_in_tx, approval_routes_for_read_in_tx,
-    approval_routes_in_tx, deadline_due_soon_days_in_tx, load_rows_in_tx, resolve_in_tx,
+    ScheduledValue, SettingHistory, deadline_due_soon_days_in_tx, load_rows_in_tx, resolve_in_tx,
 };
 pub use reason_codes::{CatalogEntry, validate_reason_in_tx};
 pub use reason_stats::{CodeCount, SourceStats};
-pub use tx::settings_change_payload;
+pub use tx::{STEP_UP_FAILED, StepUp, settings_change_binding};
 
 use console_kernel_core::{
     AuditRequestContext, KernelError, OrgId, SettingVersionId, Timestamp, TraceContext,
@@ -113,7 +119,8 @@ impl PgSettingsStore {
     }
 
     /// Changes one setting in one audited transaction. `authorize` decides
-    /// who may (Cedar `settings_change`) from the change's facts.
+    /// who may (Cedar `settings_change`) from the change's facts. `step_up` is checked and
+    /// recorded in the same transaction, so a refused change leaves no trace of it.
     ///
     /// # Errors
     /// See [`change_setting`]; database failures as [`PgSettingsError::Db`].
@@ -121,6 +128,7 @@ impl PgSettingsStore {
         &self,
         actor: Actor,
         cmd: ChangeSetting,
+        step_up: Option<StepUp>,
         audit: (TraceContext, AuditRequestContext),
         authorize: A,
     ) -> Result<SettingChangeView, PgSettingsError>
@@ -129,16 +137,12 @@ impl PgSettingsStore {
     {
         with_audits(&self.pool, actor.org, move |tx| {
             Box::pin(async move {
-                // Serialize every scope of a key: an inherited tenant value can also become stale.
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-                    .bind(format!("console.settings|{}|{}", actor.org, cmd.key))
-                    .execute(tx.as_mut())
-                    .await
-                    .map_err(DbError::Sqlx)?;
+                lock_key(tx.as_mut(), actor.org, &cmd.key).await?;
                 let mut port = tx::PgSettingsTx {
                     tx,
                     org: actor.org,
                     write: true,
+                    step_up,
                 };
                 change_setting(&mut port, authorize, actor, cmd, audit)
                     .await
@@ -163,6 +167,7 @@ impl PgSettingsStore {
                     tx,
                     org: actor.org,
                     write: false,
+                    step_up: None,
                 };
                 plan_setting(&mut port, authorize, actor, cmd, true)
                     .await
@@ -218,8 +223,14 @@ impl PgSettingsStore {
                     !live_scope,
                 )
                 .await?;
+                let mut items = read::effective_settings(&rows, &chain, now);
+                if live_scope {
+                    planned::name_planners(tx.as_mut(), org, &mut items).await?;
+                    attestations::say_unconfirmed(tx.as_mut(), org, entity, now, &mut items)
+                        .await?;
+                }
                 Ok(EffectiveSettings {
-                    items: read::effective_settings(&rows, &chain, now),
+                    items,
                     resource_entities: chain.iter().map(|scope| scope.id).collect(),
                 })
             })
@@ -227,18 +238,41 @@ impl PgSettingsStore {
         .await
     }
 
-    /// Every stored row of one key, all scopes, newest first.
+    /// What was stored for one key at `entity`, the scopes above it and the tenant, newest first.
     ///
     /// # Errors
-    /// Internal on a query failure.
+    /// `setting_scope_unknown` for a scope that is not live; internal on a query failure.
     pub async fn history(
         &self,
         org: OrgId,
         key: SettingKey,
-    ) -> Result<Vec<OverrideRecord>, PgSettingsError> {
+        entity: Option<Uuid>,
+    ) -> Result<SettingHistory, PgSettingsError> {
         with_org_conn(&self.pool, org, move |tx| {
-            Box::pin(async move { Ok(read::history_in_tx(tx.as_mut(), org, key).await?) })
+            Box::pin(async move {
+                tx::require_live_scope(tx.as_mut(), org, entity).await?;
+                let (chain, _) = load_rows_in_tx(tx.as_mut(), org, &[key], entity).await?;
+                let resource_entities: Vec<Uuid> = chain.iter().map(|scope| scope.id).collect();
+                Ok(SettingHistory {
+                    items: read::history_in_tx(tx.as_mut(), org, key, &resource_entities).await?,
+                    resource_entities,
+                })
+            })
         })
         .await
     }
+}
+
+/// Serializes every scope of a key: an inherited tenant value can also become stale.
+pub(crate) async fn lock_key(
+    conn: &mut sqlx::PgConnection,
+    org: OrgId,
+    key: &str,
+) -> Result<(), PgSettingsError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("console.settings|{org}|{key}"))
+        .execute(conn)
+        .await
+        .map_err(DbError::Sqlx)?;
+    Ok(())
 }

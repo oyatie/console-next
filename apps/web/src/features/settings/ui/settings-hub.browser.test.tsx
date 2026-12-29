@@ -6,6 +6,7 @@ import { expect } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDateTime } from "@console/i18n/format";
 
 let server: ViteDevServer;
 let browser: Browser;
@@ -28,9 +29,11 @@ beforeAll(async () => {
         import {parseSettingsSection} from '/apps/web/src/features/settings/domain/catalog.ts';
         import '/apps/web/src/app.css';
         await loadCatalog('ko');
-        const section = new URLSearchParams(location.search).get("section");
+        const search = new URLSearchParams(location.search);
+        const section = search.get("section");
+        const focus = search.has("key") ? { key: search.get("key"), entity: search.get("entity") ?? undefined } : undefined;
         if (section) document.documentElement.dataset.experience = "console";
-        const root=createRootRoute({component:()=>React.createElement(SettingsHubView,{rows:SETTINGS_VIEWS,section:parseSettingsSection(section),interactive:!!section})});
+        const root=createRootRoute({component:()=>React.createElement(SettingsHubView,{rows:SETTINGS_VIEWS,section:parseSettingsSection(section),focus,interactive:!!section})});
         const router=createRouter({routeTree:root.addChildren(SETTINGS_VIEWS.map(row=>createRoute({getParentRoute:()=>root,path:row.to})))});
         await router.load();
         createRoot(document.getElementById('root')).render(React.createElement(QueryClientProvider,{client:new QueryClient({defaultOptions:{queries:{retry:false,staleTime:60000}}})},React.createElement(RouterProvider,{router})));
@@ -198,9 +201,11 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   await page.setViewportSize({ width: 1440, height: 900 });
   const settings = { can_change: false, items: [{
     key: "attendance.overtime_recognition", kind: { type: "code", allowed: ["approval", "recorded"] },
-    default: "approval", value: "approval", governance: "tenant", source: { layer: "tenant" },
+    default: "approval", value: "approval", until_confirmed: "recorded" as string | undefined, governance: "tenant", source: { layer: "tenant" },
     scheduled: [], chain: [], legal_basis: null,
   }] };
+  const chosen = page.getByText(t("settingsHub.code.approval"), { exact: true });
+  const paid = t("settingsHub.policy.beforeConfirmation", { value: t("settingsHub.code.recorded") });
   let status = 503;
   let items: { id: string; confirmed_on: string; rule_reference: string }[] = [];
   await page.route("**/api/v1/**", route => {
@@ -212,13 +217,81 @@ test("the overtime record distinguishes an unavailable confirmation from an empt
   const confirmation = page.getByRole("region", { name: t("settingsHub.attestation.title") });
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation.getByRole("button", { name: t("common.retry") })).toBeVisible();
+  await expect(page.getByText(paid, { exact: true }).first()).toBeVisible();
+  await expect(chosen, "only the default is called so").toHaveCount(1);
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
   status = 200;
   await confirmation.getByRole("button", { name: t("common.retry") }).click();
   await expect(confirmation).toContainText(t("settingsHub.attestation.empty"));
   items = [{ id: "rule", confirmed_on: "2026-10-05", rule_reference: "Synthetic clause" }];
+  settings.items[0]!.until_confirmed = undefined;
   await page.reload();
   await expect(confirmation).toContainText("Synthetic clause");
+  await expect(chosen.nth(1), "the value in force").toBeVisible();
+  await expect(page.getByText(paid, { exact: true })).toHaveCount(0);
   await expect(confirmation).toContainText(t("settingsHub.attestation.effect"));
   await expect(confirmation).not.toContainText(t("settingsHub.attestation.empty"));
+});
+
+test("a link to a planned change opens the setting at its scope, where only that scope's change is taken back", async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const key = "attendance.late.grace_minutes";
+  const at = "2026-12-29T05:05:00Z";
+  const own = { id: "own", scope_entity_id: "site", value: 15, effective_from: at, set_by_name: "Colleague" };
+  const above = { ...own, id: "above", scope_entity_id: null, value: 20, set_by_name: "Head office" };
+  let scheduled = [own, above];
+  const asked: string[] = [];
+  const cancelled: string[] = [];
+  await page.route("**/api/v1/**", route => {
+    const { pathname, searchParams } = new URL(route.request().url());
+    if (pathname.endsWith("/cancel")) {
+      cancelled.push(pathname);
+      scheduled = [above];
+      return route.fulfill({ status: 204 });
+    }
+    if (pathname.endsWith("/history")) {
+      asked.push(searchParams.get("entity") ?? "");
+      return route.fulfill({ json: { items: [{ id: "h", scope_entity_id: null, value: 10, effective_from: "2026-12-01T00:30:00Z", direction: "loosen", onboarding_exempt: false,
+        set_by: "u", set_by_name: "Head office", reason_code: "POLICY_REVIEW", reason_note: null, step_up_assertion_id: "signature", created_at: at }] } });
+    }
+    if (pathname.endsWith("/settings")) return route.fulfill({ json: { can_change: searchParams.has("entity"), items: [{
+      key, kind: { type: "int", unit: "minutes", min: 0, max: 60 }, default: 0, value: 10, governance: "tenant", source: { layer: "tenant" }, chain: [], legal_basis: null,
+      scheduled: searchParams.get("entity") === "site" ? scheduled : [above],
+    }] } });
+    // The place has closed since: it keeps its name and is not offered to anybody choosing.
+    if (pathname.endsWith("/legal-entities")) return route.fulfill({ json: { items: [{ id: "entity", current: { name: "Hanbit" }, registrations: [],
+      workplaces: [{ id: "site", current: { name: "Old site" }, closed_on: "2026-12-01" }] }] } });
+    return route.fulfill({ json: { items: [] } });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=workplace&key=${key}&entity=site`);
+    const planned = page.getByRole("region", { name: t("settingsHub.inspector.scheduled") });
+    const line = (value: number, name: string) => [t("settingsHub.unit.minutes", { value }), t("settingsHub.inspector.from", { date: fmtDateTime(at) }), name].join(" · ");
+    await expect(planned.getByText(line(15, "Colleague"), { exact: true })).toBeVisible();
+    await expect(planned.getByText(line(20, "Head office"), { exact: true })).toBeVisible();
+    const history = page.getByRole("region", { name: t("settingsHub.inspector.history"), exact: true });
+    await expect(history).toContainText(`${fmtDateTime("2026-12-01T00:30:00Z")} · Head office`);
+    await expect(history).toContainText(t("settingsHub.inspector.signed"));
+    expect(asked).toEqual(["site"]);
+
+    await expect(planned.getByRole("button", { name: t("common.cancel") })).toHaveCount(1);
+    await planned.getByRole("button", { name: t("common.cancel") }).click();
+    await expect(planned.getByText(line(15, "Colleague"), { exact: true })).toHaveCount(0);
+    expect(cancelled).toEqual([`/api/v1/settings/${key}/planned/own/cancel`]);
+    await expect(planned.getByText(line(20, "Head office"), { exact: true })).toBeVisible();
+
+    const change = page.getByRole("button", { name: t("settingsHub.policy.edit"), exact: true });
+    await change.click();
+    const sheet = page.getByRole("dialog", { name: t("settingsHub.key.attendance.late.grace_minutes") });
+    await expect(sheet).toContainText("Hanbit › Old site");
+    await expect(sheet).not.toContainText(t("settingsHub.workplace.tenantScope"));
+
+    // Somebody no list here names is one of many, never the whole company.
+    await page.goto(`${server.resolvedUrls!.local[0]}settings-test?section=workplace&key=${key}&entity=person`);
+    await change.click();
+    await expect(sheet).toContainText(t("settingsHub.workplace.oneScope"));
+    await expect(sheet).not.toContainText(t("settingsHub.workplace.tenantScope"));
+  } finally {
+    await page.unroute("**/api/v1/**");
+  }
 });

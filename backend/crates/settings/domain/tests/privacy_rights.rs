@@ -12,7 +12,8 @@ fn objection_review_has_operational_bounds_and_an_explicit_nonstatutory_citation
         SettingKind::Int {
             unit: Unit::Days,
             min: Some(1),
-            max: Some(30)
+            max: Some(30),
+            hour_of_day: false,
         }
     );
     assert_eq!(def.default, Some(SettingValue::Int(10)));

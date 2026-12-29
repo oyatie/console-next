@@ -58,7 +58,7 @@ test("job title counts use each kind's enum label and exclude inactive rows", ()
 test("identical policy hints collapse while distinct scopes and scheduled changes remain visible", () => {
   const items = keys.map(key => ({ ...entry(key), governance: "fixed" as const, source: { layer: "platform" as const, scope_entity_id: null } }));
   expect(approvalSummary({ can_change: false, items }, t, date).hints).toEqual(["모두 · 플랫폼에서 정함 · 고정값", "읽기 전용"]);
-  const mixed = approvalSummary({ can_change: true, items: [items[0]!, { ...entry("exit"), source: { layer: "legal_entity", scope_entity_id: "entity" }, scheduled: [{ id: "next", value: "route", scope_entity_id: "entity", effective_from: "2026-12-01" }] }] }, t, date);
+  const mixed = approvalSummary({ can_change: true, items: [items[0]!, { ...entry("exit"), source: { layer: "legal_entity", scope_entity_id: "entity" }, scheduled: [{ id: "next", value: "route", scope_entity_id: "entity", effective_from: "2026-12-01", set_by_name: null }] }] }, t, date);
   expect(mixed.hints).toEqual(["조직 개편 · 플랫폼에서 정함 · 고정값", "퇴직 확인 · 법인에서 정함", "2026-12-01부터 퇴직 확인 · 결재"]);
 });
 
@@ -72,7 +72,7 @@ test("latest active closed period is selected per domain, regardless of response
 });
 
 test("approval summary derives classes by prefix and keeps scheduled, inherited and fixed facts", () => {
-  const routed = { ...entry(), value: "route", governance: "fixed" as const, source: { layer: "platform" as const, scope_entity_id: null }, scheduled: [{ id: "later", value: "none", scope_entity_id: null, effective_from: "2026-12-01T00:00:00Z" }] };
+  const routed = { ...entry(), value: "route", governance: "fixed" as const, source: { layer: "platform" as const, scope_entity_id: null }, scheduled: [{ id: "later", value: "none", scope_entity_id: null, effective_from: "2026-12-01T00:00:00Z", set_by_name: null }] };
   const result = approvalSummary({ can_change: false, items: [routed, entry("exit"), { ...entry(), key: "other.key", value: "route" }] }, t, date);
   expect(result.value).toBe("조직 개편");
   expect(result.hints.join(" ")).toContain("2026-12-01");

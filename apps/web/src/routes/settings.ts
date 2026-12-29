@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { createRoute, lazyRouteComponent, type AnyRoute } from "@tanstack/react-router";
-import { app, screen } from "./app";
+import { app, screen, str } from "./app";
 import { alternativeRouteAccess, benefitsAccess } from "./route-reads";
 import { settingsRequirement } from "../shell/settings-destinations";
 
@@ -13,8 +13,10 @@ export const settingsRoute = createRoute({
     floorplan: "P-05",
     pattern: "settings",
   },
-  validateSearch: (search: Record<string, unknown>) => ({
-    section: typeof search.section === "string" ? search.section : undefined,
+  validateSearch: (search: Record<string, unknown>): { section?: string; key?: string; entity?: string } => ({
+    section: str(search.section),
+    key: str(search.key),
+    entity: str(search.entity),
   }),
   component: lazyRouteComponent(screen(() => import("../features/settings/ui/settings-hub")), "SettingsHub"),
 });

@@ -15,6 +15,7 @@ pub(super) mod login_code_failed;
 pub(super) mod lost_phone;
 mod ops_handover;
 pub(super) mod org_change;
+pub(super) mod planned_settings;
 pub(super) mod privacy_requests;
 pub(super) mod registration_checks;
 pub(super) mod setup;

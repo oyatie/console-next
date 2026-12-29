@@ -27,6 +27,7 @@ async fn a_settings_write_holds_the_setup_phase_it_read(pool: sqlx::PgPool) {
         tx: &mut tx,
         org,
         write: true,
+        step_up: None,
     }
     .facts()
     .await
@@ -40,13 +41,10 @@ async fn a_routing_read_holds_the_setup_phase_it_read(pool: sqlx::PgPool) {
     let org = OrgId::new();
     console_platform_test_support::seed_org_and_super_admin(&pool, *org.as_uuid(), "route").await;
     let mut tx = pool.begin().await.unwrap();
-    let routed = crate::read::approval_routes_in_tx(
-        tx.as_mut(),
-        org,
-        SettingKey::ApprovalPolicyOrgStructure,
-    )
-    .await
-    .unwrap();
+    let routed =
+        crate::approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyOrgStructure)
+            .await
+            .unwrap();
     assert!(!routed);
     assert!(go_live_waits(&pool, org).await);
 }
@@ -88,13 +86,9 @@ async fn a_routing_read_for_a_list_takes_no_lock_and_no_transaction_id(pool: sql
     let org = OrgId::new();
     console_platform_test_support::seed_org_and_super_admin(&pool, *org.as_uuid(), "list").await;
     let mut tx = pool.begin().await.unwrap();
-    crate::read::approval_routes_for_read_in_tx(
-        tx.as_mut(),
-        org,
-        SettingKey::ApprovalPolicyOrgStructure,
-    )
-    .await
-    .unwrap();
+    crate::approval_routes_for_read_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyOrgStructure)
+        .await
+        .unwrap();
     let xid: Option<String> = sqlx::query_scalar("SELECT pg_current_xact_id_if_assigned()::text")
         .fetch_one(tx.as_mut())
         .await
@@ -111,6 +105,7 @@ async fn a_settings_preview_reads_the_phase_without_a_lock(pool: sqlx::PgPool) {
         tx: &mut tx,
         org,
         write: false,
+        step_up: None,
     }
     .facts()
     .await
@@ -132,6 +127,7 @@ async fn a_settings_preview_asks_no_reason_in_setup_without_a_lock(pool: sqlx::P
         tx: &mut tx,
         org,
         write: false,
+        step_up: None,
     }
     .validate_reason("", None)
     .await

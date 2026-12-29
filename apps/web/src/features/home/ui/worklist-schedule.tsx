@@ -42,6 +42,7 @@ const STRIP_KIND_TEXT: Record<string, MessageId> = {
   identifier_correction_decide: "home.worklist.strip.correction",
   identifier_correction_apply: "home.worklist.strip.correction",
   identifier_correction_review: "home.worklist.strip.correction",
+  setting_planned: "home.worklist.strip.setting",
   support_access: "home.worklist.strip.support",
   grant_notice: "home.worklist.strip.grant",
   account_security: "home.worklist.strip.security",

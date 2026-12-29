@@ -264,6 +264,7 @@ mod tests {
             branch_name: None,
             status: "HQ_CONFIRMED".into(),
             hr_confirmed_by: None,
+            hr_confirmed_at: None,
             effective_exit_date: "2026-10-31".into(),
             site_manager_note: String::new(),
         }

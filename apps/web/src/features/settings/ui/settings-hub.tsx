@@ -6,11 +6,11 @@ import type { components } from "@console/api/schema";
 import { chunk } from "../../../lib/chunk-guard";
 import { codeText } from "../../../lib/code-text";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDateTime } from "@console/i18n/format";
 import { ChevronRight } from "lucide-react";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { BenefitCatalogLink } from "../../../reference/benefits/ui/benefit-catalog-link";
-import { settingsQuery } from "../../../reference/settings/api";
+import { settingsForEntityQuery, settingsQuery } from "../../../reference/settings/api";
 import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../../../shell/settings-views";
 import { useSettingsHostedLinks, type SettingsHostedLink } from "../../../shell/use-settings-views";
 import { QueryState } from "../../../lib/react/query-state";
@@ -22,7 +22,7 @@ import { Card } from "../../../ui/card/card";
 import { SettingsPattern } from "../../../ui/patterns/settings";
 import {
   formatEntryLabel,
-  formatEntryValue,
+  formatSaved,
   parseSettingsSection,
   SETTINGS_SECTIONS,
   settingSectionOf,
@@ -31,6 +31,7 @@ import {
 } from "../domain/catalog";
 import type { SummaryCopy } from "../domain/summaries";
 import { ApprovalSettingsCard, ModuleOperationsCard, SettingsCard } from "./settings-cards";
+import { useSettingScopes } from "./use-setting-scopes";
 import s from "./settings-hub.module.css";
 import { joinLate } from "../../../lib/query";
 
@@ -51,8 +52,9 @@ export function SettingsHub() {
   const hosted = useSettingsHostedLinks();
   const router = useRouter();
   const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { section?: string };
-  const section = parseSettingsSection(search.section);
+  const search = useSearch({ strict: false }) as { section?: string; key?: string; entity?: string };
+  const focus = search.key ? { key: search.key, entity: search.entity } : undefined;
+  const section = focus ? (focus.entity ? "workplace" : settingSectionOf(focus.key)) : parseSettingsSection(search.section);
   const routes = Object.values(router.routesByPath);
   const rows = settingsViews(routes, access.data);
   return (
@@ -62,6 +64,7 @@ export function SettingsHub() {
       showOvertime={canOpenOvertimeSettings(routes, access.data)}
       interactive
       section={section}
+      focus={focus}
       onSelectSection={(next) => {
         void navigate({
           to: "/settings",
@@ -72,8 +75,8 @@ export function SettingsHub() {
   );
 }
 
-type InspectState = { entry: SettingEntry; scopeEntityId: string | null; scopeLabel?: string };
-type EditState = { entry: SettingEntry; scopeEntityId: string | null; scopeLabel?: string };
+type InspectState = { entry: SettingEntry; scopeEntityId: string | null };
+type EditState = { entry: SettingEntry; scopeEntityId: string | null };
 
 export function SettingsHubView({
   rows,
@@ -81,6 +84,7 @@ export function SettingsHubView({
   showOvertime = false,
   interactive = false,
   section = "overview",
+  focus,
   onSelectSection,
 }: {
   rows: readonly SettingsView[];
@@ -88,11 +92,14 @@ export function SettingsHubView({
   showOvertime?: boolean;
   interactive?: boolean;
   section?: SettingSectionId;
+  /** The setting a link opened the page for, and the scope it was changed at. */
+  focus?: { key: string; entity?: string };
   onSelectSection?: (section: SettingSectionId) => void;
 }) {
   const isDesktop = useIsDesktop();
   const approvalPoliciesUi = useReleaseToggle("approval-policies-ui");
-  const settings = useQuery({ ...settingsQuery, enabled: joinLate(interactive && section !== "overview") });
+  const reading = joinLate(interactive && section !== "overview");
+  const settings = useQuery({ ...settingsQuery, enabled: reading });
   const [inspecting, setInspecting] = useState<InspectState | null>(null);
   const [dismissedSection, setDismissedSection] = useState<SettingSectionId | null>(null);
   const [editing, setEditing] = useState<EditState | null>(null);
@@ -117,11 +124,17 @@ export function SettingsHubView({
   };
 
   const isCategorySection = section === "approvals" || section === "operations" || section === "privacy";
-  const autoInspectEntry =
-    isDesktop && interactive && isCategorySection && dismissedSection !== section
-      ? settings.data?.items.find((entry) => entry.key !== "display.experience" && settingSectionOf(entry.key) === section) ?? null
-      : null;
-  const activeInspect = inspecting ?? (autoInspectEntry ? { entry: autoInspectEntry, scopeEntityId: null } : null);
+  const scope = inspecting ? inspecting.scopeEntityId : focus?.entity ?? null;
+  const scoped = useQuery({ ...settingsForEntityQuery(scope), enabled: reading });
+  const { nameOf } = useSettingScopes(scope !== null);
+  const autoInspectEntry = !interactive || dismissedSection === section
+    ? undefined
+    : focus
+      ? scoped.data?.items.find((entry) => entry.key === focus.key)
+      : isDesktop && isCategorySection
+        ? settings.data?.items.find((entry) => entry.key !== "display.experience" && settingSectionOf(entry.key) === section)
+        : undefined;
+  const activeInspect: InspectState | null = inspecting ?? (autoInspectEntry ? { entry: autoInspectEntry, scopeEntityId: scope } : null);
 
   const renderPanel = () => {
     if (!interactive || section === "overview") {
@@ -136,11 +149,12 @@ export function SettingsHubView({
         <Suspense fallback={null}>
           <WorkplaceScopePanel
             selectedKey={activeInspect?.entry.key}
-            onInspect={(entry, scopeEntityId, scopeLabel) => {
+            initialScope={focus?.entity}
+            onInspect={(entry, scopeEntityId) => {
               setDismissedSection(null);
-              setInspecting({ entry, scopeEntityId, scopeLabel });
+              setInspecting({ entry, scopeEntityId });
             }}
-            onEdit={(entry, scopeEntityId, scopeLabel) => setEditing({ entry, scopeEntityId, scopeLabel })}
+            onEdit={(entry, scopeEntityId) => setEditing({ entry, scopeEntityId })}
           />
         </Suspense>
       );
@@ -182,9 +196,7 @@ export function SettingsHubView({
   };
 
   const latestInspectedEntry = activeInspect
-    ? (activeInspect.scopeEntityId == null
-        ? settings.data?.items.find((item) => item.key === activeInspect.entry.key) ?? activeInspect.entry
-        : activeInspect.entry)
+    ? scoped.data?.items.find((item) => item.key === activeInspect.entry.key) ?? activeInspect.entry
     : null;
 
   return (
@@ -224,11 +236,7 @@ export function SettingsHubView({
         savedChange ? (
           <Suspense fallback={null}>
             <PolicySavedReceipt
-              message={t("settingsHub.policy.saved", {
-                key: formatEntryLabel(savedChange.entry, settingsCopy),
-                value: formatEntryValue(savedChange.entry, savedChange.change.value, settingsCopy),
-                date: fmtDate(savedChange.change.effective_from),
-              })}
+              message={formatSaved(savedChange.entry, savedChange.change, settingsCopy, fmtDateTime)}
               onDismiss={() => setSavedChange(null)}
             />
           </Suspense>
@@ -241,7 +249,7 @@ export function SettingsHubView({
               id: latestInspectedEntry.key,
               label: formatEntryLabel(latestInspectedEntry, settingsCopy),
               title: formatEntryLabel(latestInspectedEntry, settingsCopy),
-              meta: activeInspect?.scopeLabel ?? codeText(`settingsHub.layer.${latestInspectedEntry.source.layer}`, t("settingsHub.unknown")),
+              meta: section === "workplace" ? nameOf(scope, latestInspectedEntry) : codeText(`settingsHub.layer.${latestInspectedEntry.source.layer}`, t("settingsHub.unknown")),
               onClose: () => {
                 setInspecting(null);
                 setDismissedSection(section);
@@ -251,12 +259,11 @@ export function SettingsHubView({
                   <PolicyInspector
                     entry={latestInspectedEntry}
                     scopeEntityId={activeInspect?.scopeEntityId ?? null}
-                    canChange={Boolean(settings.data?.can_change ?? true)}
+                    canChange={Boolean(scoped.data?.can_change ?? true)}
                     onEdit={() =>
                       setEditing({
                         entry: latestInspectedEntry,
                         scopeEntityId: activeInspect?.scopeEntityId ?? null,
-                        scopeLabel: activeInspect?.scopeLabel,
                       })
                     }
                   />
@@ -271,7 +278,6 @@ export function SettingsHubView({
             <PolicyEditSheet
               entry={editing.entry}
               scopeEntityId={editing.scopeEntityId}
-              scopeLabel={editing.scopeLabel}
               onSaved={(change) => setSavedChange({ entry: editing.entry, change })}
               onClose={() => setEditing(null)}
             />

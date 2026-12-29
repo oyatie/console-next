@@ -334,6 +334,7 @@ mod tests {
             S::AccountBindingReview,
             S::SoleHolderReview,
             S::AccessMoves,
+            S::PlannedSettings,
             S::TodoAssigned,
         ];
         // The requester's side is never the caller's turn, so the turn view does not read it.
