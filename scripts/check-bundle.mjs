@@ -10,6 +10,7 @@
 //
 // CSS is counted beside the JS and has its own budgets: one for the stylesheets the first page links, and one per
 // page type (css_budget_kb in the budget file) for the route that loads the most CSS beyond them.
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { leakedCopy } from "./bundle-copy.mjs";
@@ -28,7 +29,38 @@ const orgTabs = "src/routes/org-tabs.tsx";
 const orgLists = new Set(["src/features/org/ui/org-changes.tsx", "src/features/org-bulk/ui/history-page.tsx"]);
 const orgRecord = "src/features/org/OrgChange.tsx";
 
-export const kb = (dist, f) => gzipSync(readFileSync(path.join(dist, f))).length / 1024;
+// A file is named by a hash of its code, so a change in one screen gives new letters to every file that names it, and
+// those weigh a little more or less after compression. Letters drawn from the file's own name take their place.
+function redrawn(text, draw) {
+  const files = new Map();
+  const namesakes = new Map();
+  // The length is bounded because one long word in a chunk would otherwise be searched again from each of its letters.
+  return text.replace(/([\w.$@-]{1,80})-[\w-]{8}(\.(?:js|css))/g, (file, name, type) => {
+    if (!files.has(file)) {
+      // Files of one name must stay apart: the same letters twice would compress better than the build does.
+      const nth = (namesakes.get(name + type) ?? 0) + 1;
+      namesakes.set(name + type, nth);
+      const hex = createHash("shake256", { outputLength: 16 }).update(`${name}${type} ${nth} ${draw}`).digest("hex");
+      // Like the build's hashes: 128 bits as a base 64 number without leading zeros, so most begin with B, C or D.
+      const letters = Buffer.from(`0${hex}0`, "hex").toString("base64url").replace(/^A+/, "").slice(0, 8);
+      files.set(file, `${name}-${letters}${type}`);
+    }
+    return files.get(file);
+  });
+}
+
+// One draw is as much by chance as one build; the mean of ten is what the code weighs.
+const DRAWS = 10;
+const weighed = new Map();
+export const kb = (dist, f) => {
+  const text = readFileSync(path.join(dist, f), "latin1");
+  if (!weighed.has(text)) {
+    let bytes = 0;
+    for (let draw = 0; draw < DRAWS; draw++) bytes += gzipSync(Buffer.from(redrawn(text, draw), "latin1")).length;
+    weighed.set(text, bytes / DRAWS / 1024);
+  }
+  return weighed.get(text);
+};
 
 export function checkInitialBudget(dist, budgetKb = INITIAL_BUDGET_KB, cssBudgetKb = INITIAL_CSS_BUDGET_KB) {
   const htmlPath = path.join(dist, "index.html");
@@ -41,11 +73,10 @@ export function checkInitialBudget(dist, budgetKb = INITIAL_BUDGET_KB, cssBudget
     .filter((f) => f.endsWith(".js"))
     .map((f) => {
       const file = `assets/${f}`;
-      // Hash churn changes gzip entropy without changing the code delivered on first paint.
-      const bytes = initial.has(file)
-        ? Buffer.from(readFileSync(path.join(dist, file), "latin1").replace(/-[A-Za-z0-9_-]{8}\.(js|css)/g, "-HASHHASH.$1"), "latin1")
-        : readFileSync(path.join(dist, file));
-      return { file, kb: gzipSync(bytes).length / 1024 };
+      if (!initial.has(file)) return { file, kb: kb(dist, file) };
+      // One fixed text for every hash weighs less than the build does; the budget of the first page was lowered by as much.
+      const text = readFileSync(path.join(dist, file), "latin1").replace(/-[A-Za-z0-9_-]{8}\.(js|css)/g, "-HASHHASH.$1");
+      return { file, kb: gzipSync(Buffer.from(text, "latin1")).length / 1024 };
     })
     .sort((a, b) => b.kb - a.kb);
 
