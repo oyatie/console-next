@@ -67,6 +67,7 @@ pub mod overtime_holds;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
+mod under_sixty;
 pub mod wage_sources;
 pub use delivery::{payslip_delivery_in_tx, record_payslip_deliveries_in_tx};
 pub(crate) use issuance::register_calc_summary_in_tx;
@@ -90,6 +91,7 @@ pub struct PayrollException {
     pub linked_refs: Value,
     pub status: String,
     pub resolved_by: Option<Uuid>,
+    pub resolved_by_name: Option<String>,
     #[serde(with = "console_kernel_core::timestamp::option")]
     pub resolved_at: Option<OffsetDateTime>,
     pub resolved_reason: Option<String>,
@@ -204,6 +206,7 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
         linked_refs: row.try_get("linked_refs")?,
         status: row.try_get("status")?,
         resolved_by: row.try_get("resolved_by")?,
+        resolved_by_name: row.try_get("resolved_by_name")?,
         resolved_at: row.try_get("resolved_at")?,
         resolved_reason: row.try_get("resolved_reason")?,
         carried_from_run_id: row.try_get("carried_from_run_id")?,
@@ -242,7 +245,7 @@ pub async fn list_exceptions_in_tx(
     let rows = sqlx::query(concat!(
         "SELECT id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
                 amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
-                resolved_at, resolved_reason, carried_from_run_id, created_at \
+                (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name, resolved_at, resolved_reason, carried_from_run_id, created_at \
          FROM payroll_run_exceptions WHERE run_id = $1 AND ",
         of_a_line_on_the_run!(),
         " ORDER BY (status <> 'OPEN'), \
@@ -329,7 +332,7 @@ pub async fn resolve_exceptions_in_tx(
                  resolved_reason = COALESCE($5, detail->>'last_reason'), \
                  updated_at = now() \
              WHERE run_id = $1 AND id = ANY($2) RETURNING *) \
-         SELECT * FROM resolved ORDER BY id",
+         SELECT *, (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name FROM resolved ORDER BY id",
     )
     .bind(run_id)
     .bind(&asked)

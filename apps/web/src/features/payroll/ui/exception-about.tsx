@@ -18,6 +18,7 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
     ].join(" · ");
   }
+  if (exc.detail.birth_date_missing) return t("payrollRun.exceptions.birthDateMissing");
   if (exc.detail.continues_won != null) return t("payrollRun.exceptions.pensionAfter60", { age: exc.detail.over_65 ? 65 : 60 });
   if (exc.detail.pension_not_insured) return t("payrollRun.exceptions.pensionNotInsured");
   const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
@@ -37,7 +38,8 @@ export function CarriedPay({ exc }: { exc: PayrollException }) {
 
 /** What an exception of a run is about, and the reason it was answered with. */
 export function ExceptionAbout({ exc }: { exc: PayrollException }) {
-  const uninsured = exc.detail.pension_not_insured && pensionReason(exc.resolved_reason);
+  const answer = exc.detail.birth_date_missing ? exc.status === "CONFIRMED" && t("payrollRun.exceptions.under60")
+    : (exc.detail.pension_not_insured && pensionReason(exc.resolved_reason)) || exc.resolved_reason;
   return (
     <>
       <div><ExceptionSummary exc={exc} /></div>
@@ -60,7 +62,8 @@ export function ExceptionAbout({ exc }: { exc: PayrollException }) {
       {exc.amount_delta_won != null && (
         <div className="muted">{t("payroll.employee.won", { amount: fmtNumber(exc.amount_delta_won) })}</div>
       )}
-      {exc.resolved_reason && <div className="muted">{uninsured || exc.resolved_reason}</div>}
+      {answer && <div className="muted">{answer}</div>}
+      {exc.resolved_by_name && exc.resolved_at && <div className="muted">{exc.resolved_by_name}{" · "}<time dateTime={exc.resolved_at}>{fmtDate(exc.resolved_at)}</time></div>}
     </>
   );
 }

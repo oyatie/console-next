@@ -143,6 +143,12 @@ properties:
         type: [string, 'null']
         description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
           reason keeps it.
+      birth_date_missing:
+        type: boolean
+        description: On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they
+          are under 60. CONFIRM says that they are and holds for the runs of the year, which carry it with who gave it; a birth date
+          and another calculation end the question. HOLD is refused with 422 pension_reason_needed, and CONFIRM with 422
+          pension_over_60 where a date recorded since says the month of the 60th birthday is over (error.details.names).
   linked_refs:
     type: array
     description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the
@@ -157,6 +163,11 @@ properties:
     - string
     - 'null'
     format: uuid
+  resolved_by_name:
+    type:
+    - string
+    - 'null'
+    description: Who confirmed or held it.
   resolved_at:
     type:
     - string

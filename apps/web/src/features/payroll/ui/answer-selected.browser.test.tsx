@@ -124,6 +124,38 @@ test("a pension base of 0 is answered with a reason of the list, and never waits
   expect(sent).toEqual([{ action: "CONFIRM", reason: "OVER_60", expected_version: "first" }]);
 }, 60_000);
 
+test("people without a birth date are said to be under 60 one by one or together, and the answer shows who gave it", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const rows = ["Person A", "Person B", "Person C"].map(name => ({ ...question(name, { birth_date_missing: true }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  const said = (row: (typeof rows)[number]) => Object.assign(row, { status: "CONFIRMED", resolved_by_name: "Han Approver", resolved_at: "2027-01-22T03:00:00Z" });
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 3, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/**", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    const one = rows.find(({ id }) => route.request().url().includes(`${encodeURIComponent(id)}/resolve`));
+    if (one) return route.fulfill({ json: said(one) });
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) said(row);
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  await expect(page.getByText(t("payrollRun.exceptions.birthDateMissing"), { exact: true })).toHaveCount(3, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true })).toHaveCount(0);
+  const under60 = t("payrollRun.exceptions.under60");
+  await page.getByRole("button", { name: under60, exact: true }).last().click();
+  await expect(page.getByText(under60, { exact: true }).and(page.locator(".muted"))).toHaveCount(1);
+  await expect(page.getByText("Han Approver")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectBirthDateMissing", { count: 2 }), exact: true }).check();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.under60Selected", { count: 2 }), exact: true }).click();
+  await expect(page.getByText("Han Approver")).toHaveCount(3);
+  expect(sent).toEqual([
+    { action: "CONFIRM", expected_version: "first" },
+    { action: "CONFIRM", exception_ids: ["Person A", "Person B"], expected_version: "first" },
+  ]);
+}, 60_000);
+
 test("one reason answers the people ticked with a pension base of 0, and a refusal names whom it cannot stand for", async () => {
   const { page } = h;
   await dropRoutes(page);

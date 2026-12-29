@@ -36,6 +36,7 @@ mod mig_unplaced;
 mod mig_values;
 mod nameless_rows;
 mod number;
+mod number_birth;
 mod off_columns;
 mod opening_setup;
 mod own_row;

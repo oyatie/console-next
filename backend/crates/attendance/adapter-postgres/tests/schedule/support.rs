@@ -155,8 +155,8 @@ pub async fn world(owner: PgPool) -> World {
             format!("'{team}'")
         };
         sql.push_str(&format!(
-            "INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, \
-             hire_date, hire_on, employee_number, org_unit_id, employment_status) VALUES ('{id}', '{org}', 'Co', '{name}', '사원', \
+            "INSERT INTO employees (birth_date, id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, \
+             hire_date, hire_on, employee_number, org_unit_id, employment_status) VALUES ('1990-01-01', '{id}', '{org}', 'Co', '{name}', '사원', \
              'console', 'console', 1, '{id}', '2020-01-02', '2020-01-02', '{number}', {unit}, 'ACTIVE'); \
              INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, cause, actor_id, command_id) \
              VALUES ('{org}', '{id}', '{entity}', '{w}', '2020-01-02', 'HIRE', '{admin}', gen_random_uuid());"

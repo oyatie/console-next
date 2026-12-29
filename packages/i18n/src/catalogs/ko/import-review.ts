@@ -72,6 +72,7 @@ export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.reason.missing_hire_date": "입사일 없음 · 나중에 입력",
   "importReview.reason.leave_start_missing": "휴직 시작일 없음 · 나중에 입력",
   "importReview.reason.leave_type_missing": "휴직 유형 없음 · 기타로 기록",
+  "importReview.reason.birth_date_mismatch": "생년월일이 주민등록번호·외국인등록번호와 다름",
   "importReview.reason.phone_unstored": "전화번호 변경 안 함",
   "importReview.reason.staged_fact_kept": "기존 값 유지",
   "importReview.reason.file_company_missing": "법인 이름 칸이 비어 있음",

@@ -68,6 +68,7 @@ export const enImportReview = {
   "importReview.reason.missing_hire_date": "No hire date · fill in later",
   "importReview.reason.leave_start_missing": "No leave start · fill in later",
   "importReview.reason.leave_type_missing": "No leave type · recorded as other",
+  "importReview.reason.birth_date_mismatch": "Date of birth differs from the registration number",
   "importReview.reason.phone_unstored": "Phone not changed",
   "importReview.reason.staged_fact_kept": "Kept: the record already has a value",
   "importReview.reason.file_company_missing": "No company beside its label",

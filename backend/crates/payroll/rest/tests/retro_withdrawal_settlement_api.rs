@@ -26,9 +26,9 @@ use uuid::Uuid;
 // rls-arming: ok owner seeds the roster before requests use console_rt.
 async fn second_line(h: &Harness, run: Uuid) -> Uuid {
     let employee: Uuid = sqlx::query_scalar(
-        "INSERT INTO employees (org_id, company, name, employee_number, employment_status, \
+        "INSERT INTO employees (birth_date, org_id, company, name, employee_number, employment_status, \
          source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'Synthetic Co.', 'Lee Synthetic', 'E-' || substr(gen_random_uuid()::text, 1, 8), \
+         VALUES ('1990-01-01', $1, 'Synthetic Co.', 'Lee Synthetic', 'E-' || substr(gen_random_uuid()::text, 1, 8), \
                  'ACTIVE', 'seed.xlsx', 'S1', 2, gen_random_uuid()::text) RETURNING id",
     )
     .bind(h.org.as_uuid())

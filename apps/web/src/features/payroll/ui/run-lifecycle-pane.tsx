@@ -81,10 +81,11 @@ export function RunLifecyclePane({
   const open = questions.rows.filter(exc => exc.status === "OPEN");
   const kinds = ([
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
+    { label: "payrollRun.exceptions.selectBirthDateMissing", under60: true, rows: open.filter(exc => exc.detail.birth_date_missing) },
     { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
     { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },
     { label: "payrollRun.exceptions.selectUninsuredAgain", uninsured: true, again: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.last_reason) },
-  ] satisfies { label: Parameters<typeof t>[0]; after60?: boolean; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
+  ] satisfies { label: Parameters<typeof t>[0]; under60?: boolean; after60?: boolean; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
     const ticked = kind.rows.filter(exc => ticks.about[exc.id] != null);
     return {
       ...kind,
@@ -166,6 +167,8 @@ export function RunLifecyclePane({
   if (tab === "delivery") return <RunDeliveryPane detail={detail} />;
 
   const held = holdTarget && (exceptions.data?.items.find(exc => exc.id === holdTarget.exception.id) ?? holdTarget.exception);
+  const answerSelected = (ids: readonly string[], action: "CONFIRM" | "HOLD", reason?: string) =>
+    resolveSelected.mutate({ action, reason, exception_ids: [...ids], expected_version: ticks.at ?? shown ?? undefined });
   const confirmException = (exc: PayrollException) => {
     resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", expected_version: deciding ?? undefined });
   };
@@ -178,14 +181,16 @@ export function RunLifecyclePane({
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {kinds.map(({ label, after60, uninsured, again, rows, selected, changed }) => {
+              {kinds.map(({ label, under60, after60, uninsured, again, rows, selected, changed }) => {
                 const kept = again ? rows.filter(exc => !picked[exc.id]).map(exc => exc.id) : [];
                 return <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
-                  own={after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
+                  own={under60
+                    ? <Button size="sm" variant="primary" disabled={pending || moving || !selected.length} onClick={() => answerSelected(selected, "CONFIRM")}>{t("payrollRun.exceptions.under60Selected", { count: selected.length })}</Button>
+                    : after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
                   keep={kept.length} onKeep={() => resolveSelected.mutate({ action: "CONFIRM", exception_ids: kept, expected_version: shown ?? undefined })}
                   open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
                   onSelect={ids => tick(label, ids)} pending={pending || moving}
-                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: [...selected], expected_version: ticks.at ?? shown ?? undefined })} />;
+                  onAnswer={(action, reason) => answerSelected(selected, action, reason)} />;
               })}
               {questions.rows.map((exc) => {
                 const kind = kinds.find(({ rows }) => rows.includes(exc));
@@ -236,9 +241,9 @@ export function RunLifecyclePane({
                             disabled={pending || moving || awaitsCorrection(exc) || awaitsSource(exc)}
                             onClick={() => confirmException(exc)}
                           >
-                            {t("payrollRun.exceptions.confirm")}
+                            {t(exc.detail.birth_date_missing ? "payrollRun.exceptions.under60" : "payrollRun.exceptions.confirm")}
                           </Button>
-                          <Button
+                          {!exc.detail.birth_date_missing && <Button
                             size="sm"
                             variant="secondary"
                             className={s.nowrap}
@@ -249,7 +254,7 @@ export function RunLifecyclePane({
                             }}
                           >
                             {t("payrollRun.exceptions.hold")}
-                          </Button>
+                          </Button>}
                           </>}
                         </>
                       )}

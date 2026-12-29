@@ -22,6 +22,7 @@ use sqlx::PgPool;
 use super::fixture::{
     PAY_DATE, seed_employee, seed_import_row, seed_line, seed_org_and_actor, seed_run,
 };
+use super::pension_not_insured::dates;
 
 fn wage_row(
     employee_id: uuid::Uuid,
@@ -57,6 +58,7 @@ fn wage_row(
 async fn retro_invalidates_calculated_run_and_submit_enforces_parity_guards(pool: PgPool) {
     let ctx = seed_org_and_actor(&pool, "retro-parity").await;
     let emp = seed_employee(&pool, ctx.org, "E-01", "Alice").await;
+    dates(&pool, emp, Some("1990-01-01"), None).await;
     let run_id = seed_run(&pool, ctx.org, "retro-parity", "ATTENDANCE_CLOSED").await;
     let import_id = seed_import_row(
         &pool,

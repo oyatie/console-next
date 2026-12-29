@@ -51,9 +51,9 @@ async fn tenant(pool: PgPool) -> Tenant {
 impl Tenant {
     async fn employee(&self, number: &str) -> Uuid {
         sqlx::query_scalar(
-            "INSERT INTO employees (org_id, company, name, employee_number, employment_status, \
+            "INSERT INTO employees (birth_date, org_id, company, name, employee_number, employment_status, \
                source_filename, source_sheet, source_row, source_key) \
-             VALUES ($1, 'Synthetic Co.', 'Kim Synthetic', $2, 'ACTIVE', 'seed.xlsx', 'S1', 1, $2) \
+             VALUES ('1990-01-01', $1, 'Synthetic Co.', 'Kim Synthetic', $2, 'ACTIVE', 'seed.xlsx', 'S1', 1, $2) \
              RETURNING id",
         )
         .bind(self.org)
