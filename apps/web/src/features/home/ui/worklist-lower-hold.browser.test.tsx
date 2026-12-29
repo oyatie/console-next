@@ -157,11 +157,8 @@ test.each([["LINKED", 4], ["UNLINKED", 0], ["refused", 0]])("an account that han
     held.resolve();
     await page.locator('[role="grid"] tbody tr').first().waitFor();
     await page.waitForTimeout(300);
-    const { rowPlaces, shifts } = await page.evaluate(() => {
-      const w = window as unknown as { __frames: { key: string }[]; __shifts: { value: number }[] };
-      return { rowPlaces: [...new Set(w.__frames.map(frame => frame.key.split("|")[1]).filter(Boolean))], shifts: w.__shifts };
-    });
-    expect(rowPlaces).toHaveLength(1);
+    const [frames, shifts] = await page.evaluate<[{ key: string }[], unknown[]]>("[__frames, __shifts]");
+    expect([...new Set(frames.map(frame => frame.key.split("|")[1]).filter(Boolean))]).toHaveLength(1);
     expect(shifts).toEqual([]);
     expect(await page.locator('a[href="/payslips"], a[href="/leave"], a[href="/me/attendance"], a[href="/account"]').count()).toBe(pages);
   } finally {
