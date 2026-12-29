@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
+use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn, birth_date_of};
 use console_hr_domain::profile::enums::IdType;
 use console_hr_domain::profile::identity::infer_id_type_from_seventh;
 use console_settings_domain::SettingKey;
@@ -29,6 +29,7 @@ pub struct StagedRowHashes {
     pub id_type: Option<String>,
     pub inferred_id_type: Option<String>,
     pub sex_fallback: Option<String>,
+    pub birth_date: Option<time::Date>,
     pub step_up_recorded: bool,
 }
 
@@ -217,6 +218,7 @@ pub async fn run_hash_candidates(
         let sex_fallback = seventh
             .filter(|&d| matches!(d, 1..=8))
             .map(|d| if d % 2 == 1 { "MALE" } else { "FEMALE" }.to_owned());
+        let birth_date = birth_date_of(&sealed.masked);
         let v2_candidates = match vault {
             Some(v) => v
                 .blind_index_v2_candidates_from_sealed(org, &sealed)
@@ -233,6 +235,7 @@ pub async fn run_hash_candidates(
                 id_type,
                 inferred_id_type,
                 sex_fallback,
+                birth_date,
                 step_up_recorded,
             },
         );

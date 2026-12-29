@@ -290,6 +290,9 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
+        if row.birth_dates_differ() && matches!(plan.outcome, "insert" | "update" | "unchanged") {
+            b.row(plan, "birth_date_mismatch", false, Some("birth_date"), None);
+        }
         // A new person's phone is kept, typed or not; a person on file keeps theirs
         // (changed on their card). Said per person, never blocking.
         if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {

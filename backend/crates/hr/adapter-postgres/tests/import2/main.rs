@@ -35,6 +35,7 @@ mod mig_roster;
 mod mig_unplaced;
 mod mig_values;
 mod number;
+mod number_birth;
 mod off_columns;
 mod opening_setup;
 mod own_row;

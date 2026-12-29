@@ -38,12 +38,14 @@ pub(super) fn unresolved(
     }
 }
 
+/// `birth`: the file's date of birth, which must agree with the person's; `born`: that or the one the row's registration
+/// number says, which only fills an empty one.
 pub(super) fn existing(
     base: PlannedRow,
     row: &ImportRow,
     person: &OnFile,
     hire: Option<time::Date>,
-    birth: Option<time::Date>,
+    (birth, born): (Option<time::Date>, Option<time::Date>),
     decisions: &Decisions,
     facts: &PlanFacts<'_>,
 ) -> PlannedRow {
@@ -92,11 +94,11 @@ pub(super) fn existing(
             });
         }
     }
-    if let (Some(birth), None) = (birth, person.birth_date) {
+    if let (Some(born), None) = (born, person.birth_date) {
         diff.push(FieldChange {
             field: "birth_date",
             from: None,
-            to: birth.to_string(),
+            to: born.to_string(),
         });
     }
     let mut deferred = Vec::new();

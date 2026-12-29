@@ -22,7 +22,7 @@ use console_financial_domain::DepreciationMethod;
 use console_kernel_core::{BranchId, OrgId, UserId};
 #[cfg(feature = "financial")]
 use console_kernel_core::{EquipmentId, EvidenceId, PurchaseRequestId, TraceContext, WorkOrderId};
-use console_platform_provisioning::{BootstrapCredentialStore, OTP_LEN};
+use console_platform_provisioning::{BootstrapCredentialIssue, BootstrapCredentialStore, OTP_LEN};
 use console_platform_test_support::MIGRATOR;
 use http::{Request, StatusCode, header};
 use p256::ecdsa::SigningKey;
