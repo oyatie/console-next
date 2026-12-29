@@ -160,11 +160,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
     : t("import.apply", { insert: dry.insert_candidates, update: dry.update_candidates });
   const rowsBy = tally(dry.rows);
   const stats: [string, number][] = [
-    [outcomeLabel("insert"), dry.insert_candidates],
-    [outcomeLabel("update"), dry.update_candidates],
-    ...(rowsBy.held > 0 ? [[outcomeLabel("held"), rowsBy.held] as [string, number]] : []),
-    [outcomeLabel("unchanged"), rowsBy.unchanged],
-    [outcomeLabel("excluded"), dry.excluded_rows],
+    ...(["insert", "update", "held", "unchanged", "excluded"] as const).filter((o) => o !== "held" || rowsBy.held > 0).map((o): [string, number] => [outcomeLabel(o), rowsBy[o]]),
     [t("import.stat.review"), dry.review.count],
     [t("import.stat.blocking"), dry.review.blocking],
   ];
