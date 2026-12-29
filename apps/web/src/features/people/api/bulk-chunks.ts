@@ -53,11 +53,11 @@ export type CommitKeys = Map<string, { key: string; sentTo?: string }>;
 
 /**
  * A bulk transfer or promotion of any size through the caller's change set, up to the server's cap per set: each chunk
- * is drafted into the open set and committed as one batch (all or nothing), one after another. The
- * people are read again once drafted, and one who `hasMoved` since the screen showed them refuses the set as the server
- * would, so nothing goes out against a record nobody saw. A commit with no answer is checked by committing that same set again under the same key (an exact replay
- * returns the record if it was applied) before anything is drafted, so the open set is never redrafted over a commit
- * that may have landed; a refused one ends its key, and the same people sent again are a new order.
+ * is drafted into the open set and committed as one batch (all or nothing), one after another. The people are read again
+ * once drafted, and one who `hasMoved` since the screen showed them refuses the set as the server would: nothing goes out
+ * against a record nobody saw. A commit with no answer is checked by committing that same set again under the same key
+ * (an exact replay returns the record if it was applied) before anything is drafted, so the open set is never redrafted
+ * over a commit that may have landed. A refused one ends its key: the same people sent again are a new order.
  */
 export const commitInChunks = (lines: readonly LineDraft[], intent: Intent, signoffs: Signoffs, keys: CommitKeys, hasMoved: (id: string, now: Employee | undefined) => boolean) =>
   sendInChunks(lines, CHANGE_SET_MAX, async (chunk) => {
