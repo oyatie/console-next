@@ -47,7 +47,7 @@ test("an early hire explains the opening-date placement and preserved hire date"
   expect(html).toContain("김승계");
   expect(html).toContain("명부 시트 C2");
   expect(html).toContain("확인만");
-  expect(html).toContain("사업장 배치는 2020-01-01부터 반영합니다. 입사일은 원본대로 유지합니다.");
+  expect(html).toContain(t("importReview.info.workplace_not_open_on_date", { date: "2020-01-01" }));
   expect(html).not.toContain("<button");
 });
 

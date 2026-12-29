@@ -146,6 +146,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.unlistedDays": "{span}: 지급한 급여 없음",
   "payrollRun.exceptions.uncountedDays": "{span}: 예정 {hours}, 기록이 없어 0시간으로 계산",
   "payrollRun.exceptions.uncountedEarlier": "{span}: 예정 {hours}, 기록이 없어 {month} 급여에 0시간으로 계산",
+  "payrollRun.exceptions.beforePlaced": "{span}: {placed} 배치 전이라 근태에 없어 0시간으로 계산 · 일했다면 기간 잠금 해제를 요청한 뒤 인사 이력에서 배치 전보를 철회하고 입사일부터 다시 배치하십시오",
   "payrollRun.exceptions.awaitedDays": "{span}: {group} 급여 마감 전",
   "payrollRun.exceptions.enterDays": "{month} 근태 입력",
   "payrollRun.exceptions.viewDays": "{month} 근태 보기",

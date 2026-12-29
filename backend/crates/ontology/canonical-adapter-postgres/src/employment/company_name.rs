@@ -5,6 +5,25 @@ use console_kernel_core::OrgId;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
+/// Whose first placement was taken back works for no legal entity again: their company reads `undecided`.
+///
+/// # Errors
+/// Returns the driver error verbatim.
+pub async fn undecide_company(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    undecided: &str,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE employees SET company = $3 WHERE org_id = $1 AND id = $2")
+        .bind(org)
+        .bind(employee)
+        .bind(undecided)
+        .execute(tx.as_mut())
+        .await
+        .map(drop)
+}
+
 /// A person whose company still reads `undecided`, or who works for one legal entity under the name of another or an
 /// earlier one, gets the name of the one they are placed at. A text that is no legal entity's name is somebody's own and
 /// stays, as does the name of their time for someone who left. Returns whose was put right.

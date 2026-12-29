@@ -31,15 +31,29 @@ macro_rules! listed_ctes {
     };
 }
 
+/// The first day attendance can hold of employee `e` from `$from` on: nobody is on a timesheet before
+/// they are hired, nor before their first placement. GREATEST leaves out a day that is NULL.
+macro_rules! held_from {
+    ($from:literal) => {
+        concat!(
+            "GREATEST(",
+            $from,
+            ", e.hire_on, (SELECT min(a.valid_from) FROM employment_assignments a \
+             WHERE a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL))"
+        )
+    };
+}
+
+pub(crate) use held_from;
+
 /// The closed time of `$employee` in the attendance period `p`, as a lateral subquery's query: no row, or the
 /// one that holds it; `$1` is the org. It is read person by person, by person and date: joined as one set, the
 /// whole company's days were read again for each line where the statistics expected one line.
 ///
 /// Of each day it takes the newest current snapshot holding it, when a workplace close and the
 /// company's close both do. The time is used only when current snapshots hold every day of the
-/// attendance period within the person's employment, which GREATEST and LEAST leave open where
-/// the hire or exit date is NULL: the coverage the close accepts. Partly closed
-/// attendance leaves the line to its imported cells.
+/// attendance period from [`held_from`] on, up to an exit date: the coverage the close accepts.
+/// Partly closed attendance leaves the line to its imported cells.
 macro_rules! closed_time {
     ($employee:literal) => {
         concat!(r#"
@@ -53,6 +67,7 @@ macro_rules! closed_time {
                                   + holiday_overtime + holiday_overtime_night > 0) AS work_days,
            array_agg(DISTINCT snapshot_id) AS snapshot_ids
     FROM employees e
+    CROSS JOIN LATERAL (SELECT "#, held_from!("p.first"), r#" AS first OFFSET 0) own
     CROSS JOIN LATERAL (
         SELECT DISTINCT ON (sd.work_date) sd.*
         FROM attendance_close_snapshot_days sd
@@ -62,8 +77,8 @@ macro_rules! closed_time {
     ) cd
     WHERE e.org_id = $1 AND e.id = "#, $employee, r#"
     GROUP BY e.id
-    HAVING count(*) FILTER (WHERE cd.work_date BETWEEN GREATEST(p.first, e.hire_on) AND LEAST(p.last, e.exit_on))
-         >= LEAST(p.last, e.exit_on) - GREATEST(p.first, e.hire_on) + 1
+    HAVING count(*) FILTER (WHERE cd.work_date BETWEEN own.first AND LEAST(p.last, e.exit_on))
+         >= LEAST(p.last, e.exit_on) - min(own.first) + 1
 "#)
     };
 }
@@ -310,7 +325,7 @@ pub(in crate::roster) const RETURNED_LINES_SQL: &str = concat!(
     ") ORDER BY x.id"
 );
 
-/// A changed line of someone on the roster who is not employed on any day of the attendance
+/// A changed line of someone on the roster who is not employed or not placed yet on any day of the attendance
 /// period, which the new close so holds for no day: their attendance time is none, read from
 /// the same closes, now current, so the line stays tracked. `$1` is the run.
 pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
@@ -327,8 +342,9 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
      WHERE r.org_id = x.org_id AND r.id = x.run_id AND e.org_id = x.org_id AND e.id = x.employee_id \
        AND x.id IN (",
     changed_lines!(),
-    ") AND GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on) \
-         > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
+    ") AND ",
+    held_from!("COALESCE(r.variable_period_start, r.period_start)"),
+    " > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
 );
 
 /// Rewrites the time of a run's stale or waiting lines from the current snapshots,

@@ -44,11 +44,11 @@ test.each(["en", "ko"] as const)("%s: days no run pays are named with their pers
   expect(html).not.toContain(t("payrollRun.exceptions.kind.PRORATION"));
 });
 
-test("a question about days without a record leads to them in the timesheet, month by month", () => {
+test("a question about days without a record leads to them in the timesheet, month by month, and names those before a placement, which it cannot hold", () => {
   reads.set("/api/v1/payroll/runs/{id}/exceptions", {
     items: [{
       id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "PRORATION", severity: "warn", status: "OPEN",
-      amount_delta_won: null, summary_ko: "days_not_listed", detail: { uncounted_days: [{ from: "2026-12-30", to: "2027-01-04", scheduled_minutes: 1920 }] }, carried_from_run_id: null,
+      amount_delta_won: null, summary_ko: "days_not_listed", detail: { uncounted_days: [{ from: "2026-12-28", to: "2026-12-29", scheduled_minutes: 0, placed_from: "2026-12-30" }, { from: "2026-12-30", to: "2027-01-04", scheduled_minutes: 1920 }] }, carried_from_run_id: null,
     }],
     total: 1, open: 1, limit: 50, offset: 0,
   });
@@ -56,6 +56,7 @@ test("a question about days without a record leads to them in the timesheet, mon
   const html = renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
   );
+  expect(html).toContain(t("payrollRun.exceptions.beforePlaced", { span: t("payrollRun.preflight.periodRange", { from: fmtDate("2026-12-28"), to: fmtDate("2026-12-29") }), placed: fmtDate("2026-12-30") }));
   const links = [...html.matchAll(/href="([^"]*from=[^"]*)">([^<]*)</g)].map(([, href, label]) => [href!.replaceAll("&amp;", "&"), label]);
   expect(links).toEqual([["2026-12", "2026-12-30", "2026-12-31"], ["2027-01", "2027-01-01", "2027-01-04"]].map(([month, from, to]) =>
     [`/attendance?tab=month&month=${month}&row=p1&from=${from}&to=${to}`, t("payrollRun.exceptions.enterDays", { month: fmtMonth(month!) })]));

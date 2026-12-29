@@ -140,17 +140,17 @@ macro_rules! days_not_listed {
                   AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > GREATEST(p.period_start, x.hire_on)))))
     ), spans AS (
         SELECT org_id, employee_id, CASE WHEN awaited IS NULL THEN 'unlisted' ELSE 'awaited' END AS why, group_name,
-               NULL::bigint AS minutes, NULL AS counted_in, NULL::uuid AS answer, unnest(range_agg(daterange(day, day, '[]'))) AS days
+               NULL::bigint AS minutes, NULL AS counted_in, NULL::uuid AS answer, NULL::date AS placed_from, unnest(range_agg(daterange(day, day, '[]'))) AS days
         FROM missing GROUP BY org_id, employee_id, awaited, group_name
         UNION ALL
-        SELECT org_id, employee_id, 'uncounted', NULL, minutes, counted_in, answer, days FROM uncounted
+        SELECT org_id, employee_id, 'uncounted', NULL, minutes, counted_in, answer, placed_from, days FROM uncounted
     ), found AS (
         SELECT org_id, employee_id, why = 'uncounted' AS uncounted, answer, jsonb_strip_nulls(jsonb_build_object(
             'unlisted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'unlisted'),
             'awaited_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'awaited'),
             'uncounted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'uncounted'))) AS detail
         FROM spans CROSS JOIN LATERAL jsonb_build_object(
-            'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name, 'scheduled_minutes', minutes, 'counted_in', counted_in) span
+            'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name, 'scheduled_minutes', minutes, 'counted_in', counted_in, 'placed_from', placed_from) span
         GROUP BY org_id, employee_id, why = 'uncounted', answer
     ), asked AS (
         SELECT x.id, x.employee_id, own.*, fresh.detail,

@@ -21085,6 +21085,8 @@ export interface components {
              * @description YYYY-MM-DD, today or earlier (KST).
              */
             effective_date: string;
+            /** @description TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the day the workplace opened when that is later, instead of effective_date; during setup that is always so. Refused for a person with period_locked while a payroll month since that day is closed. */
+            place_from_hire?: boolean;
             /** @description Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as their reason instead; after go-live a blank comment is 422 (comment is required). */
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
@@ -31623,7 +31625,7 @@ export interface components {
                     /** @description The group's name; absent when it is restricted. */
                     pay_group?: string;
                 }[];
-                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them, and days from a hire to a first placement, which it can't hold. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
                 uncounted_days?: {
                     /** Format: date */
                     from: string;
@@ -31631,6 +31633,11 @@ export interface components {
                     to: string;
                     /** @description The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule. */
                     scheduled_minutes: number;
+                    /**
+                     * Format: date
+                     * @description The first placement, on days before it: nobody can record attendance for them unless the placement starts earlier.
+                     */
+                    placed_from?: string;
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
@@ -32318,6 +32325,11 @@ export interface components {
              * @description People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
              */
             people_without_legal_entity?: number;
+            /**
+             * Format: int64
+             * @description Of those, the people placed at a legal entity from a day after the period. They come onto the run once that placement is taken back and made again from an earlier day.
+             */
+            people_placed_later?: number;
         };
         PayrollRunSummary: {
             id: components["schemas"]["Uuid"];
@@ -67355,7 +67367,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay. */
+            /** @description phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; payroll_run_without_people when nobody of that legal entity is placed in the period; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay. */
             409: {
                 headers: {
                     [name: string]: unknown;

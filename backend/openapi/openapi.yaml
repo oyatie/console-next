@@ -30470,7 +30470,7 @@ paths:
               schema: {$ref: '#/components/schemas/PayrollRunSummary'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Cedar refuses pay-group edit or sensitive edit clearance. Unknown and foreign groups also refuse.}
-        '409': {description: "phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay."}
+        '409': {description: "phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; payroll_run_without_people when nobody of that legal entity is placed in the period; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay."}
         '422': {description: "run_kind_unsupported for non-REGULAR kinds; Missing, malformed or extra fields, an invalid run kind, or invalid_request_key."}
         '503': {description: holiday_calendar_missing when the applicable calendar is unavailable; or unavailable Cedar facts.}
   /api/v1/payroll/runs/preview:
@@ -47098,6 +47098,11 @@ components:
           type: string
           format: date
           description: YYYY-MM-DD, today or earlier (KST).
+        place_from_hire:
+          type: boolean
+          description: TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the
+            day the workplace opened when that is later, instead of effective_date; during setup that is always so.
+            Refused for a person with period_locked while a payroll month since that day is closed.
         comment:
           type: string
           description: Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as
@@ -68048,7 +68053,7 @@ components:
               type: array
               description: On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the
                 group that they had not passed for, pays nothing for because closed attendance holds no
-                record of them. Only for someone paid by the hour or day. Once answered they stay with
+                record of them, and days from a hire to a first placement, which it can't hold. Only for someone paid by the hour or day. Once answered they stay with
                 the answer; days that come up later are an exception of their own.
               items:
                 type: object
@@ -68057,6 +68062,7 @@ components:
                   from: { type: string, format: date }
                   to: { type: string, format: date }
                   scheduled_minutes: { type: integer, minimum: 0, description: "The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule." }
+                  placed_from: { type: string, format: date, description: "The first placement, on days before it: nobody can record attendance for them unless the placement starts earlier." }
                   counted_in: { type: string, pattern: "^\\d{4}-\\d{2}$", description: The payroll month of the earlier run that counted them as zero; absent for this run. }
             pension_not_insured:
               type: boolean
@@ -69285,6 +69291,11 @@ components:
           format: int64
           minimum: 0
           description: People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
+        people_placed_later:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of those, the people placed at a legal entity from a day after the period. They come onto the run once that placement is taken back and made again from an earlier day.
     PayrollRunSummary:
       type: object
       required:

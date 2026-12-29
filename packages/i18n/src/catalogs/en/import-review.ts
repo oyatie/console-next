@@ -2,7 +2,7 @@ export const enImportReview = {
   "importReview.reason.workplace_not_open_on_date": "Hire date precedes the workplace or employer opening date",
   "importReview.leaveUnstored": "Leave accrued, used and remaining not changed for {count, number} people on file (new people only)",
   "importReview.leftOutFirst": "Not applied: {count, number} rows, the first {shown, number} here and all of them in the CSV. Correct them in the file and import it again",
-  "importReview.info.workplace_not_open_on_date": "Placement starts on {date}. The original hire date is retained.",
+  "importReview.info.workplace_not_open_on_date": "Placement starts on {date}, and no attendance can be recorded before it. If the workplace opened earlier, first correct its opening date and the legal entity's date of incorporation or its registration's opening date. The original hire date is retained.",
   "importReview.reason.workplace_not_open_on_date_undated": "The workplace or employer has not opened yet",
   "importReview.info.workplace_not_open_on_date_undated": "Placement starts on {date}, when the workplace opens.",
   "importReview.title": "To check: {count, number}",

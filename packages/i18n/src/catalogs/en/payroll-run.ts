@@ -145,6 +145,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.unlistedDays": "{span}: paid by no payroll run",
   "payrollRun.exceptions.uncountedDays": "{span}: {hours} planned, no record, counted as 0",
   "payrollRun.exceptions.uncountedEarlier": "{span}: {hours} planned, no record, counted as 0 in the {month} payroll",
+  "payrollRun.exceptions.beforePlaced": "{span}: before the placement on {placed}, so not on the timesheet, counted as 0 · if they worked, ask to unlock the period, then take the placement transfer back in their history and place them again from the hire date",
   "payrollRun.exceptions.awaitedDays": "{span}: waiting for the payroll run of {group}",
   "payrollRun.exceptions.enterDays": "Enter days in {month}",
   "payrollRun.exceptions.viewDays": "View {month} attendance",

@@ -14,8 +14,9 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
       ...unlisted_days.map((days) => t("payrollRun.exceptions.unlistedDays", { span: daySpan(days) })),
       ...awaited_days.map((days) =>
         t("payrollRun.exceptions.awaitedDays", { span: daySpan(days), group: days.pay_group ?? t("payrollRun.exceptions.anotherGroup") })),
-      ...uncounted_days.map((days) =>
-        t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
+      ...uncounted_days.map((days) => days.placed_from
+        ? t("payrollRun.exceptions.beforePlaced", { span: daySpan(days), placed: fmtDate(days.placed_from) })
+        : t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
     ].join(" · ");
   }
