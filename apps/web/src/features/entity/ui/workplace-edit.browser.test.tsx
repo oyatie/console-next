@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { chromium, type Browser, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { createServer, type ViteDevServer } from "vite";
@@ -83,7 +83,6 @@ test("workplace first entry saves openedOn without asking effective date or reas
   expect(await dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) }).count()).toBe(1);
   expect(await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).count()).toBe(0);
   expect(await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).count()).toBe(0);
-  expect(await dialog.getByText(t("entityOps.info.openedIsCorrection")).count()).toBe(0);
   expect(await dialog.getByText(/처음 기록\s*$/).count()).toBe(0);
 
   const enterButton = dialog.getByRole("button", { name: t("composer.verb.enter"), exact: true });
@@ -131,23 +130,46 @@ test("an opening date nobody entered is entered from blank, never offered as the
   });
 });
 
-test("correcting an existing workplace openedOn requires ENTRY_CORRECTION", async () => {
-  const openedLabel = t("workplace.field.openedOn");
-  const title = t("uiRecordActions.of", { field: openedLabel, verb: t("uiRecordVerbs.verb.correct") });
-  const dialog = await openSheet("correct&setup=0", title);
+/** Presses save and gives what was sent. */
+const savedBy = async (dialog: Locator) => {
+  await dialog.getByRole("button", { name: t("entity.edit.save"), exact: true }).click();
+  await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
+  return page.evaluate(() => (window as unknown as { savedBody?: { body: Record<string, unknown> } }).savedBody?.body);
+};
+const fromBox = (dialog: Locator) => dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) });
+const reasons = (dialog: Locator) => dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) });
 
-  await dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) }).fill("2020-03-02");
-  await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
-  const reasonGroup = dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) });
-  await reasonGroup.getByText(t("workplace.reason.RENAME"), { exact: true }).click();
+// A date of its own put the corrected day before the state in force, where the page never showed it.
+test.each([["backdated", "2026-01-01", 4], ["scheduled&field=openedOn", "2026-04-01", 3]] as const)(
+  "an opening date is corrected in the record that holds it, with no date or reason asked (%s)",
+  async (mode, from, version) => {
+    const openedLabel = t("workplace.field.openedOn");
+    const dialog = await openSheet(`${mode}&setup=0`, t("uiRecordActions.of", { field: openedLabel, verb: t("uiRecordVerbs.verb.correct") }));
+    expect(await fromBox(dialog).count()).toBe(0);
+    expect(await reasons(dialog).count()).toBe(0);
+    await dialog.getByRole("textbox", { name: new RegExp(`^${openedLabel}`) }).fill("2015-03-02");
+    expect(await savedBy(dialog)).toMatchObject({ opened_on: "2015-03-02", effective_from: from, reason_code: "ENTRY_CORRECTION", expected_version: version });
+  },
+);
 
-  expect(await dialog.getByText(t("entityOps.info.openedIsCorrection")).count()).toBe(1);
-  const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
-  expect(await saveButton.getAttribute("aria-disabled")).toBe("true");
+test("a wrong entry is corrected in the state in force; a change asks from when", async () => {
+  const phoneLabel = INFO_LABEL.phone();
+  const dialog = await openSheet("backdated&field=phone&setup=0", t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }));
+  await dialog.getByRole("textbox", { name: new RegExp(`^${phoneLabel}`) }).fill("02-1234-5678");
+  await reasons(dialog).getByText(t("workplace.reason.CONTACT_CHANGE"), { exact: true }).click();
+  expect(await fromBox(dialog).count()).toBe(1);
+  expect(await dialog.getByRole("button", { name: t("entity.edit.save"), exact: true }).getAttribute("aria-disabled")).toBe("true");
+  await reasons(dialog).getByText(t("workplace.reason.ENTRY_CORRECTION"), { exact: true }).click();
+  expect(await fromBox(dialog).count()).toBe(0);
+  expect(await savedBy(dialog)).toMatchObject({ phone: "+82212345678", effective_from: "2026-01-01", reason_code: "ENTRY_CORRECTION", expected_version: 4 });
+});
 
-  await reasonGroup.getByText(t("workplace.reason.ENTRY_CORRECTION"), { exact: true }).click();
-  expect(await dialog.getByText(t("entityOps.info.openedIsCorrection")).count()).toBe(0);
-  expect(await saveButton.getAttribute("aria-disabled")).toBeNull();
+// A correction of the state in force would be undone on the planned day, and the server refuses it.
+test("with a change planned, a correction asks from when", async () => {
+  const phoneLabel = INFO_LABEL.phone();
+  const dialog = await openSheet("scheduled&setup=0", t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }));
+  await reasons(dialog).getByText(t("workplace.reason.ENTRY_CORRECTION"), { exact: true }).click();
+  expect(await fromBox(dialog).count()).toBe(1);
 });
 
 test("revising another workplace field when openedOn is unchanged allows CONTACT_CHANGE", async () => {
@@ -160,7 +182,6 @@ test("revising another workplace field when openedOn is unchanged allows CONTACT
   const reasonGroup = dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) });
   await reasonGroup.getByText(t("workplace.reason.CONTACT_CHANGE"), { exact: true }).click();
 
-  expect(await dialog.getByText(t("entityOps.info.openedIsCorrection")).count()).toBe(0);
   const saveButton = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   expect(await saveButton.getAttribute("aria-disabled")).toBeNull();
   await saveButton.click();
@@ -207,9 +228,17 @@ test("a change dated on a scheduled one builds on it and names the newest versio
   const phoneLabel = INFO_LABEL.phone();
   const dialog = await openSheet("scheduled&setup=0", t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }));
   await dialog.getByRole("textbox", { name: new RegExp(`^${phoneLabel}`) }).fill("02-555-0178");
-  await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
+  const from = dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) });
+  const save = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.CONTACT_CHANGE"), { exact: true }).click();
-  await dialog.getByRole("button", { name: t("entity.edit.save"), exact: true }).click();
+  // The form says from which day before one is entered, and an earlier one is held.
+  await dialog.getByText(t("entityRecord.revise.beforeScheduled", { date: fmtDate("2026-04-01") })).waitFor();
+  await from.fill("2026-03-31");
+  await from.blur();
+  expect(await dialog.getByText(t("entityRecord.revise.beforeScheduled", { date: fmtDate("2026-04-01") })).count()).toBe(1);
+  expect(await save.getAttribute("aria-disabled")).toBe("true");
+  await from.fill("2026-04-01");
+  await save.click();
   await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
   const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
   expect(saved).toEqual({

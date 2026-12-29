@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { fmtDate, fmtMonth } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { parsePayslipPayload } from "../domain/payslip";
 import { buildPayslipPrintHtml } from "./payslip-print";
 
@@ -42,6 +42,12 @@ test("buildPayslipPrintHtml escapes hostile strings and formats payslip tables c
   expect(html).toContain("3,567,000");
   expect(html).toContain("425,245");
   expect(html).toContain('href="/payslip-print.css"');
+});
+
+test("the printed payslip states overtime, night and holiday hours", () => {
+  const html = buildPayslipPrintHtml(parsePayslipPayload({ ...slip, overtime_minutes: 720, night_minutes: 90, holiday_minutes: 480 })!, null);
+  for (const words of [t("payslip.item.overtimeTime", { time: fmtMinutes(720) }), t("payslip.item.nightTime", { time: fmtMinutes(90) }), t("payslip.item.holidayTime", { time: fmtMinutes(480) })])
+    expect(html).toContain(words);
 });
 
 test("the printed payslip names the month worked, whichever month its run is named after", () => {

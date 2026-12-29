@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- effective_from
+- expected_version
+properties:
+  effective_from:
+    type: string
+    format: date
+    description: The day the planned change would have applied from.
+  expected_version:
+    type: integer
+    minimum: 1
+    description: The newest version the client read; a later one is 409 stale_revision.

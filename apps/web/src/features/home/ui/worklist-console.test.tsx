@@ -19,6 +19,7 @@ const state = vi.hoisted(() => ({
   access: { is_ops: false, entries: [] as unknown[] },
   mePhase: "OPERATING" as "OPERATING" | "SETUP",
   meFetched: true,
+  meLoading: false,
   facets: undefined as Facets | undefined,
   facetsError: false,
   structure: undefined as OrgStructure | undefined,
@@ -42,6 +43,7 @@ vi.mock("@tanstack/react-query", async original => ({
       return { data: undefined, isPending: true, isFetching: false, isError: false, isSuccess: false, isFetchedAfterMount: false };
     }
     state.reads.push(path);
+    if (path === "/api/v1/users/me" && state.meLoading) return { isPending: true, isLoading: true, isFetched: false, failureCount: 0 };
     if (path === "/api/v1/users/me") {
       return {
         data: { display_name: "Tester", tenant: { name: "Corp", phase: state.mePhase, go_live_at: "2026-01-01T00:00:00Z" } },
@@ -190,6 +192,7 @@ beforeEach(() => {
   state.access = { is_ops: false, entries: [] };
   state.mePhase = "OPERATING";
   state.meFetched = true;
+  state.meLoading = false;
   state.facets = undefined;
   state.facetsError = false;
   state.structure = undefined;
@@ -220,6 +223,14 @@ const idle = (counts: AttentionInboxResponse["counts"]) =>
 test.each([["snoozed", 2, true], ["snoozed", 0, false], ["notices", 1, true], ["snoozed", 0, true]] as const)("Console home links a reader without work grants to the to-do list with %s at %i (exact %s)", (key, total, exact) => {
   state.inboxPages = idle({ [key]: { total, total_is_exact: exact } });
   expect(home()).toContain(inboxLink());
+});
+
+test("Console home waits for the account only where its own pages would come above the tasks", () => {
+  state.meLoading = true;
+  const waits = (page: Partial<AttentionInboxResponse>) => { state.inboxPages = [{ ...samplePage(), ...page }]; return !home().includes(inboxLink()); };
+  expect(waits({ has_work: false })).toBe(true);
+  expect(waits({ has_work: true })).toBe(false);
+  expect(waits({ has_work: false, unavailable: [{ source: "payroll", support_reference: "r-1" }] })).toBe(false);
 });
 
 test("Console /inbox does not link to itself", () => {

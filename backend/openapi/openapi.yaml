@@ -7745,6 +7745,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/business-registrations/{registrationId}/planned-change/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: withdrawPlannedRegistrationChange
+      summary: Take back a planned business registration change
+      description: Takes back everything planned for one day, for whoever may change the certificate. The last planned day goes first.
+        It leaves every read but the revisions, where it stays as planned and taken back. A VAT unit the company would have taken from that day because of it goes with it.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: registrationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+            (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit
+            a certificate''s change gives the company), `planned_change_first`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/business-registrations/{registrationId}/reissues:
     post:
       tags:
@@ -22504,6 +22567,69 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '404':
           description: name_review_not_found (unknown, settled or another legal entity's) or not in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v1/legal-entities/{entityId}/planned-change/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: withdrawPlannedLegalEntityChange
+      summary: Take back a planned legal entity change
+      description: Takes back everything planned for one day, for whoever may change the legal entity. The last planned day goes first.
+        It leaves every read but the revisions, where it stays as planned and taken back.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: entityId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+            (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit
+            a certificate''s change gives the company), `planned_change_first`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
           content:
             application/json:
               schema:
@@ -40668,6 +40794,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
+  /api/v1/workplaces/{workplaceId}/planned-change/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+      - entity
+      operationId: withdrawPlannedWorkplaceChange
+      summary: Take back a planned workplace change
+      description: Takes back everything planned for one day, for whoever may change the workplace. The last planned day goes first.
+        It leaves every read but the revisions, where it stays as planned and taken back.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+          key with another request is 409 idempotency_key_reused.
+        schema:
+          type: string
+          format: uuid
+      - name: workplaceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+      responses:
+        '204':
+          description: Taken back.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Not permitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: 'Field issues: errors[{field, code}].'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '409':
+          description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+            (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit
+            a certificate''s change gives the company), `planned_change_first`.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '404':
+          description: Not found in this tenant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/workplaces/{workplaceId}/registration-changes:
     post:
       tags:
@@ -47039,7 +47228,8 @@ components:
         to_org_unit_id:
           description: TRANSFER with employee_ids or selection, required. An ACTIVE Site/Department/Team of this tenant;
             unknown or foreign is 404, dissolved is 422. An employee of a legal entity other than the unit's is refused
-            (transfer_cross_entity, field to_org_unit_id).
+            (transfer_cross_entity, field to_org_unit_id). An employee who never had a legal entity gets the unit's
+            with it, also when they already have the unit.
           $ref: '#/components/schemas/Uuid'
         to_position:
           type: string
@@ -47551,6 +47741,15 @@ components:
           anyOf:
           - $ref: '#/components/schemas/RegistrationState'
           - type: 'null'
+        scheduled:
+          type: array
+          description: Revisions dated after today (KST), oldest first; always sent.
+          items:
+            $ref: '#/components/schemas/RegistrationState'
+        newest_version:
+          type: integer
+          description: The newest revision of the registration, whatever its date (0 when it has none); always sent. A revision
+            names it as `expected_version`.
         nts_check:
           $ref: '#/components/schemas/RegistrationCheckEvidence'
         voided:
@@ -49755,7 +49954,9 @@ components:
           description: TRANSFER or GROUP_TRANSFER (E-S3b). TRANSFER - a workplace of the employee's own legal entity to move them to (relocation); the
             employment_assignments row splits on effective_date. Without it, a to_org_unit_id placed at another
             workplace moves them there. A workplace of another legal entity is 422 transfer_cross_entity (field to_workplace_id; a group transfer);
-            no legal entity recorded is 409 employee_unassigned; a closed or voided workplace is 422 workplace_not_open; one
+            no legal entity recorded is 409 employee_unassigned, also for a unit at a workplace (a bulk TRANSFER writes the
+            first placement instead); an effective_date before the first day of their placement at another workplace is 422
+            effective_date_before_placement, its error.refusals entry naming placed_from; a closed or voided workplace is 422 workplace_not_open; one
             that is not the unit's is 422 org_unit_at_other_workplace; the workplace they already work at with no unit
             change is 422 lifecycle_noop. GROUP_TRANSFER (required then) - a workplace of another legal entity (group transfer); one of
             the employee's own legal entity is 422 group_transfer_same_entity, a workplace outside the caller's grant set is 403
@@ -55503,6 +55704,18 @@ components:
         voids_event_id:
           $ref: '#/components/schemas/Uuid'
           description: BW-11. The event this row corrects (same type and date) or rescinds (RESCIND).
+        kept:
+          type: array
+          description: >-
+            Present only in the answer to a transfer recorded for a day before one already in effect. The transfer is a
+            step of the history and the employee stays where the later one put them; each entry names one such value.
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, value]
+            properties:
+              field: {type: string, enum: [org_unit]}
+              value: {type: [string, 'null'], description: The value that stays; null when it is empty.}
         voided_by:
           $ref: '#/components/schemas/Uuid'
           description: BW-11. The correction or RESCIND row that voided this event; it no longer holds.
@@ -56693,6 +56906,12 @@ components:
           format: uuid
           description: The kept business registration certificate a registration revision was recorded from (certificate reissue / correction); null
             otherwise.
+        withdrawn_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: When this planned change was taken back before its day; null for one that stands.
     EntityRevisionList:
       type: object
       required:
@@ -61844,6 +62063,10 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LegalEntityState'
+        newest_version:
+          type: integer
+          description: The newest revision of the legal entity, whatever its date (0 when it has none); always sent. A revision
+            names it as `expected_version`.
         registrations:
           type: array
           items:
@@ -62004,8 +62227,8 @@ components:
           expected_version:
             type: integer
             minimum: 1
-            description: The version the client read. A later revision since then is 409 stale_revision, with
-              error.current_version.
+            description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+              stale_revision, with error.current_version.
           effective_from:
             type: string
             format: date
@@ -68029,7 +68252,7 @@ components:
                 Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay.
             unlisted_days:
               type: array
-              description: On PRORATION, days that no payroll run lists someone of this pay group for, in
+              description: On PRORATION, days that no payroll run lists someone of this pay group, or of no group of its legal entity, for, in
                 the run's period or that of an earlier approved run of the group. Another run that asks
                 about a day asks alone.
               items:
@@ -68038,6 +68261,10 @@ components:
                 properties:
                   from: { type: string, format: date }
                   to: { type: string, format: date }
+            no_pay_group:
+              type: boolean
+              description: True beside unlisted_days or awaited_days while no pay group of the legal entity, which has several, holds the
+                person from the run's period on; absent otherwise.
             awaited_days:
               type: array
               description: On PRORATION, such days while the run of the person's earlier pay group that
@@ -68088,6 +68315,22 @@ components:
               type: [string, 'null']
               description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
                 reason keeps it.
+            hours_changed:
+              type: array
+              description: On ACCOUNT_VERIFICATION, what differs between the attendance this run reads for somebody and the
+                attendance their pay was entered for, while that pay stayed the same. Another pay ends the question, and so does attendance
+                corrected back; CONFIRM keeps the pay and holds until either changes again. Hours within a day are not asked about for pay by the month.
+              items:
+                type: object
+                required: [of, from, to]
+                properties:
+                  of: { type: string, enum: [DAYS, REGULAR, OVERTIME, NIGHT, HOLIDAY], description: "DAYS counts days worked or on annual leave; the others are minutes." }
+                  from: { type: integer, minimum: 0, description: As the pay was entered }
+                  to: { type: integer, minimum: 0, description: As this run reads it }
+            entered_won:
+              type: integer
+              format: int64
+              description: Beside hours_changed, that pay, without back pay.
             birth_date_missing:
               type: boolean
               description: On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they
@@ -74739,8 +74982,8 @@ components:
           expected_version:
             type: integer
             minimum: 1
-            description: The version the client read. A later revision since then is 409 stale_revision, with
-              error.current_version.
+            description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+              stale_revision, with error.current_version.
           effective_from:
             type: string
             format: date
@@ -80646,6 +80889,22 @@ components:
         requested_at:
           type: string
           format: date-time
+    WithdrawPlannedChangeRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required:
+      - effective_from
+      - expected_version
+      properties:
+        effective_from:
+          type: string
+          format: date
+          description: The day the planned change would have applied from.
+        expected_version:
+          type: integer
+          minimum: 1
+          description: The newest version the client read; a later one is 409 stale_revision.
     WithdrawRecruitOfferRequest:
       type: object
       required:
@@ -82235,9 +82494,13 @@ components:
           - type: 'null'
         scheduled:
           type: array
-          description: Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled.
+          description: Revisions dated after today (KST), oldest first; always sent.
           items:
             $ref: '#/components/schemas/WorkplaceState'
+        newest_version:
+          type: integer
+          description: The newest revision of the workplace, whatever its date (0 when it has none); always sent. A revision
+            names it as `expected_version`.
         insurance:
           type: array
           items:
@@ -82794,8 +83057,8 @@ components:
           expected_version:
             type: integer
             minimum: 1
-            description: The version the client read. A later revision since then is 409 stale_revision, with
-              error.current_version.
+            description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+              stale_revision, with error.current_version.
           effective_from:
             type: string
             format: date
@@ -82840,6 +83103,7 @@ components:
           - string
           - 'null'
           format: date
+          description: When the workplace opened, as last recorded; the same in every state of the workplace.
         representative_name:
           type:
           - string

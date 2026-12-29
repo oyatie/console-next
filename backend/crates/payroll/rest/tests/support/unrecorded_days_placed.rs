@@ -84,6 +84,8 @@ async fn a_run_asks_about_the_days_before_a_first_placement(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(open, 0);
+    // Their pay is the same for more days, which is another question.
+    shop.confirm_all(run).await;
     shop.done(run, "submit", None).await;
 }
 
@@ -229,4 +231,15 @@ async fn a_run_asks_about_an_approved_month_before_a_first_placement(pool: PgPoo
     shop.calculate(run, 0).await;
     let asked = [hourly, monthly].map(|who| unlisted(who, hired, last_of(first)));
     shop.asks(run, asked.to_vec()).await;
+
+    // The answer stands beside a question about corrected hours, which another pay has ended.
+    shop.confirm_all(run).await;
+    shop.reopened(second, shop.correct(hourly, days[0], "9-12"))
+        .await;
+    shop.done(run, "calculate", None).await;
+    assert_eq!(shop.asked(run).await.len(), 3);
+    shop.enter(run, hourly, 1, 1_900_000).await;
+    let answered = asked.map(|(who, _, detail)| (who, "CONFIRMED".into(), detail));
+    shop.asks(run, answered.to_vec()).await;
+    shop.done(run, "submit", None).await;
 }

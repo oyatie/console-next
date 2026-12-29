@@ -9,8 +9,8 @@ use crate::refusal::{Refusal, Warning};
 /// under that state and never shows, while its certificate becomes the one
 /// in force (that is an error correction, from the date in force).
 pub const BEFORE_STATE_IN_FORCE: &str = "before_state_in_force";
-/// A reissue dated before a scheduled registration state: that state, recorded
-/// without the change, would undo it from its day on.
+/// A reissue or revision dated before a scheduled registration state: that state,
+/// recorded without the change, would undo it from its day on.
 pub const REGISTRATION_CHANGE_SCHEDULED: &str = "registration_change_scheduled";
 /// A workplace revision dated before a scheduled workplace state: that state,
 /// recorded without the change, would undo it from its day on.

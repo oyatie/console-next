@@ -29,11 +29,11 @@ export function LinkMyRecord({ onLinked, collapsed = false }: { onLinked?: () =>
 function LinkMyRecordCard({ onLinked }: { onLinked?: () => void }) {
   const offer = useQuery({ ...ownRecordOffer, retry: false });
   const { me } = useEmployeeLink();
-  const [name, setName] = useState<string>();
-  const shown = name ?? me.data?.display_name ?? "";
+  // Asked, never prefilled: the first account of every company is named after its role, not after a person.
+  const [name, setName] = useState("");
   const list = useQuery({ ...staffListStart, enabled: !!offer.data, retry: false });
   const link = useCommand({
-    run: (_: void, key: string) => createOwnRecord(shown.trim(), key),
+    run: (_: void, key: string) => createOwnRecord(name.trim(), key),
     invalidates: ["/api/v1/users/me", "/api/v1/employees", "/api/v1/directory", "/api/v1/approvals", "/api/v1/attendance"],
     onSuccess: () => onLinked?.(),
     announce: () => t("people.account.ownLinked"),
@@ -47,11 +47,11 @@ function LinkMyRecordCard({ onLinked }: { onLinked?: () => void }) {
   return <Card title={t("people.linkMine.title")}>
     <div className="form">
       <Field label={t("people.linkMine.name")} required>
-        {control => <TextInput {...control} value={shown} onChange={event => setName(event.target.value)} disabled={link.isPending} autoComplete="name" />}
+        {control => <TextInput {...control} value={name} onChange={event => setName(event.target.value)} disabled={link.isPending} autoComplete="name" />}
       </Field>
       <div className="row">
         {listed && <Link to="/people" search={{}} className={buttonClass("primary")}>{t("people.linkMine.find")}</Link>}
-        <Button className={s.register} variant={listed ? "secondary" : "primary"} disabled={link.isPending || !shown.trim()} onClick={() => link.mutate(undefined)}>
+        <Button className={s.register} variant={listed ? "secondary" : "primary"} disabled={link.isPending || !name.trim()} onClick={() => link.mutate(undefined)}>
           {t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") })}
         </Button>
       </div>

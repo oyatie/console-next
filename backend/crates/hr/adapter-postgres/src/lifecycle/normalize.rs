@@ -229,6 +229,7 @@ fn normalize(
         to_job_title_id,
         reason_code,
         to_workplace_id: body.to_workplace_id,
+        unplaced: false,
         classify,
         effective_date,
         comment,

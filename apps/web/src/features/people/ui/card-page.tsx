@@ -2,8 +2,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { useFreshOnArrival } from "../../../lib/react/arrival";
-import { freshOnOpen } from "../../../lib/query";
+import { useFreshOnArrival, useReadOnOpen } from "../../../lib/react/arrival";
 import { contractsQuery, employeeQuery, endOptionsQuery, eventsQuery, exitCasesQuery, factsQuery, jobTitlesQuery, personBindingReviewsQuery } from "../api";
 import { bankAccountQuery, employeeCorrectionsQuery, personalFactsQuery, recordsQuery, registerFactsQuery, rrnStatusQuery } from "../api/record";
 import { answeredPlace } from "../domain/place";
@@ -43,12 +42,12 @@ function PersonnelCard({ named }: { named: boolean }) {
   const authz = useQuery({ ...authzQuery, enabled: authzApplies() });
   // So are the dated facts the record's rows are drawn with (its action history: a field's "since … · promotion" line; its
   // placement history), read alongside the person: a row never grows a line under the pointer when they land.
-  const events = freshOnOpen(useQuery({ ...eventsQuery(id), refetchOnMount: "always" }));
+  const events = useReadOnOpen(eventsQuery(id));
   // Field corrections share the spine with those acts (hr-corrections): one landing later pushed its foot down. Whether
   // they are read at all waits on the toggle list, so the card waits for that too.
   const togglesReady = useReleaseTogglesReady();
   const correctionsEnabled = useReleaseToggle("hr-corrections");
-  const corrections = freshOnOpen(useQuery({ ...employeeCorrectionsQuery(id), enabled: correctionsEnabled, retry: false, refetchOnMount: "always" }));
+  const corrections = useReadOnOpen({ ...employeeCorrectionsQuery(id), enabled: correctionsEnabled, retry: false });
   const placed = useFreshOnArrival(useQuery(placement), placement);
   // Only until each first answers: a read the reader may not make (403) retries behind the card, never behind the skeleton.
   const first = (q: { isPending: boolean; failureCount: number }) => q.isPending && q.failureCount === 0;
@@ -61,16 +60,16 @@ function PersonnelCard({ named }: { named: boolean }) {
   const manage = can("employee_directory_manage", "all");
   const users = useManagedLogins() !== null;
   // Contracts and end-options change the height of sections and the action row: read them before exposing controls.
-  const rrn = freshOnOpen(useQuery({ ...rrnStatusQuery(id), enabled: manage, retry: false, refetchOnMount: "always" }));
+  const rrn = useReadOnOpen({ ...rrnStatusQuery(id), enabled: manage, retry: false });
   // The salary account row answers on its own grant, asked for only by a reader holding it; it settles before the sections draw.
   const bankRead = useBankReadable();
-  const bank = freshOnOpen(useQuery({ ...bankAccountQuery(id), enabled: bankRead.readable, retry: false, refetchOnMount: "always" }));
-  const contracts = freshOnOpen(useQuery({ ...contractsQuery(id), enabled: manage, refetchOnMount: "always" }));
-  const ends = freshOnOpen(useQuery({ ...endOptionsQuery(id), enabled: manage, refetchOnMount: "always" }));
+  const bank = useReadOnOpen({ ...bankAccountQuery(id), enabled: bankRead.readable, retry: false });
+  const contracts = useReadOnOpen({ ...contractsQuery(id), enabled: manage });
+  const ends = useReadOnOpen({ ...endOptionsQuery(id), enabled: manage });
   // It adds the invite button alone, whose place the head holds: the record does not wait for it.
   useQuery({ ...linkedAccountQuery(id), enabled: users, staleTime: 0, refetchOnMount: "always" });
   // The exit block's first answer changes section 4's height, so it settles before the controls appear too.
-  const exits = freshOnOpen(useQuery({ ...exitCasesQuery({ employeeId: id }), refetchOnMount: "always" }));
+  const exits = useReadOnOpen(exitCasesQuery({ employeeId: id }));
   // Open binding evidence adds the identity review chip and button to the name row (wrapping it): it lands with the head.
   const binding = useQuery({ ...personBindingReviewsQuery(id), enabled: manage });
   // The sections draw once the person's facts answer (useCard): asked for only after the record mounted, they were one

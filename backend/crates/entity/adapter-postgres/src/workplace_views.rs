@@ -51,7 +51,7 @@ pub(crate) async fn views_at(
                 COALESCE(w.registration_id, (SELECT reg.id FROM business_registrations reg WHERE reg.legal_entity_id = w.legal_entity_id AND reg.voided_at IS NULL AND reg.closed_on IS NULL ORDER BY reg.holder_workplace_id = e.primary_workplace_id DESC NULLS LAST, reg.created_at LIMIT 1)) AS filing_registration_id, \
                 e.biz_kind, e.primary_workplace_id, e.head_office_workplace_id, e.head_office_has_no_workplace, \
                 r.version, r.effective_from, r.name, COALESCE(cert.business_address_id, r.address_id) AS address_id, \
-                cert.business_address_id IS NOT NULL AS same_address_as_registration, r.mail_address_id, r.opened_on, r.representative_name, \
+                cert.business_address_id IS NOT NULL AS same_address_as_registration, r.mail_address_id, newest.opened_on, newest.version AS newest_version, r.representative_name, \
                 r.main_product, r.phone, r.fax, r.mobile, r.email, r.is_construction_site, r.status, r.status_since, r.status_until, \
                 r.withholding_mode, r.bulk_filed_on, r.independent_lsa_unit, r.independent_lsa_evidence, r.change_mode, r.pick, r.pick AND r.effective_from > $2 AS before_first, \
                 r.not_registered_reason_code AS rev_reason_code, r.not_registered_reason_label AS rev_reason_label, r.not_registered_reason_version AS rev_reason_version, \
@@ -64,6 +64,8 @@ pub(crate) async fn views_at(
                                   FROM workplace_revisions x WHERE x.workplace_id = w.id \
                                   AND ($4::timestamptz IS NULL OR x.created_at <= $4)) x \
                             WHERE x.pick OR x.effective_from > $2) r ON true \
+         LEFT JOIN LATERAL (SELECT x.version, x.opened_on FROM workplace_revisions x WHERE x.workplace_id = w.id \
+                            AND ($4::timestamptz IS NULL OR x.created_at <= $4) ORDER BY x.version DESC LIMIT 1) newest ON true \
          LEFT JOIN LATERAL (SELECT x.business_address_id FROM business_registration_revisions x \
                             WHERE x.registration_id = w.registration_id \
                             AND EXISTS (SELECT 1 FROM business_registration_revisions linked \
@@ -255,6 +257,9 @@ pub(crate) async fn views_at(
                 .filter(|d| *d <= point.as_of),
             current,
             scheduled: Vec::new(),
+            newest_version: r
+                .try_get::<Option<i32>, _>("newest_version")?
+                .unwrap_or_default(),
             insurance: insured.now,
             insurance_scheduled: insured.scheduled,
             insurance_version: insured.version,

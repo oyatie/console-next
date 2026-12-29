@@ -9,7 +9,13 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { MenuButton } from "../../../ui/menu/menu-button";
+import { plannedRegistration, type RegistrationState } from "../domain/planned";
 import { addressLine, samePlace } from "../domain/view";
+import { reviseRegistration } from "../api";
+import { registrationFacts } from "./planned-facts";
+import { Planned, PlannedOutcome, PlannedRest } from "./planned";
+import { rowless, useEntityPlan, usePlanned } from "./use-planned";
+import { SuspendedSince } from "./suspended-since";
 import { unattached } from "../domain/attach";
 import { FactRow } from "./record-fact-row";
 import { entityFields } from "./record-entity-fields";
@@ -36,6 +42,11 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
   const c = r.current;
   const f = registrationFields(r);
   const ef = entityFields(e);
+  const company = useEntityPlan();
+  const plan = usePlanned<RegistrationState>({
+    e, kind: "registration", record: r, shows: (state) => registrationFacts(e, r, state),
+    again: (key, day, version) => { const body = plannedRegistration(e, r.id, day, version); return body && reviseRegistration(key, r.id, body); },
+  });
   const corp = e.biz_kind === "CORPORATION";
   const name = e.biz_kind === "INDIVIDUAL" ? f.tradeName : ef.name;
   const holder = e.workplaces.find((w) => w.id === r.holder_workplace_id);
@@ -65,7 +76,7 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
         <span className="code">{r.brn?.display ?? t("entityRecord.cert.noBrn")}</span>
         {holder && <Chip tone="neutral">{holder.current?.name}</Chip>}
         {status && <Chip tone={status.tone}>{status.label}</Chip>}
-        {suspended && c?.status_since && <span className="muted num">{c.status_until ? t("entityOps.status.window", { since: fmtDate(c.status_since), until: fmtDate(c.status_until) }) : t("entityOps.status.since", { since: fmtDate(c.status_since) })}</span>}
+        <SuspendedSince c={c} />
         <span className="grow" />
         {open && (
           <Button variant="ghost" onClick={() => setStatusing(true)} aria-label={t(suspended ? "entityOps.resume.of" : "entityOps.suspend.of", { name: r.brn?.display ?? "" })}>
@@ -94,24 +105,25 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
         )}
       </div>
       <div className={s.facts}>
-        <FactRow label={t("entityRecord.field.taxType")} action={fix(f.taxType)}>{[e.biz_kind && label(BIZ_KIND, e.biz_kind), c?.tax_type && label(TAX_TYPE, c.tax_type)].filter(Boolean).join(" · ") || none}</FactRow>
-        <FactRow label={t("entity.name.classificationReason")} action={fix(f.classificationReason)}>{c?.classification_reason || none}</FactRow>
+        <FactRow label={t("entityRecord.field.taxType")} action={fix(f.taxType)}>{[e.biz_kind && label(BIZ_KIND, e.biz_kind), c?.tax_type && label(TAX_TYPE, c.tax_type)].filter(Boolean).join(" · ") || none}<Planned plan={plan} fact="taxType" /></FactRow>
+        <FactRow label={t("entity.name.classificationReason")} action={fix(f.classificationReason)}>{c?.classification_reason || none}<Planned plan={plan} fact="classificationReason" /></FactRow>
         <FactRow label={t("entityRecord.field.brn")} action={r.brn ? idAction("brn") : fix(f.brn)}>
           <span className="code">{r.brn?.display ?? none}</span>
         </FactRow>
-        <FactRow no={1} label={name.label} wide action={fix(name)}>{name.current}</FactRow>
-        <FactRow no={2} label={t(corp ? "entityRecord.field.representatives" : "entityRecord.field.owner")} action={fix(ef.representatives)}>{reps ? reps.join(", ") || none : t("entity.field.restricted")}</FactRow>
-        <FactRow no={3} label={t("entityRecord.field.openedOn")} action={{ verb: f.openedOn.empty ? "enter" : "correct", onPress: () => act.field(f.openedOn) }}><span className="num">{c?.opened_on ? fmtDate(c.opened_on) : none}</span></FactRow>
+        <FactRow no={1} label={name.label} wide action={fix(name)}>{name.current}{e.biz_kind === "INDIVIDUAL" ? <Planned plan={plan} fact="tradeName" /> : <Planned plan={company} fact="name" />}</FactRow>
+        <FactRow no={2} label={t(corp ? "entityRecord.field.representatives" : "entityRecord.field.owner")} action={fix(ef.representatives)}>{reps ? reps.join(", ") || none : t("entity.field.restricted")}<Planned plan={company} fact="representatives" /></FactRow>
+        <FactRow no={3} label={t("entityRecord.field.openedOn")} action={{ verb: f.openedOn.empty ? "enter" : "correct", onPress: () => act.field(f.openedOn) }}><span className="num">{c?.opened_on ? fmtDate(c.opened_on) : none}</span><Planned plan={plan} fact="openedOn" /></FactRow>
         {corp ? (
           <FactRow no={4} label={t("entityRecord.field.crn")} action={idAction("crn")}><span className="code">{e.crn?.display ?? none}</span></FactRow>
         ) : (
           <FactRow no={4} label={t("entityRecord.field.birthDate")}><Muted>{t("entityRecord.field.notCollected")}</Muted></FactRow>
         )}
-        <FactRow no={5} label={t("entityRecord.field.businessAddress")} action={fix(f.businessAddress)}>{addressLine(c?.business_address) || none}</FactRow>
+        <FactRow no={5} label={t("entityRecord.field.businessAddress")} action={fix(f.businessAddress)}>{addressLine(c?.business_address) || none}<Planned plan={plan} fact="businessAddress" /></FactRow>
         {corp && (
           <FactRow no={6} label={t("entityRecord.field.headOffice")} action={fix(ef.headOffice)}>
             {addressLine(e.current?.head_office_address) || none}
             {samePlace(e.current?.head_office_address, c?.business_address) && <span className={s.sub}> {t("entityRecord.cert.same5")}</span>}
+            <Planned plan={company} fact="headOffice" />
           </FactRow>
         )}
         <FactRow no={corp ? 7 : 6} label={t("entityRecord.field.businessTypes")} wide action={fix(f.businessTypes)}>
@@ -123,13 +135,16 @@ export function CertCard({ e, r, act, operating, onOriginal, verbsPending = fals
             </span>
           ))}
           {(c?.business_types ?? []).length === 0 && none}
+          <Planned plan={plan} fact="businessTypes" />
         </FactRow>
-        <FactRow no={corp ? 8 : 7} label={t("entityRecord.field.issueReason")}>{c?.issue_reason_kind ? label(ISSUE_REASON, c.issue_reason_kind as never) : none}</FactRow>
-        <FactRow no={9} label={t("entityRecord.field.liquor")} action={fix(f.liquor)}>{c?.liquor_license_no || none}</FactRow>
-        <FactRow no={10} label={t("entityRecord.field.unitTaxation")} action={fix(f.unitTaxation)}>{c?.unit_taxation == null ? none : t(c.unit_taxation ? "entityRecord.cert.unitYes" : "entityRecord.cert.unitNo")}</FactRow>
-        <FactRow no={11} label={t("entityRecord.field.email")} action={fix(f.email)}>{c?.e_invoice_email || none}</FactRow>
-        <FactRow label={t("entityRecord.field.issued")} action={fix(f.issued)}>{f.issued.current}</FactRow>
+        <FactRow no={corp ? 8 : 7} label={t("entityRecord.field.issueReason")}>{c?.issue_reason_kind ? label(ISSUE_REASON, c.issue_reason_kind as never) : none}<Planned plan={plan} fact="issueReason" /></FactRow>
+        <FactRow no={9} label={t("entityRecord.field.liquor")} action={fix(f.liquor)}>{c?.liquor_license_no || none}<Planned plan={plan} fact="liquor" /></FactRow>
+        <FactRow no={10} label={t("entityRecord.field.unitTaxation")} action={fix(f.unitTaxation)}>{c?.unit_taxation == null ? none : t(c.unit_taxation ? "entityRecord.cert.unitYes" : "entityRecord.cert.unitNo")}<Planned plan={plan} fact="unitTaxation" /></FactRow>
+        <FactRow no={11} label={t("entityRecord.field.email")} action={fix(f.email)}>{c?.e_invoice_email || none}<Planned plan={plan} fact="email" /></FactRow>
+        <FactRow label={t("entityRecord.field.issued")} action={fix(f.issued)}>{f.issued.current}<Planned plan={plan} fact="issued" /></FactRow>
+        {rowless(plan).length > 0 && <FactRow label={t("entityRecord.history.scheduledWhat")}><PlannedRest plan={plan} /></FactRow>}
       </div>
+      <PlannedOutcome plan={plan} />
       {showCheck && <NtsCheck flat={flat} historical={lock === "asof"} registration={r} entity={e} canManage={e.can_manage && !locked} held={lock === "loading"} onAttach={() => act.attach(r.id)} />}
       {statusing && <RegistrationStatusSheet e={e} r={r} onClose={() => setStatusing(false)} />}
       {voiding && <VoidRegistration r={r} entityId={e.id} onClose={() => { setVoiding(false); requestAnimationFrame(() => voidTrigger.current?.focus()); }} />}

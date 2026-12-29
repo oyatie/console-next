@@ -15,7 +15,8 @@ use crate::directory::read_filter_chosung::{parse_chosung_bounds, parse_employme
 pub(crate) use crate::directory::read_visibility::{FacetGroup, push_within, visibility};
 
 pub use crate::directory::read_from::{
-    counted_employees, filtered_employees, push_facets_from, push_filtered_from,
+    counted_employees, counted_without_person, filtered_employees, push_facets_from,
+    push_filtered_from,
 };
 
 /// The most employee numbers one list read resolves (the bulk-action cap).

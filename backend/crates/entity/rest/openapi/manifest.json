@@ -17,6 +17,9 @@
     "/api/v1/business-registrations/{registrationId}/original": [
       "post"
     ],
+    "/api/v1/business-registrations/{registrationId}/planned-change/withdraw": [
+      "post"
+    ],
     "/api/v1/business-registrations/{registrationId}/reissues": [
       "post"
     ],
@@ -91,6 +94,9 @@
       "post"
     ],
     "/api/v1/legal-entities/{entityId}/name-reviews/{reviewId}/settle": [
+      "post"
+    ],
+    "/api/v1/legal-entities/{entityId}/planned-change/withdraw": [
       "post"
     ],
     "/api/v1/legal-entities/{entityId}/registrations": [
@@ -219,6 +225,9 @@
     ],
     "/api/v1/workplaces/{workplaceId}/kind": [
       "put"
+    ],
+    "/api/v1/workplaces/{workplaceId}/planned-change/withdraw": [
+      "post"
     ],
     "/api/v1/workplaces/{workplaceId}/registration-changes": [
       "post"
@@ -363,6 +372,7 @@
     "VatUnitBasis",
     "VatUnitMode",
     "VoidRecordRequest",
+    "WithdrawPlannedChangeRequest",
     "WithholdingMode",
     "WithholdingTarget",
     "Workplace",

@@ -118,13 +118,15 @@ pub(crate) async fn breakdown(
 }
 
 /// The checklist needs counts, without preview records or personal display facts.
+/// Nobody is supervised by a workplace while no workplace has a head, and asking resolves everybody's placement again.
 pub(crate) async fn counts(
     tx: &mut Transaction<'_, Postgres>,
 ) -> Result<[i64; 4], PgOnboardingError> {
     let row: (i64,i64,i64,i64) = sqlx::query_as(concat!(current!(),
         "SELECT count(*) FILTER (WHERE unplaced), \
          count(*) FILTER (WHERE org_unit_id IS NULL AND source_metadata ? 'unresolved_org_unit'), \
-         count(*) FILTER (WHERE employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) AND id NOT IN (SELECT supervised_without_department_employee_ids())), \
+         count(*) FILTER (WHERE employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) \
+           AND (NOT EXISTS (SELECT 1 FROM workplaces WHERE head_employee_id IS NOT NULL) OR id NOT IN (SELECT supervised_without_department_employee_ids()))), \
          count(*) FILTER (WHERE employed AND legal_entity_id IS NULL) FROM people"))
         .persistent(false).fetch_one(tx.as_mut()).await?;
     Ok([row.0, row.1, row.2, row.3])

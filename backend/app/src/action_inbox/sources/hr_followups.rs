@@ -6,7 +6,7 @@ use console_action_inbox_application::{
 };
 use console_hr_adapter_postgres::authz::{Tier, hr_reach, hr_reach_in};
 use console_hr_adapter_postgres::directory::read_filters::{
-    EmployeeListFilters, EmployeeListQuery, counted_employees,
+    EmployeeListFilters, EmployeeListQuery, counted_without_person,
 };
 use console_kernel_core::{KernelError, Resolved};
 use console_platform_authz::{Feature, Principal};
@@ -93,6 +93,15 @@ pub(crate) async fn page(
             let filters = EmployeeListFilters::from_query(&input, &scope)?.with_reach(reach);
             let boundary = |q: &mut sqlx::QueryBuilder<sqlx::Postgres>| {
                 q.push(" AND e.created_at <= ").push_bind(query.as_of);
+                if source == ActionInboxSource::HrUnplaced {
+                    // Whoever has an open placement at a workplace is placed: placements of one person never overlap.
+                    // So the current placement is resolved, person by person, for the few others alone.
+                    q.push(
+                        " AND e.id NOT IN (SELECT a.employee_id FROM employment_assignments a \
+                         WHERE a.superseded_at IS NULL AND a.valid_to IS NULL AND a.workplace_id IS NOT NULL \
+                           AND a.valid_from <= entity_today())",
+                    );
+                }
                 if residence {
                     q.push(
                         " AND (e.org_id, e.id) IN (SELECT f.org_id, f.employee_id FROM employee_personal_facts f \
@@ -120,8 +129,13 @@ pub(crate) async fn page(
             } else {
                 "0::bigint"
             };
-            let select = format!("SELECT e.id, e.name, e.created_at, {due}, {everybody}");
-            let mut sql = counted_employees(&select, &filters);
+            // The name is the person's. With the page's LIMIT it is looked up after the sort, for the page alone.
+            let select = format!(
+                "SELECT e.id, (SELECT named.name FROM person_employees_current named \
+                   WHERE named.org_id = e.org_id AND named.id = e.id) AS name, \
+                 e.created_at, {due}, {everybody}"
+            );
+            let mut sql = counted_without_person(&select, &filters);
             boundary(&mut sql);
             let id = match source {
                 ActionInboxSource::HrIdentity => "('hr_identity:' || e.id::text)",
@@ -145,7 +159,7 @@ pub(crate) async fn page(
             let people = if after.is_none() {
                 rows.first().map_or(0, |row| row.4)
             } else {
-                let mut count = counted_employees("SELECT count(*)", &filters);
+                let mut count = counted_without_person("SELECT count(*)", &filters);
                 boundary(&mut count);
                 count.build_query_scalar().fetch_one(tx.as_mut()).await?
             };

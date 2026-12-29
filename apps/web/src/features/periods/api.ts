@@ -27,6 +27,9 @@ export const unlockPeriod = async (lockId: string, body: { reasonCode: string; n
   return unwrap(api.POST("/api/v1/period-locks/{lockId}/unlock", { params: { path: { lockId }, header: { "Idempotency-Key": key } }, body: { ...body, note: body.note || undefined, stepUp } }));
 };
 
+/** The unlock was refused because the caller's account belongs to no person (views may not import ApiError). */
+export const isUnbound = (e: unknown) => e instanceof ApiError && e.code === "period_unlock.refuse.identity_unbound";
+
 /**
  * The second person approves the request they reviewed (BW-15): their own passkey step-up is bound to that request
  * id, so it approves this request and nothing else; a newer request replacing it is refused (409).

@@ -1,4 +1,4 @@
-import { PlacePath } from "./place-path";
+import { useState } from "react";
 import { EntityName } from "../../../reference/entity/ui/entity-name";
 import { entityNameText } from "../../../reference/entity/present";
 import type { components } from "@console/api/schema";
@@ -6,12 +6,15 @@ import { t } from "@console/i18n";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import type { Draft, Gap, Where } from "../domain/register";
 import { Building2 } from "lucide-react";
-import { PathPicker } from "../../../ui/path-picker/path-picker";
+import { part } from "../../../lib/react/part";
+import { PathHeld } from "../../../ui/path-picker/path-held";
 import { placeText } from "./register-text";
 import type { PlaceOption, workplaceChoices } from "../domain/register-place";
 import s from "./register.module.css";
 
 type Unit = components["schemas"]["OrgUnitHead"];
+const Pick = part(() => import("./register-place-pick").then((m) => m.PlacePick));
+
 type Set = <K extends keyof Draft>(k: K, v: Draft[K]) => void;
 
 /**
@@ -33,12 +36,14 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
   unplaced?: boolean;
 }) {
   const chosen = options.find((o) => o.unit.id === d.unitId);
+  const [met, setMet] = useState<"held" | "open">();
   const leaf = chosen?.unit.name ?? "";
   const echo = !chosen
     ? t("register.place.hint")
     : hireLabel
       ? t("register.place.echo", { unit: leaf, n: chosen.unit.headcount, date: hireLabel, after: chosen.unit.headcount + 1, site: chosen.site })
       : t("register.place.echoNoDate", { unit: leaf, n: chosen.unit.headcount, site: chosen.site });
+  const placeholder = t(d.where === "site" ? "register.place.sitePlaceholder" : "register.place.unitPlaceholder");
   return (
     <div className={s.block}>
       <ChoiceField
@@ -52,16 +57,16 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
         onChange={(v) => {
           set("where", v as Where);
           if (v === d.where) return;
+          setMet(undefined);
           set("unitId", "");
           set("placeTyped", "");
         }}
         error={shown.has("where") ? t("register.err.where") : undefined}
       />
       {d.where !== "none" && (
-        <PathPicker
-          options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), name: o.unit.name, content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))}
-          icon={<Building2 size={16} aria-hidden />}
-          openLabel={t("register.place.open")}
+        <Pick
+          options={options}
+          units={units}
           value={d.unitId}
           onChange={(v) => {
             set("unitId", v);
@@ -70,9 +75,11 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
             if (v && !d.where) set("where", kind === "SITE" ? "site" : "unit");
           }}
           onUnknown={(text) => set("placeTyped", text)}
-          placeholder={t(d.where === "site" ? "register.place.sitePlaceholder" : "register.place.unitPlaceholder")}
-          label={t("register.place.label")}
+          placeholder={placeholder}
           invalid={shown.has("unit")}
+          focus={met}
+          frame={<PathHeld icon={<Building2 size={16} aria-hidden />} text={chosen ? placeText(units, chosen) : ""} placeholder={placeholder} aria-label={t("register.place.label")}
+            aria-invalid={shown.has("unit") || undefined} onFocus={() => setMet("held")} onClick={() => setMet("open")} onBlur={() => setMet(undefined)} />}
         />
       )}
       {d.where !== "none" && !hidePreview && <span className={`${s.placeEcho} ${shown.has("unit") ? s.err : s.hint}`}>{shown.has("unit") ? t("register.err.unit") : echo}</span>}

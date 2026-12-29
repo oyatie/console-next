@@ -15,6 +15,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::classification::fill_classification;
+use super::late::{KeptValue, head_met};
 use super::placement::{
     WorkplaceMove, lifecycle_change_mode, receiving_label, resolve_workplace_move,
 };
@@ -63,7 +64,8 @@ pub async fn prepare_lifecycle_event(
     transition: NormalizedEmployeeLifecycleTransition,
     today: Date,
 ) -> Result<PreparedLifecycleEvent, HrError> {
-    prepare_lifecycle_event_with_context(tx, org_uuid, employee_id, transition, today, None).await
+    prepare_lifecycle_event_with_context(tx, org_uuid, employee_id, transition, today, None, None)
+        .await
 }
 
 pub(crate) async fn prepare_lifecycle_event_with_context(
@@ -76,6 +78,8 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
         Option<&EmployeeForLifecycle>,
         &[console_hr_domain::lifecycle::schedule::ScheduledLifecycleRow],
     )>,
+    // The recorded event that this one takes the place of.
+    replaced: Option<Uuid>,
 ) -> Result<PreparedLifecycleEvent, HrError> {
     let change_mode = lifecycle_change_mode(tx, org_uuid, &transition.event_type).await?;
     let live = match context {
@@ -122,7 +126,8 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
     if transition.to_status.is_empty() {
         transition.to_status = normalize_enum_text(live.employment_status.clone());
     }
-    validate_lifecycle_transition(&live, &transition)?;
+    let (current, late) = head_met(tx, org_uuid, employee_id, &live, &transition, replaced).await?;
+    validate_lifecycle_transition(&current, &transition)?;
     super::store::require_issued_id_for_onboard(
         tx,
         org_uuid,
@@ -131,11 +136,15 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
         &transition.to_status,
     )
     .await?;
-    let target = resolve_lifecycle_target(tx, org_uuid, employee_id, &live, &transition).await?;
+    let mut target =
+        resolve_lifecycle_target(tx, org_uuid, employee_id, &current, &transition).await?;
+    if late {
+        target.keep_present(&live)?;
+    }
     let mut after = live.clone();
     after.employment_status = transition.to_status.clone();
     after.company = target.company.clone();
-    after.org_unit = target.org_unit.clone();
+    after.org_unit = target.present_org_unit.clone();
     after.position = target.position.clone();
     after.job_title_id = target.job_title_id;
     project_classification(&mut after, &transition);
@@ -148,7 +157,7 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
         None => replay_lifecycle_schedule(tx, org_uuid, employee_id, &live, change).await?,
     };
     Ok(PreparedLifecycleEvent {
-        current: live,
+        current,
         transition,
         target,
         scheduled,
@@ -162,11 +171,16 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
 /// The employee head a lifecycle event leaves behind.
 pub struct LifecycleTarget {
     pub company: String,
+    /// The department the event names, or the one they had.
     pub org_unit: Option<String>,
+    /// The department on the record afterwards: one recorded late leaves the present one.
+    pub present_org_unit: Option<String>,
+    /// What stays on the record although the event names another value.
+    pub kept: Vec<KeptValue>,
     pub position: Option<String>,
     /// The catalog title after the event (BW-13).
     pub job_title_id: Option<Uuid>,
-    /// `Some(binding)` when the unit binding changes.
+    /// `Some(binding)` when the record's unit binding changes.
     pub rebind: Option<Option<Uuid>>,
     /// E-S3b: the workplace a TRANSFER moves the employee to (a workplace transfer).
     pub workplace: Option<WorkplaceMove>,
@@ -225,6 +239,8 @@ pub async fn resolve_lifecycle_target(
                 .clone()
                 .unwrap_or_else(|| current.company.clone()),
         },
+        present_org_unit: org_unit.clone(),
+        kept: Vec::new(),
         org_unit,
         position: transition
             .to_position

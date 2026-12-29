@@ -246,9 +246,11 @@ pub async fn list_exceptions_in_tx(
     let (open, total) = exception_counts_in_tx(tx, run_id).await?;
     let rows = sqlx::query(concat!(
         "SELECT id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
+                amount_delta_won, summary_ko, ",
+        crate::roster::question_detail!(),
+        " AS detail, linked_refs, status, resolved_by, \
                 (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name, resolved_at, resolved_reason, carried_from_run_id, created_at \
-         FROM payroll_run_exceptions WHERE run_id = $1 AND ",
+         FROM payroll_run_exceptions x WHERE run_id = $1 AND ",
         of_a_line_on_the_run!(),
         " ORDER BY (status <> 'OPEN'), \
                   CASE severity WHEN 'danger' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, \

@@ -14,3 +14,9 @@ export const focusOnce = (el: HTMLElement | null) => {
 export const focusOnOpen = (el: HTMLElement | null) => {
   if (el && !el.closest('[role="dialog"]')?.contains(document.activeElement)) (el.matches("input") ? el : el.querySelector("input"))?.focus();
 };
+
+/** As `focusOnOpen`, for a search that was pressed before it was there: with its list open. */
+export const openOnOpen = (el: HTMLElement | null) => {
+  focusOnOpen(el);
+  el?.querySelector("button")?.click();
+};

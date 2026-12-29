@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useMatches } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { codeText } from "../lib/code-text";
+import { PAGE_HOLD_MS } from "../lib/freshness";
 import { isAnswer } from "../lib/react/query-defaults";
 import { myAccessQuery } from "../reference/authz/api";
 import { useSetupChecklist } from "../features/onboarding/ui/use-setup";
@@ -19,7 +20,6 @@ import { Skeleton } from "../ui/skeleton/skeleton";
 import { currentStep } from "../ui/setup-rail/current-step";
 import s from "./phase-band.module.css";
 
-const PHASE_HOLD_MS = 2000;
 // A remounted route keeps its principal's deadline. A null deadline means the page has settled.
 const deadlines = new Map<typeof session.principal, number | null>();
 
@@ -53,7 +53,7 @@ export function PhaseBand({ children, operatingSince }: { children: ReactNode; o
       if (principal) deadlines.set(principal, null);
       return;
     }
-    const until = deadlines.get(principal) ?? performance.now() + PHASE_HOLD_MS;
+    const until = deadlines.get(principal) ?? performance.now() + PAGE_HOLD_MS;
     if (principal) deadlines.set(principal, until);
     const timer = window.setTimeout(() => setSettled(true), until - performance.now());
     return () => window.clearTimeout(timer);

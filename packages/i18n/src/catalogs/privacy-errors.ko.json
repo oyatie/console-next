@@ -17,5 +17,7 @@
   "request_controller_unavailable": "선택한 개인정보처리자에게는 청구할 수 없습니다.",
   "privacy_subject_not_found": "대상 계정을 찾을 수 없습니다.",
   "privacy_request_not_decided": "결정된 요청이 아니어서 이의제기를 접수할 수 없습니다.",
-  "privacy_controller_invalid": "오프라인 접수는 사업주 관리 청구만 지원합니다."
+  "privacy_controller_invalid": "오프라인 접수는 사업주 관리 청구만 지원합니다.",
+  "employee_unassigned": "법인과 사업장이 정해지지 않은 사람입니다. 미배치 처리에서 먼저 배치하십시오.",
+  "effective_date_before_placement": "이 사람의 배치가 시작하기 전 날짜입니다. 배치가 시작한 다음 날부터 선택하십시오."
 }

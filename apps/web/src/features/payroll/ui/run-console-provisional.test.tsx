@@ -181,12 +181,19 @@ test("the line preview states overtime in hours and minutes, never a rounded hou
   const time = t("format.hoursMinutes", { hours: 1, minutes: 20 });
   expect(shown()).toContain(time);
   expect(shown()).not.toContain("1.33");
-  // The hours stay when the source states no pay for them, a dash in place of the amount; so do they beside a zero that other pay may cover.
-  for (const overtime_pay_won of [null, 0]) {
-    const [earnings] = shown({ base_pay_won: 2_000_000, meal_allowance_won: 0, overtime_pay_won, gross_won: 2_100_000 }).split("</table>");
-    const row = [...earnings!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, cells]) => cells!.replace(/<[^>]+>/g, "|")).find(cells => cells.includes(time))!;
-    expect(row).toContain("—");
-    expect(row).not.toMatch(/\|0\|/);
+  // Other hours, and overtime without pay, have rows of their own, as on the payslip.
+  const worked = { night_minutes: 60, holiday_minutes: 480 };
+  const more = [t("payslip.item.nightTime", { time: fmtMinutes(60) }), t("payslip.item.holidayTime", { time: fmtMinutes(480) })];
+  const rows = (figures: object) => [...shown(figures).split("</table>")[0]!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, cells]) => cells!.replace(/(<[^>]+>)+/g, "|"));
+  const alone = (words: string[]) => words.map(label => `|${label}|${t("payslip.item.noAmount")}|—|`);
+  const paid = rows(worked);
+  expect(paid).toEqual(expect.arrayContaining(alone(more)));
+  expect(paid.filter(row => row.includes(t("payroll.run.overtimeTimeDetail", { time, month: t("attendanceHolidays.monthN", { n: 1 }) })))).toHaveLength(1);
+  expect(paid.join()).not.toContain(t("payslip.item.overtimeTime", { time }) + "|");
+  for (const [overtime_pay_won, gross_won] of [[null, 2_100_000], [0, 2_100_000], [0, 2_000_000]]) {
+    const unpaid = rows({ ...worked, base_pay_won: 2_000_000, meal_allowance_won: 0, overtime_pay_won, gross_won });
+    expect(unpaid).toEqual(expect.arrayContaining(alone([t("payslip.item.overtimeTime", { time }), ...more])));
+    expect(unpaid.join()).not.toContain(t("payroll.run.col.overtimePay"));
   }
 });
 

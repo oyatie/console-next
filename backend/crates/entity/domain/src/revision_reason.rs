@@ -57,6 +57,8 @@ system_reasons! {
     SetupUndo => "SETUP_UNDO",
     // A record deleted during setup with no reason given (owner: setup asks for none).
     SetupDelete => "SETUP_DELETE",
+    // A planned change taken back before its day.
+    PlannedWithdrawn => "PLANNED_WITHDRAWN",
 }
 
 impl SystemReason {

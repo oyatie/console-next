@@ -15,6 +15,7 @@ import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { WizardPattern } from "../../../ui/patterns/wizard";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { StepLine } from "../../../ui/step-line/step-line";
+import { bulkRefusal } from "../present";
 import { ChunksLeft } from "./chunks-left";
 
 type Step = { key: string; label: string; state: "done" | "current" | "waiting" };
@@ -130,7 +131,7 @@ export function BulkConsole({
       asideLabel={t("bulk.page.when")}
       aside={aside}
       consequence={consequence}
-      notice={<CommandError error={cmdError} />}
+      notice={<CommandError error={cmdError} own={bulkRefusal} />}
       actions={
         done ? (
           <Button onClick={onClose}>{t("composer.dismiss")}</Button>
