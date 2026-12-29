@@ -201,7 +201,8 @@ export function RunLifecycleSheet({
       loading={kind === "closeAttendance" && preflight.isPending}
       error={cmd.error}
       notice={<CommandError error={cmd.error} own={payrollLifecycleError}>{refused && <div><bdi>{refused}</bdi></div>}</CommandError>}
-      consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
+      consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence")
+        : kind === "attestDisbursement" && payment.step === "SUBMITTED_TO_BANK" ? t("payrollRun.disbursement.copyOnly") : undefined}
       dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
       onSubmit={() => {
@@ -301,7 +302,6 @@ export function RunLifecycleSheet({
             label={t("payrollRun.disbursement.statusLabel")} required
             options={payment.steps.map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
             value={payment.step} onChange={(next) => payment.choose(next as DisbursementStatus)}
-            hint={payment.step === "SUBMITTED_TO_BANK" ? t("payrollRun.disbursement.copyOnly") : undefined}
           />}
           {payment.step === "PAID" && unpaid && (
             <KeyValue readOnly density="dense" label={unpaid.title} items={unpaid.rows.map((row) => ({ key: row.key, label: row.name, value: `${row.net} · ${row.reason}` }))} />
