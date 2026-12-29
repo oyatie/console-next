@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
 import type { PayrollRun } from "../api";
+import { sourceHeaders } from "../domain/wage-source-sheet";
 
 const code = `
 import { createElement as e } from 'react';
@@ -117,6 +118,26 @@ test("an approval of figures that changed under the open sheet is refused, and o
   await commit.click();
   await expect(sheet).toBeHidden();
   expect(sent).toEqual(["run-at-840000", "run-at-840000", "run-at-900000"]);
+}, 60_000);
+
+test("the refusal of a wage file goes away once a corrected one is read", async () => {
+  const { page } = h;
+  await serve(() => runDetail("ATTENDANCE_CLOSED", 0));
+  await page.route("**/api/v1/payroll/runs/*/wage-sources", route => route.fulfill({ status: 409, json: { error: { code: "payroll_source_outdated", message: "" } } }));
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.cta.calculate") }).first().click({ timeout: 15_000 });
+  const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.calculate") });
+  const choose = (expected_revision: string) => {
+    const row: Record<string, string> = { employee_id: id(10), expected_revision, source_ref: "Reviewed", monthly_gross_pay_won: "3000000",
+      table_version: "fixture", monthly_income_tax_won: "0", local_income_tax_won: "0" };
+    return sheet.locator('input[type="file"]').setInputFiles({ name: "wages.csv", mimeType: "text/csv",
+      buffer: Buffer.from([sourceHeaders, sourceHeaders.map(key => row[key] ?? "")].join("\n")) });
+  };
+  await choose("0");
+  await sheet.locator('button[type="submit"]').click();
+  await expect(sheet.getByRole("alert")).toContainText(t("payrollRun.error.payroll_source_outdated"));
+  await choose("1");
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
 }, 60_000);
 
 // Somebody else calculates the run again while its open question is on screen: four hours have become forty.

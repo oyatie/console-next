@@ -6,6 +6,7 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { uploadTimestampedEvidence } from "../api";
+import s from "./audit.module.css";
 
 async function encoded(file: File) {
   const data = new Uint8Array(await file.arrayBuffer());
@@ -22,7 +23,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
   const [document, setDocument] = useState<File>();
   const [token, setToken] = useState<File>();
   // The browser reports no change when a corrected file is chosen again under its own name, unless the field is empty by then.
-  const letGo = (set: (file?: File) => void) => (e: SyntheticEvent<HTMLInputElement>) => { e.currentTarget.value = ""; set(undefined); };
+  const empty = (e: SyntheticEvent<HTMLInputElement>) => { e.currentTarget.value = ""; };
   const invalidDocument = document && (!document.size || document.size > 16 * 1024 * 1024);
   const invalidToken = token && (!token.size || token.size > 128 * 1024);
   const command = useCommand({
@@ -76,18 +77,20 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
       <Field
         required
         label={t("audit.upload.original")}
+        hint={document?.name}
         example={t("audit.upload.originalHint")}
         error={invalidDocument ? t("audit.upload.originalHint") : undefined}
       >
-        {(p) => <TextInput {...p} type="file" onClick={letGo(setDocument)} onDrop={letGo(setDocument)} onChange={(e) => setDocument(e.target.files?.[0])} />}
+        {(p) => <TextInput {...p} type="file" className={s.fileField} onClick={empty} onDrop={empty} onChange={(e) => setDocument(e.target.files?.[0])} />}
       </Field>
       <Field
         required
         label={t("audit.upload.token")}
+        hint={token?.name}
         example={t("audit.upload.tokenHint")}
         error={invalidToken ? t("audit.upload.tokenHint") : undefined}
       >
-        {(p) => <TextInput {...p} type="file" onClick={letGo(setToken)} onDrop={letGo(setToken)} onChange={(e) => setToken(e.target.files?.[0])} />}
+        {(p) => <TextInput {...p} type="file" className={s.fileField} onClick={empty} onDrop={empty} onChange={(e) => setToken(e.target.files?.[0])} />}
       </Field>
     </Composer>
   );

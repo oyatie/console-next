@@ -50,6 +50,13 @@ test("files corrected on disk under their own names are sent as they are when ch
     await page.getByLabel(t("audit.upload.source")).fill("C-1");
     await choose("first");
     await choose("corrected copy");
+    // A picker closed without a choice keeps the file, and the form still names it.
+    for (const [name, field] of fields) {
+      const picker = page.waitForEvent("filechooser");
+      await field.click();
+      await picker;
+      await expect(page.getByText(name)).toBeVisible();
+    }
     await page.getByRole("button", { name: commitLabel({ kind: "evidenceOriginal", mode: "record" }), exact: true }).click();
     await expect(page.getByText(t("audit.upload.invalidTimestamp"))).toBeVisible();
     expect(sent).toEqual([["contract.pdf corrected copy", "contract.tsr corrected copy"]]);

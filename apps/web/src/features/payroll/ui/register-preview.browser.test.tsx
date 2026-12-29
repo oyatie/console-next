@@ -60,7 +60,7 @@ test.each(["ko", "en"] as const)("selecting a replacement file removes the earli
     await input.setInputFiles(file("500"));
     const total = page.getByText("3,098,600", { exact: true });
     await expect(total).toBeVisible();
-    const held = new RegExp(t("payrollRun.source.read", { name: "review.csv", time: "TIME" }).replace("TIME", ".*\\d:\\d\\d.*"));
+    const held = new RegExp(t("payrollRun.source.read", { name: "review.csv", time: "TIME" }).replace("TIME", ".*\\d:\\d\\d:\\d\\d.*"));
     await expect(page.getByText(held)).toBeVisible();
     const split = page.getByText(t("payrollRun.source.splitTotals"), { exact: true });
     await expect(split).toBeVisible();

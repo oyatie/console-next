@@ -126,3 +126,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The line below names the file that is held; the field itself is empty by then. */
+.fileField { color: transparent; }

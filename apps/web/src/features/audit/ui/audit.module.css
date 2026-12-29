@@ -66,3 +66,6 @@
     justify-self: start;
   }
 }
+
+/* The line below names the file that is held; the field itself is empty by then. */
+.fileField { color: transparent; }
