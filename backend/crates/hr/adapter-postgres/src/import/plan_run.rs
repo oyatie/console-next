@@ -18,6 +18,7 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
+use crate::import::apply_rows::number_alone;
 use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
 use crate::import::memory::remembered_values;
@@ -133,6 +134,9 @@ pub async fn plan_run(
     let who = (OrgId::from_uuid(org_uuid), run_id, actor);
     let twins = second_records(&rows, &plan, &people);
     let flagged = leave_own_records(tx, who, &mut plan, (&brings_number, &twins)).await?;
+    for row in plan.iter_mut().filter(|row| number_alone(row)) {
+        row.observed = None;
+    }
     Ok(RunPlan {
         stored,
         rows,

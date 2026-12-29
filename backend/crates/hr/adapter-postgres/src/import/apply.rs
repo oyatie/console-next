@@ -18,7 +18,7 @@ use std::{collections::BTreeMap, future::Future};
 use uuid::Uuid;
 
 use crate::import::apply_job::require_row_limit;
-use crate::import::apply_rows::{batch_rows, number_alone};
+use crate::import::apply_rows::{as_they_stand, batch_rows};
 use crate::import::company::entity_names;
 use crate::import::dry_run::{RunPlan, plan_digest, plan_run};
 use crate::import::store::import_run_for_update;
@@ -295,7 +295,7 @@ pub(crate) async fn check_and_build(
         ));
     }
     let entities = entity_names(tx, org_uuid, &plan, &setup).await?;
-    number_alone(tx, org_uuid, &mut plan).await?;
+    as_they_stand(tx, org_uuid, &mut plan).await?;
     let rows = batch_rows(&stored, &plan, &entities);
     Ok(Checked::Apply(rows, setup, flagged))
 }

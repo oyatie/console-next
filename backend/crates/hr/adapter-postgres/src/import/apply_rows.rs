@@ -36,21 +36,24 @@ fn metadata(person: &NewPerson, source: &StoredEmployeeImportRow) -> Value {
     Value::Object(metadata)
 }
 
-/// A line that only brings a registration number goes in whatever else was saved on the record while the import ran: the
-/// person is compared as they stand once the import has their row.
-pub async fn number_alone(
+/// A line that only brings a registration number changes nothing else of the person: it goes in whatever else was saved on
+/// the record since the plan, which therefore does not say when it saw them.
+pub fn number_alone(row: &PlannedRow) -> bool {
+    row.outcome == "update"
+        && row.diff.is_empty()
+        && row.facts.is_empty()
+        && row.first_place.is_none()
+        && row.staged_facts == ["rrn"]
+}
+
+/// The batch compares each person with when they were last changed: for those lines as they stand once the import has
+/// their row.
+pub async fn as_they_stand(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     plan: &mut [PlannedRow],
 ) -> Result<(), sqlx::Error> {
-    let alone = |row: &PlannedRow| {
-        row.outcome == "update"
-            && row.diff.is_empty()
-            && row.facts.is_empty()
-            && row.first_place.is_none()
-            && row.staged_facts == ["rrn"]
-    };
-    let people: Vec<Uuid> = (plan.iter().filter(|row| alone(row)))
+    let people: Vec<Uuid> = (plan.iter().filter(|row| number_alone(row)))
         .filter_map(|row| row.employee_id)
         .collect();
     if people.is_empty() {
@@ -66,7 +69,7 @@ pub async fn number_alone(
     .await?
     .into_iter()
     .collect();
-    for row in plan.iter_mut().filter(|row| alone(row)) {
+    for row in plan.iter_mut().filter(|row| number_alone(row)) {
         row.observed = row.employee_id.and_then(|person| now.get(&person).cloned());
     }
     Ok(())
