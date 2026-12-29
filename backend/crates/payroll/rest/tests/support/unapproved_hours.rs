@@ -140,6 +140,9 @@ async fn hours_put_off_and_approved_since_do_not_come_to_the_next_run(pool: PgPo
     shop.done(run, "submit", None).await;
     shop.approve_run(run).await;
 
+    // Nobody enters a row of their own.
+    let nobody = "UPDATE users SET employee_id = NULL";
+    attendance::seed(&shop.pool, nobody.into()).await;
     let next = month_from_now(-1);
     let worked = shop.work_days(next, last_of(next)).await;
     for who in &shop.w.people {
