@@ -40,7 +40,7 @@ jobs:
     outputs:
       run-id: ${{ steps.timings.outputs.run-id }}
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -55,6 +55,8 @@ jobs:
 
   # Each feature variant compiles once, in parallel, instead of once per shard: compiling and linking the test binaries
   # took most of every shard's time. Shards run the archived binaries from this run's artifacts.
+  # The default variant holds only the crates whose features differ from the featured one; the others have the same tests in both.
+  # Its archive holds only the test binaries that can have a test of their own, all for the first shard.
   db-test-build:
     needs: db-test-timing-source
     name: Build database test binaries · ${{ matrix.variant }}
@@ -80,7 +82,7 @@ jobs:
       CARGO_TERM_COLOR: always
       SQLX_OFFLINE: 'true'
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
@@ -194,7 +196,7 @@ jobs:
       DATABASE_URL: postgres://console_buck_admin@127.0.0.1:5432/console_ci_contract?options%5Bconsole.sqlx_test_bootstrap%5D=buck-sqlx-superuser-v1
       SQLX_OFFLINE: 'true'
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with: {egress-policy: audit}
       - name: Docker healthcheck capabilities
         run: |
@@ -322,7 +324,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+      - uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
         with: {egress-policy: audit}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
