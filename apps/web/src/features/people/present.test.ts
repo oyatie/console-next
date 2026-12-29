@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
+import { describeEvent, eventWhat, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
 import { employeeWarningText, placeText } from "./ui/register-text";
 
 beforeAll(() => loadCatalog("ko"));
@@ -168,6 +168,14 @@ test.each([{}, { applied_at: "2026-10-15T00:00:05Z" }] as const)("a relocation t
   const title = describeEvent(event({ ...x, to_workplace_id: "wp-2", from_org_unit: "Unit A", to_org_unit: "Unit A" }), "Synthetic employee").title;
   expect(title.split("Unit A")).toHaveLength(2);
   expect(title).toContain(t("lifecycle.menu.relocate"));
+});
+
+// The usual first placement after an import: there is no department to come from.
+test("a first department is told as a placement", () => {
+  const first = event({ from_org_unit: "", to_org_unit: "Unit A" });
+  expect(describeEvent(first, "Synthetic employee").title).toBe(t("people.event.PLACE", { actor: first.created_by_name!, name: "Synthetic employee", to: "Unit A" }));
+  expect(eventWhat(first, () => undefined)).toBe("Unit A");
+  expect(eventWhat(event({ from_org_unit: "Unit A", to_org_unit: "Unit A" }), () => undefined)).toBe("Unit A");
 });
 
 // Somebody who already had the department was given their place of work there: nobody went from X to X.

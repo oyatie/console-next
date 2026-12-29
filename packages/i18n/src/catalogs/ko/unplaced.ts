@@ -70,7 +70,7 @@ export const koUnplaced: Record<keyof typeof enUnplaced, string> = {
   "unplaced.why.period_locked": "이미 마감한 급여 기간에 걸립니다 · 기간 잠금 해제를 요청한 뒤 입사일부터 배치하거나, 마감한 기간 뒤의 날짜를 지정해 배치하고 그 전 날들의 급여는 따로 정산하십시오",
   "unplaced.why.setup.effective_date_before_hire": "입사일이 아직 오지 않았습니다 · 인사카드에서 입사일을 확인하십시오. 맞다면 「날짜 지정」으로 그날부터 예약하거나, 설정 단계에서는 입사일이 된 뒤 배치하십시오",
   "unplaced.why.transfer_cross_entity": "다른 법인의 부서입니다 · 이 사람 법인의 부서를 선택하거나 전적하십시오",
-  "unplaced.why.employee_unassigned": "이전 배치가 끝난 사람입니다 · 퇴직 처리한 뒤 사업장이 있는 부서로 재입사 등록하십시오",
+  "unplaced.why.employee_unassigned": "이전 배치 기록이 남아 있습니다 · 인사카드에서 이력을 확인하십시오",
   "unplaced.why.effective_date_before_placement": "나중에 시작하는 배치가 이미 있습니다 · 인사카드에서 그 날짜를 확인하십시오",
   "unplaced.why.lifecycle_noop": "이미 이곳에 있습니다 · 인사카드에서 배치가 시작하는 날을 확인하십시오",
   "unplaced.why.org_unit_at_other_workplace": "선택한 부서가 다른 사업장에 있습니다",

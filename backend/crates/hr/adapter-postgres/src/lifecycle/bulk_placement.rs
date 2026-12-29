@@ -25,7 +25,7 @@ pub(super) struct InitialPlacement {
     pub from: Date,
 }
 
-/// The place a TRANSFER gives somebody who never had one, with their hire date: the unit's.
+/// The place a TRANSFER gives somebody who has had none since their hire date, with that date: the unit's.
 pub(super) async fn first_place(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
@@ -41,7 +41,8 @@ pub(super) async fn first_place(
     let hire: Option<Option<String>> = sqlx::query_scalar(
         "SELECT hire_date FROM person_employees_current e WHERE e.org_id=$1 AND e.id=$2 \
          AND NOT EXISTS (SELECT 1 FROM employment_assignments a WHERE a.org_id=e.org_id \
-           AND a.employee_id=e.id AND a.superseded_at IS NULL)",
+           AND a.employee_id=e.id AND a.superseded_at IS NULL \
+           AND (a.valid_to IS NULL OR a.valid_to > COALESCE(e.hire_on, '-infinity'::date)))",
     )
     .bind(org)
     .bind(employee)
