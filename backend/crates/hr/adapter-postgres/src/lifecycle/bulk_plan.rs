@@ -208,7 +208,7 @@ pub(super) async fn plan_bulk(
             tx,
             org,
             employee_id,
-            transition,
+            (transition, input.place_from_hire),
             today,
             (
                 heads.remove(&employee_id),
@@ -238,7 +238,7 @@ async fn prepare_one(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
     employee_id: Uuid,
-    transition: NormalizedEmployeeLifecycleTransition,
+    (transition, from_hire): (NormalizedEmployeeLifecycleTransition, bool),
     today: Date,
     (head, schedule): (
         Option<LifecycleHead>,
@@ -272,7 +272,18 @@ async fn prepare_one(
     if prepared.transition.event_type == "CONTRACT_RENEWAL" {
         check_fixed_term_renewal(tx, org_uuid, employee_id, &prepared.transition, None).await?;
     }
-    let initial = initial_placement(tx, org_uuid, employee_id, &prepared, from_hire).await?;
+    let on = parse_yyyy_mm_dd(&prepared.transition.effective_date)?;
+    // Whoever works somewhere that day has a first placement: known from the read of everybody together.
+    let initial = if prepared.transition.event_type == "TRANSFER"
+        && lookups
+            .placement(tx, org_uuid, employee_id, on)
+            .await?
+            .is_none()
+    {
+        initial_placement(tx, org_uuid, employee_id, &prepared, from_hire).await?
+    } else {
+        None
+    };
     Ok(PreparedBulkEvent {
         event: prepared,
         initial,
