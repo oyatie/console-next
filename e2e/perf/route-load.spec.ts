@@ -209,8 +209,8 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
     await vendor.context().close();
     await colleague.context().close();
     await reviewer.context().close();
-    const fresh = async (realm: keyof typeof states, engine = browser) => {
-      context = await engine.newContext({ storageState: states[realm], baseURL: origin, ignoreHTTPSErrors: true, locale: "ko-KR", timezoneId: "Asia/Seoul", viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+    const fresh = async (realm: keyof typeof states, engine = browser, width = 1440) => {
+      context = await engine.newContext({ storageState: states[realm], baseURL: origin, ignoreHTTPSErrors: true, locale: "ko-KR", timezoneId: "Asia/Seoul", viewport: { width, height: 900 }, serviceWorkers: "block" });
       context.setDefaultTimeout(30_000);
       await context.addInitScript(observePaint);
       return context.newPage();
@@ -237,14 +237,17 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
     let lastNavigation = 0;
     const realmOf = (route: string) => route === "/platform" ? "vendor" : colleagueRoutes.includes(route) ? "colleague" : reviewerRoutes.includes(route) ? "reviewer" : "tenant";
     // Visit the sessions the tenant routes leave unused before their idle cutoff.
-    for (const { path: route } of [...routeList].sort((a, b) => Number(realmOf(b.path) !== "tenant") - Number(realmOf(a.path) !== "tenant"))) {
+    const desk = [...routeList].sort((a, b) => Number(realmOf(b.path) !== "tenant") - Number(realmOf(a.path) !== "tenant")).map(({ path }) => ({ path, width: 1440 }));
+    // The two lists people open most on a phone, at its width: rows of their own beside the desk's.
+    for (const { path: route, width } of [...desk, ...["/people", "/inbox"].map(path => ({ path, width: 390 }))]) {
+      const name = width === 1440 ? route : `${route} at ${width} px`;
       const realm = realmOf(route);
       const url = urls[route] ?? route;
       for (const transport of transports) {
         const samples = { cold: [] as Awaited<ReturnType<typeof measure>>[], warm: [] as Awaited<ReturnType<typeof measure>>[] };
         if (!url.includes("$")) {
           for (let n = 0; n < budget.samples; n++) {
-            const page = await fresh(realm, transport.browser);
+            const page = await fresh(realm, transport.browser, width);
             for (const cache of ["cold", "warm"] as const) {
               // Full navigations refresh the same session (60/min); pacing is outside the measured navigation.
               await new Promise(resolve => setTimeout(resolve, Math.max(0, 1050 - (Date.now() - lastNavigation))));
@@ -262,9 +265,9 @@ test("cold and warm route LCP at the synthetic tenant size, with a held-read con
           }
         }
         for (const cache of ["cold", "warm"] as const) {
-          const row = { ...summarize(route, cache, samples[cache]), protocol: transport.protocol };
+          const row = { ...summarize(name, cache, samples[cache]), protocol: transport.protocol };
           (transport.protocol === "h2" ? rows : comparison).push(row);
-          console.log(`${transport.protocol} ${route} ${cache} p95=${row.lcp_p95_ms ?? "unknown"}ms (${row.sample_count} samples)`);
+          console.log(`${transport.protocol} ${name} ${cache} p95=${row.lcp_p95_ms ?? "unknown"}ms (${row.sample_count} samples)`);
           try { assertBudget(row); } catch (error) { failures.push((error as Error).message); }
         }
         await save();
