@@ -23,7 +23,6 @@ import type { ApplyJob } from "../domain/contract";
 import { importError } from "../present";
 import { DoneStep } from "./done-step";
 import type { DryRunConsoleParts } from "./dryrun-step";
-import { ImportConsoleInspector } from "./import-console-inspector";
 import { JobStep } from "./job-step";
 import { PreviewStep, type PreviewConsoleParts } from "./preview-step";
 import { RecentRuns } from "./recent-runs";
@@ -32,6 +31,7 @@ import { IMPORT_STEPS, useImportWorkspace } from "./use-import-workspace";
 import s from "./import-console.module.css";
 
 const DryRunStep = lazy(() => chunk(import("./dryrun-step")).then((m) => ({ default: m.DryRunStep })));
+const ImportConsoleInspector = lazy(() => chunk(import("./dryrun-step")).then((m) => ({ default: m.ImportConsoleInspector })));
 const SheetEntry = lazy(() => chunk(import("./sheet-entry")).then((m) => ({ default: m.SheetEntry })));
 const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refetch: () => Promise.resolve() };
 

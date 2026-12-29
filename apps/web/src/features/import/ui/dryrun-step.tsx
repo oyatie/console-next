@@ -34,6 +34,9 @@ import { ValueTable } from "./value-table";
 import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
 
+// Its side pane loads with it: no other step draws one.
+export { ImportConsoleInspector } from "./import-console-inspector";
+
 export type DryRunConsoleParts = {
   body: ReactNode;
   currentItem: ReviewItem | undefined;
