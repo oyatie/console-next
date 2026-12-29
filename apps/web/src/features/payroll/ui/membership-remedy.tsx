@@ -5,5 +5,10 @@ import { Link } from "@tanstack/react-router";
 
 export function membershipRemedy(error: unknown) {
   if (codeOf(error) !== "pay_group_roster_ambiguous") return undefined;
-  return <Link to="/payroll/setup/members">{t("payroll.members.title")}</Link>;
+  return <MembersLink />;
+}
+
+/** Where people are put into pay groups. */
+export function MembersLink({ className }: { className?: string }) {
+  return <Link to="/payroll/setup/members" className={className}>{t("payroll.members.title")}</Link>;
 }

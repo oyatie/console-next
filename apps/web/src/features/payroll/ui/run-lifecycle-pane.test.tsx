@@ -44,6 +44,22 @@ test.each(["en", "ko"] as const)("%s: days no run pays are named with their pers
   expect(html).not.toContain(t("payrollRun.exceptions.kind.PRORATION"));
 });
 
+test.each([true, undefined])("a question about somebody in no pay group says so and leads to the groups' people (%s)", (no_pay_group) => {
+  reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+    items: [{
+      id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "PRORATION", severity: "warn", status: "OPEN",
+      amount_delta_won: null, summary_ko: "days_not_listed", detail: { unlisted_days: [{ from: "2027-01-01", to: "2027-01-31" }], no_pay_group }, carried_from_run_id: null,
+    }],
+    total: 1, open: 1, limit: 50, offset: 0,
+  });
+  const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
+  );
+  expect(html.includes(` · ${t("payrollRun.exceptions.noPayGroup")}<`)).toBe(Boolean(no_pay_group));
+  expect(html.includes(`<a href="/payroll/setup/members?">${t("payroll.members.title")}</a>`)).toBe(Boolean(no_pay_group));
+});
+
 test("a question about days without a record leads to them in the timesheet, month by month, and names those before a placement, which it cannot hold", () => {
   reads.set("/api/v1/payroll/runs/{id}/exceptions", {
     items: [{
