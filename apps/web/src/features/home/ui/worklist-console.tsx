@@ -94,7 +94,10 @@ export function WorklistConsole({
   if (!rereading && !inbox.isPending && !caughtUp) setCaughtUp(true);
   const mePending = mode === "inbox" && Boolean(meRead?.isPending);
   const meError = mode === "inbox" && meRead?.error ? meRead : undefined;
-  const initialLoading = setupPending || rereading || mePending;
+  const start = inbox.data?.pages[0] as AttentionInboxResponse | undefined;
+  // Somebody's own pages stand above their tasks: drawn once the account answers, they would push the tasks down.
+  const linking = !!start && !start.has_work && !start.setup && me.isLoading && !me.isFetched && !me.failureCount;
+  const initialLoading = setupPending || rereading || mePending || linking;
   const loading = initialLoading || applying;
 
   const pages = (inbox.data?.pages ?? []) as AttentionInboxResponse[];
@@ -259,15 +262,13 @@ export function WorklistConsole({
       recovery={receipt}
       list={() => {
         const noWork = !first?.has_work && unavailable.length === 0;
-        // Their own pages stand above the tasks: drawn once the account answers, they would push the tasks down.
-        const linking = !!first && !checklist && noWork && me.isLoading && !me.failureCount;
         if (mode === "inbox" && inSetup && !allItems.length && !unavailable.length && !inbox.hasNextPage) {
           return <EmptyState title={t("home.inbox.setup.title")} reason={null} actions={<Link to="/" className={buttonClass("primary")}>{t("shell.link.todo")}</Link>} />;
         }
         return (
           <div ref={surfaceRef} className={s.tableWrap}>
             {showControls && <HeldNotice placement="list" align="start" />}
-            <QueryState q={applying || linking ? { ...inbox, isPending: true, data: undefined } : inbox} layout="list">{() => <>
+            <QueryState q={applying ? { ...inbox, isPending: true, data: undefined } : inbox} layout="list">{() => <>
             {banners}
             {!checklist && noWork && <NoWork rows={visibleRows.length} />}
             {visibleRows.length > 0 ? (

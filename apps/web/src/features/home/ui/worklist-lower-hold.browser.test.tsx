@@ -138,8 +138,9 @@ test("the worklist's lower pane does not move or resize when the band reads land
   }
 }, 60_000);
 
-test.each([["LINKED", 4], ["UNLINKED", 0], ["refused", 0]])("an account that handles nobody's work sees its own tasks in one place when who it is (%s) answers last", async (link, pages) => {
+test.each([["LINKED", 1440, 4], ["LINKED", 390, 4], ["UNLINKED", 390, 0], ["refused", 390, 0]])("an account that handles nobody's work sees its own tasks in one place when who it is (%s) answers last, at %i", async (link, width, pages) => {
   const { page } = mounted;
+  await page.setViewportSize({ width, height: 900 });
   const held = Promise.withResolvers<void>();
   await page.route("**/api/v1/**", async route => {
     const path = new URL(route.request().url()).pathname;
@@ -157,12 +158,12 @@ test.each([["LINKED", 4], ["UNLINKED", 0], ["refused", 0]])("an account that han
     held.resolve();
     await page.locator('[role="grid"] tbody tr').first().waitFor();
     await page.waitForTimeout(300);
-    const [frames, shifts] = await page.evaluate<[{ key: string }[], unknown[]]>("[__frames, __shifts]");
-    expect([...new Set(frames.map(frame => frame.key.split("|")[1]).filter(Boolean))]).toHaveLength(1);
-    expect(shifts).toEqual([]);
+    const frames = await page.evaluate<{ key: string }[]>("__frames");
+    for (const i of [0, 1, 2]) expect(new Set(frames.map(frame => frame.key.split("|")[i]).filter(Boolean)).size, JSON.stringify(frames)).toBe(1);
     expect(await page.locator('a[href="/payslips"], a[href="/leave"], a[href="/me/attendance"], a[href="/account"]').count()).toBe(pages);
   } finally {
     held.resolve();
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.unroute("**/api/v1/**");
   }
 }, 60_000);
