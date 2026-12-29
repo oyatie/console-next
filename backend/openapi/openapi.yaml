@@ -8084,7 +8084,9 @@ paths:
         change_request_self_decision); a named assignee is the only second
         person. WITHDRAW is the requester's alone. A closed request is
         409 change_request_closed. Applying a PROFILE_CORRECTION writes the
-        correction in the same transaction. The named assignee of an
+        correction in the same transaction; whoever has opened as many
+        requests as an hour allows and still reads this one masked cannot
+        apply it (429 change_request_values_masked). The named assignee of an
         ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE,
         a note required) even outside the HR tier.
         A correction of base_pay or pay_unit is applied or declined only with the payroll right over the
@@ -8137,6 +8139,50 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
           $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /api/v1/change-requests/{id}/values:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: getChangeRequestValues
+      summary: Read what an open correction request changes, before and after
+      description: >-
+        The values of a PROFILE_CORRECTION, for whoever sees the request. Whoever may
+        decide it while it is open reads an address, a birth date, a phone number and
+        a personal e-mail in full, with what the record holds now. Every read is in the access
+        log, whoever reads and whatever the request holds. A person opens up to 300 requests an hour this way, the same one any
+        number of times, apart from the reveal limit; past it the values are masked
+        and readable_at says when they are shown again. Everybody else, and everybody
+        once the request is closed, reads them masked and without the present value.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '200':
+          description: One entry per field the request changes.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestValues'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The employee record was merged into another one.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
   /api/v1/change-sets:
     get:
       tags:
@@ -47976,6 +48022,31 @@ components:
         role:
           type: integer
           format: int64
+    ChangeRequestValues:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [changes]
+      properties:
+        changes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, after]
+            properties:
+              field:
+                type: string
+              before:
+                description: What the record holds now; null when it holds nothing, absent when the reader may not decide, or may not read it in the worker register (sex, careers, reason for leaving, register note).
+              after:
+                description: The value asked for; masked when the reader may not decide, null for a pay without the payroll right over the person.
+        readable_at:
+          type: string
+          format: date-time
+          description: >-
+            Present when whoever decides has opened as many requests as an hour allows: the values are masked, and are
+            shown again from this time. A request already opened in the hour stays readable.
     ChangeSetDetail:
       allOf:
       - $ref: '#/components/schemas/ChangeSetSummary'

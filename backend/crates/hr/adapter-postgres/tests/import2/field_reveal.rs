@@ -24,6 +24,19 @@ async fn contacts(pool: &PgPool, i: &crate::harness::Importer, id: Uuid) {
 async fn every_ordinary_field_uses_the_same_governed_path_and_redacted_access_record(pool: PgPool) {
     let (i, id) = loaded(pool.clone()).await;
     contacts(&pool, &i, id).await;
+    // What somebody opened to decide requests has a limit of its own and uses up none of this one.
+    sqlx::query(
+        "INSERT INTO audit_events (org_id, actor, action, target_type, target_id, after_snap, trace_id, span_id, occurred_at) \
+         SELECT $1, $2, 'employee.field_reveal', 'employee', $3::text, \
+                jsonb_build_object('field', 'ADDRESS', 'change_request_id', gen_random_uuid()), \
+                repeat('0', 32), repeat('0', 16), now() FROM generate_series(1, 40)",
+    )
+    .bind(i.f.principal.org_id.as_uuid())
+    .bind(i.f.principal.user_id.as_uuid())
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut key = key(&pool, &i).await;
     for (field, expected) in [
         (RevealField::BirthDate, json!("1990-01-01")),
@@ -65,7 +78,7 @@ async fn every_ordinary_field_uses_the_same_governed_path_and_redacted_access_re
     }
     assert_eq!(
         i.count(
-            "SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='employee.field_reveal'"
+            "SELECT count(*) FROM audit_events WHERE org_id=$1 AND action='employee.field_reveal' AND NOT after_snap ? 'change_request_id'"
         )
         .await,
         4

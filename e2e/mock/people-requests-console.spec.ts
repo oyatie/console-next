@@ -16,7 +16,14 @@ const capture = async (page: Page, width: 1440 | 390, name: string, theme: "ligh
   await withFullPage(page, () => shot(page, `${name}--${width}-${theme}`));
 };
 
-const MASKED_HERO_PHONE = "010-\u2022\u2022\u2022\u2022-4821";
+const MASKED = "\u2022\u2022\u2022\u2022";
+const MASKED_HERO_PHONE = `010-${MASKED}-4821`;
+const address = (road: string) => ({ source: "MANUAL_UNVERIFIED", road_addr_part1: road, si_nm: "Seoul", sgg_nm: "Gangnam-gu" });
+/** What whoever decides the first request reads: the list serves both masked. */
+const mockValues = (page: Page) => mockRoute(page, "get", "/api/v1/change-requests/{id}/values", { status: 200, json: { changes: [
+  { field: "address", before: address("1 First Road"), after: address("2 Second Road") },
+  { field: "phone", before: "+821011114821", after: "+821022224821" },
+] } });
 
 function saeonRequests() {
   const admin = saeonAdminUser();
@@ -30,7 +37,7 @@ function saeonRequests() {
       subject_id: SAEON_HERO_ID,
       subject_name: saeonUniverse.hero.name,
       subject_number: saeonUniverse.hero.employeeNumber,
-      payload: { changes: { phone: MASKED_HERO_PHONE } },
+      payload: { changes: { address: MASKED, phone: MASKED_HERO_PHONE } },
       reason_code: "DATA_ENTRY_ERROR",
       note: saeonUniverse.requestNotes.phoneCorrection,
       status: "OPEN" as const,
@@ -169,6 +176,7 @@ for (const width of [1440, 390] as const) {
         listReads.push(query);
         return { status: 200, json: { items, total: items.length, limit: 20, offset: 0 } };
       });
+      await mockValues(page);
       await mockRoute(page, "post", "/api/v1/change-requests/{id}/decide", req => {
         const reqId = req.url().split("/").at(-2)!;
         const target = items.find(x => x.id === reqId) ?? items[0]!;
@@ -205,7 +213,9 @@ for (const width of [1440, 390] as const) {
         if (width === 1440) {
           const sidePane = page.locator('aside[data-pane="record"]');
           await expect(sidePane).toBeVisible();
-          await expect(sidePane).toContainText(MASKED_HERO_PHONE);
+          await expect(sidePane).toContainText("1 First Road → 2 Second Road");
+          await expect(sidePane).toContainText("010-1111-4821 → 010-2222-4821");
+          await expect(pattern.locator("tbody")).not.toContainText("Road");
           const gridBox = await pattern.locator('[role="grid"]').boundingBox();
           const sideBox = await sidePane.boundingBox();
           expect(gridBox).not.toBeNull();
@@ -233,7 +243,7 @@ for (const width of [1440, 390] as const) {
           await rows.first().getByRole("button", { name: t("requests.open"), exact: true }).click();
           const sheet = page.locator('aside[data-pane="record"]');
           await expect(sheet).toBeVisible();
-          await expect(sheet).toContainText(MASKED_HERO_PHONE);
+          await expect(sheet).toContainText("1 First Road → 2 Second Road");
         }
 
         await fits(page, `Console /people/requests ${width} ${theme}`);
@@ -270,6 +280,7 @@ test("direct request selection survives page and status filters in console", asy
   const selectedNote = "Selection proof for an off-page request";
   const offPage = { ...target!, note: selectedNote };
   const reads: URLSearchParams[] = [];
+  await mockValues(page);
   await mockRoute(page, "get", "/api/v1/change-requests", req => {
     const query = new URL(req.url()).searchParams;
     reads.push(query);

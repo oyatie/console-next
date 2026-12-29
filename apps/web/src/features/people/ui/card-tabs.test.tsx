@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadCatalog } from "@console/i18n";
@@ -10,6 +10,11 @@ import { CardTabs } from "./card-tabs";
 import { PersonHistory } from "./person-history";
 import { PrintPaper } from "./print-paper";
 
+const { released } = vi.hoisted(() => ({ released: new Set<string>() }));
+vi.mock("../../../lib/release-toggles", async (original) => ({
+  ...(await original<typeof import("../../../lib/release-toggles")>()),
+  useReleaseToggle: (name: string) => released.has(name),
+}));
 beforeAll(() => loadCatalog("ko"));
 
 const makeEvent = (overrides: Partial<LifecycleEvent>): LifecycleEvent =>
@@ -120,4 +125,18 @@ test("the real ledger identifies routine ops recorders without emergency wording
   const out = renderToStaticMarkup(<CardTabs c={c} tab="ledger" verbs={[]} today="2026-10-25" done={null} onAct={() => {}} onDismiss={() => {}} />);
   expect(out).toContain("운영 계정");
   expect(out).not.toContain("긴급 권한");
+});
+
+test("the change history states no number while it cannot read the field corrections", () => {
+  const fix = { id: "f1", field: "birth_date", before: null, after: "1990-01-02", recorded_at: "2026-10-16T09:00:00Z" };
+  const ledger = () => renderToStaticMarkup(<CardTabs c={{ ...makeCard([]), corrections: { data: { items: [fix] } } } as unknown as Card} tab="ledger" verbs={[]} today="2026-10-25" done={null} onAct={() => {}} onDismiss={() => {}} />);
+  const numbers = (html: string) => [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((x) => x[1]).join(" ");
+  expect(numbers(ledger())).toBe("모두 변경 예약 처음 기록");
+  expect(ledger()).toContain("정정 기록은 아직 이 화면에서 볼 수 없습니다");
+  expect(ledger()).not.toContain("0건");
+  released.add("hr-corrections");
+  expect(numbers(ledger())).toBe("모두 1 변경 0 정정 1 예약 0 처음 기록 0");
+  expect(ledger()).toContain("1건");
+  expect(ledger()).not.toContain("아직 이 화면에서");
+  released.clear();
 });

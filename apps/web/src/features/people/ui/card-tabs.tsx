@@ -48,7 +48,8 @@ function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
   const [only, setOnly] = useState<Kind | "all">("all");
   const correctionsEnabled = useReleaseToggle("hr-corrections");
   const events = c.events.data?.items ?? [];
-  const corrections = correctionsEnabled ? (c.corrections?.data?.items ?? []) : [];
+  // Unread, neither they nor the whole can be counted, and a number would say that nobody changed anything.
+  const corrections = correctionsEnabled ? c.corrections?.data?.items : undefined;
   const byId = (id: string) => events.find((x) => x.id === id);
   const rows: Row[] = [
     ...events.filter((x) => x.state !== "CANCELLED").map((x): Row => {
@@ -59,7 +60,7 @@ function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
       const what = eventWhat(x, c.title) || (x.event_type === "RETURN_FROM_LEAVE" ? t("empCard.ledger.returned") : "");
       return { id: x.id, at: x.created_at, from: x.effective_date, kind, what: field ?? title, change: field && what ? what : detail, how: t(x.batch_id ? "empCard.ledger.batch" : "empCard.ledger.sheet"), who: actor(x.created_by_name), why: commentText(x.comment, x.comment_code), event: x };
     }),
-    ...corrections.map((x): Row => ({
+    ...(corrections ?? []).map((x): Row => ({
       id: `cor:${x.id}`,
       at: x.recorded_at,
       kind: "fix",
@@ -73,12 +74,13 @@ function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
   ].sort((a, b) => b.at.localeCompare(a.at));
   const shown = only === "all" ? rows : rows.filter((r) => r.kind === only);
   const count = (k: Kind) => rows.filter((r) => r.kind === k).length;
+  const kinds = (["rev", "fix", "plan", "first"] as const).filter((k) => k !== "fix" || corrections);
   const tone = { rev: "info", plan: "info", fix: "warn", first: "ok" } as const;
   return (
     <>
       <div className={s.filters} role="group" aria-label={t("empCard.ledger.filter")}>
-        <Button variant="ghost" aria-pressed={only === "all"} onClick={() => setOnly("all")}>{t("empCard.ledger.all", { count: rows.length })}</Button>
-        {(["rev", "fix", "plan", "first"] as const).map((k) => <Button key={k} variant="ghost" aria-pressed={only === k} onClick={() => setOnly(k)}>{t(`empCard.ledger.kind.${k}`)} {count(k)}</Button>)}
+        <Button variant="ghost" aria-pressed={only === "all"} onClick={() => setOnly("all")}>{corrections ? t("empCard.ledger.all", { count: rows.length }) : t("empCard.spine.all")}</Button>
+        {kinds.map((k) => <Button key={k} variant="ghost" aria-pressed={only === k} onClick={() => setOnly(k)}>{t(`empCard.ledger.kind.${k}`)}{corrections && ` ${count(k)}`}</Button>)}
         <span className="grow" />
       </div>
       <Surface label={t("empCard.tab.ledger")}>
@@ -98,7 +100,7 @@ function Ledger({ c, onAct }: { c: Card; onAct: (act: string) => void }) {
             { header: "", cell: (r) => (r.event?.state === "SCHEDULED" ? <Button variant="ghost" onClick={() => onAct(`cancel:${r.event!.id}`)}>{t("empCard.spine.cancel")}</Button> : null), fit: true },
           ]}
         />
-        <div className={s.foot}>{t("empCard.ledger.foot", { count: shown.length })}</div>
+        <div className={s.foot}>{corrections ? t("empCard.ledger.foot", { count: shown.length }) : t("empCard.spine.fixesUnserved")}</div>
       </Surface>
     </>
   );

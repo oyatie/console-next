@@ -26,6 +26,19 @@ async fn a_request_for_another_pay_is_read_and_decided_with_the_payroll_right(po
         let (_, page) = reader.call("GET", &list, None).await;
         assert_eq!(page["items"][0]["can_review"], may, "{page}");
     }
+    // Opened, the request shows the recorded pay beside the one asked for: both stay closed.
+    let opened = format!("/api/v1/change-requests/{id}/values");
+    p.each("GET", &opened, None, |out, open| {
+        let changes = out["changes"].as_array().unwrap();
+        let of = |field: &str| changes.iter().find(|c| c["field"] == field).unwrap();
+        assert_eq!(of("job")["after"], "Settlement", "{out}");
+        assert_eq!(of("base_pay")["after"].is_null(), !open, "{out}");
+        assert!(open || of("base_pay")["before"].is_null(), "{out}");
+        assert!(open || !out.to_string().contains("3300000"), "{out}");
+    })
+    .await;
+    let (_, out) = p.payroll.call("GET", &opened, None).await;
+    assert!(out.to_string().contains(&WON.to_string()), "{out}");
     let decide = format!("/api/v1/change-requests/{id}/decide");
     for decision in ["APPLY", "DECLINE"] {
         let body = json!({ "decision": decision, "reason_code": "CHECKED" });
