@@ -161,7 +161,7 @@ export function RunLifecycleSheet({
 
   const actionMode = {
     calculate: "calculate", submit: "request", withdraw: "withdraw", scheduleDisbursement: "schedule",
-    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "complete",
+    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "record",
     decide: decision === "APPROVE" ? "approve" : "reject",
   } as const;
 
@@ -194,7 +194,7 @@ export function RunLifecycleSheet({
     <Composer
       open
       title={title}
-      action={{ kind: "payrollRun", mode: actionMode[kind] }}
+      action={{ kind: kind === "attestDisbursement" ? "payment" : "payrollRun", mode: actionMode[kind] }}
       tone={kind === "decide" && decision === "REJECT" ? "danger" : "primary"}
       onClose={onClose}
       pending={cmd.isPending}
@@ -301,6 +301,7 @@ export function RunLifecycleSheet({
             label={t("payrollRun.disbursement.statusLabel")} required
             options={payment.steps.map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
             value={payment.step} onChange={(next) => payment.choose(next as DisbursementStatus)}
+            hint={payment.step === "SUBMITTED_TO_BANK" ? t("payrollRun.disbursement.copyOnly") : undefined}
           />}
           {payment.step === "PAID" && unpaid && (
             <KeyValue readOnly density="dense" label={unpaid.title} items={unpaid.rows.map((row) => ({ key: row.key, label: row.name, value: `${row.net} · ${row.reason}` }))} />
