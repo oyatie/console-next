@@ -2,6 +2,7 @@
 //! Attendance corrected after the pay was entered: entered pay stays, so the run asks about whoever's time is another
 //! one than their pay was entered for, and about nobody else.
 use super::*;
+use console_platform_test_support::bank_account::seed_bank_account;
 
 const PAY: i64 = 2_000_000;
 
@@ -92,6 +93,23 @@ async fn fewer_hours_beside_the_same_pay_wait_for_an_answer(pool: PgPool) {
     };
     let first = shop.asks(run, vec![fewer("OPEN")]).await;
     shop.submit_refused(run).await;
+    // The question is none about a bank account: everybody has one, and the run says so.
+    for who in shop.w.people {
+        seed_bank_account(&shop.pool, shop.w.org, who, shop.w.admin, true).await;
+    }
+    let read = |only: &str| {
+        let path = format!("/api/v1/payroll/runs/{run}{only}");
+        let shop = &shop;
+        async move {
+            send(&shop.rt, &shop.keys, "GET", &path, &shop.token, None)
+                .await
+                .1
+        }
+    };
+    let (all, without) = (read("").await, read("?missing_bank_only=true").await);
+    assert_eq!(all["exceptions_open"], 1, "{all}");
+    assert_eq!(all["missing_bank_account_count"], 0, "{all}");
+    assert_eq!(without["lines_total"], 0, "{without}");
     shop.done(run, "calculate", None).await;
     assert_eq!(shop.asks(run, vec![fewer("OPEN")]).await, first);
 
