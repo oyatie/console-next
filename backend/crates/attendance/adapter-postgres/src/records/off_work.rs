@@ -65,6 +65,7 @@ pub(crate) async fn off_work(
 ) -> Result<HashMap<(Uuid, Date), OffWork>, ScheduleStoreError> {
     let mut days = HashMap::new();
     let leave = sqlx::query_as::<_, (Uuid, Date, Date)>(LEAVE_SQL)
+        .persistent(false)
         .bind(org)
         .bind(people)
         .bind(first)
