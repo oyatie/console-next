@@ -25221,6 +25221,13 @@ export interface components {
             reason_code?: string;
             /** @description BW-11. The event this row corrects (same type and date) or rescinds (RESCIND). */
             voids_event_id?: components["schemas"]["Uuid"];
+            /** @description Present only in the answer to a transfer recorded for a day before one already in effect. The transfer is a step of the history and the employee stays where the later one put them; each entry names one such value. */
+            kept?: {
+                /** @enum {string} */
+                field: "org_unit";
+                /** @description The value that stays; null when it is empty. */
+                value: string | null;
+            }[];
             /** @description BW-11. The correction or RESCIND row that voided this event; it no longer holds. */
             voided_by?: components["schemas"]["Uuid"];
             /** @description TRANSFER (E-S3b). The workplace of the same legal entity the event moves the employee to (relocation), named or taken from the unit's workplace; absent when the employee stays where they work. GROUP_TRANSFER - the receiving workplace of the other legal entity. */

@@ -12,7 +12,7 @@ import { LifecycleMenu } from "./lifecycle-menu";
 import { reasonCodesQuery } from "../../../lib/reason-codes";
 import { employeeQuery, fixedTermQuery, jobTitlesQuery } from "../api";
 import { personalFactsQuery } from "../api/record";
-import { fmtDay, receiptKey, whyText } from "../present";
+import { fmtDay, receiptKey, whyText, withStay } from "../present";
 import type { LifecycleEvent } from "../api";
 import { CancelSheet } from "./lifecycle-cancel";
 import { CancelHost } from "./cancel-sheet";
@@ -186,10 +186,10 @@ export function ActHost({ d, act, back, events, onClose, onOpen, onRecorded }: {
   const kind = r.offer.event_type;
   const receipt = (out: LifecycleEvent, done: string, settlement?: Done["settlement"]) =>
     onRecorded({
-      message:
+      message: withStay(
         r.seed?.mode === "correct" ? t("lifecycle.receipt.corrected", { name: e.name, action: label(LIFECYCLE_EVENT, kind), date: fmtDay(out.effective_date) })
         : out.state === "SCHEDULED" ? t("lifecycle.receipt.scheduled", { name: e.name, action: label(LIFECYCLE_EVENT, kind), date: fmtDay(out.effective_date) })
-        : done,
+        : done, out),
       reference: out.command_id ?? out.id,
       eventId: out.id,
       back: snap.back,

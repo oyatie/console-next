@@ -110,6 +110,9 @@ async fn an_order_for_an_earlier_day_leaves_the_present_department(pool: PgPool)
     let earlier = f.transfer(-20, units[2]).await;
     // It left the department of its own day, which the days before it still show.
     assert_eq!(earlier["from_org_unit"], json!("First"));
+    // The answer names the department that stays, and an order that is the present one names none.
+    let stays = json!([{"field": "org_unit", "value": later["to_org_unit"]}]);
+    assert_eq!((&later["kept"], &earlier["kept"]), (&Value::Null, &stays));
     let on_each_day = vec![first, third, second, second];
     assert_eq!(f.departments(&units, &days).await, (second, on_each_day));
     // Where the late one had become the present department, taking it back and recording it again
@@ -130,6 +133,7 @@ async fn an_order_for_an_earlier_day_leaves_the_present_department(pool: PgPool)
     assert_eq!(f.departments(&units, &days).await, (second, on_each_day));
     // Whoever was in the present department before that day as well: no change today, one then.
     let once_before = f.transfer(-30, units[1]).await;
+    assert_eq!(once_before["kept"], Value::Null);
     let at = f.departments(&units, &[-35, -25, -15]).await;
     assert_eq!(at, (second, vec![first, second, fourth]));
     f.rescind(&once_before).await;
@@ -158,9 +162,11 @@ async fn an_order_for_an_earlier_day_leaves_the_present_department(pool: PgPool)
     several["employee_ids"] = json!([f.employee]);
     let key = Uuid::new_v4().to_string();
     let several = serde_json::from_value(several).unwrap();
-    f.hr.bulk_lifecycle_events(f.principal.clone(), key, several)
-        .await
-        .unwrap();
+    let several =
+        f.hr.bulk_lifecycle_events(f.principal.clone(), key, several)
+            .await
+            .unwrap();
+    assert_eq!(several["items"][0]["kept"], stays);
     let at = f.departments(&units, &[-12, -5]).await;
     assert_eq!(at, (second, vec![fourth, second]));
     let batch: Uuid = sqlx::query_scalar(

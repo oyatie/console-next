@@ -8,6 +8,7 @@ use console_hr_domain::lifecycle::event::{
 };
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::KernelError;
+use serde::Serialize;
 use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -18,6 +19,14 @@ use crate::HrError;
 use crate::clock::today_kst;
 
 type Department = (Option<Uuid>, Option<String>);
+
+/// What the record keeps although an order named another value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeptValue {
+    /// `org_unit`.
+    pub field: &'static str,
+    pub value: Option<String>,
+}
 
 /// The departments of somebody whom an order of a later day than `on` gave one: on that day, and
 /// the one the order of the latest day gave. An order that is `replaced` counts no more.
@@ -107,6 +116,13 @@ impl LifecycleTarget {
                 )
                 .with_code("assignment_after_move"),
             ));
+        }
+        if self.rebind.is_some_and(|unit| unit != live.org_unit_id) {
+            let value = live.org_unit.clone();
+            self.kept.push(KeptValue {
+                field: "org_unit",
+                value,
+            });
         }
         self.present_org_unit.clone_from(&live.org_unit);
         self.rebind = None;

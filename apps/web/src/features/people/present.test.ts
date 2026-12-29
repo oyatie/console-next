@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
+import { describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, withStay, workingDayText } from "./present";
 import { employeeWarningText, placeText } from "./ui/register-text";
 
 beforeAll(() => loadCatalog("ko"));
@@ -182,6 +182,12 @@ test("the receipt of a workplace move names a relocation", () => {
   expect(receiptKey("TRANSFER", { event_type: "TRANSFER" })).toBe("lifecycle.receipt.TRANSFER");
   expect(receiptKey("PROMOTE", { event_type: "PROMOTE" })).toBe("lifecycle.receipt.PROMOTE");
   expect(t("lifecycle.receipt.RELOCATE", { name: "A", unit: "B" })).toContain(t("lifecycle.menu.relocate"));
+});
+
+test("a receipt says that the person stays in the present department, and only then", () => {
+  expect(withStay("Recorded", { kept: [{ field: "org_unit", value: "Unit B" }] })).toBe(`Recorded · ${t("people.receipt.stays", { unit: "Unit B" })}`);
+  expect(t("people.receipt.stays", { unit: "Unit B" })).toContain("Unit B");
+  expect(withStay("Recorded", {})).toBe("Recorded");
 });
 
 test("a setup rescission and a setup cancellation read the setup label, never the raw code", () => {

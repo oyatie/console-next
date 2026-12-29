@@ -93,6 +93,7 @@ export const enBulk = {
   "bulk.refusal.transfer_cross_entity": "A transfer can’t move someone to another legal entity · moving between entities is a group transfer",
   "bulk.recorded.TRANSFER.future": "Scheduled {count, plural, one {# transfer} other {# transfers}} for {date}",
   "bulk.recorded.TRANSFER.now": "Transferred {count, plural, one {# employee} other {# employees}} as of {date}",
+  "bulk.recorded.stays": "{count, plural, one {# employee stays} other {# employees stay}} in the present department because of a transfer of a later day",
   "bulk.recorded.PROMOTE.future": "Scheduled {count, plural, one {# promotion} other {# promotions}} for {date}",
   "bulk.recorded.PROMOTE.now": "Promoted {count, plural, one {# employee} other {# employees}} as of {date}",
   "bulk.lost.title": "No response came back. Check whether it was recorded",

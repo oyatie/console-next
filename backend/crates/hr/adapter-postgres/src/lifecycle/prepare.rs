@@ -15,7 +15,7 @@ use time::Date;
 use uuid::Uuid;
 
 use super::classification::fill_classification;
-use super::late::head_met;
+use super::late::{KeptValue, head_met};
 use super::placement::{
     WorkplaceMove, lifecycle_change_mode, receiving_label, resolve_workplace_move,
 };
@@ -175,6 +175,8 @@ pub struct LifecycleTarget {
     pub org_unit: Option<String>,
     /// The department on the record afterwards: one recorded late leaves the present one.
     pub present_org_unit: Option<String>,
+    /// What stays on the record although the event names another value.
+    pub kept: Vec<KeptValue>,
     pub position: Option<String>,
     /// The catalog title after the event (BW-13).
     pub job_title_id: Option<Uuid>,
@@ -238,6 +240,7 @@ pub async fn resolve_lifecycle_target(
                 .unwrap_or_else(|| current.company.clone()),
         },
         present_org_unit: org_unit.clone(),
+        kept: Vec::new(),
         org_unit,
         position: transition
             .to_position

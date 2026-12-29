@@ -96,6 +96,7 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.refusal.transfer_cross_entity": "다른 법인으로는 전보할 수 없습니다 · 법인 간 이동은 전적으로 합니다",
   "bulk.recorded.TRANSFER.future": "{count, plural, other {#명}} 전보를 {date}자로 예약했습니다",
   "bulk.recorded.TRANSFER.now": "{count, plural, other {#명}}을 {date}자로 전보했습니다",
+  "bulk.recorded.stays": "{count, number}명은 더 나중 날짜의 발령이 있어 현재 부서가 그대로입니다",
   "bulk.recorded.PROMOTE.future": "{count, plural, other {#명}} 승진을 {date}자로 예약했습니다",
   "bulk.recorded.PROMOTE.now": "{count, plural, other {#명}}을 {date}자로 승진 처리했습니다",
   "bulk.lost.title": "응답을 받지 못했습니다. 기록됐는지 확인하십시오",
