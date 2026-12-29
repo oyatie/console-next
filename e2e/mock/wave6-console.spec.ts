@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { screens } from "../states/registry";
-import { AT, id, user } from "./fixtures";
+import { AT, authz, id, user } from "./fixtures";
 import { setupPlatformMocks } from "./platform-console-fixtures";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
@@ -25,6 +25,40 @@ test("an approvals-enabled tenant can read its inbox when the build omits workfl
     await page.goto("/approvals/new");
     await expect(page.getByRole("region", { name: t("common.denied.title.plain") })).toBeVisible();
     expect(reads).toBe(0);
+  } finally {
+    await page.close();
+    fixture.release();
+  }
+});
+
+test("a new approval is offered only to somebody who has a form to start", async ({ page }) => {
+  const fixture = await mockScreen(page, screens[0], "populated");
+  const form = { id: id(401), workflow_key: "general_expense", display_name: "General Approval", object_type: "general_request", active_version: 2, required_approval_line: true, required_payment_line: false, allow_approval_line_override: false };
+  let items: (typeof form)[] = [], capabilities = authz.capabilities, reads = 0;
+  await mockRoute(page, "get", "/api/v1/me/authz", () => ({ status: 200, json: { ...authz, capabilities } }));
+  await mockRoute(page, "get", "/api/v1/workflow-studio/submittable-definitions", () => (reads++, { status: 200, json: { reviewer_role_keys: [], items } }));
+  const offered = page.locator('a[href="/approvals/new"]');
+  const list = async () => {
+    await page.goto("/approvals");
+    await expect(page.getByRole("heading", { name: t("approvals.title"), level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+  };
+  try {
+    // No form yet: nothing is offered, and a saved link offers nothing to submit either.
+    await list();
+    expect(reads).toBe(1);
+    await expect(offered).toHaveCount(0);
+    await page.goto("/approvals/new");
+    await expect(page.getByText(t("approvals.new.templateEmpty"))).toBeVisible();
+    await expect(page.getByRole("button", { name: t("approvals.new.submit"), exact: true })).toHaveCount(0);
+    // An employee who holds no right would be refused the list of forms: it is not even asked for.
+    [capabilities, reads] = [[], 0];
+    await list();
+    expect(reads).toBe(0);
+    await expect(offered).toHaveCount(0);
+    [capabilities, items] = [authz.capabilities, [form]];
+    await list();
+    await expect(offered).toBeVisible();
   } finally {
     await page.close();
     fixture.release();

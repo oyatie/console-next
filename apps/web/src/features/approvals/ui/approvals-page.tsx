@@ -13,6 +13,7 @@ import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
+import { authzQuery } from "../../../reference/authz/api";
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
 import { Button, ToggleButton } from "../../../ui/button/button";
@@ -28,6 +29,7 @@ import {
   type BulkApprovalDecisionItem,
   type BulkApprovalDecisionResult,
 } from "../api";
+import { submittableDefinitionsQuery } from "../api/new-approval";
 import type { ApprovalBox } from "../domain/inbox";
 import { bulkEligible, bulkSelectAll, bulkToggle, type ApprovalTicks } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
@@ -77,9 +79,12 @@ function useApprovalsSearch() {
   return { box, urlQuery, source, selection, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions };
 }
 
+/** Only where the reader has a form to start: the server lists those, and refuses the list to an account that holds no right at all. */
 function NewApprovalLink() {
-  const modules = useQuery(modulesQuery);
-  return moduleReady(modules.data, APPROVAL_SUBMISSION_MODULE) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
+  const ready = moduleReady(useQuery(modulesQuery).data, APPROVAL_SUBMISSION_MODULE);
+  const holdsRights = Boolean(useQuery(authzQuery).data?.capabilities?.length);
+  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready && holdsRights }).data?.items;
+  return ready && forms?.length ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
 }
 
 export function ApprovalsPage() {
