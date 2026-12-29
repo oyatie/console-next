@@ -12,7 +12,7 @@ import { MEASUREMENTS, hasItsLimit } from "./backend-measurements.mjs";
 import * as backendTests from "./backend-tests.mjs";
 import { checkPayrollEvidence, checkPayrollSources, checkRequiredCaseSource, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
 
-const { exactFilters, classifyTests, databaseOnly, databaseOnlyTargets, databaseTests, verifyJUnit } = backendTests;
+const { exactFilters, filterArguments, classifyTests, databaseOnly, databaseOnlyTargets, databaseTests, verifyJUnit } = backendTests;
 const workflow = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const suite = (names) => ({ "binary-id": "example::mixed", "package-id": "example", "package-name": "example", status: "listed", testcases: Object.fromEntries(names.map((name) => [name, { ignored: false }])) });
 const listing = (...suites) => ({ "rust-suites": Object.fromEntries(suites.map((s) => [s["binary-id"], s])) });
@@ -90,7 +90,9 @@ test("exact filters escape punctuation in binary and test names", () => {
   const result = classifyTests(listing(s), new Map([["example", new Set(["db),\\name"])]]));
   assert.equal(result.filter, "not ((binary_id(=binary\\)\\,\\\\name) & (test(=db\\)\\,\\\\name))))");
   const huge = { ...s, "binary-id": "x".repeat(128 * 1024) };
-  assert.throws(() => classifyTests(listing(huge), new Map([["example", new Set(["db),\\name"])]])), /single-argument limit/);
+  // The database job reads the listing too, but never passes this filter, so only passing it checks its length.
+  const { filter } = classifyTests(listing(huge), new Map([["example", new Set(["db),\\name"])]]));
+  assert.throws(() => filterArguments([filter]), /single-argument limit/);
 });
 
 test("a shard passes one filter for each test binary, so its number of tests has no limit", () => {
@@ -98,7 +100,8 @@ test("a shard passes one filter for each test binary, so its number of tests has
   const filters = exactFilters(["example::first", "example::second"].flatMap((binary) => names.map((name) => [binary, name])));
   assert.deepEqual(filters.map((filter) => filter.slice(0, 35)), ["(binary_id(=example::first) & (test", "(binary_id(=example::second) & (tes"]);
   assert.ok(Buffer.byteLength(filters.join("")) > 128 * 1024 && filters.every((filter) => Buffer.byteLength(filter) < 128 * 1024));
-  assert.throws(() => exactFilters([["example::first", "a".repeat(128 * 1024)]]), /single-argument limit/);
+  assert.deepEqual(filterArguments(filters), ["-E", filters[0], "-E", filters[1]]);
+  assert.throws(() => filterArguments(exactFilters([["example::first", "a".repeat(128 * 1024)]])), /single-argument limit/);
 });
 
 test("database declarations behind disabled features remain visible as deferred", () => {
