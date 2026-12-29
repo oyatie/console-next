@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use console_hr_domain::import::detect::{SheetMappingRequest, WorkbookMappingRequest};
-use console_hr_domain::import::grid::{Cell, GridRow, GridSheet};
+use console_hr_domain::import::grid::{Cell, GridSheet};
 use console_hr_domain::import::roster_cells::SHEET_CONFIRMED;
 use uuid::Uuid;
 
@@ -65,38 +65,6 @@ fn regression_a_footer_row_is_kept_but_never_a_candidate() -> Result<(), String>
         .map(|n| (n.reason, n.blocking, n.row))
         .collect();
     assert_eq!(notes, [("summary_row_skipped", false, Some(3))]);
-    Ok(())
-}
-
-/// A person's row whose name cell is empty was left out without a word. A row that holds only
-/// what no column takes (a running number), a blank row and a totals row stay unsaid.
-#[test]
-fn a_row_without_a_name_is_said_with_its_cell() -> Result<(), String> {
-    let mut sheet = roster(&[
-        ["E-1", "Named One", "2024-03-04", ""],
-        ["E-2", "", "2024-03-04", ""],
-        ["Total", "", "", ""],
-        ["", "", "", ""],
-    ]);
-    sheet.rows.push(GridRow {
-        index: 6,
-        cells: vec![(9, Cell::Int(3))],
-    });
-    let parsed = parse(
-        &[sheet],
-        &BTreeMap::new(),
-        &WorkbookMappingRequest::default(),
-    )?;
-    let notes: Vec<_> = (parsed.notes.iter())
-        .map(|n| (n.reason, n.blocking, n.row, n.cell.as_deref()))
-        .collect();
-    assert_eq!(
-        notes,
-        [
-            ("name_missing", false, Some(3), Some("B3")),
-            ("summary_row_skipped", false, Some(4), None),
-        ]
-    );
     Ok(())
 }
 

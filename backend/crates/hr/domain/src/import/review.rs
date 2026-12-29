@@ -179,7 +179,6 @@ pub fn review_queue(
     let refusals: Vec<_> = plans.iter().map(key).collect();
     let fresh = |n: &&Note| !refusals.contains(&(n.sheet.clone(), n.row, Some(n.reason)));
     for note in notes.iter().filter(fresh) {
-        let id = format!("sheet:{}#{}", note.sheet, note.reason);
         let res = (note.reason == "sheet_needs_mapping").then(|| Resolution {
             decision: "mapping",
             key: note.sheet.clone(),
@@ -187,12 +186,7 @@ pub fn review_queue(
         });
         b.items.push(ReviewItem {
             source_column: None,
-            // Two cells of one row may both be unreadable: each is its own item.
-            id: match (note.row, &note.cell) {
-                (Some(_), Some(cell)) => format!("{id}@{cell}"),
-                (Some(row), None) => format!("{id}@{row}"),
-                (None, _) => id,
-            },
+            id: note.item_id(),
             reason: note.reason,
             blocking: note.blocking,
             sheet: note.sheet.clone(),

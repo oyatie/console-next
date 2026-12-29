@@ -11,3 +11,40 @@ pub struct Note {
     pub row: Option<i32>,
     pub cell: Option<String>,
 }
+
+impl Note {
+    /// The id of the note's item: its cell, for two cells of one row may both not read.
+    pub(super) fn item_id(&self) -> String {
+        let id = format!("sheet:{}#{}", self.sheet, self.reason);
+        match (self.row, &self.cell) {
+            (Some(_), Some(cell)) => format!("{id}@{cell}"),
+            (Some(row), None) => format!("{id}@{row}"),
+            (None, _) => id,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Note;
+
+    #[test]
+    fn two_unreadable_cells_of_one_row_are_two_items() {
+        let id = |row, cell: Option<&str>| {
+            let cell = cell.map(str::to_owned);
+            let (reason, sheet) = ("fact_invalid", "Roster".to_owned());
+            Note {
+                reason,
+                blocking: false,
+                sheet,
+                row,
+                cell,
+            }
+            .item_id()
+        };
+        assert_eq!(id(Some(4), Some("F4")), "sheet:Roster#fact_invalid@F4");
+        assert_eq!(id(Some(4), Some("G4")), "sheet:Roster#fact_invalid@G4");
+        assert_eq!(id(Some(4), None), "sheet:Roster#fact_invalid@4");
+        assert_eq!(id(None, Some("D1")), "sheet:Roster#fact_invalid");
+    }
+}
