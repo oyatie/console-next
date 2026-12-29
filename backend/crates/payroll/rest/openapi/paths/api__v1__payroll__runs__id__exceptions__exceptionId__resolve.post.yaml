@@ -3,6 +3,7 @@ tags:
 - payroll
 operationId: resolvePayrollRunException
 summary: Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED
+description: Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
 security:
 - bearerAuth: []
 parameters:

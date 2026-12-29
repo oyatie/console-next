@@ -2,6 +2,7 @@
 mod coverage;
 use super::LifecycleError;
 use console_attendance_application::overtime::{DeclaredHoldRow, OvertimeSourceRow};
+use console_kernel_core::KernelError;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
 use std::collections::BTreeMap;
@@ -125,7 +126,11 @@ pub async fn sync_in_tx(
     for exception in previous {
         match verify_resolutions(tx, run, &[exception], "CONFIRM").await {
             Ok(()) => {}
-            Err(LifecycleError::Validation(_) | LifecycleError::InvalidState(_)) => {
+            Err(
+                LifecycleError::Validation(_)
+                | LifecycleError::Refused(_)
+                | LifecycleError::InvalidState(_),
+            ) => {
                 changed += sqlx::query("UPDATE payroll_run_exceptions SET status='OPEN', resolved_at=NULL,
                     resolved_by=NULL,resolved_reason=NULL,updated_at=now() WHERE run_id=$1 AND id=$2")
                     .bind(run).bind(exception).execute(tx.as_mut()).await?.rows_affected();
@@ -165,9 +170,11 @@ pub(super) async fn verify_resolutions(
             ));
             }
             if !itemized {
-                return Err(LifecycleError::Validation(
-                    "verify the undisputed wage and itemize its paid overtime before settlement"
-                        .into(),
+                return Err(LifecycleError::Refused(
+                    KernelError::validation(
+                        "verify the undisputed wage and itemize its paid overtime before settlement",
+                    )
+                    .with_code("payroll_held_overtime_unverified"),
                 ));
             }
             if action == "CONFIRM" {
@@ -192,8 +199,11 @@ pub(super) async fn verify_resolutions(
                 .is_some_and(|a| a > 0))
             && !itemized
         {
-            return Err(LifecycleError::Validation(
-                "itemize the imported overtime before resolving the attendance overlap".into(),
+            return Err(LifecycleError::Refused(
+                KernelError::validation(
+                    "itemize the imported overtime before resolving the attendance overlap",
+                )
+                .with_code("payroll_overtime_not_itemized"),
             ));
         }
     }

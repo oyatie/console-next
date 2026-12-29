@@ -30852,6 +30852,7 @@ paths:
       - payroll
       operationId: resolvePayrollRunExceptions
       summary: Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would
+      description: Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
       security:
       - bearerAuth: []
       parameters:
@@ -30894,6 +30895,7 @@ paths:
       - payroll
       operationId: resolvePayrollRunException
       summary: Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED
+      description: Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
       security:
       - bearerAuth: []
       parameters:
@@ -31410,7 +31412,7 @@ paths:
       - payroll
       operationId: verifyPayrollWageSources
       summary: Verify run members’ wage sources and calculate draft payroll in one transaction.
-      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
+      description: Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_source_outdated where expected_revision is not the revision on file, with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
       security:
       - bearerAuth: []
       parameters:
@@ -67895,6 +67897,10 @@ components:
                   minutes: { type: integer, minimum: 1 }
                   entry_id: { type: string, format: uuid }
                   settlement_state: { type: string }
+            requires_itemization:
+              type: boolean
+              description: On OVERTIME_ALLOWANCE, that the run's pay source states overtime pay as one sum without the work it pays.
+                Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay.
             unlisted_days:
               type: array
               description: On PRORATION, days that no payroll run lists someone of this pay group for, in

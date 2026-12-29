@@ -79,6 +79,10 @@ properties:
             minutes: { type: integer, minimum: 1 }
             entry_id: { type: string, format: uuid }
             settlement_state: { type: string }
+      requires_itemization:
+        type: boolean
+        description: On OVERTIME_ALLOWANCE, that the run's pay source states overtime pay as one sum without the work it pays.
+          Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay.
       unlisted_days:
         type: array
         description: On PRORATION, days that no payroll run lists someone of this pay group for, in
