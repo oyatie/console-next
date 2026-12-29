@@ -34607,7 +34607,7 @@ paths:
         employee_directory_manage; a legal-entity- or workplace-scoped grant is 403. 409 roster_field_label_taken (any field of
         the tenant, retired included, has the label ignoring case), roster_field_limit (the tenant has active_limit
         active fields); 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as
-        roster_field.create.
+        roster_field.create. 403 feature_not_released until personnel card fields are released on this deployment.
       security:
       - bearerAuth: []
       requestBody:
@@ -34661,6 +34661,7 @@ paths:
         restores it within active_limit. Who may change is Cedar's roster_field_manage, as for POST. 404
         roster_field_not_found; 409 roster_field_label_taken, roster_field_limit; 422 roster_field_label_invalid,
         roster_field_choices_invalid. Audited as roster_field.update.
+        403 feature_not_released until personnel card fields are released on this deployment.
       security:
       - bearerAuth: []
       parameters:
@@ -53903,6 +53904,26 @@ components:
           description: 'W02: new people who come in with no employment type (the apply button names it).'
         unplaced:
           $ref: '#/components/schemas/EmployeeImportUnplaced'
+        nameless_rows:
+          type: array
+          description: Rows of the file that hold something but no name. They are never planned, so rows does not hold them;
+            the apply reports them in skipped_rows. Absent when there is none.
+          items:
+            type: object
+            required: [sheet, row, source_key, outcome]
+            properties:
+              sheet:
+                type: string
+              row:
+                type: integer
+              source_key:
+                type: string
+              employee_number:
+                type: [string, 'null']
+              outcome:
+                type: string
+              reason_code:
+                type: [string, 'null']
         phone_unstored_rows:
           type: integer
           minimum: 0
@@ -54527,6 +54548,8 @@ components:
               minimum: 0
         skipped_rows:
           type: array
+          description: The rows left out, with where each is and why. A row without a name (reason_code name_missing) is one
+            of them, and input_rows and skipped count it.
           items:
             type: object
             required: [sheet, row, source_key, outcome]
@@ -54600,7 +54623,8 @@ components:
             birth_date_mismatch (non-blocking) names a row whose birth date is not the one its registration number says; the
             file's is kept.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
-            left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
+            left out. name_missing (non-blocking) names the empty name cell of a row that holds something, which is left out
+            because no person can be planned from it. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no

@@ -34,6 +34,7 @@ mod mig_reconcile;
 mod mig_roster;
 mod mig_unplaced;
 mod mig_values;
+mod nameless_rows;
 mod number;
 mod number_birth;
 mod off_columns;

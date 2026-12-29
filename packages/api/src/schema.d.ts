@@ -14972,7 +14972,7 @@ export interface paths {
         put?: never;
         /**
          * Add a field to the personnel card
-         * @description Adds a field definition. Type and section are fixed once added. First release, the personal details (PERSONAL) and employment and placement (JOB) sections only, values read by managers only; a field is never a pay item. Who may add is Cedar's roster_field_manage (fail-closed), a tenant-wide holder of roster_field_manage or employee_directory_manage; a legal-entity- or workplace-scoped grant is 403. 409 roster_field_label_taken (any field of the tenant, retired included, has the label ignoring case), roster_field_limit (the tenant has active_limit active fields); 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.create.
+         * @description Adds a field definition. Type and section are fixed once added. First release, the personal details (PERSONAL) and employment and placement (JOB) sections only, values read by managers only; a field is never a pay item. Who may add is Cedar's roster_field_manage (fail-closed), a tenant-wide holder of roster_field_manage or employee_directory_manage; a legal-entity- or workplace-scoped grant is 403. 409 roster_field_label_taken (any field of the tenant, retired included, has the label ignoring case), roster_field_limit (the tenant has active_limit active fields); 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.create. 403 feature_not_released until personnel card fields are released on this deployment.
          */
         post: operations["createRosterField"];
         delete?: never;
@@ -14996,7 +14996,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a field, change its options, or retire or restore it
-         * @description Omitted parts stay; type and section never change. choices replaces the option list and must name every existing option by id exactly once (relabelled as sent); an option without an id is added. A field is never deleted; active false retires it (hidden from new entry, values kept) and active true restores it within active_limit. Who may change is Cedar's roster_field_manage, as for POST. 404 roster_field_not_found; 409 roster_field_label_taken, roster_field_limit; 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.update.
+         * @description Omitted parts stay; type and section never change. choices replaces the option list and must name every existing option by id exactly once (relabelled as sent); an option without an id is added. A field is never deleted; active false retires it (hidden from new entry, values kept) and active true restores it within active_limit. Who may change is Cedar's roster_field_manage, as for POST. 404 roster_field_not_found; 409 roster_field_label_taken, roster_field_limit; 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.update. 403 feature_not_released until personnel card fields are released on this deployment.
          */
         patch: operations["updateRosterField"];
         trace?: never;
@@ -24500,6 +24500,15 @@ export interface components {
             /** @description W02: new people who come in with no employment type (the apply button names it). */
             employment_type_empty_rows: number;
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
+            /** @description Rows of the file that hold something but no name. They are never planned, so rows does not hold them; the apply reports them in skipped_rows. Absent when there is none. */
+            nameless_rows?: {
+                sheet: string;
+                row: number;
+                source_key: string;
+                employee_number?: string | null;
+                outcome: string;
+                reason_code?: string | null;
+            }[];
             /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
             /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
@@ -24793,6 +24802,7 @@ export interface components {
                 careers: number;
                 exit_reason: number;
             };
+            /** @description The rows left out, with where each is and why. A row without a name (reason_code name_missing) is one of them, and input_rows and skipped count it. */
             skipped_rows?: {
                 sheet: string;
                 row: number;
@@ -24824,7 +24834,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. birth_date_mismatch (non-blocking) names a row whose birth date is not the one its registration number says; the file's is kept. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. name_missing (non-blocking) names the empty name cell of a row that holds something, which is left out because no person can be planned from it. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -31573,8 +31583,6 @@ export interface components {
                 over_65?: boolean;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
-                /** @description On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they are under 60. CONFIRM says that they are and holds for the runs of the year, which carry it with who gave it; a birth date and another calculation end the question. HOLD is refused with 422 pension_reason_needed, and CONFIRM with 422 pension_over_60 where a date recorded since says the month of the 60th birthday is over (error.details.names). */
-                birth_date_missing?: boolean;
             } & {
                 [key: string]: unknown;
             };
@@ -31584,8 +31592,6 @@ export interface components {
             status: "OPEN" | "CONFIRMED" | "HELD";
             /** Format: uuid */
             resolved_by: string | null;
-            /** @description Who confirmed or held it. */
-            resolved_by_name?: string | null;
             /** Format: date-time */
             resolved_at: string | null;
             resolved_reason: string | null;

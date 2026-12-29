@@ -19,7 +19,7 @@ type Grantless = { admin: Page; reader: Page; themedPages: Record<"light" | "dar
 
 export const record = randomUUID();
 /** Routes that ship dark: until the deployment lists their release toggle, the router answers not-found before any read. */
-const releaseToggles: Partial<Record<string, string>> = { "/audit/findings": "integrity-findings", "/notifications": "notification-center" };
+const releaseToggles: Partial<Record<string, string>> = { "/audit/findings": "integrity-findings", "/notifications": "notification-center", "/people/roster-fields": "hr-custom-fields" };
 const peopleArea = /^\/(?:people|org|access)(?:[/?]|$)/;
 
 /** The routes with protected reads in one area: "people" is /people, /org and /access; "rest" is every other route. */

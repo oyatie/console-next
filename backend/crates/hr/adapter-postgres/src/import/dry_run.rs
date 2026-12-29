@@ -177,6 +177,7 @@ fn summarize(
         rows,
         review,
         remembered: Vec::new(),
+        nameless_rows: Vec::new(),
         setup_creates: None,
     }
 }
@@ -264,6 +265,8 @@ impl HrService {
                 .bind(principal.user_id.as_uuid())
                 .execute(tx.as_mut())
                 .await?;
+                summary.nameless_rows =
+                    crate::import::nameless::nameless_rows(tx, org_uuid, run_id).await?;
                 // After the store, for this reader: whose held line it is, and the changed note for a
                 // caller who reads it on the record.
                 crate::import::own_lines::say_whose(tx, org, principal.user_id, &mut summary.rows)
