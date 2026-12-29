@@ -95,4 +95,9 @@ test("a public holiday is named in the month of a shop without a schedule", () =
   expect(html).toContain(`${dateText("2027-01-01")} New Year`);
   expect(html).not.toContain(t("attendanceSchedule.monthHolidays.none"));
   expect(html).not.toContain(t("attendanceSchedule.calendar.working", { count: 0 }));
+  // A day off is listed under the holiday it falls on, and so is a day of a rotation that works on holidays.
+  for (const [date, kind] of [["2027-01-02", "REST_DAY"], ["2027-01-03", "WEEKLY_HOLIDAY"], ["2027-01-04", "WORK"]] as const) {
+    read.calendar = calendar("WORKPLACE", [{ date, kind, holiday_name: "Founding day" } as ScheduleDay]);
+    expect(view("WORKPLACE")).toContain(`${dateText(date)} Founding day`);
+  }
 });

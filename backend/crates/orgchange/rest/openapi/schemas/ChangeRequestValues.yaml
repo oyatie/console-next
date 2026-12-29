@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [changes]
+properties:
+  changes:
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [field, after]
+      properties:
+        field:
+          type: string
+        before:
+          description: What the record holds now; null when it holds nothing, absent when the reader may not decide, or may not read it in the worker register (sex, careers, reason for leaving, register note).
+        after:
+          description: The value asked for; masked when the reader may not decide, null for a pay without the payroll right over the person.
+  readable_at:
+    type: string
+    format: date-time
+    description: >-
+      Present when whoever decides has opened as many requests as an hour allows: the values are masked, and are
+      shown again from this time. A request already opened in the hour stays readable.

@@ -63,6 +63,7 @@ export const enAttendanceRecords = {
   "attendanceRecords.grid.name": "Name",
   "attendanceRecords.grid.ownTag": "You",
   "attendanceRecords.grid.ownRow": "You cannot save your own row · another HR worker records it",
+  "attendanceRecords.grid.ownAlone": "Nobody else records hours here, so you do · marked for review",
   "attendanceRecords.grid.editKept": "{name}'s row left the view · what you were typing stays as {name}'s draft",
   "attendanceRecords.grid.editNotKept": "{name}'s row left the view · what you were typing could not be kept as a draft in this tab · enter it again",
   "attendanceRecords.grid.editDiscarded": "{name}'s row left the view · it is your own row, so what you were typing was not kept",

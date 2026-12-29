@@ -9,6 +9,8 @@ export const enUiField = {
   "uiField.stepMismatch": "Enter a value matching the allowed step.",
   "uiField.badInput": "Enter a valid value.",
   "uiField.moneyFraction": "KRW has no unit below one won. Enter whole won.",
+  "uiField.farAbove": "{now} is on record. Is {typed} right?",
+  "uiField.recorded": "On record: {value}",
   "uiField.example": "e.g. {example}",
   "uiField.derived": "Auto",
   "uiField.overridden": "Edited",

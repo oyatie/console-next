@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::{
-    AdjustmentKind, CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
+    AdjustmentKind, CellPreview, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
     CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+use super::own_record::records_alone;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -86,7 +87,7 @@ pub(crate) async fn judge(
         first
     };
     let u = Universe::load(tx, org, (from.year(), last.year())).await?;
-    let own = own_employee(tx, caller.user_id).await?;
+    let mut own = own_employee(tx, caller.user_id).await?;
     let ids: Vec<Uuid> = cells
         .iter()
         .map(|c| c.employee_id)
@@ -98,6 +99,11 @@ pub(crate) async fn judge(
         .into_iter()
         .map(|m| (m.id, m))
         .collect();
+    let mine = own.and_then(|id| members.get(&id));
+    let days = cells.iter().filter(|c| own == Some(c.employee_id));
+    if records_alone(tx, caller, mine, days.map(|c| c.work_date)).await? {
+        own = None;
+    }
     let records = DayRecords::load(tx, caller.org_id, from, last, &ids).await?;
     // A person-day sent twice has no one value to save: every cell for it is refused.
     let twice = super::save_rules::sent_twice(&cells);
@@ -291,30 +297,4 @@ pub(crate) async fn judge(
     }
     closes.report();
     Ok(out)
-}
-
-/// The refusal a save answers when any cell cannot be written as asked.
-pub(crate) fn refusal_of(judged: &[Judged]) -> Option<ScheduleStoreError> {
-    let conflicts: Vec<Conflict> = judged
-        .iter()
-        .filter_map(|j| match &j.outcome {
-            Outcome::Conflict(current) => Some(Conflict {
-                employee_id: j.cell.employee_id,
-                work_date: j.cell.work_date,
-                base_entry_id: j.cell.base_entry_id,
-                current: current.clone(),
-                mine: j.cell.value.clone(),
-            }),
-            _ => None,
-        })
-        .collect();
-    if !conflicts.is_empty() {
-        return Some(ScheduleStoreError::EntryConflict(conflicts));
-    }
-    let refused: Vec<CellPreview> = judged
-        .iter()
-        .filter(|j| matches!(j.outcome, Outcome::Refused(_)))
-        .map(|j| j.preview.clone())
-        .collect();
-    (!refused.is_empty()).then_some(ScheduleStoreError::CellsRefused(refused))
 }

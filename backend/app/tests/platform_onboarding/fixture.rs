@@ -34,7 +34,7 @@ pub(super) fn app_state(pool: PgPool, keys: &Keys) -> AppState {
         ("CONSOLE_WEBAUTHN_RP_NAME", "Console".to_owned()),
         (
             "CONSOLE_RELEASE_TOGGLES",
-            "notification-center,setup-step-owners".to_owned(),
+            "notification-center,setup-step-owners,hr-custom-fields".to_owned(),
         ),
     ])
     .unwrap();

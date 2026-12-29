@@ -96,10 +96,9 @@ async fn verified_sources_are_run_scoped_revisioned_and_atomic(pool: PgPool) {
     assert_eq!(count().await.unwrap(), 1);
     let mut correction = row.clone();
     correction["source_ref"] = json!("PAY-JUNE-B");
-    assert_eq!(
-        post(batch(vec![correction.clone()])).await.0,
-        StatusCode::CONFLICT
-    );
+    let (status, outdated) = post(batch(vec![correction.clone()])).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{outdated}");
+    assert_eq!(outdated["error"]["code"], "payroll_source_outdated");
     correction["expected_revision"] = json!(1);
     let (status, detail) = post(batch(vec![correction])).await;
     assert_eq!(status, StatusCode::OK, "{detail}");

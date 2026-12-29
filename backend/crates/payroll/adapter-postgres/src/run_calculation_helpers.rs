@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use time::Date;
 use uuid::Uuid;
 
+use super::super::open_time::{more_open, open_days};
 use super::super::{LifecycleError, LineCalculation, not_insured, overtime_holds};
 
 pub(super) async fn lock_calculation_lines(
@@ -16,17 +17,22 @@ pub(super) async fn lock_calculation_lines(
                 nts_tax_row_status, \
                 ROUND(COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60) / 6)::bigint AS overtime_tenths, \
                 COALESCE(l.overtime_minutes, ROUND(l.overtime_hours * 60)::bigint) AS overtime_minutes, \
-                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND (x.detail->>'overtime_hours' IS NOT NULL OR x.detail->'requires_itemization' = 'true'))) AS overtime_review, \
+                (COALESCE(l.overtime_minutes::numeric, l.overtime_hours * 60, 0) > 0 OR COALESCE(l.notices ? 'SOURCE_TIME_UNREADABLE:overtime_hours', false) OR l.id IN (SELECT x.line_id FROM payroll_run_exceptions x WHERE x.run_id = $1 AND x.line_id IS NOT NULL AND x.kind = 'OVERTIME_ALLOWANCE' AND (x.detail->>'overtime_hours' IS NOT NULL OR x.detail->'requires_itemization' = 'true' OR (x.detail->>'overtime_open_minutes')::bigint > 0)) OR open.days <> '{}') AS overtime_review, \
+                open.days AS overtime_open_days, \
                 source_data_import_row_ids, \
                 coalesce(l.employer_assessment_entity_id=l.legal_entity_id AND l.employer_assessment_workplace_id=l.workplace_id \
                   AND l.employer_assessment_month=date_trunc('month',r.period_end)::date,false) AS matches_insurance, \
                 (SELECT w.figures FROM payroll_wage_sources w WHERE w.org_id=l.org_id \
                  AND w.run_id=l.run_id AND w.employee_id=l.employee_id ORDER BY revision DESC LIMIT 1) AS wage_source, \
                 dated.* \
-         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id CROSS JOIN LATERAL ",
+         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id=l.run_id AND r.org_id=l.org_id \
+         CROSS JOIN LATERAL ",
+        open_days!(),
+        " open \
+         CROSS JOIN LATERAL ",
         not_insured::said_by_the_dates!(),
         " dated WHERE l.run_id = $1 AND calculation_status <> 'VOID' \
-         ORDER BY employee_company, employee_display_name, id FOR UPDATE OF l, r",
+         ORDER BY employee_company, employee_display_name, l.id FOR UPDATE OF l, r",
     ))
     .bind(run_id)
     .fetch_all(tx.as_mut())
@@ -56,8 +62,11 @@ pub(super) fn overtime_review(
     display_name: &str,
     overtime_tenths: Option<i64>,
     overtime_minutes: Option<i64>,
+    open_days: Value,
     flat_overtime: bool,
 ) -> Value {
+    let days = open_days.as_object().into_iter().flatten();
+    let open_minutes: i64 = days.filter_map(|(_, minutes)| minutes.as_i64()).sum();
     let summary = match overtime_tenths.filter(|&tenths| tenths > 0) {
         Some(tenths) => format!(
             "{} ({})",
@@ -73,6 +82,8 @@ pub(super) fn overtime_review(
             "overtime_hours": tenths_json_number(overtime_tenths),
             "overtime_tenths": overtime_tenths,
             "overtime_minutes": overtime_minutes,
+            "overtime_open_minutes": open_minutes,
+            "overtime_open_days": open_days,
         },
         "itemize": flat_overtime,
         "refs": [
@@ -83,8 +94,10 @@ pub(super) fn overtime_review(
 }
 
 /// Raises the lines' overtime reviews, or opens again those whose hours they were decided on, or the
-/// need to itemize them, changed. The previous release recorded the line's hours alone: where they
-/// are still the line's, the exact time is filled in first, so that its absence alone opens nothing.
+/// need to itemize them, changed, or on one of whose days more was closed without an approval than then.
+/// The previous release recorded the line's hours alone: where they are still the line's, the exact
+/// time is filled in first, so that its absence alone opens nothing. It never said how much
+/// nobody had approved: any of that asks.
 /// Returns how many it raises or opens again.
 pub(super) async fn record_overtime_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -95,7 +108,7 @@ pub(super) async fn record_overtime_exceptions_in_tx(
         "WITH untimed AS MATERIALIZED ( \
            SELECT id FROM payroll_run_exceptions WHERE run_id = $1 AND kind = 'OVERTIME_ALLOWANCE' \
              AND detail ? 'overtime_hours' AND NOT detail ? 'overtime_minutes') \
-         UPDATE payroll_run_exceptions e SET detail = e.detail || n.hours, updated_at = now() \
+         UPDATE payroll_run_exceptions e SET detail = e.detail || (n.hours - '{overtime_open_minutes,overtime_open_days}'::text[]), updated_at = now() \
          FROM jsonb_to_recordset($2) AS n(line_id uuid, hours jsonb) \
          JOIN payroll_draft_lines l ON l.id = n.line_id \
          WHERE e.id IN (SELECT id FROM untimed) AND e.line_id = l.id \
@@ -105,7 +118,7 @@ pub(super) async fn record_overtime_exceptions_in_tx(
     .bind(sqlx::types::Json(reviews))
     .execute(tx.as_mut())
     .await?;
-    let raised = sqlx::query(
+    let raised = sqlx::query(concat!(
         "INSERT INTO payroll_run_exceptions AS e \
          (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
           amount_delta_won, summary_ko, detail, linked_refs) \
@@ -119,8 +132,26 @@ pub(super) async fn record_overtime_exceptions_in_tx(
            resolved_at = NULL, resolved_by = NULL, resolved_reason = NULL, updated_at = now() \
          WHERE e.detail->'overtime_minutes' IS DISTINCT FROM excluded.detail->'overtime_minutes' \
             OR e.detail->'overtime_tenths' IS DISTINCT FROM excluded.detail->'overtime_tenths' \
-            OR COALESCE(e.detail->>'requires_itemization', 'false') <> excluded.detail->>'requires_itemization'",
+            OR COALESCE(e.detail->>'requires_itemization', 'false') <> excluded.detail->>'requires_itemization' OR ",
+        more_open!("excluded.detail->'overtime_open_days'", "e.detail"),
+    ))
+    .bind(sqlx::types::Json(reviews))
+    .execute(tx.as_mut())
+    .await?;
+    // Fewer without an approval ask nothing anew, but are shown. None left on a line without
+    // overtime: a question that was about them alone is null and counts no more, however often the
+    // run is calculated again.
+    sqlx::query(
+        "UPDATE payroll_run_exceptions e \
+         SET detail = e.detail || jsonb_build_object('overtime_open_days', n.hours->'overtime_open_days', 'overtime_open_minutes', CASE \
+           WHEN n.hours @> '{\"overtime_minutes\": 0, \"overtime_open_minutes\": 0}' AND e.detail->'overtime_open_minutes' <> '0' \
+             AND e.detail->'requires_itemization' = 'false' AND NOT e.detail ?| array['attendance_holds', 'declared_holds'] \
+           THEN NULL ELSE n.hours->'overtime_open_minutes' END), updated_at = now() \
+         FROM jsonb_to_recordset($2) AS n(line_id uuid, hours jsonb) \
+         WHERE e.run_id = $1 AND e.line_id = n.line_id AND e.kind = 'OVERTIME_ALLOWANCE' \
+           AND (e.detail->'overtime_open_minutes', e.detail->'overtime_open_days') IS DISTINCT FROM (n.hours->'overtime_open_minutes', n.hours->'overtime_open_days')",
     )
+    .bind(run_id)
     .bind(sqlx::types::Json(reviews))
     .execute(tx.as_mut())
     .await?;
@@ -130,7 +161,7 @@ pub(super) async fn record_overtime_exceptions_in_tx(
 /// Raises the exceptions of the run itself: someone a paid settlement keeps off it though their
 /// exit was withdrawn, days no run lists, a pension base of 0, and what the group's previous run
 /// held. A hold of a line that left that run comes only with its person: on a run without them
-/// nobody could act on it.
+/// nobody could act on it. One whose time was approved since is about nothing and stays behind.
 pub(super) async fn raise_run_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
@@ -155,7 +186,7 @@ pub(super) async fn raise_run_exceptions_in_tx(
                e.amount_delta_won, e.summary_ko,
                e.detail || jsonb_build_object('carried_from_exception_id', e.id), e.linked_refs, e.run_id
         FROM payroll_run_exceptions e JOIN previous ON previous.id = e.run_id
-        WHERE e.status = 'HELD' AND (",
+        WHERE e.status = 'HELD' AND e.detail->'overtime_open_minutes' IS DISTINCT FROM 'null'::jsonb AND (",
         crate::lifecycle::of_a_line_on_the_run!(),
         r" OR EXISTS (SELECT 1 FROM payroll_draft_lines l
               WHERE l.run_id = $1 AND l.employee_id = e.employee_id AND l.calculation_status <> 'VOID'))

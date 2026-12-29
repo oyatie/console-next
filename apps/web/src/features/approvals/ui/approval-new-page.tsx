@@ -195,7 +195,7 @@ export function ApprovalNewPage() {
       <Link to="/approvals" className={buttonClass("secondary")}>
         {t("common.back")}
       </Link>
-      {!startedRunId && <Button variant="primary" disabled={!activeDef || submitCmd.isPending} onClick={handleSubmit}>
+      {activeDef && !startedRunId && <Button variant="primary" disabled={submitCmd.isPending} onClick={handleSubmit}>
         {t("approvals.new.submit")}
       </Button>}
     </>

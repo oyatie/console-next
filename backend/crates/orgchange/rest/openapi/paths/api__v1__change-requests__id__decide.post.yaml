@@ -8,7 +8,9 @@ description: >-
   change_request_self_decision); a named assignee is the only second
   person. WITHDRAW is the requester's alone. A closed request is
   409 change_request_closed. Applying a PROFILE_CORRECTION writes the
-  correction in the same transaction. The named assignee of an
+  correction in the same transaction; whoever has opened as many
+  requests as an hour allows and still reads this one masked cannot
+  apply it (429 change_request_values_masked). The named assignee of an
   ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE,
   a note required) even outside the HR tier.
   A correction of base_pay or pay_unit is applied or declined only with the payroll right over the
@@ -61,3 +63,5 @@ responses:
           $ref: '#/components/schemas/ErrorBody'
   '422':
     $ref: '#/components/responses/ValidationError'
+  '429':
+    $ref: '#/components/responses/TooManyRequests'

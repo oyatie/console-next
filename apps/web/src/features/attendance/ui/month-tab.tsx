@@ -113,7 +113,7 @@ export function MonthTab() {
   const press = useOvertimePress(() => table.current?.focus());
   const open = held ? [] : picked.flatMap((r) => dates.flatMap((d) => {
     const cell = cellOn(r, d);
-    return undecided(r.employee_id, d, cell?.entry_id, cell?.unrecognised, r.own || closed(dayState(r, d)));
+    return undecided(r.employee_id, d, cell?.entry_id, cell?.unrecognised, r.own || r.own_alone === true || closed(dayState(r, d)));
   }));
   const them = picked.length === 1 ? picked[0] : undefined;
   const theirState = them && pageState(dates.filter((d) => cellOn(them, d)).map((d) => dayState(them, d)));
@@ -214,6 +214,7 @@ export function MonthTab() {
       <BarLine key="press" action={press.told.action && <Button size="sm" onClick={press.told.action.onPress}>{press.told.action.label}</Button>}>{press.told.text}</BarLine>
     ),
     note && <BarLine key="note">{note}</BarLine>,
+    writes && picked.some((r) => r.own_alone) && <BarLine key="alone">{t("attendanceRecords.grid.ownAlone")}</BarLine>,
     absent && <BarLine key="absent">{t("attendanceRecords.scope.personUnavailable")}</BarLine>,
     theirState?.state === "CLOSED" && monthState.state !== "CLOSED" && <ClosedDaysLine key="closed" state={theirState} month={shown} days={theirDays} />,
     (size.cells > 1 || (rect && range === linked) || (press.may && open.length > 0)) && (
@@ -281,7 +282,7 @@ export function MonthTab() {
           id: `day:${dock.employeeId}:${dock.date}`,
           ...dayPaneHead(dayMode, dock.date, dockRow),
           onClose: closeDock,
-          children: <DayDock variant="pane" employeeId={dock.employeeId} date={dock.date} own={dock.own} mode={dayMode} onModeChange={setDayMode} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />,
+          children: <DayDock variant="pane" employeeId={dock.employeeId} date={dock.date} own={dock.own} alone={dockRow?.own_alone} mode={dayMode} onModeChange={setDayMode} onClose={closeDock} onRewrite={closeDock} onDone={(m) => (closeDock(), setNote(m))} />,
         }
       : null;
 

@@ -9,6 +9,8 @@ use time::Date;
 
 #[path = "unrecorded_days_answers.rs"]
 mod answers;
+#[path = "unrecorded_days_placed.rs"]
+mod placed;
 #[path = "unrecorded_days_reads.rs"]
 mod reads;
 #[path = "unrecorded_days_runs.rs"]
@@ -17,6 +19,8 @@ mod runs;
 mod shop;
 #[path = "unrecorded_days_start.rs"]
 mod start;
+#[path = "unapproved_hours.rs"]
+mod unapproved;
 use shop::{Shop, contract, holiday, hourly_wage, last_of, month_from_now, paper, shop};
 
 /// The last day of a period that is paid on the 25th.
@@ -29,6 +33,20 @@ impl Shop {
             .bind(self.w.org.to_string());
         armed.execute(tx.as_mut()).await.unwrap();
         tx
+    }
+
+    /// Voids the record of `day`.
+    async fn void(&self, who: Uuid, day: Date) {
+        let (store, hr) = (&self.w.store, self.w.hr());
+        let read = store.person_month(&hr, who, day.to_string()[..7].into());
+        let days = read.await.unwrap().days.into_iter();
+        let entry = days.filter(|d| d.date == day).find_map(|d| d.entry);
+        let void = VoidInput {
+            reason: "WRONG_PERSON".into(),
+            evidence: paper(),
+        };
+        let (key, entry) = (attendance::key(), entry.unwrap().id);
+        store.void_entry(&hr, &key, entry, void).await.unwrap();
     }
 
     /// Reopens the closed `month`, lets `change` correct it and locks it again.
@@ -283,31 +301,8 @@ async fn a_record_voided_while_a_month_was_reopened_is_asked_about(pool: PgPool)
         shop.record(who, &days[..1], absent).await;
     }
     shop.close_month(month).await;
-    let (hr, person) = (shop.w.hr(), shop.w.people[0]);
-    shop.reopened(month, async {
-        let read = shop
-            .w
-            .store
-            .person_month(&hr, person, month.to_string()[..7].into())
-            .await;
-        let day = read
-            .unwrap()
-            .days
-            .into_iter()
-            .find(|d| d.date == days[4])
-            .unwrap();
-        let void = VoidInput {
-            reason: "WRONG_PERSON".into(),
-            evidence: paper(),
-        };
-        let entry = day.entry.unwrap().id;
-        shop.w
-            .store
-            .void_entry(&hr, &attendance::key(), entry, void)
-            .await
-            .unwrap();
-    })
-    .await;
+    let person = shop.w.people[0];
+    shop.reopened(month, shop.void(person, days[4])).await;
     let run = shop.run(month, last_of(month)).await;
     // Until payroll's own close takes its next snapshot, the check only says that it will.
     assert_eq!(shop.stated(run).await, []);

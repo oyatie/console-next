@@ -29,7 +29,7 @@ import { DayMoment, MomentField } from "./day-moment";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker, type ScopeSelection } from "./scope-picker";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
-import { useDayParts, useDraftPeople } from "./use-day-parts";
+import { useDayParts, useDraftPeople, useGivenUp } from "./use-day-parts";
 import { useMonthOfDay } from "./use-shown-period";
 import { useAttendanceRights, useScheduleTree } from "./use-attendance-rights";
 import { useDrafts } from "./use-drafts";
@@ -76,12 +76,14 @@ export function DayConsoleView() {
   const { parts, rows, toggle } = useDayParts(board.data, date, entityId, search.issues);
   const store = useDrafts(`day:${date}:${entityId ?? ""}`, rows);
   const people = useDraftPeople(rows, store.drafts, dayBoardQuery(date, undefined, undefined, undefined, undefined, "all", undefined, entityId), Boolean(board.data));
+  const given = useGivenUp(people, store);
   const kindOf = usePlanKinds(people, date);
   const online = useOnline();
   const [save, setSave] = useState(false);
   // A link to one person's day opens on recording it.
   const [open, setOpen] = useState<{ id: string; own: boolean; mode: DayDockMode } | null>(search.kind === "PERSON" && search.id ? { id: search.id, own: false, mode: "record" } : null);
   const [note, setNote] = useState<string | null>(null);
+  const openSave = () => { given.clear(); setSave(true); };
   const [assign, setAssign] = useState<AssignTarget | null>(null);
   const [subsOpen, setSubsOpen] = useState(false);
   const [punchOpen, setPunchOpen] = useState(false);
@@ -96,9 +98,11 @@ export function DayConsoleView() {
     );
 
   const drafts = Object.keys(store.drafts).length;
+  if (save && !drafts && given.text) setSave(false);
   const feedback = [
     noDay,
     drafts > 0 && t("attendanceRecords.toolbar.unsaved", { count: drafts, refused: 0 }),
+    given.text,
     note,
     store.problem && t(`attendanceRecords.drafts.${store.problem}`),
   ].filter(Boolean).join(" · ");
@@ -108,10 +112,10 @@ export function DayConsoleView() {
   const filterValue = search.unscheduled ? "unscheduled" : search.issues ? "issues" : "all";
   const modeValue = search.detail ? "detail" : "simple";
 
-  const saveButton = <Button size="sm" variant="primary" className={s.nowrap} aria-keyshortcuts="Meta+S Control+S" onClick={() => setSave(true)}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
+  const saveButton = <Button size="sm" variant="primary" className={s.nowrap} aria-keyshortcuts="Meta+S Control+S" onClick={openSave}>{t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} /></Button>;
   // Held while the button and its cap show, so the browser's Save never opens; it saves only from the board with no correction open.
   useKeys(!empty && saveOffered && !saveWhy ? {
-    "attendanceDay.save": e => { if ((!open || open.mode === "view") && !(e.target instanceof Element && e.target.closest('[data-pane="record"]'))) setSave(true); },
+    "attendanceDay.save": e => { if ((!open || open.mode === "view") && !(e.target instanceof Element && e.target.closest('[data-pane="record"]'))) openSave(); },
   } : {});
 
   // Seven boards of everybody are read for it, so a large company prints one workplace at a time.

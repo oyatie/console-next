@@ -77,6 +77,7 @@ test("a blocking mark counts person-days and names the grid as the grid names it
 test.each([
   [{ key: "open_exceptions", ok: true, note: "0" }, "attendanceClose.check.open_exceptions"],
   [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendanceClose.check.pending_leave"],
+  [{ key: "undecided", ok: true, warn: true, note: "3" }, "attendanceClose.check.undecided"],
   [{ key: "not_already_closed", ok: true }, "attendanceClose.check.not_already_closed"],
   [{ key: "not_already_closed", ok: false }, "attendanceClose.check.already_closed"],
   [{ key: "blocking_marks", ok: true, note: "0" }, "attendanceClose.check.blocking_marks"],

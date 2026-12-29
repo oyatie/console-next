@@ -78,11 +78,12 @@ test.each(ENGINES.map((_, engine) => ({ engine })))("the account link form is of
     ? route.fulfill({ json: { offered: true } })
     : route.fulfill({ status: 403, json: { error: { code: "account_link.refuse.solo_ineligible", message: "refused" } } }));
   await page.route("**/api/v1/users/me", route => route.fulfill({ json: { id: "account-1", display_name: "Avery Synthetic", employee_id: null } }));
+  await page.route(url => url.pathname === "/api/v1/employees", route => route.fulfill({ json: { items: [], total: 1, offset: 0, limit: 1, next_cursor: null } }));
   for (const offered of [false, true]) {
     sole = offered;
     await page.goto(`${server.resolvedUrls!.local[0]}approvals-view-test?route=${encodeURIComponent("/approvals/approval-1")}&refusal=org_change.refuse.identity_unbound&locale=en`);
     await page.getByRole("button", { name: "Link your account to a person", exact: true }).click();
-    const create = page.getByRole("button", { name: "Confirm with a passkey and Create my person record and link it", exact: true });
+    const create = page.getByRole("button", { name: "Confirm with a passkey and Create a new person record and link it", exact: true });
     if (offered) {
       await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Avery Synthetic");
       await expect(create).toBeVisible();

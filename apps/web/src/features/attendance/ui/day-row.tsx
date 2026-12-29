@@ -50,7 +50,7 @@ export function DayRow({ row, press, draft, grammarHintId, onDraft, onOpen, onAs
     </Field>
   ) : (
     <>
-      {press && <OvertimePress press={press} days={undecided(row.employee_id, row.day.date, row.day.entry?.id, row.day.recognition.excess_open, row.own || closed(row.month_state))} size="sm" />}
+      {press && <OvertimePress press={press} days={undecided(row.employee_id, row.day.date, row.day.entry?.id, row.day.recognition.excess_open, row.own || row.own_alone === true || closed(row.month_state))} size="sm" />}
       <Button size="sm" onClick={onOpen}>{t("attendanceRecords.board.open")}</Button>
     </>
   );
@@ -59,10 +59,10 @@ export function DayRow({ row, press, draft, grammarHintId, onDraft, onOpen, onAs
       <span aria-hidden>{tone ? GLYPH[tone] : ""}</span>
       <span>
         <Link from="/attendance" to="." search={(x) => ({ ...x, month: monthOf(row.day.date), person: row.employee_id })}>{row.name}</Link> <span className="muted num">{row.employee_number}</span>
-        {row.own && <span className="muted"> {t("attendanceRecords.grid.ownTag")}</span>}
+        {(row.own || row.own_alone) && <span className="muted"> {t("attendanceRecords.grid.ownTag")}</span>}
       </span>
       <DayHours day={row.day} />
-      <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{problemText(row)}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
+      <span>{mark && <strong>{t(`attendanceRecords.mark.${mark}`)} </strong>}{problemText(row)}{row.own_alone && <bdi><br />{t("attendanceRecords.grid.ownAlone")}</bdi>}{row.day.entry && <bdi data-day-source=""><br /><Chip>{t(`attendanceRecords.source.${row.day.entry.source}`)}</Chip></bdi>}</span>
       <div className={s.rowAction} data-day-action="" role="group" aria-label={t("attendanceRecords.board.nextActionFor", { name: row.name })}>
         {action}
       </div>

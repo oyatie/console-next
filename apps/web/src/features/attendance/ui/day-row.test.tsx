@@ -58,6 +58,18 @@ test("without the way to type or to give a schedule, a day is opened to be read"
   expect(html()).toContain(t("attendanceRecords.board.open"));
 });
 
+test("the own day is typed in place only where nobody else may record it", () => {
+  const row: BoardRow = { employee_id: "person", name: "Person", own: true, month_state: { state: "OPEN" },
+    day: { date: "2026-10-04", plan: { kind: "WORK", holiday_work: false }, marks: ["NO_RECORD"],
+      recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 } } };
+  const html = () => renderToStaticMarkup(<DayRow row={row} grammarHintId={grammarHintId} onDraft={() => {}} onOpen={() => {}} />);
+  expect(html()).not.toContain("<input");
+  expect(html()).not.toContain(t("attendanceRecords.grid.ownAlone"));
+  Object.assign(row, { own: false, own_alone: true });
+  expect(html()).toContain("<input");
+  expect(html()).toContain(t("attendanceRecords.grid.ownAlone"));
+});
+
 test.each([
   ["at work", { entry: { kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }] } }, "attendanceRecords.board.out"],
   ["nothing recorded yet today", {}, "attendanceRecords.board.record"],

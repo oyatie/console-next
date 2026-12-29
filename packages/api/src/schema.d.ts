@@ -4099,9 +4099,29 @@ export interface paths {
         put?: never;
         /**
          * Apply, decline or withdraw a change request
-         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction. The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier. A correction of base_pay or pay_unit is applied or declined only with the payroll right over the person as well (403 pay_right_required).
+         * @description BW-17. APPLY and DECLINE are decided by Cedar change_request_decide: the HR tier's and never the requester's (422 change_request_self_decision); a named assignee is the only second person. WITHDRAW is the requester's alone. A closed request is 409 change_request_closed. Applying a PROFILE_CORRECTION writes the correction in the same transaction; whoever has opened as many requests as an hour allows and still reads this one masked cannot apply it (429 change_request_values_masked). The named assignee of an ACCESS_EXPLANATION or POLICY_QUESTION answers it (APPLY or DECLINE, a note required) even outside the HR tier. A correction of base_pay or pay_unit is applied or declined only with the payroll right over the person as well (403 pay_right_required).
          */
         post: operations["decideChangeRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/change-requests/{id}/values": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what an open correction request changes, before and after
+         * @description The values of a PROFILE_CORRECTION, for whoever sees the request. Whoever may decide it while it is open reads an address, a birth date, a phone number and a personal e-mail in full, with what the record holds now. Every read is in the access log, whoever reads and whatever the request holds. A person opens up to 300 requests an hour this way, the same one any number of times, apart from the reveal limit; past it the values are masked and readable_at says when they are shown again. Everybody else, and everybody once the request is closed, reads them masked and without the present value.
+         */
+        get: operations["getChangeRequestValues"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13222,7 +13242,7 @@ export interface paths {
         put?: never;
         /**
          * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them.
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them. It answers 409 open_time_not_asked when attendance was closed with overtime or holiday work that nobody approved and the run did not ask about, as before this was asked; reject or withdraw the run and calculate it again, which does.
          */
         post: operations["decidePayrollRun"];
         delete?: never;
@@ -13274,7 +13294,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would */
+        /**
+         * Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would
+         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). On such overtime carried from an earlier run the latter is payroll_carried_overtime_unverified; the same code with 409 where the overtime is neither settled by interval, nor approved in minutes, nor recorded as no work. Refused with 422 payroll_carried_overtime_unpaid where typed hours are approved but the source gives base pay, itemized overtime and meal allowance as the whole gross pay. Nothing is stored.
+         */
         post: operations["resolvePayrollRunExceptions"];
         delete?: never;
         options?: never;
@@ -13291,7 +13314,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED */
+        /**
+         * Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED
+         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). On such overtime carried from an earlier run the latter is payroll_carried_overtime_unverified; the same code with 409 where the overtime is neither settled by interval, nor approved in minutes, nor recorded as no work. Refused with 422 payroll_carried_overtime_unpaid where typed hours are approved but the source gives base pay, itemized overtime and meal allowance as the whole gross pay. Nothing is stored.
+         */
         post: operations["resolvePayrollRunException"];
         delete?: never;
         options?: never;
@@ -13451,7 +13477,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them; and with 409 open_time_not_asked when attendance was closed with overtime or holiday work that nobody approved and the last calculation did not ask about, as before this was asked; calculate again, which does.
          */
         post: operations["submitPayrollRun"];
         delete?: never;
@@ -13492,7 +13518,7 @@ export interface paths {
         put?: never;
         /**
          * Verify run members’ wage sources and calculate draft payroll in one transaction.
-         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
+         * @description Refused with 422 when one employee's source does not hold, and nothing is stored; error.details.employee_id and error.details.employee_display_name name the employee, and error.details.earning_code the item. The codes are payroll_register_mismatch, payroll_register_deductions_mismatch, payroll_earnings_mismatch and payroll_time_rate_mismatch. Refused with 409 payroll_source_outdated where expected_revision is not the revision on file, with 409 payroll_upload_in_progress while another upload records some of the same people, and with 409 payroll_assessment_claimed once another run carries their employer insurance for the month; nothing is stored either.
          */
         post: operations["verifyPayrollWageSources"];
         delete?: never;
@@ -14972,7 +14998,7 @@ export interface paths {
         put?: never;
         /**
          * Add a field to the personnel card
-         * @description Adds a field definition. Type and section are fixed once added. First release, the personal details (PERSONAL) and employment and placement (JOB) sections only, values read by managers only; a field is never a pay item. Who may add is Cedar's roster_field_manage (fail-closed), a tenant-wide holder of roster_field_manage or employee_directory_manage; a legal-entity- or workplace-scoped grant is 403. 409 roster_field_label_taken (any field of the tenant, retired included, has the label ignoring case), roster_field_limit (the tenant has active_limit active fields); 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.create.
+         * @description Adds a field definition. Type and section are fixed once added. First release, the personal details (PERSONAL) and employment and placement (JOB) sections only, values read by managers only; a field is never a pay item. Who may add is Cedar's roster_field_manage (fail-closed), a tenant-wide holder of roster_field_manage or employee_directory_manage; a legal-entity- or workplace-scoped grant is 403. 409 roster_field_label_taken (any field of the tenant, retired included, has the label ignoring case), roster_field_limit (the tenant has active_limit active fields); 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.create. 403 feature_not_released until personnel card fields are released on this deployment.
          */
         post: operations["createRosterField"];
         delete?: never;
@@ -14996,7 +15022,7 @@ export interface paths {
         head?: never;
         /**
          * Rename a field, change its options, or retire or restore it
-         * @description Omitted parts stay; type and section never change. choices replaces the option list and must name every existing option by id exactly once (relabelled as sent); an option without an id is added. A field is never deleted; active false retires it (hidden from new entry, values kept) and active true restores it within active_limit. Who may change is Cedar's roster_field_manage, as for POST. 404 roster_field_not_found; 409 roster_field_label_taken, roster_field_limit; 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.update.
+         * @description Omitted parts stay; type and section never change. choices replaces the option list and must name every existing option by id exactly once (relabelled as sent); an option without an id is added. A field is never deleted; active false retires it (hidden from new entry, values kept) and active true restores it within active_limit. Who may change is Cedar's roster_field_manage, as for POST. 404 roster_field_not_found; 409 roster_field_label_taken, roster_field_limit; 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as roster_field.update. 403 feature_not_released until personnel card fields are released on this deployment.
          */
         patch: operations["updateRosterField"];
         trace?: never;
@@ -18778,6 +18804,13 @@ export interface components {
             /** @enum {string} */
             box: "pending" | "upcoming" | "requested" | "reference" | "completed";
             title: string;
+            /** @description What a pay run is called by. Null for any other document and for a run without a pay group, which its title names. */
+            pay_run?: {
+                pay_group: string;
+                /** @description The month the pay is for */
+                month: string;
+                kind: components["schemas"]["PayrollRunKind"];
+            } | null;
             summary: string;
             document_no: string;
             decision_refusal?: string | null;
@@ -19240,6 +19273,8 @@ export interface components {
             name: string;
             /** @description the caller's own row (read-only) */
             own: boolean;
+            /** @description True on the caller's own row where nobody else may record it, so the caller does; own is false then. Absent otherwise. Each such save asks for a review in the audit. */
+            own_alone?: boolean;
             day: components["schemas"]["AttendanceDay"];
             month_state: components["schemas"]["AttendanceMonthState"];
         };
@@ -19301,7 +19336,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working, undecided or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; undecided (ok, warn) counts the marks for overtime or holiday work that nobody decided, as the grid does, which the close freezes until its period lock is released, and is absent when there are none; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -19608,7 +19643,10 @@ export interface components {
             name: string;
             unit_name?: string | null;
             position?: string | null;
+            /** @description the caller's own row (read-only) */
             own: boolean;
+            /** @description True on the caller's own row where nobody else may record it, so the caller does; own is false then. Absent otherwise. Each such save asks for a review in the audit. */
+            own_alone?: boolean;
             cells: components["schemas"]["AttendanceGridCell"][];
             totals: components["schemas"]["AttendanceGridTotals"];
             month_state: components["schemas"]["AttendanceMonthState"];
@@ -21047,6 +21085,8 @@ export interface components {
              * @description YYYY-MM-DD, today or earlier (KST).
              */
             effective_date: string;
+            /** @description TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the day the workplace opened when that is later, instead of effective_date; during setup that is always so. Refused for a person with period_locked while a payroll month since that day is closed. */
+            place_from_hire?: boolean;
             /** @description Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as their reason instead; after go-live a blank comment is 422 (comment is required). */
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
@@ -21413,6 +21453,20 @@ export interface components {
             me: number;
             /** Format: int64 */
             role: number;
+        };
+        ChangeRequestValues: {
+            changes: {
+                field: string;
+                /** @description What the record holds now; null when it holds nothing, absent when the reader may not decide, or may not read it in the worker register (sex, careers, reason for leaving, register note). */
+                before?: unknown;
+                /** @description The value asked for; masked when the reader may not decide, null for a pay without the payroll right over the person. */
+                after: unknown;
+            }[];
+            /**
+             * Format: date-time
+             * @description Present when whoever decides has opened as many requests as an hour allows: the values are masked, and are shown again from this time. A request already opened in the hour stays readable.
+             */
+            readable_at?: string;
         };
         ChangeSetDetail: components["schemas"]["ChangeSetSummary"] & {
             lines: components["schemas"]["ChangeSetLine"][];
@@ -24500,8 +24554,19 @@ export interface components {
             /** @description W02: new people who come in with no employment type (the apply button names it). */
             employment_type_empty_rows: number;
             unplaced: components["schemas"]["EmployeeImportUnplaced"];
+            /** @description Rows of the file that hold something but no name. They are never planned, so rows does not hold them; the apply reports them in skipped_rows. Absent when there is none. */
+            nameless_rows?: {
+                sheet: string;
+                row: number;
+                source_key: string;
+                employee_number?: string | null;
+                outcome: string;
+                reason_code?: string | null;
+            }[];
             /** @description W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel card). A new person's phone is kept, on the employment profile or, with no employment type, as their phone fact. */
             phone_unstored_rows: number;
+            /** @description Rows of people on file whose leave accrued, used or remaining is not taken over. The apply writes a leave balance for a new person only. */
+            leave_unstored_rows?: number;
             /** @description During setup, how many legal entities (drafts), workplaces and departments the file names that the apply creates before its people. Their people count as placed. Absent when nothing is created. */
             setup_creates?: {
                 legal_entities: number;
@@ -24793,6 +24858,7 @@ export interface components {
                 careers: number;
                 exit_reason: number;
             };
+            /** @description The rows left out, with where each is and why. A row without a name (reason_code name_missing) is one of them, and input_rows and skipped count it. */
             skipped_rows?: {
                 sheet: string;
                 row: number;
@@ -24824,7 +24890,7 @@ export interface components {
             source_column?: string;
             /** @description Stable across dry runs of one run. */
             id: string;
-            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
+            /** @description A refusal_code, or sheet_needs_mapping, rrn_unavailable, rrn_invalid, unresolved_identity, status_unmapped, leave_type_unmapped, unit_unmapped, workplace_unmapped, employment_type_unmapped (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out) and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking. phone_unstored (non-blocking) names a person on file whose phone the import does not change. birth_date_mismatch (non-blocking) names a row whose birth date is not the one its registration number says; the file's is kept. fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is left out. name_missing (non-blocking) names the empty name cell of a row that holds something, which is left out because no person can be planned from it. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's record already holds, kept as it is. A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no certified legal entity of that name is set up; resolution company_map picks the one the label means), company_unconfirmed (one answer for the file) or file_workplace_unknown (the confirmed entity has no workplace of that name); the same run continues once they are set up. unit_to_create (non-blocking) is a department the file's workplace does not have, with workplace_id. company_unconfirmed is one item per legal entity text, rows counting the people who name it. Before go-live (setup) no item with a row blocks while some row would apply; a row nobody settled is held and the rest apply (a file whose every row would be held is asked first, as after go-live), and a person whose employment type nobody mapped comes in without one (data_health_flags employment_type_unmapped). leave_start_missing and leave_type_missing (setup, non-blocking) flag a leave of absence the file gave no start or type for, recorded from the day of the dry run, as other, until filled in. */
             reason: string;
             blocking: boolean;
             sheet: string;
@@ -31510,6 +31576,12 @@ export interface components {
             amount_delta_won: number | null;
             summary_ko: string;
             detail: {
+                /** @description Overtime and holiday work of an overtime review that attendance was closed with before anybody approved it */
+                overtime_open_minutes?: number;
+                /** @description Its minutes by day (YYYY-MM-DD) */
+                overtime_open_days?: {
+                    [key: string]: number;
+                };
                 attendance_holds?: ({
                     /** Format: date */
                     work_date: string;
@@ -31535,6 +31607,8 @@ export interface components {
                 } & {
                     [key: string]: unknown;
                 })[];
+                /** @description On OVERTIME_ALLOWANCE, that the run's pay source states overtime pay as one sum without the work it pays. Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay. */
+                requires_itemization?: boolean;
                 /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
                 unlisted_days?: {
                     /** Format: date */
@@ -31551,7 +31625,7 @@ export interface components {
                     /** @description The group's name; absent when it is restricted. */
                     pay_group?: string;
                 }[];
-                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them, and days from a hire to a first placement, which it can't hold. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
                 uncounted_days?: {
                     /** Format: date */
                     from: string;
@@ -31559,6 +31633,11 @@ export interface components {
                     to: string;
                     /** @description The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule. */
                     scheduled_minutes: number;
+                    /**
+                     * Format: date
+                     * @description The first placement, on days before it: nobody can record attendance for them unless the placement starts earlier.
+                     */
+                    placed_from?: string;
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
@@ -31573,6 +31652,8 @@ export interface components {
                 over_65?: boolean;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
+                /** @description On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they are under 60. CONFIRM says that they are and holds for the runs of the year, which carry it with who gave it; a birth date and another calculation end the question. HOLD is refused with 422 pension_reason_needed, and CONFIRM with 422 pension_over_60 where a date recorded since says the month of the 60th birthday is over (error.details.names). */
+                birth_date_missing?: boolean;
             } & {
                 [key: string]: unknown;
             };
@@ -31582,6 +31663,8 @@ export interface components {
             status: "OPEN" | "CONFIRMED" | "HELD";
             /** Format: uuid */
             resolved_by: string | null;
+            /** @description Who confirmed or held it. */
+            resolved_by_name?: string | null;
             /** Format: date-time */
             resolved_at: string | null;
             resolved_reason: string | null;
@@ -32166,6 +32249,17 @@ export interface components {
             run: components["schemas"]["PayrollRunSummary"];
             /** @description Opaque version of the run these figures state, sent back as expected_version with a decision. null when scope_limited. */
             decision_version?: string | null;
+            /** @description Who sent the run back, when and why. Kept after the run goes back to calculation and until it is submitted again. null when scope_limited; optional for older servers. */
+            rejection?: {
+                /** @enum {string} */
+                decision: "REJECTED" | "RETURNED";
+                decided_by_name: string | null;
+                /** Format: date-time */
+                decided_at: string | null;
+                /** @description A code of the reason list org_change_reject for a rejection, approval_return for a return. */
+                reason_code: string | null;
+                comment: string | null;
+            } | null;
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
             lines: components["schemas"]["PayrollLineSummary"][];
@@ -32231,6 +32325,11 @@ export interface components {
              * @description People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
              */
             people_without_legal_entity?: number;
+            /**
+             * Format: int64
+             * @description Of those, the people placed at a legal entity from a day after the period. They come onto the run once that placement is taken back and made again from an earlier day.
+             */
+            people_placed_later?: number;
         };
         PayrollRunSummary: {
             id: components["schemas"]["Uuid"];
@@ -46270,6 +46369,41 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationError"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getChangeRequestValues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per field the request changes. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeRequestValues"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description The employee record was merged into another one. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
         };
     };
     listChangeSets: {
@@ -67233,7 +67367,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay. */
+            /** @description phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; payroll_run_without_people when nobody of that legal entity is placed in the period; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay. */
             409: {
                 headers: {
                     [name: string]: unknown;

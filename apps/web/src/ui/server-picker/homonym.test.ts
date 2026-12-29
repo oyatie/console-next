@@ -17,4 +17,10 @@ test("only the chosen person's last four characters confirm", () => {
   expect(suffixMatches(a, "0203")).toBe(false);
   expect(suffixMatches(a, "045")).toBe(false);
   expect(suffixMatches({ id: "x", name: "n" }, "")).toBe(false);
+  // A shorter code is given whole.
+  for (const code of ["101", "7"]) {
+    expect(suffixMatches({ id: "x", name: "n", code }, code)).toBe(true);
+    expect(suffixMatches({ id: "x", name: "n", code }, "")).toBe(false);
+  }
+  expect(suffixMatches({ id: "x", name: "n", code: "101" }, "01")).toBe(false);
 });

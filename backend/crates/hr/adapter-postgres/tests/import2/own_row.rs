@@ -134,8 +134,9 @@ pub(crate) fn line(
     (row.outcome, held)
 }
 
-pub(crate) const HELD: [&str; 5] = [
+pub(crate) const HELD: [&str; 6] = [
     "position",
+    "birth_date",
     "employment_type",
     "nationality",
     "personal_email",

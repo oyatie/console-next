@@ -11,6 +11,7 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
+import { isAnswer } from "../../../lib/react/query-defaults";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import { modulesQuery } from "../../../reference/onboarding/api";
@@ -28,6 +29,7 @@ import {
   type BulkApprovalDecisionItem,
   type BulkApprovalDecisionResult,
 } from "../api";
+import { submittableDefinitionsQuery } from "../api/new-approval";
 import type { ApprovalBox } from "../domain/inbox";
 import { bulkEligible, bulkSelectAll, bulkToggle, type ApprovalTicks } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
@@ -77,9 +79,11 @@ function useApprovalsSearch() {
   return { box, urlQuery, source, selection, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions };
 }
 
+/** Only where the server names a form the reader may start, not where it refuses. A read that fails hides nothing: the page behind it asks again. */
 function NewApprovalLink() {
-  const modules = useQuery(modulesQuery);
-  return moduleReady(modules.data, APPROVAL_SUBMISSION_MODULE) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
+  const ready = moduleReady(useQuery(modulesQuery).data, APPROVAL_SUBMISSION_MODULE);
+  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready });
+  return ready && !isAnswer(forms.error) && (forms.isError || forms.data?.items.length) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
 }
 
 export function ApprovalsPage() {

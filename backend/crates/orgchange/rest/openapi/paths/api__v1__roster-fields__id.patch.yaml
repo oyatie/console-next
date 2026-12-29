@@ -9,6 +9,7 @@ description: Omitted parts stay; type and section never change. choices replaces
   restores it within active_limit. Who may change is Cedar's roster_field_manage, as for POST. 404
   roster_field_not_found; 409 roster_field_label_taken, roster_field_limit; 422 roster_field_label_invalid,
   roster_field_choices_invalid. Audited as roster_field.update.
+  403 feature_not_released until personnel card fields are released on this deployment.
 security:
 - bearerAuth: []
 parameters:

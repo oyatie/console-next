@@ -25,7 +25,7 @@ type PresentedLedgerRow = {
   label: string;
   detail?: string;
   amount: string;
-  numericValue: number;
+  numericValue?: number;
 };
 
 type PresentedStatItem = {
@@ -34,6 +34,12 @@ type PresentedStatItem = {
   value: string;
   meta?: string;
 };
+
+/** Minutes as stated; a payslip issued before they were carried keeps its hours. */
+function overtimeTime({ overtimeMinutes, overtimeHours }: { overtimeMinutes?: number | null; overtimeHours?: number | null }) {
+  if (overtimeMinutes) return t("payslip.item.overtimeTime", { time: fmtMinutes(overtimeMinutes) });
+  return overtimeHours ? t("payslip.item.overtimeHours", { hours: fmtNumber(overtimeHours) }) : undefined;
+}
 
 export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[] {
   const labels = {
@@ -45,7 +51,7 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "issued-" + index,
         label: line.timeOffsetFor ? t("payslip.item.timeOffset") : t(labels[line.bucket]),
-        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : line.codes.join(" · "),
+        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : [...line.codes, overtimeTime(line)].filter(Boolean).join(" · "),
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -62,15 +68,9 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "overtime",
         label: t("payslip.item.overtimePay"),
-        // Minutes as stated; a payslip issued before they were carried keeps its hours.
-        detail:
-          line.overtimeMinutes != null && line.overtimeMinutes > 0
-            ? t("payslip.item.overtimeTime", { time: fmtMinutes(line.overtimeMinutes) })
-            : line.overtimeHours != null && line.overtimeHours > 0
-              ? t("payslip.item.overtimeHours", { hours: fmtNumber(line.overtimeHours) })
-              : undefined,
-        amount: fmtNumber(line.amountWon),
-        numericValue: line.amountWon,
+        detail: overtimeTime(line),
+        amount: line.amountWon === null ? "—" : fmtNumber(line.amountWon),
+        numericValue: line.amountWon ?? undefined,
       };
     }
     if (line.kind === "retro") {

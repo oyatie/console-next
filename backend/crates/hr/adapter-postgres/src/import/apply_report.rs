@@ -8,6 +8,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::import::nameless::nameless_rows;
 use crate::import::types::{EmployeeImportReport, HeldImportRow, RegisterGaps, SkippedImportRow};
 use console_hr_domain::import::plan_own::{MAKERS_RECORD, OWN_RECORD};
 use console_hr_domain::import::summary::Unplaced;
@@ -58,6 +59,11 @@ pub async fn final_report(
             reason_code: row["refusal_code"].as_str().map(str::to_owned),
         })
         .collect();
+    // The apply counts the rows it planned; a row without a name was never one of them.
+    let nameless = nameless_rows(tx, *org.as_uuid(), run_id).await?;
+    report.input_rows += nameless.len();
+    report.skipped += nameless.len();
+    report.skipped_rows.extend(nameless);
     Ok(report)
 }
 
