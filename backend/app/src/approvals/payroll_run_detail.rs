@@ -155,6 +155,7 @@ pub(super) fn build_projected_item(
         "id": format!("payroll_run:{id}"),
         "box": box_name,
         "title": title,
+        "pay_run": row.try_get::<Option<Value>, _>("pay_run").map_err(db)?,
         "summary": summary,
         "document_no": doc_no,
         // The requester sees it too: an unlinked submitter who is the only holder links first, then approves alone.
@@ -235,6 +236,10 @@ pub(super) async fn read(
     facts_hash_input["box"] = Value::Null;
     facts_hash_input["decision_refusal"] = Value::Null;
     facts_hash_input["delegated_from"] = Value::Null;
+    // Its name only: a release beside this one, or a renamed pay group, still means the same document.
+    let _ = facts_hash_input
+        .as_object_mut()
+        .and_then(|d| d.remove("pay_run"));
     let fingerprint = hex::encode(Sha256::digest(
         json!([facts_hash_input, revision, &version])
             .to_string()

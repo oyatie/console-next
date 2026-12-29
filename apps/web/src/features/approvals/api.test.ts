@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { configure } from "@console/api";
-import { fmtDate, fmtKrw } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtMonth } from "@console/i18n/format";
 import { loadCatalog, t } from "@console/i18n";
 import { approvalPages, approvalDocumentQuery, bulkDecideApprovals, decideApproval } from "./api";
 
@@ -231,4 +231,50 @@ test("decideApproval retries 428 passkey_step_up_required with a fresh Idempoten
   expect(decisionKeys[0]).toBe("idem-first-1");
   expect(decisionKeys[1]).not.toBe("idem-first-1");
   expect(decisionKeys[1]?.length).toBeGreaterThanOrEqual(16);
+});
+
+const payRun = (over: Record<string, unknown>) => ({
+  id: "payroll_run:7ff9cf8f-c6a6-4417-880c-6d45e1d5ee9b", box: "completed", title: "7ff9cf8f-c6a6-4417-880c-6d45e1d5ee9b",
+  pay_run: { pay_group: "Monthly staff", month: "2026-12", kind: "REGULAR" }, summary: "", source: { key: "payroll", label: "Payroll" },
+  status: { key: "REJECTED" }, facts: [], body: [], route: [{ id: "step", role_key: "payroll_run_manage", state: "failed" }], my_actions: { kind: "none" }, ...over,
+});
+const answers = (json: Record<string, unknown>) => vi.stubGlobal("fetch", async (input: Request) => {
+  const path = new URL(input.url).pathname;
+  return json[path] ? new Response(JSON.stringify(json[path]), { headers: { "content-type": "application/json" } }) : new Response("{}", { status: 404 });
+});
+const readDocument = (document: ReturnType<typeof payRun>, reasons?: unknown) => {
+  answers({ [`/api/v1/approvals/${encodeURIComponent(document.id)}`]: document, "/api/v1/reason-codes": reasons });
+  return approvalDocumentQuery(document.id).queryFn();
+};
+
+test.each(["ko", "en"] as const)("a pay run goes by its group, month and kind, and its step and reason read as words in %s", async locale => {
+  await loadCatalog(locale);
+  const name = t("payroll.runLabel", { group: "Monthly staff", month: fmtMonth("2026-12"), kind: t("payroll.create.kind.REGULAR") });
+  const rejected = payRun({ summary: "INSUFFICIENT_BASIS: Settle the overtime first" });
+  answers({ "/api/v1/approvals": { items: [rejected], focused: rejected, sources: [], counts: {}, next_cursor: null } });
+  const listed = await approvalPages({ box: "completed" }).queryFn({ pageParam: undefined });
+  const words = { title: name, summary: `${t("reason.org_change_reject.INSUFFICIENT_BASIS")} · Settle the overtime first`, route: [{ label: t("enum.approvalRole.grant_holder") }] };
+  for (const shown of [listed.items[0], listed.focused, await readDocument(rejected)]) expect(shown).toMatchObject(words);
+  expect((await readDocument(payRun({ status: { key: "RETURNED" }, summary: "ADD_EVIDENCE" }))).summary).toBe(t("reason.approval_return.ADD_EVIDENCE"));
+});
+
+test("a run without a pay group keeps its own title, and what a person wrote reads as written", async () => {
+  await loadCatalog("en");
+  expect((await readDocument(payRun({ pay_run: null, title: "2024-03 register" }))).title).toBe("2024-03 register");
+  for (const typed of ["Fix: the three days", "OK", "TBD: ask the site", ""]) expect((await readDocument(payRun({ summary: typed }))).summary).toBe(typed);
+});
+
+test("a company's own reason reads by the label it was given, and its code is never shown", async () => {
+  await loadCatalog("en");
+  const code = "T_0123456789ABCDEF0123456789ABCDEF";
+  const entry = { code, system: false, active: true, label_ko: "Site not closed", requires_note: false };
+  const document = payRun({ summary: `${code}: North site` });
+  expect((await readDocument(document, { domain: "org_change_reject", items: [entry] })).summary).toBe("Site not closed · North site");
+  expect((await readDocument(document)).summary).toBe("North site");
+});
+
+test("a step decided by the holders of a grant is named as such, and a step a company named keeps its name", async () => {
+  await loadCatalog("en");
+  const document = { ...payRun({ pay_run: null }), id: "org_change:request", source: { key: "org_change", label: "" }, route: ["org_change_decide", "Quality lead", "hr"].map(role_key => ({ id: role_key, role_key, state: "waiting" })) };
+  expect((await readDocument(document)).route.map(step => step.label)).toEqual([t("enum.approvalRole.grant_holder"), "Quality lead", t("enum.approvalRole.hr")]);
 });
