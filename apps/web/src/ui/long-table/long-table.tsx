@@ -117,13 +117,13 @@ export function LongTable<R>(p: {
     });
     const measure = () => {
       const card = table.querySelector<HTMLElement>(`.${targetClass}`);
-      resize.disconnect();
       if (!card) return;
+      rows.disconnect();
       resize.observe(card);
       const height = card.scrollHeight;
       if (height) setCardHeight(height);
     };
-    // Virtualization replaces the first rendered card as the user scrolls.
+    // One card gives the estimate. Following the first drawn card, cards of two heights would swap places without end.
     const rows = new MutationObserver(measure);
     rows.observe(table, { childList: true, subtree: true });
     measure();
