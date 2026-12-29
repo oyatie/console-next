@@ -21047,11 +21047,8 @@ export interface components {
              * @description YYYY-MM-DD, today or earlier (KST).
              */
             effective_date: string;
-            /**
-             * @description TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the day the workplace opened when that is later, instead of effective_date; during setup that is always so. Refused for a person with period_locked while a payroll month since that day is closed.
-             * @default false
-             */
-            place_from_hire: boolean;
+            /** @description TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the day the workplace opened when that is later, instead of effective_date; during setup that is always so. Refused for a person with period_locked while a payroll month since that day is closed. */
+            place_from_hire?: boolean;
             /** @description Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as their reason instead; after go-live a blank comment is 422 (comment is required). */
             comment: string;
             /** @description Optional. No lifecycle act requires an acknowledgement (A13); a body sent is stored as given. */
