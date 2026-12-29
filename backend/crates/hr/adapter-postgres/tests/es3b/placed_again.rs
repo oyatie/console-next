@@ -163,6 +163,29 @@ async fn somebody_who_came_back_is_placed_from_their_return(pool: PgPool) {
     }
 }
 
+/// Leaving on a day already named, with no hire date on record: still placed, so a transfer moves them.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn somebody_about_to_leave_without_a_hire_date_is_moved_not_placed(pool: PgPool) {
+    let f = fixture(pool, true).await;
+    let (entity, places) = f.entity(2).await;
+    f.place_from(entity, places[0], "2022-01-03").await;
+    let unit = f.unit_at(entity, places[1]).await;
+    let leaving = format!(
+        "UPDATE employment_assignments SET valid_to = '{1}' WHERE employee_id = '{0}'; \
+         UPDATE employees SET hire_date = NULL, hire_on = NULL WHERE id = '{0}'",
+        f.employee,
+        day(10)
+    );
+    seed(&f.owner, f.org, leaving).await;
+    let body = request(&[f.employee], unit, &day(0));
+    f.hr.bulk_lifecycle_events(f.principal.clone(), Uuid::new_v4().to_string(), body)
+        .await
+        .map_err(|e| (e.code, e.refusals))
+        .unwrap();
+    let moved = (day(0), Some(day(10)), Some(places[1]), "TRANSFER".into());
+    assert_eq!(f.live().await.last(), Some(&moved));
+}
+
 /// Placed today where work starts later: a correction to another place of work moves nobody.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_corrected_placement_does_not_wander_before_it_starts(pool: PgPool) {
