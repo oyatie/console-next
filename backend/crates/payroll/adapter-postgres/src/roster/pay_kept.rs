@@ -53,7 +53,7 @@ pub(in crate::roster) const ASK_ABOUT_KEPT_PAY_SQL: &str = concat!(
                    (5, 'HOLIDAY', sums.holiday)) q(nr, of, amount) \
                GROUP BY q.nr, q.of) q \
            WHERE q.was <> q.now AND (q.of <> 'REGULAR' OR COALESCE((SELECT ",
-    paid_by!(),
+    console_platform_db::wage_unit_on!("d.org_id", "d.employee_id", "d.work_date"),
     " FROM (SELECT l.org_id, l.employee_id, LEAST(r.last, e.exit_on) AS work_date FROM employees e \
                      WHERE e.org_id = l.org_id AND e.id = l.employee_id) d) NOT IN ('MONTHLY', 'ANNUAL'), true))) differs \
        WHERE differs.time IS NOT NULL \
