@@ -17,7 +17,6 @@ test("a first-run tenant operator reaches the served settings pages from one hub
     ["/settings/company-domain", "shell.settings.domain", "account.domain.title"],
     ["/people/numbering", "identifiers.numbering.title", "identifiers.numbering.title"],
     ["/people/job-titles", "shell.settings.titles", "titles.title"],
-    ["/people/roster-fields", "rosterFields.title", "rosterFields.title"],
     ["/people/period-locks", "periodLocks.title", "periodLocks.title"],
   ] as const;
   // Access and audit are hosted under settings: each is a link in the hub's view list and a card in its panel.
@@ -36,7 +35,8 @@ test("a first-run tenant operator reaches the served settings pages from one hub
     // The default sign-in domain is the tenant's slug; the hub reads identity once, so no response is waited on.
     await expect(main.getByRole("region", { name: t("shell.settings.domain"), exact: true })).toContainText(unique(SLUG));
     await expect(main.getByRole("region", { name: t("identifiers.numbering.title"), exact: true })).toContainText(t("settingsHub.numbering.empty"));
-    await expect(main.getByRole("region", { name: t("rosterFields.title"), exact: true })).toContainText(t("settingsHub.rosterFields.empty"));
+    // The card shows an added field only once that is released: until then Settings offers no page to add one.
+    await expect(main.getByRole("region", { name: t("rosterFields.title"), exact: true })).toHaveCount(0);
     const approval = main.getByRole("region", { name: t("settingsHub.approval"), exact: true });
     await expect(approval).toContainText(t("settingsHub.approval.direct"));
     await expect(approval.getByRole("link")).toHaveCount(0);

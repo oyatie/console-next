@@ -15,7 +15,7 @@ import { canOpenOvertimeSettings, settingsViews, type SettingsView } from "../..
 import { useSettingsHostedLinks, type SettingsHostedLink } from "../../../shell/use-settings-views";
 import { QueryState } from "../../../lib/react/query-state";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
-import { useReleaseToggle } from "../../../lib/release-toggles";
+import { useReleasedToggles, useReleaseToggle } from "../../../lib/release-toggles";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
@@ -56,7 +56,7 @@ export function SettingsHub() {
   const focus = search.key ? { key: search.key, entity: search.entity } : undefined;
   const section = focus ? (focus.entity ? "workplace" : settingSectionOf(focus.key)) : parseSettingsSection(search.section);
   const routes = Object.values(router.routesByPath);
-  const rows = settingsViews(routes, access.data);
+  const rows = settingsViews(routes, access.data, useReleasedToggles());
   return (
     <SettingsHubView
       rows={rows}
