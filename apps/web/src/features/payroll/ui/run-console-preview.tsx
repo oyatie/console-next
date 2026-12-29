@@ -51,8 +51,8 @@ export function RunPayslipPreview({
   const extraLine = line as PayrollLineSummary & { retro_adjustment_won?: number | null; wage_source_kind?: string | null; provisional?: boolean };
   const retroWon = extraLine.retro_adjustment_won;
   const isProvisional = Boolean(extraLine.provisional);
-  // Why the line has no amounts, when the calculation stored a reason.
-  const lineBlockers = line.blockers.map(entry => blockerCode(entry)).filter(Boolean);
+  // Why the line has no amounts, when the calculation stored a reason: a code, never the sentences of a line not yet calculated.
+  const lineBlockers = line.blockers.map(blockerCode).filter(code => /^[A-Z][A-Z0-9_]*(:|$)/.test(code));
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
   // Source cells the roster could not read: noted on the line, never holding it.
   const notices = [...new Set((line.notices ?? []).map(blockerText))];
