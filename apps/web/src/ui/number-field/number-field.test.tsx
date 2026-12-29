@@ -172,7 +172,7 @@ test("a whole amount typed key by key never grows by its decimals or shrinks whi
 });
 
 test("an amount five times the one on record is asked about, and no smaller one is", () => {
-  expect(farAbove("30000002800000", "3000000")).toBe(t("uiField.farAbove", { now: "3,000,000\uc6d0", typed: "30,000,002,800,000\uc6d0" }));
+  expect(farAbove("30000002800000", "3000000")).toBe(t("uiField.farAbove", { now: t("format.krw", { amount: 3_000_000 }), typed: t("format.krw", { amount: 30_000_002_800_000 }) }));
   expect(farAbove("15000000", "3000000.00")).toBeTruthy();
   for (const [typed, now] of [["14999999", "3000000"], ["300000", "3000000"], ["", "3000000"], ["3,2", "3000000"], ["30000000", ""], ["30000000", "0"]] as const) expect(farAbove(typed, now), `${typed} over ${now}`).toBeUndefined();
 });
