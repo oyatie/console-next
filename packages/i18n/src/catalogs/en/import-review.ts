@@ -1,6 +1,5 @@
 export const enImportReview = {
   "importReview.reason.workplace_not_open_on_date": "Hire date precedes the workplace or employer opening date",
-  "importReview.workedNotPaid": "Days and hours worked in this file do not reach the pay run. Enter them under Attendance.",
   "importReview.leaveUnstored": "Leave accrued, used and remaining not changed for {count, number} people on file (new people only)",
   "importReview.leftOutFirst": "Not applied: {count, number} rows, the first {shown, number} here and all of them in the CSV. Correct them in the file and import it again",
   "importReview.info.workplace_not_open_on_date": "Placement starts on {date}. The original hire date is retained.",
@@ -44,7 +43,7 @@ export const enImportReview = {
   "importReview.reason.phone_invalid": "Not readable as a mobile phone number",
   "importReview.reason.fact_invalid": "Not readable as an address, email or note; left out",
   "importReview.reason.number_invalid": "Not a number, so not imported",
-  "importReview.reason.work_period_missing": "No pay period, so days and hours worked are not imported",
+  "importReview.reason.work_period_missing": "Days and hours worked are not imported. The pay run uses those entered under Attendance.",
   "importReview.groups.title": "Leave out by reason · {count, number}",
   "importReview.groups.row": "{why} · {field} · {rows, number} rows",
   "importReview.groups.run": "Leave all {rows, number} rows out this time",

@@ -17,7 +17,6 @@ import { apply, changedRows, dryRun, importCode, lostAnswer, OTHER, readJob, ret
 import type { ApplyJob, ImportDryRun, ImportPreview, ImportReport, ImportRow, ReviewItem } from "../domain/contract";
 import { withoutDepartment } from "../domain/changes";
 import { keepJob } from "../domain/job";
-import { workedRead } from "../domain/period";
 
 const BUSY_WAIT_MS = 15_000;
 import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
@@ -181,12 +180,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
           {dry.phone_unstored_rows > 0 && <Chip tone="neutral">{t("import.apply.phoneUnstored", { count: dry.phone_unstored_rows })}</Chip>}
         </div>
       )}
-      {(workedRead(preview) || leaveUnstored > 0) && (
-        <div className={s.filters}>
-          {workedRead(preview) && <Chip tone="warn">{t("importReview.workedNotPaid")}</Chip>}
-          {leaveUnstored > 0 && <Chip tone="neutral">{t("importReview.leaveUnstored", { count: leaveUnstored })}</Chip>}
-        </div>
-      )}
+      {leaveUnstored > 0 && <div className={s.filters}><Chip tone="neutral">{t("importReview.leaveUnstored", { count: leaveUnstored })}</Chip></div>}
       {noDepartment > 0 && <div className={s.filters}><Chip tone="neutral">{t("import.apply.noDepartment", { count: noDepartment })}</Chip></div>}
       {block.canSkip && (
         <Checks

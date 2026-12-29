@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadCatalog, t } from "@console/i18n";
 import type { Button } from "../../../ui/button/button";
-import type { ImportDryRun, ImportPreview } from "../domain/contract";
+import type { ImportDryRun } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
 import { DryRunStep } from "./dryrun-step";
 
@@ -18,9 +18,9 @@ vi.mock("../../../lib/csv-download", () => ({ downloadCsv: view.downloadCsv }));
 beforeAll(() => loadCatalog("ko"));
 
 const noop = () => undefined;
-const page = (dry: ImportDryRun, preview?: object) => renderToStaticMarkup(
+const page = (dry: ImportDryRun) => renderToStaticMarkup(
   <QueryClientProvider client={new QueryClient()}>
-    <DryRunStep picks={initialPicks()} onPicks={noop} dry={dry} preview={preview as ImportPreview | undefined} onDryRun={noop} onApplied={noop} onJob={noop} onExpired={noop} onSheets={noop} onRestart={noop} />
+    <DryRunStep picks={initialPicks()} onPicks={noop} dry={dry} onDryRun={noop} onApplied={noop} onJob={noop} onExpired={noop} onSheets={noop} onRestart={noop} />
   </QueryClientProvider>,
 );
 const plan = {
@@ -49,11 +49,13 @@ test("the file of rows left out carries a row without a name, though the plan ne
   ]);
 });
 
-test("hours that never reach a pay run, and leave numbers of people on file, are said once and only where the file has them", () => {
-  const hours = t("importReview.workedNotPaid"), leave = t("importReview.leaveUnstored", { count: 2 });
-  const read = page({ ...plan, leave_unstored_rows: 2 }, { columns: [{ target: "work_days" }, { target: "regular_hours" }] });
-  expect([read.split(hours).length, read.split(leave).length]).toEqual([2, 2]);
-  const neither = page({ ...plan, leave_unstored_rows: 0 }, { columns: [{ target: "name" }] });
+test("hours that never reach a pay run, and leave numbers of people on file, are said, and only where the file has them", () => {
+  const hours = t("importReview.reason.work_period_missing"), leave = t("importReview.leaveUnstored", { count: 2 });
+  const review = { count: 1, blocking: 0, groups: [], items: [{ id: "sheet:S1#work_period_missing", reason: "work_period_missing", blocking: false, sheet: "S1", rows: 1 }] };
+  const read = page({ ...plan, review, leave_unstored_rows: 2 } as unknown as ImportDryRun);
+  expect(read).toContain(hours);
+  expect(read.split(leave)).toHaveLength(2);
+  const neither = page({ ...plan, leave_unstored_rows: 0 });
   expect(neither).not.toContain(hours);
   expect(neither).not.toContain(t("importReview.leaveUnstored", { count: 0 }));
 });

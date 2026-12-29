@@ -8,11 +8,6 @@ export function periodMissing(preview: ImportPreview): boolean {
   return Array.isArray(notes) && notes.some((n) => (n as { reason?: unknown } | null)?.reason === "work_period_missing");
 }
 
-const WORKED = ["work_days", "regular_hours", "overtime_hours", "night_hours", "holiday_hours"];
-
-/** The file has days or hours worked connected: a pay run takes those from the month closed under attendance, never from here. */
-export const workedRead = (preview: Pick<ImportPreview, "columns"> | undefined) => Boolean(preview?.columns.some((c) => WORKED.includes(c.target ?? "")));
-
 /** The first and last day of a calendar month (`YYYY-MM`). */
 export function monthPeriod(month: string): { start: string; end: string } {
   const [year, m] = month.split("-").map(Number) as [number, number];
