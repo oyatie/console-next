@@ -270,8 +270,8 @@ async fn a_settle_chunk_records_the_starts_after_go_live_without_a_round_trip_pe
         }
         let per_person = (ran[1] - ran[0]) as f64 / 100.0;
         eprintln!("settle statements, first day {on:+}: {ran:?} ({per_person:.2} per person)");
-        // As above, and the three that check what of the hire is already on file.
-        assert!(per_person <= 5.5, "{per_person:.2} statements per person");
+        // As above, the three that check what of the hire is already on file, and the second chunk's own.
+        assert!(per_person <= 6.0, "{per_person:.2} statements per person");
     }
     let started = "SELECT count(*) FROM employee_lifecycle_events WHERE org_id = $1 \
                      AND event_type = 'ONBOARD'";

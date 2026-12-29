@@ -11,7 +11,7 @@ pub(super) async fn observe_many(
     cases: &[Uuid],
 ) -> Result<(), HrError> {
     // Empty intake facts cannot complete an observed item; preserve the shared derivation otherwise.
-    // OFFSET 0 keeps each case a lookup by key: a transaction that has just opened thousands has no statistics.
+    // The fences keep each case a lookup by key: a transaction that has just opened thousands has no statistics.
     // shortcut: populated checklists still load per employee, batch those reads when intake supplies facts at scale.
     let employees: Vec<(Uuid, Uuid)> = sqlx::query_as("SELECT c.id,c.employee_id FROM lifecycle_cases c \
         LEFT JOIN LATERAL (SELECT e.id,e.id_type,e.birth_date FROM person_employees_current e \
