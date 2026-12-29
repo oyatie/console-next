@@ -42,6 +42,9 @@ export function databaseTests(sources, wanted = DATABASE_TEST) {
   return database;
 }
 
+// A test of the default variant alone stands under the lack of a feature, so only binaries with such a source are packed.
+export const databaseTestsWithoutFeature = (sources) => databaseTests(sources.filter((source) => /\bnot\s*\(\s*(?:feature|any|all)\b/.test(source)));
+
 const matcher = (value) => `=${value.replace(/[\\),]/g, "\\$&")}`;
 export function classifyTests(list, byPackage, emptyByPackage = byPackage) {
   const selected = [], database = [], migratedDatabase = [], ignored = [], ignoredDatabase = [], excluded = [], featureGatedDatabase = [];
@@ -114,10 +117,11 @@ export function planDatabaseTests(tests, timings = {}, shardCount = 4) {
 // Each build knows just its own listing. Group whole binaries so no shard downloads
 // another shard's tests. Only the combined listings determine which cases must run.
 export function archiveGroups(inventory, variant, timings, count) {
-  const candidates = variant === "featured" ? [...inventory.database, ...inventory.selected] : inventory.database;
+  // The few tests of the default variant alone all run on the first shard.
+  if (variant === "default") return Array.from({ length: count }, (_, index) => index ? [] : [...new Set(inventory.database.map(([binary]) => binary))]);
   const seconds = new Map();
   const measured = timings.tests ?? {};
-  for (const id of candidates) {
+  for (const id of [...inventory.database, ...inventory.selected]) {
     // Untimed ordinary tests usually also exist in default and will not run here.
     const weight = measured[identity(id)] ?? 0;
     assert.ok(Number.isFinite(weight) && weight >= 0, "invalid database timing");
@@ -131,16 +135,17 @@ export function archiveGroups(inventory, variant, timings, count) {
   return planDatabaseTests(binaries, {tests: weights}, count).shards.map(bin => bin.tests.map(([binary]) => binary));
 }
 
-export function archivePlan(inventory, defaultInventory, featured, defaultOnly, timings, count) {
+export function archivePlan(inventory, packed, featured, defaultOnly, timings, count) {
   const plan = planDatabaseTests([...featured, ...defaultOnly], timings, count);
   const owners = (listing, variant) => new Map(archiveGroups(listing, variant, timings, count)
     .flatMap((group, index) => group.map(binary => [binary, index])));
-  const primary = owners(inventory, "featured"), fallback = owners(defaultInventory, "default");
+  const primary = owners(inventory, "featured"), fallback = owners(packed, "default");
   const defaults = new Set(defaultOnly.map(identity));
   const shards = plan.shards.map(({id}) => ({id, tests: [], seconds: 0}));
   for (const test of plan.tests) {
     const key = identity(test);
     const shard = shards[(defaults.has(key) ? fallback : primary).get(test[0])];
+    assert.ok(shard, `${test.join(" ")} is in no packed test binary: a test of the default variant alone belongs in the file that names its not(feature …)`);
     shard.tests.push(test);
     shard.seconds += timings.tests?.[key] ?? 1;
   }
@@ -364,16 +369,18 @@ function main() {
   const packageSources = metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id)).map((pkg) => [pkg, sources(path.dirname(pkg.manifest_path))]);
   validateIgnoredTests(packageSources.flatMap(([, files]) => files));
   const byPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files)]));
+  const packedByPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTestsWithoutFeature(files)]));
   const emptyByPackage = new Map(packageSources.map(([pkg, files]) => [pkg.id, databaseTests(files, EMPTY_DATABASE_TEST)]));
   const timings = command.timings && existsSync(command.timings) ? JSON.parse(readFileSync(command.timings, "utf8")) : {};
   if (command.build) {
     const [variant, directory] = command.build, selected = variant === "featured" ? features : [];
     const listing = cargoJSON(["nextest", "list", ...nextestArgs(selected), "--message-format", "json"]);
-    const groups = archiveGroups(classifyTests(listing, byPackage), variant, timings, command.partitions);
+    const groups = archiveGroups(classifyTests(listing, variant === "default" ? packedByPackage : byPackage), variant, timings, command.partitions);
     for (const [index, binaries] of groups.entries()) {
       const output = groups.length === 1 ? directory : path.join(directory, String(index + 1));
       mkdirSync(output, {recursive: true});
       writeFileSync(path.join(output, `${variant}.json`), JSON.stringify(listing));
+      if (!binaries.length) continue;
       const filter = binaries.map(binary => `binary_id(${matcher(binary)})`).join(" | ");
       assert.ok(filter && Buffer.byteLength(filter) < 128 * 1024, "invalid archive filter");
       const archive = path.join(output, `${variant}.tar.zst`), archiving = performance.now();
@@ -410,7 +417,7 @@ function main() {
     const enabled = inventory.database.filter((id) => !inBoth(id) && !defaultKeys.has(identity(id)));
     const defaultOnly = defaults.filter((id) => !featuredKeys.has(identity(id)));
     const tests = [...featured, ...defaultOnly];
-    const plan = command.binaries ? archivePlan(inventory, defaultInventory, featured, defaultOnly, timings, command.total)
+    const plan = command.binaries ? archivePlan(inventory, classifyTests(listed("default"), packedByPackage), featured, defaultOnly, timings, command.total)
       : planDatabaseTests(tests, timings, command.total);
     writeFileSync(path.join(report, "plan.json"), JSON.stringify(plan, null, 2) + "\n");
     const shard = plan.shards[command.shard - 1];
