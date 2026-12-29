@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
@@ -13,11 +13,15 @@ import { DateField } from "../../../ui/date/date-field";
 import { addDays } from "../../../ui/date/days";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
-import { LOCK_READS, settingsQuery, unlockPeriod, type PeriodLock, type UnlockOutcome } from "../api";
+import { isUnbound, LOCK_READS, settingsQuery, unlockPeriod, type PeriodLock, type UnlockOutcome } from "../api";
 import { lastUnlockDay, relockAt } from "../domain/period";
 import { dayText, domainText, periodText } from "../present";
 import s from "./period-locks.module.css";
 import { joinLate } from "../../../lib/query";
+import { chunk } from "../../../lib/chunk-guard";
+
+// Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
+const LinkMyRecord = lazy(() => chunk(import("../../../reference/person/ui/link-my-record")).then((m) => ({ default: m.LinkMyRecord })));
 
 const NOTE_MAX = 1000;
 /** The server's own bound when the settings read is unavailable (period_lock.unlock_max_days default). */
@@ -97,7 +101,7 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
             error={(pressed || day === "") && !until ? t("periodLocks.unlock.untilMissing") : undefined}
           />
           <ActionBar
-            notice={cancelled ? <p className={s.reason} role="alert">{t("periodLocks.unlock.passkeyCancelled")}</p> : <CommandError error={unlock.error} />}
+            notice={cancelled ? <div className={s.reason} role="alert">{t("periodLocks.unlock.passkeyCancelled")}</div> : <CommandError error={unlock.error} />}
             consequence={
               <>
                 {until && until >= today && until <= last && <p className={s.consequence}>{t("periodLocks.unlock.relock", { date: dayText(addDays(until, 1)) })}</p>}
@@ -115,6 +119,7 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
           />
         </Form>
       )}
+      {isUnbound(unlock.error) && <Suspense fallback={null}><LinkMyRecord onLinked={() => unlock.reset()} /></Suspense>}
     </Dialog>
   );
 }
