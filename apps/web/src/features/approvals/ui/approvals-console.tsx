@@ -5,12 +5,13 @@ import { ChevronDown } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { useReleaseToggle } from "../../../lib/release-toggles";
+import { ActionBar } from "../../../ui/action-bar/action-bar";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { DueCell } from "../../../ui/due-cell/due-cell";
 import { EmptyState } from "../../../ui/empty-state";
-import { WorklistMoreBar, WorklistSelectionBar } from "../../../ui/patterns/worklist-parts";
+import { WorklistMoreBar } from "../../../ui/patterns/worklist-parts";
 import { Table, type Column } from "../../../ui/table";
 import type { ApprovalItem } from "../api";
 import { bulkEligible, dueDaysRemaining, MAX_BULK_APPROVALS } from "../present";
@@ -289,8 +290,8 @@ export function ConsoleApprovalsTable({
                 {t("approvals.bulk.approve")}
               </Button>
             </div>
-          </> : null}
-        </WorklistSelectionBar>
+          }
+        />
       ) : null}
       <Table
         label={t("approvals.list")}
