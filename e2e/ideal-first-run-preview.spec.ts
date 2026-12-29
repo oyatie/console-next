@@ -85,7 +85,7 @@ test("BL-014: setup people have departments, stale preview re-arms, and post-liv
   await admin.getByRole("button", { name: "명부 반영: 신규 1명 · 갱신 0명" }).click();
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible();
   await go(admin, "/");
-  await expect(admin.getByRole("table", { name: ko["home.worklist.peopleCheck"] }).getByRole("row", { name: ko["roster.review.department"] })).toContainText("1");
+  await expect(admin.getByRole("table", { name: ko["home.worklist.peopleCheck"] }).getByRole("row", { name: ko["roster.review.department"] })).toContainText(/\D1명/);
   await expect(admin.locator('[data-phase-band="started"]').getByText(ko["setup.receipt.started.detail"], { exact: true })).toBeVisible();
   await admin.screenshot({ path: info.outputPath("operating-home-unplaced.png"), fullPage: true });
 });
