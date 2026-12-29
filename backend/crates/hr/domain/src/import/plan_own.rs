@@ -36,9 +36,15 @@ impl PlannedRow {
             to,
             route: OWN_RECORD,
         };
-        let mut left: Vec<Deferred> = (self.diff.drain(..))
-            .map(|change| held(change.field, change.from, Some(change.to)))
+        let mut left: Vec<Deferred> = (self.deferred.drain(..))
+            .map(|other| Deferred {
+                route: OWN_RECORD,
+                ..other
+            })
             .collect();
+        left.extend(
+            (self.diff.drain(..)).map(|change| held(change.field, change.from, Some(change.to))),
+        );
         left.extend(
             (self.facts.drain(..))
                 .filter_map(|fact| Some(held(named(&fact.field)?, fact.from, Some(fact.to)))),
@@ -55,10 +61,6 @@ impl PlannedRow {
         // Its legal entity, workplace and department are among the differences just named.
         self.first_place = None;
         left.extend(rrn.then(|| held("rrn", None, None)));
-        left.extend((self.deferred.drain(..)).map(|other| Deferred {
-            route: OWN_RECORD,
-            ..other
-        }));
         self.deferred = left;
         if self.outcome == "update" {
             self.outcome = "unchanged";

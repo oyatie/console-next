@@ -143,7 +143,8 @@ pub async fn plan_run(
     })
 }
 
-/// The people on file a new person's line names again: the same name and date of birth, by the line's key.
+/// The people on file a new person's line names again: the same name and date of birth, by the line's key. A line
+/// whose employee number nobody has asks whether it is one of them; about their own record nobody is asked.
 fn second_records<'a>(
     rows: &[ImportRow],
     plan: &[PlannedRow],
@@ -156,11 +157,18 @@ fn second_records<'a>(
             .and_then(|new| new.birth_date.clone());
         (people.iter())
             .filter(|person| person.name_key == row.name_key)
-            .filter(|person| born.is_some() && person.birth_date.map(|on| on.to_string()) == born)
+            .filter(|person| match planned.outcome {
+                "insert" => born.is_some() && person.birth_date.map(|on| on.to_string()) == born,
+                _ => (planned.candidates.iter()).any(|asked| asked.employee_id == person.id),
+            })
             .collect()
     };
     (rows.iter().zip(plan))
-        .filter(|(_, planned)| planned.outcome == "insert")
+        .filter(|(row, planned)| match planned.outcome {
+            "insert" => true,
+            "unresolved_identity" => row.employee_number.is_some(),
+            _ => false,
+        })
         .map(|(row, planned)| (planned.source_key.clone(), same(row, planned)))
         .filter(|(_, people)| !people.is_empty())
         .collect()
