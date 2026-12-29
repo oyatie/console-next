@@ -118,7 +118,7 @@ impl PgAttendanceStore {
                     let positions = load_positions(tx, page, &access).await?;
                     let clocks = clocks(tx, &ids, first, last).await?;
                     let mine = page.iter().find(|m| own == Some(m.id));
-                    let own_alone = records_alone(tx, &caller, mine, days.iter().copied()).await?;
+                    let own_alone = records_alone(tx, &caller, mine, &days).await?;
                     let work_pattern_summary =
                         summarize_work_patterns(&u, page, today.clamp(first, last));
                     let rows = page

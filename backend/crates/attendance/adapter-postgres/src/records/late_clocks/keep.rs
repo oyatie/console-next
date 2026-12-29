@@ -106,8 +106,9 @@ async fn left_out_days(
     }
     if let Some(own) = own_employee(tx, caller.user_id).await? {
         let mine = members.iter().find(|m| m.id == own);
-        let mut dates = found.iter().filter(|x| x.1 == own).map(|x| x.2).peekable();
-        if dates.peek().is_some() && !records_alone(tx, caller, mine, dates).await? {
+        let dates = found.iter().filter(|x| x.1 == own).map(|x| x.2);
+        let dates: Vec<_> = dates.collect();
+        if !dates.is_empty() && !records_alone(tx, caller, mine, &dates).await? {
             return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
         }
     }

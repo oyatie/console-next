@@ -69,7 +69,8 @@ pub(crate) async fn judge(
         .collect();
     let mine = own.and_then(|id| members.get(&id));
     let days = cells.iter().filter(|c| own == Some(c.employee_id));
-    if records_alone(tx, caller, mine, days.map(|c| c.work_date)).await? {
+    let days: Vec<_> = days.map(|c| c.work_date).collect();
+    if records_alone(tx, caller, mine, &days).await? {
         own = None;
     }
     let records = DayRecords::load(tx, caller.org_id, from, last, &ids).await?;

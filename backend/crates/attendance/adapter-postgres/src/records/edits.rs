@@ -248,9 +248,9 @@ impl PgAttendanceStore {
                     branches.push(p.as_ref().and_then(|p| branch_of(&u, p)));
                 }
                 if let Some(own) = own_employee(tx, caller.user_id).await?.filter(|own| ids.contains(own)) {
-                    let dates = days.iter().filter(|(who, _)| *who == own).map(|(_, date)| *date);
+                    let dates: Vec<_> = days.iter().filter(|(who, _)| *who == own).map(|(_, date)| *date).collect();
                     let mine = members.iter().find(|m| m.id == own);
-                    if !records_alone(tx, &caller, mine, dates).await? {
+                    if !records_alone(tx, &caller, mine, &dates).await? {
                         return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
                     }
                 }
