@@ -79,6 +79,7 @@ export const enPayrollRun = {
   "payrollRun.disbursement.status.SUBMITTED_TO_BANK": "Submitted to bank",
   "payrollRun.disbursement.status.PAID": "Paid",
   "payrollRun.disbursement.status.FAILED": "Failed",
+  "payrollRun.disbursement.copyOnly": "After this, only a copy of the transfer file can be downloaded.",
   "payrollRun.disbursement.attestDone": "Updated disbursement attestation",
   "payrollRun.disbursement.failedRequiresReason": "Enter the transfer failure reason.",
   "payrollRun.issuePayslips.done": "Issued payslips to employees",

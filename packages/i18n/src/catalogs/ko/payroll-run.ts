@@ -80,6 +80,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.disbursement.status.SUBMITTED_TO_BANK": "은행 전송 완료",
   "payrollRun.disbursement.status.PAID": "지급 완료",
   "payrollRun.disbursement.status.FAILED": "지급 실패",
+  "payrollRun.disbursement.copyOnly": "이후 이체 파일은 사본만 내려받을 수 있습니다.",
   "payrollRun.disbursement.attestDone": "급여 지급 상태를 기록했습니다",
   "payrollRun.disbursement.failedRequiresReason": "지급 실패 사유를 입력하십시오.",
   "payrollRun.issuePayslips.done": "임금명세서를 교부했습니다",

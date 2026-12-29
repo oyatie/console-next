@@ -82,6 +82,7 @@ const ACTION_KINDS = {
   attendanceSubstitution: ["attendance.sub.noun", "units"],
   attendanceStandardWeek: ["attendance.firstRun.standard.noun", "units"],
   payrollRun: ["payrollRun.noun", "units"],
+  payment: ["payrollRun.disbursement.statusLabel", "units"],
   payrollRetro: ["payroll.retro.title", "units"],
   accessReview: ["accessReview.title", "units"],
   accessLogReview: ["accessLog.review.noun", "units"],
