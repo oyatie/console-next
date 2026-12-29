@@ -67,6 +67,7 @@ pub mod overtime_holds;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
+mod under_sixty;
 pub mod wage_sources;
 pub use delivery::{payslip_delivery_in_tx, record_payslip_deliveries_in_tx};
 pub(crate) use issuance::register_calc_summary_in_tx;
