@@ -52,6 +52,15 @@ pub(super) struct Original {
     before: (ClassificationColumns, Option<Date>),
 }
 
+impl Original {
+    /// A placement in the department the person already had.
+    pub fn placed_only(&self) -> bool {
+        self.event_type == "TRANSFER"
+            && self.to_org_unit_id.is_some()
+            && self.from_org_unit_id == self.to_org_unit_id
+    }
+}
+
 /// Locks and loads the event, refusing anything but the latest effective one.
 pub(super) async fn load_voidable(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,

@@ -12,6 +12,7 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { refusalOf } from "../api";
 import { FIXED_TERM_GROUNDS } from "../domain/fixed-term";
 import { fmtDay } from "../present";
+import { PlaceFirst } from "./place-first";
 import { peopleRefusal } from "./register-text";
 import { TransferCrossEntity, type CrossEntity } from "./transfer-refusal";
 import s from "./lifecycle.module.css";
@@ -122,13 +123,7 @@ export function LifecycleRefusal({ error, kind, onLeave, target, onCancelEvent, 
         {r.message}
       </BlockedPanel>
     );
-  // Nobody is moved who has no legal entity: they are placed first.
-  if (r?.code === "employee_unassigned")
-    return (
-      <BlockedPanel domain="hr" supportRef={supportReferenceFromError(error)} kind="route" title={t("groupTransfer.refused.employee_unassigned")} code={r.code} unblockers={you} actions={<Link to="/people/unplaced" className={buttonClass()}>{t("groupTransfer.blocked.unplaced.do")}</Link>}>
-        {t("groupTransfer.refused.employee_unassigned.why")}
-      </BlockedPanel>
-    );
+  if (r?.code === "employee_unassigned") return <PlaceFirst error={error} />;
   const starts = r?.code === "effective_date_before_placement" && (r.events[0] as unknown as { placed_from?: string } | undefined)?.placed_from;
   if (starts)
     return (

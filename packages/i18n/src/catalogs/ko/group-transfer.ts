@@ -54,7 +54,7 @@ export const koGroupTransfer: Record<keyof typeof enGroupTransfer, string> = {
   "groupTransfer.refused.out_of_scope": "받을 법인이 권한 범위 밖입니다",
   "groupTransfer.refused.out_of_scope.why": "{entity}의 발령 권한이 이 계정에 없어 기록하지 않았습니다. 내 권한을 확인하고 필요하면 권한 요청을 보내십시오.",
   "groupTransfer.refused.employee_unassigned": "이 사람의 법인이 정해지지 않았습니다",
-  "groupTransfer.refused.employee_unassigned.why": "미배치 처리에서 먼저 배치하십시오. 기록한 것은 없습니다.",
+  "groupTransfer.refused.employee_unassigned.why": "미배치 처리에서 먼저 배치해야 합니다. 기록한 것은 없습니다.",
   "groupTransfer.refused.workplace_not_open": "받을 사업장이 열려 있지 않습니다",
   "groupTransfer.refused.workplace_not_open.why": "{entity}의 그 사업장은 닫혔거나 이 고객 계정에 없습니다. 다른 사업장을 선택하십시오. 기록한 것은 없습니다.",
   "groupTransfer.refused.org_unit_at_other_workplace": "부서와 사업장이 맞지 않습니다",

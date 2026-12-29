@@ -60,6 +60,8 @@ const joined = (line: string) => line.split(" · ").filter((part) => part.trim()
 
 /** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
 const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
+/** Somebody who already had the department was given their place of work there. */
+const places = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id" | "from_org_unit" | "to_org_unit">) => x.event_type === "TRANSFER" && !x.to_workplace_id && Boolean(x.to_org_unit) && x.from_org_unit === x.to_org_unit;
 /** The receipt line a recorded lifecycle action reads with. */
 export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
 
@@ -89,7 +91,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   // Applied events read as done; the rest were scheduled (and are pending, withdrawn or failed).
   const scheduledKinds = ["TRANSFER", "GROUP_TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL", "TERMINATE"] as const;
   const kind = scheduledKinds.find((k) => k === x.event_type);
-  const verb = relocates(x) ? "RELOCATE" : kind;
+  const verb = relocates(x) ? "RELOCATE" : places(x) ? "PLACE" : kind;
   // A department moved to another workplace keeps its people's unit: name it once, as where they went.
   const once = relocates(x) && x.from_org_unit === x.to_org_unit;
   if (x.state !== "APPLIED" && kind) {
@@ -105,7 +107,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   // A scheduled action that took effect did so on its date, by the scheduler: the recorder only scheduled it.
   const title =
     verb && x.applied_at ? t(once ? "people.event.applied.RELOCATE.to" : `people.event.applied.${verb}`, { ...v, date })
-    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : once ? "people.event.RELOCATE.to" : relocates(x) ? "people.event.RELOCATE" : `people.event.${x.event_type}`, v);
+    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : once ? "people.event.RELOCATE.to" : `people.event.${verb ?? x.event_type}`, v);
   const group = x.group_transfer;
   const base = x.leave_type
     ? t("people.event.detail.leave", { date, type: label(LEAVE_TYPE, x.leave_type), comment })

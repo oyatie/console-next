@@ -127,30 +127,35 @@ async fn same_entity_unit(
     }
 }
 
-/// Why nobody can be moved on `on`: a placement that starts later (422
-/// `effective_date_before_placement`, naming its first day), else none is
-/// recorded (409 `employee_unassigned`).
-async fn not_placed(
+/// The next placement that starts after `on`: its first day and workplace.
+async fn next_placement(
     tx: Tx<'_, '_>,
     org: Uuid,
     employee: Uuid,
     on: Date,
-) -> Result<HrError, HrError> {
-    const EARLY: &str = "effective_date_before_placement";
-    let first: Option<Date> = sqlx::query_scalar(
-        "SELECT min(valid_from) FROM employment_assignments WHERE org_id = $1 \
-         AND employee_id = $2 AND superseded_at IS NULL AND valid_from > $3",
+) -> Result<Option<(Date, Option<Uuid>)>, HrError> {
+    Ok(sqlx::query_as(
+        "SELECT valid_from, workplace_id FROM employment_assignments WHERE org_id = $1 \
+         AND employee_id = $2 AND superseded_at IS NULL AND valid_from > $3 \
+         ORDER BY valid_from LIMIT 1",
     )
     .bind(org)
     .bind(employee)
     .bind(on)
-    .fetch_one(tx.as_mut())
-    .await?;
+    .fetch_optional(tx.as_mut())
+    .await?)
+}
+
+/// Why nobody can be moved on `on`: their placement starts later (422
+/// `effective_date_before_placement`, naming its `first` day), else none is
+/// recorded (409 `employee_unassigned`).
+fn not_placed(on: Date, first: Option<Date>) -> HrError {
+    const EARLY: &str = "effective_date_before_placement";
     let Some(first) = first else {
-        return Ok(coded(
+        return coded(
             KernelError::conflict("record the employee's legal entity and workplace first")
                 .with_code("employee_unassigned"),
-        ));
+        );
     };
     let mut refusal = coded(
         KernelError::validation(format!("the employee's placement starts on {first}"))
@@ -161,7 +166,7 @@ async fn not_placed(
         "field": "effective_date", "code": EARLY,
         "value": on.to_string(), "placed_from": first.to_string(),
     }])));
-    Ok(refusal)
+    refusal
 }
 
 /// The transfer a TRANSFER makes, if any: the explicit `to_workplace_id`, else
@@ -210,10 +215,13 @@ pub async fn resolve_workplace_move(
         return Ok(None);
     };
     let Some((covering, from)) = covering else {
-        if explicit.is_none() && transition.unplaced {
+        let next = next_placement(tx, org, employee, on).await?;
+        // A department changed at the place where they start later moves nobody.
+        let stays = next.is_some_and(|(_, at)| at == Some(workplace));
+        if explicit.is_none() && (transition.unplaced || stays) {
             return Ok(None);
         }
-        return Err(not_placed(tx, org, employee, on).await?);
+        return Err(not_placed(on, next.map(|(first, _)| first)));
     };
     if !group && covering.workplace_id == Some(workplace) {
         return Ok(None);
