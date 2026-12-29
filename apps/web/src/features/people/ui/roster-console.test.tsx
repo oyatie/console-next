@@ -19,10 +19,10 @@ vi.mock("@tanstack/react-router", async original => ({
   Link: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
 }));
 
-// Only the head's slots: the list's own read state never gates what is drawn here (the page's read failure is told once,
-// while the head keeps its controls and their reads).
+// Only the head's slots: the list's failed read never gates what is drawn here (the page's read failure is told once,
+// while the head keeps its controls and their reads); a pending one draws the loading shape under the head.
 vi.mock("../../../ui/patterns/list-record", () => ({
-  ListRecord: ({ head, find, tools, rail, indexBar, notes, list, foot, overlays }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header><aside>{rail}</aside><nav>{indexBar}</nav><div>{notes}</div><section>{list}</section><footer>{foot}</footer>{overlays}</>,
+  ListRecord: ({ q, head, find, tools, stats, rail, indexBar, notes, list, foot, overlays }: ListRecordProps) => <><header>{head.actions}{find}{tools}</header>{q.isPending ? <i data-read-layout="list" /> : <>{stats}<aside>{rail}</aside><nav>{indexBar}</nav><div>{notes}</div><section>{list}</section><footer>{foot}</footer></>}{overlays}</>,
 }));
 vi.mock("../../../reference/bulk-job/ui/bulk-job-strip", () => ({
   BulkJobStrip: ({ of, offered }: { of: { act: string }; offered: boolean }) => <i data-strip={of.act} data-offered={String(offered)} />,
@@ -171,8 +171,23 @@ test("an empty roster in setup waits for the jobs read before choosing its layou
   expect(html).not.toContain(t("roster.first.title"));
   expect(html).not.toContain("<aside>");
   expect(html).toContain('data-read-layout="list"');
+  expect(html).toContain("<header>");
   // A roster with people draws as soon as it can: its rows stay, whatever the jobs read says.
   expect(await rosterWith("SETUP", null, 3)).toContain("<aside>");
+});
+
+// The rows of a company everyone has left are none, like a new company's; the counts tell the two apart.
+test.each([
+  { counts: "unread", all: undefined, failed: false, drawn: "waiting" },
+  { counts: "one who left", all: 1, failed: false, drawn: "console" },
+  { counts: "nobody", all: 0, failed: false, drawn: "first run" },
+  { counts: "failed", all: undefined, failed: true, drawn: "first run" },
+])("an empty list chooses its layout by the counts ($counts)", ({ all, failed, drawn }) => {
+  const s = screen(false);
+  Object.assign(s.r, { status: { totals: { all }, failed: [failed] } });
+  const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RosterConsole manage screen={s} /></QueryClientProvider>);
+  expect({ waiting: html.includes('data-read-layout="list"'), console: html.includes(t("people.stat.label")), "first run": html.includes(t("roster.first.title")) })
+    .toEqual({ waiting: false, console: false, "first run": false, [drawn]: true });
 });
 
 // Bulk exit jobs are read for those who may send them: a reader of the roster is never sent to a refused jobs read.
