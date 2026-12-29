@@ -22,6 +22,28 @@ impl Fixture {
             .await
             .unwrap()
     }
+
+    async fn correct(&self, employee: Uuid, act: &Value, kind: &str, extra: Value) -> Value {
+        let request: CorrectLifecycleEventRequest = serde_json::from_value(
+            json!({"replacement": event(kind, "2026-09-01", extra), "reason_code": "INPUT_ERROR"}),
+        )
+        .unwrap();
+        let id = act["id"].as_str().unwrap().parse().unwrap();
+        let recorded = self
+            .hr
+            .correct_lifecycle_event(self.principal.clone(), employee, id, request, None)
+            .await
+            .unwrap();
+        serde_json::to_value(recorded).unwrap()
+    }
+
+    async fn title(&self, employee: Uuid) -> (Option<String>, Option<Uuid>) {
+        sqlx::query_as("SELECT position, job_title_id FROM employees WHERE id = $1")
+            .bind(employee)
+            .fetch_one(&self.owner)
+            .await
+            .unwrap()
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -126,24 +148,14 @@ async fn a_correction_puts_back_what_it_names_and_leaves_the_rest(pool: PgPool) 
     ] {
         ids.push(f.entry(kind, &format!("{kind} {n}"), None).await);
     }
-    let correct = async |employee: Uuid, act: &Value, kind: &str, extra: Value| {
-        let request: CorrectLifecycleEventRequest = serde_json::from_value(
-            json!({"replacement": event(kind, "2026-09-01", extra), "reason_code": "INPUT_ERROR"}),
-        )
-        .unwrap();
-        let id = act["id"].as_str().unwrap().parse().unwrap();
-        let recorded =
-            f.hr.correct_lifecycle_event(f.principal.clone(), employee, id, request, None)
-                .await
-                .unwrap();
-        serde_json::to_value(recorded).unwrap()
-    };
     // The grade was put right on the record first, then in the history.
     let e = f.employee(None).await;
     f.put_right(e, &format!("grade_id = '{}'", ids[0])).await;
     let act = f.acted(e, "PROMOTE", json!({"to_grade_id": ids[1]})).await;
     f.put_right(e, &format!("grade_id = '{}'", ids[2])).await;
-    let corrected = correct(e, &act, "PROMOTE", json!({"to_grade_id": ids[2]})).await;
+    let corrected = f
+        .correct(e, &act, "PROMOTE", json!({"to_grade_id": ids[2]}))
+        .await;
     assert_eq!(corrected["from_grade_id"], json!(ids[0]));
     assert_eq!(f.head(e).await.0, Some(ids[2]));
     for (key, kind) in [
@@ -156,7 +168,7 @@ async fn a_correction_puts_back_what_it_names_and_leaves_the_rest(pool: PgPool) 
         let to = format!("to_{key}");
         let act = f.acted(e, "APPOINT", json!({&to: wrong})).await;
         f.put_right(e, &format!("{key} = '{right}'")).await;
-        let corrected = correct(e, &act, "APPOINT", json!({&to: right})).await;
+        let corrected = f.correct(e, &act, "APPOINT", json!({&to: right})).await;
         assert_eq!(corrected[format!("from_{key}")], Value::Null, "{key}");
         assert_eq!(corrected[to], json!(right), "{key}");
     }
@@ -172,14 +184,65 @@ async fn a_correction_puts_back_what_it_names_and_leaves_the_rest(pool: PgPool) 
     .execute(&f.owner)
     .await
     .unwrap();
-    let corrected = correct(hired, &act, "EMPLOYMENT_TYPE_CHANGE", to("INTERN")).await;
+    let corrected = f
+        .correct(hired, &act, "EMPLOYMENT_TYPE_CHANGE", to("INTERN"))
+        .await;
     assert_eq!(corrected["from_employment_type"], json!("REGULAR"));
     // Only the role is corrected: the job keeps what was put right since.
     let e = f.employee(None).await;
     let act = json!({"to_position_kind_id": ids[3], "to_job": "Welding"});
     let act = f.acted(e, "APPOINT", act).await;
     f.put_right(e, "job = 'Pipe fitting'").await;
-    correct(e, &act, "APPOINT", json!({"to_position_kind_id": ids[4]})).await;
+    f.correct(e, &act, "APPOINT", json!({"to_position_kind_id": ids[4]}))
+        .await;
     let (_, role, _, job, _) = f.head(e).await;
     assert_eq!((role, job.as_deref()), (Some(ids[4]), Some("Pipe fitting")));
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_title_put_right_since_stays(pool: PgPool) {
+    let f = fixture(pool).await;
+    // In words. An act that names no title carries the present one along.
+    for (kind, to) in [
+        ("PROMOTE", json!({"to_position": "Lead"})),
+        ("APPOINT", json!({"to_job": "Welding"})),
+    ] {
+        let e = f.employee(None).await;
+        let act = f.acted(e, kind, to.clone()).await;
+        f.put_right(e, "position = 'Principal'").await;
+        f.rescind(e, &act).await;
+        assert_eq!(f.title(e).await.0.as_deref(), Some("Principal"), "{kind}");
+    }
+    // Put right on the record first, then in the history: the act left the title before it.
+    let e = f.employee(None).await;
+    let act = f.acted(e, "PROMOTE", json!({"to_position": "Lead"})).await;
+    f.put_right(e, "position = 'Principal'").await;
+    let to = json!({"to_position": "Principal"});
+    let corrected = f.correct(e, &act, "PROMOTE", to).await;
+    assert_eq!(corrected["from_position"], act["from_position"]);
+    assert_eq!(f.title(e).await.0.as_deref(), Some("Principal"));
+
+    // From the catalog, where an entry's words may change.
+    let mut titles = Vec::new();
+    for label in ["Before", "Promoted", "Newer"] {
+        titles.push((label, f.entry("TITLE", label, None).await));
+    }
+    let words = |n: usize| {
+        let (label, id): (&str, Uuid) = titles[n];
+        format!("position = '{label}', job_title_id = '{id}'")
+    };
+    let e = f.employee(None).await;
+    f.put_right(e, &words(0)).await;
+    for (since, left) in [("position = 'Renamed'".to_owned(), 0), (words(2), 2)] {
+        let to = json!({"to_job_title_id": titles[1].1});
+        let act = f.acted(e, "PROMOTE", to).await;
+        f.put_right(e, &since).await;
+        f.rescind(e, &act).await;
+        let (label, id) = titles[left];
+        assert_eq!(
+            f.title(e).await,
+            (Some(label.to_owned()), Some(id)),
+            "{since}"
+        );
+    }
 }

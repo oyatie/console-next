@@ -266,7 +266,7 @@ impl HrService {
                 transition.unplaced = original.placed_in(transition.to_org_unit_id);
                 // The undo of a transfer is its own assignment command (E-S3b).
                 let undo = (*actor.as_uuid(), Uuid::new_v4());
-                restore_head(tx, org_uuid, employee_id, &original, undo, Some(&transition.classify)).await?;
+                restore_head(tx, org_uuid, employee_id, &original, undo, Some(&transition)).await?;
                 let mut prepared = prepare_lifecycle_event_with_context(
                     tx, org_uuid, employee_id, transition, today, None, Some(original.id),
                 ).await?;

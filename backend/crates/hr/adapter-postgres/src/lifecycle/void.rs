@@ -8,8 +8,10 @@
 //! RESCIND, not voided) may be voided, so the restore is just its `from_`
 //! columns. Voiding an older event needs a replay of everything after it.
 
-use console_hr_domain::lifecycle::classification::{ClassificationChange, ClassificationColumns};
-use console_hr_domain::lifecycle::event::EmployeeForLifecycle;
+use console_hr_domain::lifecycle::classification::ClassificationColumns;
+use console_hr_domain::lifecycle::event::{
+    EmployeeForLifecycle, NormalizedEmployeeLifecycleTransition,
+};
 use console_hr_domain::lifecycle::schedule::ScheduleChange;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{KernelError, OrgId, UserId};
@@ -44,8 +46,10 @@ pub(super) struct Original {
     pub from_company: Option<String>,
     pub from_org_unit: Option<String>,
     pub from_position: Option<String>,
+    pub to_position: Option<String>,
     pub from_org_unit_id: Option<Uuid>,
     pub from_job_title_id: Option<Uuid>,
+    pub to_job_title_id: Option<Uuid>,
     from_contract_end_date: Option<Date>,
     pub to_org_unit_id: Option<Uuid>,
     /// E-S3b: the workplace the event moved the employee to, if it moved them.
@@ -77,7 +81,7 @@ pub(super) async fn load_voidable(
     let row = sqlx::query(
         "SELECT l.event_type, l.state, l.effective_date, l.expected_return_date, \
                 l.contract_end_date, l.from_status, l.from_company, l.from_org_unit, \
-                l.from_position, l.from_org_unit_id, l.from_job_title_id, \
+                l.from_position, l.to_position, l.from_org_unit_id, l.from_job_title_id, l.to_job_title_id, \
                 l.from_contract_end_date, l.to_org_unit_id, l.to_workplace_id, \
                 EXISTS (SELECT 1 FROM employee_lifecycle_events v WHERE v.voids_event_id = l.id) AS voided, \
                 (SELECT x.id FROM employee_lifecycle_events x \
@@ -148,8 +152,10 @@ pub(super) async fn load_voidable(
         from_company: row.try_get("from_company")?,
         from_org_unit: row.try_get("from_org_unit")?,
         from_position: row.try_get("from_position")?,
+        to_position: row.try_get("to_position")?,
         from_org_unit_id: row.try_get("from_org_unit_id")?,
         from_job_title_id: row.try_get("from_job_title_id")?,
+        to_job_title_id: row.try_get("to_job_title_id")?,
         from_contract_end_date: row.try_get("from_contract_end_date")?,
         to_org_unit_id: row.try_get("to_org_unit_id")?,
         to_workplace_id: row.try_get("to_workplace_id")?,
@@ -169,7 +175,7 @@ pub(super) async fn restore_head(
     employee: Uuid,
     original: &Original,
     undo: (Uuid, Uuid),
-    replacement: Option<&ClassificationChange>,
+    replacement: Option<&NormalizedEmployeeLifecycleTransition>,
 ) -> Result<EmployeeForLifecycle, HrError> {
     let live = load_employee_for_lifecycle(tx, org, employee).await?;
     let head = restored_head(&live, original, replacement);
@@ -265,15 +271,8 @@ pub(super) async fn rescind_tx(
         original.from_company = None;
     }
     let id = Uuid::new_v4();
-    let live = restore_head(
-        tx,
-        org_uuid,
-        employee,
-        &original,
-        (*actor.as_uuid(), id),
-        None,
-    )
-    .await?;
+    let undo = (*actor.as_uuid(), id);
+    let live = restore_head(tx, org_uuid, employee, &original, undo, None).await?;
     let head = restored_head(&live, &original, None);
     sqlx::query(
         "INSERT INTO employee_lifecycle_events (id, org_id, employee_id, event_type, \

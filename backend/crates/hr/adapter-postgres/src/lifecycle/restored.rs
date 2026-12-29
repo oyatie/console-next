@@ -2,8 +2,9 @@
 //! The record as it is with one act undone.
 
 use console_hr_domain::import::plan::ENTITY_UNDECIDED;
-use console_hr_domain::lifecycle::classification::ClassificationChange;
-use console_hr_domain::lifecycle::event::EmployeeForLifecycle;
+use console_hr_domain::lifecycle::event::{
+    EmployeeForLifecycle, NormalizedEmployeeLifecycleTransition,
+};
 
 use super::classification::restore_classification;
 use super::void::Original;
@@ -12,7 +13,7 @@ use super::void::Original;
 pub(super) fn restored_head(
     live: &EmployeeForLifecycle,
     original: &Original,
-    replacement: Option<&ClassificationChange>,
+    replacement: Option<&NormalizedEmployeeLifecycleTransition>,
 ) -> EmployeeForLifecycle {
     let mut head = live.clone();
     if let Some(status) = &original.from_status {
@@ -41,15 +42,24 @@ pub(super) fn restored_head(
             }
         }
     }
-    head.position.clone_from(&original.from_position);
+    // A title that is no longer the one the act wrote was put right since, and stays, unless the
+    // replacement names one: the history then needs the one before the act. The words of a catalog
+    // title may have changed with its entry.
+    let promoted = original.event_type == "PROMOTE";
+    if live.position == original.to_position
+        || promoted && live.job_title_id.is_some() && live.job_title_id == original.to_job_title_id
+        || replacement.is_some_and(|to| to.to_position.is_some() || to.to_job_title_id.is_some())
+    {
+        head.position.clone_from(&original.from_position);
+        if promoted {
+            head.job_title_id = original.from_job_title_id;
+        }
+    }
     restore_classification(
         &mut head,
         &original.event_type,
         &original.before,
-        replacement,
+        replacement.map(|to| &to.classify),
     );
-    if original.event_type == "PROMOTE" {
-        head.job_title_id = original.from_job_title_id;
-    }
     head
 }
