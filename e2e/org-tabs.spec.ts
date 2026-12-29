@@ -121,12 +121,16 @@ for (const phase of ["OPERATING", "SETUP"] as const) test(`on a phone the chart 
   await fixture(page, phase);
   let release!: () => void;
   const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route(url => /\/org-screen[.-]/.test(url.pathname), async route => { await held; await route.fallback(); });
+  const chart = /\/org-screen[.-]/;
+  await page.route(url => chart.test(url.pathname), async route => { await held; await route.fallback(); });
   const head = page.locator("header").filter({ has: page.locator("#structure-title") });
   const views = page.getByRole("group", { name: t("structure.views"), exact: true });
   try {
-    await page.goto("/org");
+    const asked = page.waitForRequest(request => chart.test(new URL(request.url()).pathname));
+    // The page's load event can wait for the file held here.
+    await page.goto("/org", { waitUntil: "domcontentloaded" });
     await expect(tabNav(page)).toBeVisible();
+    await asked;
     await expect(views).toHaveCount(0);
     const painted = await pixelBox(head);
     release();

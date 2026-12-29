@@ -68,7 +68,8 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
   // The server tells an unreadable workbook apart too (an upload that skipped the sniff, or a wrapper it missed).
   const refused = refusedKind(upload.error);
   const problem = mode === "file" ? refused ?? (kind && kind !== "xlsx" ? kind : null) : null;
-  const blocked = (mode === "paste" ? !text.trim() : !file || kind === null) ? t(mode === "paste" ? "setup.paste.empty" : "import.block.file") : null;
+  const reading = !paste && !!file && kind === null;
+  const blocked = (mode === "paste" ? !text.trim() : !file) ? t(mode === "paste" ? "setup.paste.empty" : "import.block.file") : null;
 
   return (
     <>
@@ -88,10 +89,11 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
         </fieldset>
         {!refused && <CommandError error={upload.error} own={importError} />}
         <div className="form__actions">
+          {reading && <span className="row muted">{t("import.reading")}</span>}
           {blocked || problem ? (
             <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.preview")}</Button>} reason={blocked ?? t(`import.${problem!}.title`)} />
           ) : (
-            <Button variant="primary" disabled={upload.isPending} onClick={() => upload.mutate(undefined)}>{t("import.preview")}</Button>
+            <Button variant="primary" disabled={upload.isPending || reading} onClick={() => upload.mutate(undefined)}>{t("import.preview")}</Button>
           )}
         </div>
       </section>
