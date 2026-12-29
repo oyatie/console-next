@@ -240,7 +240,7 @@ pub async fn hire_all_in_tx(
     .map_err(internal)
 }
 
-/// A placement taken back: its legal entity, its first day, when it was written.
+/// A placement taken back: its legal entity, its first day, when the act first wrote it.
 pub type TakenBack = (Option<Uuid>, Date, OffsetDateTime);
 
 /// Takes back the first placement that one of `acts` wrote (an act of hr and those it corrects),
@@ -257,7 +257,10 @@ pub async fn take_back_first_in_tx(
     acts: &[Uuid],
 ) -> Result<Option<TakenBack>, KernelError> {
     let live: Vec<(Uuid, Option<Uuid>, Date, OffsetDateTime, bool)> = sqlx::query_as(
-        "SELECT a.id, a.legal_entity_id, a.valid_from, a.created_at, \
+        "SELECT a.id, a.legal_entity_id, a.valid_from, \
+           (SELECT min(f.created_at) FROM employment_assignments f WHERE f.org_id = a.org_id \
+              AND f.employee_id = a.employee_id AND f.command_id = ANY($3) \
+              AND f.cause IN ('HIRE', 'SETUP_BIND')), \
            a.cause IN ('HIRE', 'SETUP_BIND') \
          FROM employment_assignments a \
          WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL AND EXISTS ( \
