@@ -41,6 +41,9 @@ pub(crate) const DEFAULT_SHUTDOWN_TIMEOUT_SECS: u64 = 10;
 pub(crate) const SERVING_STATEMENT_TIMEOUT: &str = "30s";
 pub(crate) const SERVING_IDLE_IN_TRANSACTION_SESSION_TIMEOUT: &str = "30s";
 pub(crate) const SERVING_TRANSACTION_TIMEOUT: &str = "45s";
+// The server brings this one itself: a database made before its roles had it gives them none, and "busy, try again"
+// comes only from a wait that ends.
+pub(crate) const SERVING_LOCK_TIMEOUT: &str = "5s";
 pub(crate) const DEFAULT_EVIDENCE_TRANSCODE_CONCURRENCY: usize = 2;
 pub(crate) const DEFAULT_JWT_ISSUER: &str = "console-platform-auth";
 pub(crate) const DEFAULT_JWT_AUDIENCE: &str = "console-api";

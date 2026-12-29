@@ -12,7 +12,7 @@ use super::runtime_pool::connect_runtime_pool;
 use crate::config::AppConfig;
 
 /// The pool the API serves requests from, logged in as its own role.
-async fn served(owner: &PgPool) -> PgPool {
+pub(super) async fn served(owner: &PgPool) -> PgPool {
     let options = owner.connect_options();
     let url = format!(
         "postgres://console_rt:{}@{}:{}/{}",

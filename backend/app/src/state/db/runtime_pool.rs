@@ -7,8 +7,8 @@ use sqlx::{Connection, PgConnection, PgPool};
 use crate::config::AppConfig;
 use crate::error::AppError;
 use crate::state::db::serving::{
-    reset_serving_database_connection, validate_database_connection_identity,
-    validate_database_pool_identity,
+    reset_serving_database_connection, serving_connect_options,
+    validate_database_connection_identity, validate_database_pool_identity,
 };
 
 /// Postgres's `max_connections`, read over one short-lived connection so the
@@ -61,7 +61,7 @@ pub(crate) async fn connect_runtime_pool(
                 "console_rt",
             ))
         })
-        .connect(url)
+        .connect_with(serving_connect_options(url)?)
         .await
         .map_err(AppError::Database)?;
     validate_database_pool_identity(&pool, "DATABASE_URL", "console_rt").await?;
