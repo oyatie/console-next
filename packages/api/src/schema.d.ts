@@ -4117,7 +4117,7 @@ export interface paths {
         };
         /**
          * Read what an open correction request changes, before and after
-         * @description The values of a PROFILE_CORRECTION, for whoever sees the request. Whoever may decide it while it is open reads an address, a birth date, a phone number and a personal e-mail in full, with what the record holds now; each read is in the access log. A person opens up to 300 requests an hour this way, the same one any number of times, apart from the reveal limit; past it the values are masked and readable_at says when they are shown again. Everybody else, and everybody once the request is closed, reads them masked and without the present value.
+         * @description The values of a PROFILE_CORRECTION, for whoever sees the request. Whoever may decide it while it is open reads an address, a birth date, a phone number and a personal e-mail in full, with what the record holds now. Every read is in the access log, whoever reads and whatever the request holds. A person opens up to 300 requests an hour this way, the same one any number of times, apart from the reveal limit; past it the values are masked and readable_at says when they are shown again. Everybody else, and everybody once the request is closed, reads them masked and without the present value.
          */
         get: operations["getChangeRequestValues"];
         put?: never;
@@ -21437,7 +21437,7 @@ export interface components {
         ChangeRequestValues: {
             changes: {
                 field: string;
-                /** @description What the record holds now; null when it holds nothing, absent when the reader may not decide. */
+                /** @description What the record holds now; null when it holds nothing, absent when the reader may not decide, or may not read it in the worker register (sex, careers, reason for leaving, register note). */
                 before?: unknown;
                 /** @description The value asked for; masked when the reader may not decide, null for a pay without the payroll right over the person. */
                 after: unknown;
