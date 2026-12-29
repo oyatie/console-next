@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Users } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
@@ -30,6 +30,9 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
   useKeys({ "register.save": f.submit }, { region: () => body.current?.closest('[role="dialog"]') });
   const preview = useTrailPreview(["ONBOARD"], { effective_date: d.hire || undefined });
   const hasReceipts = useReceipts().length > 0;
+  // One that is there on opening comes with the sheet; a later one never takes the sheet away while it loads.
+  const [opened] = useState(hasReceipts);
+  const receipt = <RegisterToast inline />;
   const scope = f.entities.length === 1 ? entityName(f.entities[0]) : t("register.scopeAll");
 
   return (
@@ -41,7 +44,7 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
       onClose={f.onClose}
       pending={reg.isSending}
       locked={reg.isChecking}
-      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? <Suspense fallback={null}><RegisterToast inline /></Suspense> : undefined}
+      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? opened ? receipt : <Suspense fallback={null}>{receipt}</Suspense> : undefined}
       consequence={<div className={s.consequence}>{hireRefusal ?? <RegisterFoot d={d} gaps={f.gaps} tried={f.tried} dup={cands.length > 0} place={f.placeText} status={f.status} setup={f.setup} />}</div>}
       sections={preview}
       action={{ kind: "ONBOARD", mode: "apply", count: 1, continuation: "next" }}
