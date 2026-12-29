@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as browserExpect } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
+import { loadCatalog, t } from "@console/i18n";
 import { browserTestOptimizeDeps, chromium, type Browser, type Page } from "../../../lib/browser-test";
 
 const [fixture] = Object.values(import.meta.glob<string>("../../../lib/react/access-gate.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
@@ -12,6 +13,7 @@ let browser: Browser;
 const pages = new Map<string, Page>();
 const floorplans = { "/guarded": "P-01", "/tenant": "P-02", "/signed-in": "P-03" } as const;
 beforeAll(async () => {
+  await loadCatalog("ko");
   server = await createServer({
     configFile: false, cacheDir: ".cache/vite-access-gate-test",
     optimizeDeps: browserTestOptimizeDeps,
@@ -22,6 +24,17 @@ beforeAll(async () => {
   for (const path of ["/guarded", "/signed-in", "/tenant"]) pages.set(path, await browser.newPage());
 }, 60_000);
 afterAll(async () => { await browser?.close(); await server?.close(); });
+
+test("a page that is not released is not found for somebody without its right, and nobody is asked to grant it", async () => {
+  const page = await browser.newPage();
+  await page.route("**/guard-test**", route => route.fulfill({ contentType: "text/html", body: `<div id="root"></div><script type="module" src="${fixture}"></script>` }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: false, entries: [] } }));
+  await page.route("**/guard-released", route => route.fulfill({ body: "" }));
+  await page.goto(`${server.resolvedUrls!.local[0]}guard-test?route=/unreleased`);
+  await browserExpect(page.getByRole("heading", { name: t("common.notFound.title") })).toBeVisible();
+  await browserExpect(page.getByRole("region", { name: t("common.denied.title.plain") })).toHaveCount(0);
+  await page.close();
+});
 
 test.each(["/guarded", "/signed-in", "/tenant"])("%s: delayed access and page code keep the shell mounted", async path => {
   const page = pages.get(path)!;

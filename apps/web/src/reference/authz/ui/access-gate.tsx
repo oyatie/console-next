@@ -72,6 +72,7 @@ function PreloadUserCapabilities() {
 /** The leaf route decides before its page (or a nested sheet's parent page) mounts. */
 export function RouteGuard({ children }: { children: ReactNode }) {
   const route = useMatches({ select: matches => matches.at(-1)?.staticData });
+  const missing = useMatches({ select: matches => matches.at(-1)?.status === "notFound" });
   const need = route?.access;
   useLayoutEffect(() => {
     const main = document.getElementById("main");
@@ -82,7 +83,8 @@ export function RouteGuard({ children }: { children: ReactNode }) {
   const page = route.module ? <ModuleGate module={route.module}>{children}</ModuleGate> : children;
   return <Suspense fallback={<ReadSkeleton layout="list" />}>
     {route?.preloadUserCapabilities && <PreloadUserCapabilities />}
-    {need === "signed-in" ? page : <AccessGate {...need} layout="list">{page}</AccessGate>}
+    {/* Nobody is refused a page that isn't there: the right they would ask for opens nothing. */}
+    {need === "signed-in" || missing ? page : <AccessGate {...need} layout="list">{page}</AccessGate>}
   </Suspense>;
 }
 
