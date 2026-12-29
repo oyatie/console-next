@@ -136,6 +136,8 @@ test("a page whose files a deployment took away reloads once, for the new ones",
   const documents = reloads(page);
   await page.route(url => ORG.test(url.pathname), route => documents.length ? route.fallback() : route.fulfill({ status: 404, body: "" }));
   await (await org(page)).click();
+  // Two steps, each with a limit of its own: the page is asked for anew, then it starts from nothing.
+  await expect.poll(() => documents.length).toBe(1);
   await expect(page.locator('[data-route-ready="/org"]')).toHaveCount(1);
   expect(documents).toHaveLength(1);
   expect(new URL(documents[0]!).searchParams.has("_r")).toBe(true);
@@ -152,6 +154,7 @@ test("a page asked for without a line whose files a deployment took away meanwhi
   await (await org(page)).click();
   await expect(strips(page)).toHaveCount(1);
   await context.setOffline(false);
+  await expect.poll(() => documents.length).toBe(1);
   await expect(page.locator('[data-route-ready="/org"]')).toHaveCount(1);
   expect(documents).toHaveLength(1);
   expect(new URL(documents[0]!).pathname).toBe("/org");
