@@ -42,6 +42,17 @@ test("a week of one workplace has everybody once, with the hours of each day and
   for (const date of DATES) expect(html).toContain(`<th scope="col">${fmtDateShortWeekday(date)}</th>`);
 });
 
+test("each break stands on a line of its own under the hours, with half of a day off only those of the other half", () => {
+  const plan = (start: number, end: number, ...breaks: [number, number][]): Day["plan"] => ({ ...work, shift: { start, end, breaks: breaks.map(([from, to]) => ({ start: from, end: to })) } });
+  const split = plan(420, 1200, [570, 590], [780, 1020], [1100, 1140]), night = plan(1320, 1800, [1410, 1470]);
+  const html = weekSheetHtml(DATES.map((date, i) => board(date, [["Shop", [["Baker", day(date, i ? split : night, i === 2 ? { half_leave: ["PM"] } : {})]]]])));
+  const rest = (time: string) => `\n${t("attendanceOverview.interval.BREAK")} ${time}`;
+  const [first, second, third] = cells(html, "Baker");
+  expect(first).toBe(`22:00–${t("attendancePatterns.clock.next", { time: "06:00" })}${rest("23:30–00:30")}`);
+  expect(second).toBe(`07:00–20:00${rest("09:30–09:50")}${rest("13:00–17:00")}${rest("18:20–19:00")}`);
+  expect(third).toBe(`07:00–11:20${rest("09:30–09:50")}\n${t("attendanceOverview.weekSheet.off")}`);
+});
+
 test("every workplace in view has a page of its own, and who moved between them is on both", () => {
   const html = weekSheetHtml(DATES.map((date, i) => board(date, [
     ["Shop", [["Baker", day(date, work)]]],

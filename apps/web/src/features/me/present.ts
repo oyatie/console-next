@@ -6,13 +6,15 @@ import { ATTENDANCE_MARK, halfLeaveText, labeled } from "../../lib/labels";
 import { compactHours, isRestDay, type OwnDay, type OwnEntry } from "./domain/own-month";
 
 const pad = (n: number) => String(n).padStart(2, "0");
+const timeText = (min: number) => `${pad(Math.floor((min % 1440) / 60))}:${pad(min % 60)}`;
 /** Minutes of a work date as a clock: "17:00", and "06:00 (+1)" for the next day's. */
-export const clockText = (min: number) => {
-  const time = `${pad(Math.floor((min % 1440) / 60))}:${pad(min % 60)}`;
-  return min >= 1440 ? t("attendancePatterns.clock.next", { time }) : time;
-};
+export const clockText = (min: number) => (min >= 1440 ? t("attendancePatterns.clock.next", { time: timeText(min) }) : timeText(min));
 
 export const spanText = (start: number, end: number) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
+
+/** A shift's hours, then each break. A shift lasts a day at most, so no break needs the next-day mark. */
+export const shiftParts = ({ start, end, breaks }: NonNullable<OwnDay["plan"]["shift"]>) =>
+  [spanText(start, end), ...breaks.map(b => `${t("attendanceOverview.interval.BREAK")} ${t("attendancePatterns.shift.span", { start: timeText(b.start), end: timeText(b.end) })}`)];
 
 const offWorkText = (code: string) => codeText(`attendanceRecords.offWork.${code}`, code);
 

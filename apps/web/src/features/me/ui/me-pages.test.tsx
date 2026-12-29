@@ -59,7 +59,7 @@ vi.mock("@tanstack/react-query", async original => {
         }
         return {
           isPending: false, error: null, refetch: vi.fn(),
-          data: { month: "2026-11", work_days: 20, days: [{ date: "2026-11-16", kind: "WORK", shift: { start: 540, end: 1080 }, holiday_name: null }] },
+          data: { month: "2026-11", work_days: 20, days: [{ date: "2026-11-16", kind: "WORK", shift: { start: 540, end: 1080, breaks: [{ start: 720, end: 770 }, { start: 900, end: 910 }] }, holiday_name: null }] },
         };
       }
       if (path.includes("/api/v1/attendance/me/week52")) {
@@ -203,7 +203,7 @@ test("me attendance renders week52 hours, schedule, and gated clock action in co
   const html = render(<MeAttendancePage />);
   expect(html).toContain(t("me.attendance.title"));
   expect(html).toContain(t("me.attendance.records.clockOut"));
-  expect(html).toContain("09:00–18:00");
+  expect(html).toContain(["09:00–18:00", ...["12:00–12:50", "15:00–15:10"].map(time => `${t("attendanceOverview.interval.BREAK")} ${time}`)].map(part => `<span>${part}</span>`).join(""));
 });
 
 test.each(["console", "baseline"] as const)("the %s attendance screen follows the employee clock-out policy", (experience) => {

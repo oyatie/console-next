@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { OwnDay } from "./domain/own-month";
-import { clockText, entryText, overtimeOf, planText, stateText } from "./present";
+import { clockText, entryText, overtimeOf, planText, shiftParts, stateText } from "./present";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -20,6 +20,14 @@ const day = (over: Partial<OwnDay> = {}): OwnDay => ({
 test("a time after midnight says it is the next day's", () => {
   expect(clockText(1140)).toBe("19:00");
   expect(planText(day())).toBe(t("attendancePatterns.shift.span", { start: "22:00", end: t("attendancePatterns.clock.next", { time: "07:00" }) }));
+});
+
+test("a shift says when each break is, one over midnight included", () => {
+  const breaks = (...at: [number, number][]) => at.map(([start, end]) => ({ start, end }));
+  const says = (span: string, ...rest: string[]) => [span, ...rest.map(time => `${t("attendanceOverview.interval.BREAK")} ${time}`)];
+  expect(shiftParts({ start: 420, end: 1200, breaks: breaks([570, 590], [780, 1020], [1100, 1140]) })).toEqual(says("07:00–20:00", "09:30–09:50", "13:00–17:00", "18:20–19:00"));
+  expect(shiftParts({ start: 1320, end: 1860, breaks: breaks([1410, 1470], [1620, 1650]) })).toEqual(says(planText(day()), "23:30–00:30", "03:00–03:30"));
+  expect(shiftParts({ start: 540, end: 780, breaks: [] })).toEqual(["09:00–13:00"]);
 });
 
 test("leave names itself before the shift it replaces, and a holiday by its name", () => {

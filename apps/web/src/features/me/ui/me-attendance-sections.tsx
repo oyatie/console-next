@@ -21,7 +21,7 @@ import {
   type OwnWeek52,
 } from "../api";
 import { countOpenOwnExceptions, countScheduledWorkDays, openClockIns } from "../domain/week";
-import { uncountedText } from "../present";
+import { shiftParts, uncountedText } from "../present";
 import { ClockButton } from "./clock-button";
 import { ClockKind } from "./clock-kind";
 import { ClockOutcome } from "./clock-outcome";
@@ -30,17 +30,6 @@ import s from "./me.module.css";
 
 const WEEK_TONE = { OK: "ok", WARN: "warn", DANGER: "danger", UNKNOWN: "muted" } as const;
 const EXC_TONE = { OPEN: "warn", RESOLVED: "ok" } as const;
-
-function padTime(mins: number): string {
-  const h = Math.floor(mins / 60);
-  const m = mins % 60;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-function formatShift(day: OwnScheduleCalendar["days"][number]): string {
-  if (!day.shift) return "—";
-  return `${padTime(day.shift.start)}–${padTime(day.shift.end)}`;
-}
 
 export function MeAttendanceStrip({
   week52,
@@ -148,7 +137,7 @@ export function MeAttendanceSections({
       card: "action",
       cell: d =>
         d.shift ? (
-          <bdi className="num">{formatShift(d)}</bdi>
+          <bdi className={`num ${s.shift}`}>{shiftParts(d.shift).map(part => <span key={part}>{part}</span>)}</bdi>
         ) : (
           <bdi className={s.desktopDash} aria-hidden="true">—</bdi>
         ),
