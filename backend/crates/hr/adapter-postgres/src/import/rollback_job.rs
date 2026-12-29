@@ -217,8 +217,12 @@ impl HrService {
             })).await?;
             for run in runs {
                 let _slot = DriverSlot::take()?;
-                if self.drive_import_rollback_locked(org, run, false).await? {
-                    count += 1;
+                match self.drive_import_rollback_locked(org, run, false).await {
+                    Ok(ended) => count += usize::from(ended),
+                    // Marked as failed, or left to the next pass: either way the undos after it are due.
+                    Err(error) => {
+                        tracing::warn!(%run, code = error.code, "import undo stopped");
+                    }
                 }
             }
         }

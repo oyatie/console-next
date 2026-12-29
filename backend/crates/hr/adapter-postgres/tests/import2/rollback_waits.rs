@@ -75,3 +75,28 @@ async fn the_pass_over_all_tenants_leaves_an_undo_whose_tenant_records_to_the_ne
     assert_eq!(pass.await.unwrap(), 1);
     assert_eq!(job().await, "done");
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_undo_that_cannot_run_stops_none_after_it(pool: PgPool) {
+    let i = importer(pool).await;
+    let run = applied(&i).await;
+    // Found before the other one in each pass, and it cannot even be marked as failed.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "BEGIN; SET LOCAL session_replication_role = replica; \
+         INSERT INTO data_import_runs (org_id, entity_type, status, source_filename, source_format, source_sha256, \
+           pay_period_start, pay_period_end, rollback_job) \
+         VALUES ('{}', 'employee_hr', 'APPLIED', 'other.xlsx', 'xlsx', repeat('a', 64), '2026-11-01', '2026-11-30', \
+           '{{\"state\": \"queued\"}}'); COMMIT",
+        i.org()
+    )))
+    .execute(&i.owner)
+    .await
+    .unwrap();
+    let preview = (i.f.hr)
+        .preview_import_rollback(i.f.principal.clone(), run)
+        .await
+        .unwrap();
+    ask(&i, run, &preview.preview_digest).await.unwrap();
+    let pass = crate::harness::with_driver_slot(i.f.hr.resume_import_rollbacks());
+    assert_eq!(pass.await.unwrap(), 1);
+}
