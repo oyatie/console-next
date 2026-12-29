@@ -226,7 +226,7 @@ for (const [at, view, system = "MacIntel"] of [[0, ""], [0, ", on Windows", "Win
         const leads = await focus();
         const said = await page.evaluate(() => {
           const outside = document.querySelector<HTMLInputElement>("#outside")!;
-          const tips = Array.from(document.querySelectorAll('[role="grid"] > [role="status"]'), (el) => el.textContent!);
+          const tips = Array.from(document.querySelectorAll('[role="grid"] [role="status"]'), (el) => el.textContent!);
           return [...(window as unknown as Sheet).said, ...(outside.value ? [`outside=${outside.value}`] : []), ...tips];
         });
         page.off("pageerror", note);

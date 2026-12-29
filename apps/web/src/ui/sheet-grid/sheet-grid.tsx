@@ -44,6 +44,8 @@ export type SheetGridColumn<R> = {
 type SheetGridLeadingColumn<R> = { key: string; header: ReactNode; cell: (row: R) => ReactNode; className?: string };
 type SheetGridTailColumn<R> = { header: ReactNode; cell: (row: R) => { tone: "changed" | "error" | "same"; content: ReactNode } };
 
+/** A grid holds rows and nothing else, so what is said in it is a row of one cell. */
+const Tip = ({ children }: { children: ReactNode }) => <div role="row" className={s.tip} data-tip><div role="gridcell"><div role="status">{children}</div></div></div>;
 const same = (a: At | null, r: number, c: number) => a?.r === r && a.c === c;
 const choiceWords = <R,>(f: SheetGridColumn<R>, row: R) => (typeof f.options === "function" ? f.options(row) : f.options) ?? [];
 const pickable = <R,>(f: SheetGridColumn<R>, row: R, text: string) => narrow(choiceWords(f, row), text);
@@ -328,13 +330,13 @@ export function SheetGrid<R>({
         );
       })}
       {gap(drawn.at(-1) ?? -1, rows.length)}
-      {unchosen && <div className={s.tip} role="status">{t("bulkGrid.unchosen")}</div>}
+      {unchosen && <Tip>{t("bulkGrid.unchosen")}</Tip>}
       {activeView?.invalid && activeView.error && (
-        <div className={s.tip} role="status">
+        <Tip>
           <AlertTriangle size={14} aria-hidden />
           <b>{activeView.error}</b>
           {activeView.suggestion && <span>{activeView.suggestion.content}</span>}
-        </div>
+        </Tip>
       )}
     </div>
   );
