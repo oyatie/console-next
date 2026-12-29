@@ -89,7 +89,7 @@ async fn an_order_for_an_earlier_day_leaves_the_present_department(pool: PgPool)
     let [first, second, third, fourth] = units.map(Some);
     let days = [-25, -15, -5, 0];
     // A later order that names no department leaves the question to the transfers.
-    let promoted = event("PROMOTE", &day(-1), json!({"to_position": "대리"}));
+    let promoted = event("PROMOTE", &day(-1), json!({"to_position": "Lead"}));
     f.record(promoted).await.unwrap();
     let later = f.transfer(-10, units[1]).await;
     let earlier = f.transfer(-20, units[2]).await;
