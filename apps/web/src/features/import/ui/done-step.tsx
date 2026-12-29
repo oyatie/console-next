@@ -42,7 +42,7 @@ export function DoneStep({ report, runId, uploaded, shellActions = false }: {
   shellActions?: boolean;
 }) {
   const run = useQuery({ ...runQuery(runId), refetchOnMount: "always" });
-  // The crews card sits above the gaps and the rollback: they draw with its answer, so it never pushes them down.
+  // The crews card and the changes left out sit above the gaps and the rollback: these draw with their answers, so neither pushes them down.
   const wholeRun = run.data?.status === "APPLIED" && !run.data.scope_limited;
   const crews = useQuery({ ...crewsQuery(runId), enabled: wholeRun });
   // Opened later (from the import list), the result reads the rows and changes it held back from its finished job, only
@@ -95,12 +95,12 @@ export function DoneStep({ report, runId, uploaded, shellActions = false }: {
       </div>}
     </section>
     {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges changes={heldChanges(heldRows)} /></>}
-    {(r.status !== "APPLIED" || !crews.isPending) && <>
+    {(r.status !== "APPLIED" || !(crews.isPending || job.isLoading)) && <>
     {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}
     {["APPLIED", "ROLLBACK_REQUESTED", "ROLLBACK_RUNNING", "ROLLED_BACK"].includes(r.status) && (
       <RollbackPanel run={r} onChanged={completed}>
-        {r.status === "APPLIED" && <ReconcilePanel runId={runId} />}
+        {r.status === "APPLIED" && <ReconcilePanel runId={runId} heldRows={heldRows} />}
       </RollbackPanel>
     )}
     </>}

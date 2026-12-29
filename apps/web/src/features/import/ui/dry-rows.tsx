@@ -7,6 +7,7 @@ import { ToggleButton } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { LongTable, type LongColumn } from "../../../ui/long-table/long-table";
 import type { ImportRow } from "../domain/contract";
+import { rowOutcome, type RowOutcome } from "../domain/changes";
 import { filterRows, needsLook, OUTCOMES, tally, type RowFilter } from "../domain/steps";
 import { filterTriageRows, type TriageBucket } from "../domain/triage";
 import { employeeStatusLabel, idTypeLabel, matchedLabel, numberSourceLabel, outcomeLabel } from "../present";
@@ -15,7 +16,7 @@ import { EnumValue } from "../../../ui/enum-value";
 import { RowDetail } from "./row-detail";
 import s from "./import.module.css";
 
-const ATTENTION_FIRST: readonly ImportRow["outcome"][] = ["refused", "unresolved_identity"];
+const ATTENTION_FIRST: readonly RowOutcome[] = ["refused", "unresolved_identity"];
 
 /**
  * Every row's outcome as the server computed it, virtualised for rosters of thousands: the employee number it gets (or "no employee number") and where that came from, the employment status a new person comes in with (leave included), where they are placed
@@ -81,7 +82,7 @@ export function DryRows({
       width: 205,
     },
     { id: "place", header: t("import.rows.col.place"), card: "fact", cell: place, width: "1.5fr" },
-    { id: "outcome", header: t("import.rows.col.outcome"), card: "status", cell: (r) => <EnumValue e={IMPORT_OUTCOME} value={r.outcome} />, width: 110 },
+    { id: "outcome", header: t("import.rows.col.outcome"), card: "status", cell: (r) => <EnumValue e={IMPORT_OUTCOME} value={rowOutcome(r)} />, width: 110 },
     { id: "matched", header: t("import.rows.col.matched"), card: "omit", cell: (r) => (r.matched_by ? matchedLabel(r.matched_by) : "—"), width: 96 },
   ];
   const title = t("import.rows.title");

@@ -4,6 +4,7 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
+import { tally } from "../domain/steps";
 import { changeLine, changeText, heldName, routeLabel } from "../present";
 import { PersonName } from "./person-name";
 import s from "./import.module.css";
@@ -32,7 +33,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
       tools={
         <div className={s.filters}>
           <Chip tone="info">{t("importChanges.changed", { n: people })}</Chip>
-          <Chip>{t("importChanges.same", { n: dry.unchanged_rows })}</Chip>
+          <Chip>{t("importChanges.same", { n: tally(dry.rows).unchanged })}</Chip>
           <Chip tone={dry.review.blocking ? "warn" : "neutral"}>{t("importChanges.open", { n: dry.review.blocking })}</Chip>
         </div>
       }

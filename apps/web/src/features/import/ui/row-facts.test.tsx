@@ -63,3 +63,10 @@ test("the own line of whoever imports says once that somebody else does it, and 
   expect(read.split(t("importChanges.makersRecord"))).toHaveLength(2);
   expect(read).not.toContain(`>${t("importChanges.ownRecord")}`);
 });
+
+test("an email that differs is named with where to change it, and neither value", () => {
+  const r = { sheet: "Roster", row: 2, name: "Synthetic employee", outcome: "unchanged", deferred: [{ field: "personal_email", from: null, to: null, route: "correction" }] } as unknown as ImportRow;
+  const html = renderToStaticMarkup(<RowDetail r={r} />);
+  expect(html).toContain(`>${t("import.target.personal_email")} · ${t("import.route.correction")}</li>`);
+  expect(html).toContain(t("import.outcome.held"));
+});

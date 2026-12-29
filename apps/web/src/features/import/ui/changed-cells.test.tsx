@@ -16,6 +16,7 @@ test("a change another procedure owns is tagged with that procedure's own senten
   const out = renderToStaticMarkup(<ChangedCells dry={dry} />);
   expect(out).toContain(`>${t("import.route.lifecycle_transfer")}</span>`);
   expect(out).toContain('<span data-to="/people/e-2">Kim</span>');
+  expect(out, "the row does not count as one that stays as it is").toContain(t("importChanges.same", { n: 0 }));
 });
 
 test("a date reads as a date, a leave by its name, and a phone with the same mask says which digits differ", () => {

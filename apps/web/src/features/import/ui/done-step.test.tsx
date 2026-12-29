@@ -6,7 +6,8 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterContextProvid
 import { loadCatalog, t } from "@console/i18n";
 import { DoneStep } from "./done-step";
 import { JobStep } from "./job-step";
-import { applyJobQuery, crewsQuery, runQuery } from "../api";
+import { applyJobQuery, crewsQuery, reconcileQuery, reconcileRowsQuery, runQuery } from "../api";
+import type { ImportReport } from "../domain/contract";
 
 beforeAll(() => loadCatalog("ko"));
 
@@ -50,6 +51,34 @@ test("the result names the columns left out of each sheet, and a sheet left out 
   expect(out).not.toMatch(/Site|Blank/);
   // The file goes in again from here, in one press.
   expect(out).toContain(t("import.again"));
+});
+
+test("a change left out is named with the apply's own answer, and its row is not called unchanged", async () => {
+  const client = new QueryClient();
+  await client.prefetchQuery({ ...runQuery("synthetic-run"), queryFn: async () => ({
+    id: "synthetic-run", allowed: [], rollback: { pending_request: null, refusal_code: null, job: null, window_days: 7, window_until: null }, status: "APPLIED", source_filename: "synthetic.xlsx", apply_job_state: "done", applied_at: null, applied_by: null,
+    apply_summary: { inserted: 0, updated: 0, skipped: 2, held_changes: 1 },
+  }) });
+  await client.prefetchQuery({ ...crewsQuery("synthetic-run"), queryFn: async () => ({ run_id: "synthetic-run", applied: false, crews: [], held: [] }) });
+  await client.prefetchQuery({ ...reconcileQuery("synthetic-run"), queryFn: async () => ({
+    run_id: "synthetic-run", placement: [], counts: { rows: 2, confirmed: 0, needs_check: 0, unchecked: 2 }, signoff: null,
+    funnels: [{ sheet: "Staff", read: 2, preserved: 0, errors: 0, candidates: 2, inserted: 0, updated: 0, unchanged: 2, excluded: 0 }],
+  }) });
+  const checked = (row: number, name: string) => ({ source_key: `k${row}`, sheet: "Staff", row, name, employee_id: null, employee_number: null, outcome: "unchanged" as const, state: "UNCHECKED" as const, note: null, checked_by: null, checked_at: null, version: 1 });
+  await client.prefetchQuery({ ...reconcileRowsQuery("synthetic-run"), queryFn: async () => ({ items: [checked(2, "Kim"), checked(3, "Lee")], next_cursor: null }) });
+  const report = {
+    input_rows: 2, inserted: 0, updated: 0, skipped: 2, companies: [], org_units_bound: 0,
+    held_rows: [{ sheet: "Staff", row: 2, source_key: "k2", name: "Kim", outcome: "unchanged", deferred: [{ field: "exit_date", from: null, to: "2026-06-30", route: "exit_case" }] }],
+  } as ImportReport;
+  const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ["/"] }) });
+  const out = renderToStaticMarkup(<RouterContextProvider router={router}><QueryClientProvider client={client}><DoneStep runId="synthetic-run" report={report} /></QueryClientProvider></RouterContextProvider>);
+  expect(out).toContain(t("import.done.held", { count: 1 }));
+  expect(out).toContain(t("import.route.exit_case"));
+  for (const outcome of ["held", "unchanged"] as const) {
+    const word = t(`import.outcome.${outcome}`);
+    expect(out, "counted by sheet").toContain(`data-label="${word}"><span class="num">1</span>`);
+    expect(out.split(`title="${word}"`).length - 1, `${outcome} rows`).toBe(1);
+  }
 });
 
 test("a failed atomic apply promises no saved rows and drops the running heading", async () => {

@@ -1,7 +1,7 @@
 // The cells an import changes for people on file (spec E7-update), flattened from the dry run's planned rows. Pure.
 import { tsvCell } from "../../../lib/pure/sheet-text";
 import { fieldLabel } from "../present";
-import type { HeldChange, ImportDeferred, ImportRow } from "./contract";
+import type { HeldChange, ImportDeferred, ImportOutcome, ImportRow } from "./contract";
 
 /**
  * One changed cell: whose (the row's source key, the person on file, employee number and name), which field, now → file, and the
@@ -14,7 +14,11 @@ export type ChangedCell = { key: string; person?: string | null; number?: string
 export const stagedOnly = (r: ImportRow): string[] => (r.staged_facts ?? []).filter((field) => !(r.facts ?? []).some((c) => c.field === field));
 
 /** The differences of a row that another procedure makes. An exit cell that is no exit is nobody's task: those have a list of their own. */
-export const heldTasks = (r: ImportRow) => (r.deferred ?? []).filter((d) => d.route !== "not_exit");
+export const heldTasks = (r: Pick<ImportRow, "deferred">) => (r.deferred ?? []).filter((d) => d.route !== "not_exit");
+
+export type RowOutcome = ImportOutcome | "held";
+/** What the page says became of a row: "no change" only when the file says nothing else than the record does. */
+export const rowOutcome = (r: Pick<ImportRow, "outcome" | "deferred">): RowOutcome => (r.outcome === "unchanged" && heldTasks(r).length > 0 ? "held" : r.outcome);
 
 /** Every cell an update row changes, then every difference another procedure owns, in row order. */
 export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>

@@ -19,7 +19,7 @@ import { withoutDepartment } from "../domain/changes";
 import { keepJob } from "../domain/job";
 
 const BUSY_WAIT_MS = 15_000;
-import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
+import { applyBlockers, deferredCount, reasonsMissing, tally, type Picks } from "../domain/steps";
 import { rowOf } from "../domain/review";
 import { firstActionableRowKey, hasMappedSexColumn, triageCounts, type TriageBucket } from "../domain/triage";
 import { isValueItem, unitToCreate, valueItem } from "../domain/values";
@@ -158,10 +158,12 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const applyLabel = skipUnresolved
     ? t("import.apply.partial", { insert: dry.insert_candidates, update: dry.update_candidates, skipped: leftOutRows })
     : t("import.apply", { insert: dry.insert_candidates, update: dry.update_candidates });
+  const rowsBy = tally(dry.rows);
   const stats: [string, number][] = [
     [outcomeLabel("insert"), dry.insert_candidates],
     [outcomeLabel("update"), dry.update_candidates],
-    [outcomeLabel("unchanged"), dry.unchanged_rows],
+    ...(rowsBy.held > 0 ? [[outcomeLabel("held"), rowsBy.held] as [string, number]] : []),
+    [outcomeLabel("unchanged"), rowsBy.unchanged],
     [outcomeLabel("excluded"), dry.excluded_rows],
     [t("import.stat.review"), dry.review.count],
     [t("import.stat.blocking"), dry.review.blocking],

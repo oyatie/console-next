@@ -3,7 +3,8 @@ import { fieldLabel } from "../../reference/import/present";
 // Words for the import contract's codes. Every enum on screen goes through here, never the raw code.
 import { i18n, isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import type { Classification, ImportDeferred, ImportOutcome, ImportReport, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
+import type { RowOutcome } from "./domain/changes";
+import type { Classification, ImportDeferred, ImportReport, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
 
 /** A code's words when the catalog has them; otherwise the code (a value the server added after this build). */
 const known = (id: string, code: string) => (isMessageId(id) ? t(id) : code);
@@ -12,7 +13,7 @@ export { fieldLabel };
 
 export const classLabel = (c: Classification) => t(`import.class.${c}`);
 
-export const outcomeLabel = (o: ImportOutcome) => label(IMPORT_OUTCOME, o);
+export const outcomeLabel = (o: RowOutcome) => label(IMPORT_OUTCOME, o);
 /** Where a column's meaning came from: the built-in labels, the tenant's memory, or the operator just now. */
 export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 /** The page's id of the choice that says what a sheet's column is. */

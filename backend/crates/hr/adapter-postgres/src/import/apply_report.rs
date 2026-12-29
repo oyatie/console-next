@@ -95,20 +95,6 @@ pub async fn held_rows(
         .collect()
 }
 
-/// `report` with its [`held_rows`].
-pub async fn with_held(
-    pool: &PgPool,
-    org: OrgId,
-    run_id: Uuid,
-    mut report: EmployeeImportReport,
-) -> Result<EmployeeImportReport, HrError> {
-    report.held_rows = with_org_conn::<_, _, HrError>(pool, org, move |tx| {
-        Box::pin(async move { held_rows(tx, *org.as_uuid(), run_id).await })
-    })
-    .await?;
-    Ok(report)
-}
-
 /// The new people of the planned rows who come in unplaced, by reason.
 fn applied_unplaced(rows: Option<&Value>) -> Unplaced {
     let mut out = Unplaced::default();
