@@ -203,7 +203,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.run.prevPage": "이전 {count, number}명",
   "payroll.run.openCard": "인사카드 열기",
   "payroll.run.previewTitle": "명세서 미리보기",
-  "payroll.run.rateNote.taxable": "과세 대상의 {rate}%",
+  "payroll.run.rateNote.rate": "{rate}%",
   "payroll.run.rateNote.healthInsurance": "건강보험의 {rate}%",
   "payroll.run.rateNote.simplifiedTax": "간이세액",
   "payroll.run.rateNote.localIncomeTax": "소득세의 {rate}%",

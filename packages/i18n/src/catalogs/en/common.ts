@@ -10,7 +10,7 @@ export const enCommon = {
   "common.failed.code.retro_source_period_other_year": "Retro pay for a month of another year belongs to that year’s pay. Record it on that year’s payroll run before that run is submitted for approval; once that year’s runs are submitted, it cannot be recorded here.",
   "common.failed.code.retro_covered_months_required": "Retro pay names the last month it covers.",
   "common.failed.code.retro_covered_months_order": "The last month covered cannot come before the first month.",
-  "common.failed.code.attendance_changed": "The closed attendance this run read has changed. Close the month again, then calculate the run again; withdraw it first if it is waiting for approval.",
+  "common.failed.code.attendance_changed": "The closed attendance this run read has changed. If the month is unlocked, lock it again under Settings › Period locks, then calculate the run again; withdraw it first if it is waiting for approval.",
   "common.failed.code.days_not_listed": "Since the last calculation, some days are paid by no payroll run. Calculate the run again to see whose; withdraw it first if it is waiting for approval.",
   "common.failed.code.month_closed": "This month's attendance is closed. To change it, request a period unlock.",
   "common.failed.code.bank_transfer_file_changed": "The bank transfer file submitted to the bank does not match this run’s approved net pay, so the run cannot be attested paid. Check what the bank paid against the downloaded file.",

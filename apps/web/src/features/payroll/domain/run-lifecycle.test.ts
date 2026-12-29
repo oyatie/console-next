@@ -41,6 +41,8 @@ describe("payrollErrorMessageKey", () => {
     expect(payrollErrorMessageKey("no_deliverable_payslips")).toBe("payrollRun.error.no_deliverable_payslips");
     expect(payrollErrorMessageKey("payroll_upload_in_progress")).toBe("payrollRun.error.payroll_upload_in_progress");
     expect(payrollErrorMessageKey("payroll_assessment_claimed")).toBe("payrollRun.error.payroll_assessment_claimed");
+    for (const code of ["payroll_overtime_not_itemized", "payroll_held_overtime_unverified", "payroll_carried_overtime_unverified", "payroll_carried_overtime_unpaid", "payroll_source_outdated"])
+      expect(payrollErrorMessageKey(code)).toBe(`payrollRun.error.${code}`);
     expect(payrollErrorMessageKey("stale_version")).toBe("payrollRun.error.stale_version");
     expect(payrollErrorMessageKey("already_resolved")).toBe("payrollRun.error.already_resolved");
     expect(payrollErrorMessageKey("approval_head_unresolved")).toBe("approvals.viewer.headUnresolved");

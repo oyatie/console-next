@@ -48,6 +48,19 @@ pub(super) async fn declared_covered(
     .await?)
 }
 
+/// Whether base pay, itemized overtime and the meal allowance make up the source's whole gross pay.
+/// Pay for typed hours has no interval, so such a source holds none.
+pub(super) fn names_every_won(source: &Value) -> bool {
+    let won = |key: &str| source[key].as_i64();
+    won("base_pay_won").is_some_and(|base| {
+        won("monthly_gross_pay_won")
+            == Some(
+                base + won("overtime_pay_won").unwrap_or(0)
+                    + won("meal_allowance_won").unwrap_or(0),
+            )
+    })
+}
+
 /// Every held minute of each component needs a verified credit or a current
 /// non-work disposition. Both may cover different parts of the same interval.
 pub(super) async fn covered(

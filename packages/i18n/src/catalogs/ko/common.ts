@@ -11,7 +11,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.retro_source_period_other_year": "다른 해의 소급분은 그해 급여에 속합니다. 그해 급여를 결재에 상신하기 전에 그 급여에 기록하십시오. 그해 급여가 모두 상신된 뒤에는 여기에서 기록할 수 없습니다.",
   "common.failed.code.retro_covered_months_required": "소급 급여는 마지막 귀속월을 입력해야 합니다.",
   "common.failed.code.retro_covered_months_order": "마지막 귀속월은 원 귀속월보다 앞설 수 없습니다.",
-  "common.failed.code.attendance_changed": "이 급여가 읽은 마감 근태가 변경되었습니다. 해당 월을 다시 마감한 뒤 급여를 다시 계산하십시오. 결재 대기 중이면 먼저 회수하십시오.",
+  "common.failed.code.attendance_changed": "이 급여가 읽은 마감 근태가 변경되었습니다. 해당 월의 잠금이 해제되어 있으면 설정 › 기간 잠금에서 「지금 다시 잠금」을 누른 뒤 급여를 다시 계산하십시오. 결재 대기 중이면 먼저 회수하십시오.",
   "common.failed.code.days_not_listed": "마지막 계산 이후 지급한 급여가 없는 날이 생겼습니다. 급여를 다시 계산하여 대상자를 확인하십시오. 결재 대기 중이면 먼저 회수하십시오.",
   "common.failed.code.month_closed": "마감된 달의 근태입니다. 변경하려면 기간 잠금 해제를 요청하십시오.",
   "common.failed.code.bank_transfer_file_changed": "은행에 제출한 이체 파일이 이 급여의 승인된 실지급액과 일치하지 않아 지급 완료로 확인할 수 없습니다. 은행이 지급한 내역을 내려받은 파일과 대조하십시오.",

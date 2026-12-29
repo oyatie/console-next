@@ -64,9 +64,10 @@ export type PayslipPayload = {
 };
 
 type EarningLine =
-  | IssuedEarning
+  | (IssuedEarning & { overtimeHours?: number | null; overtimeMinutes?: number | null })
   | { kind: "base"; amountWon: number }
-  | { kind: "overtime"; amountWon: number; overtimeHours: number | null; overtimeMinutes?: number | null }
+  /** No amount: the payslip states the hours, not what of its pay is for them. */
+  | { kind: "overtime"; amountWon: number | null; overtimeHours: number | null; overtimeMinutes?: number | null }
   | { kind: "meal"; amountWon: number }
   | { kind: "retro"; amountWon: number }
   | { kind: "other"; amountWon: number }
@@ -213,7 +214,20 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
   return payload;
 }
 
+/** A payslip has to state its overtime hours: beside the pay for them, or on a line of their own. */
 export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
+  const lines = paidLines(payload);
+  const { overtimeHours, overtimeMinutes } = payload;
+  if (!((overtimeMinutes ?? overtimeHours ?? 0) > 0) || lines.some(line => line.kind === "overtime")) return lines;
+  const hours = { overtimeHours, ...(overtimeMinutes !== null ? { overtimeMinutes } : {}) };
+  const premium = lines.findIndex(line => line.kind === "issued" && line.bucket === "PREMIUM");
+  if (premium >= 0) return lines.map((line, index) => (index === premium && line.kind === "issued" ? { ...line, ...hours } : line));
+  // Beside pay of no stated purpose, no overtime pay may as well mean that it is in there.
+  const unnamed = lines.some(line => line.kind === "other" || line.kind === "gross_fallback" || (line.kind === "issued" && line.bucket === "ALLOWANCE"));
+  return [...lines, { kind: "overtime", amountWon: unnamed ? null : payload.overtimePayWon, ...hours }];
+}
+
+function paidLines(payload: PayslipPayload): EarningLine[] {
   if (payload.earningItems === null) return [{ kind: "gross_fallback", amountWon: payload.grossWon }];
   if (payload.earningItems) {
     const lines: EarningLine[] = [...payload.earningItems];
@@ -225,14 +239,11 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
   if (!hasItemized) {
     return [{ kind: "gross_fallback", amountWon: payload.grossWon }];
   }
-  const lines: EarningLine[] = [];
+  const lines: (EarningLine & { amountWon: number })[] = [];
   if (payload.basePayWon !== null) {
     lines.push({ kind: "base", amountWon: payload.basePayWon });
   }
-  if (
-    payload.overtimePayWon !== null &&
-    (payload.overtimePayWon > 0 || (payload.overtimeHours !== null && payload.overtimeHours > 0))
-  ) {
+  if (payload.overtimePayWon) {
     lines.push({
       kind: "overtime",
       amountWon: payload.overtimePayWon,

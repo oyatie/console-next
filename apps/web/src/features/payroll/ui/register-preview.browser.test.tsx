@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { i18n, loadCatalog, t } from "@console/i18n";
-import { openBrowserTestPage, startHarness } from "../../../lib/browser-test";
+import { browserEngine, openBrowserTestPage, startHarness } from "../../../lib/browser-test";
 import { sourceHeaders } from "../domain/wage-source-sheet";
 
 const application = `
@@ -35,6 +38,10 @@ function file(incomeTax: string) {
     expected_employment_insurance_won: "0", expected_income_tax_won: incomeTax, expected_local_income_tax_won: "50",
     expected_provisional_settlement_won: "-150", expected_other_deductions_won: "0",
   };
+  return csv(row);
+}
+
+function csv(row: Record<string, string>) {
   const data = [sourceHeaders.join(","), sourceHeaders.map(key => row[key] ?? "").join(",")].join("\n");
   return { name: "review.csv", mimeType: "text/csv", buffer: Buffer.from(data) };
 }
@@ -53,6 +60,8 @@ test.each(["ko", "en"] as const)("selecting a replacement file removes the earli
     await input.setInputFiles(file("500"));
     const total = page.getByText("3,098,600", { exact: true });
     await expect(total).toBeVisible();
+    const held = new RegExp(t("payrollRun.source.read", { name: "review.csv", time: "TIME" }).replace("TIME", ".*\\d:\\d\\d:\\d\\d.*"));
+    await expect(page.getByText(held)).toBeVisible();
     const split = page.getByText(t("payrollRun.source.splitTotals"), { exact: true });
     await expect(split).toBeVisible();
     await split.press("Enter");
@@ -75,9 +84,56 @@ test.each(["ko", "en"] as const)("selecting a replacement file removes the earli
     await expect(total).toBeVisible();
     await input.setInputFiles([]);
     await expect(total).toHaveCount(0);
+    await expect(page.getByText(held)).toHaveCount(0);
     expect(calls).toEqual([]);
   } finally {
     await page.unroute(api);
     i18n.set("ko");
+  }
+}, 60_000);
+
+test("a file corrected on disk under its own name is read again when it is chosen again", async () => {
+  await loadCatalog("ko");
+  const { page, url } = harness;
+  const folder = mkdtempSync(join(tmpdir(), "wage-file-"));
+  const path = join(folder, "wages.csv");
+  const save = (gross: string, net: string) => writeFileSync(path, csv({
+    employee_id: "00000000-0000-4000-8000-000000000010", expected_revision: "0", source_ref: "private-record", monthly_gross_pay_won: gross,
+    table_version: "fixture", monthly_income_tax_won: "500", local_income_tax_won: "50", expected_gross_won: gross, expected_deductions_won: "550", expected_net_won: net,
+  }).buffer);
+  const input = page.locator('input[type="file"]');
+  const pick = async () => {
+    const picker = page.waitForEvent("filechooser");
+    await input.click();
+    return picker;
+  };
+  const reads = async (net: string) => {
+    await expect(page.getByText(net, { exact: true })).toBeVisible();
+    await expect(page.getByText(t("payrollRun.source.fileTotals"), { exact: true })).toHaveCount(1);
+  };
+  try {
+    await openBrowserTestPage(page, url, input);
+    save("3100000", "3099450");
+    await (await pick()).setFiles(path);
+    await reads("3,099,450");
+    save("3200000", "3199450");
+    await (await pick()).setFiles(path);
+    await reads("3,199,450");
+    // A picker closed without a choice keeps the file that is held, and the page still names it.
+    await pick();
+    await reads("3,199,450");
+    await expect(page.getByText(/^wages\.csv/)).toBeVisible();
+    if (browserEngine().name() !== "chromium") return;
+    save("3300000", "3299450");
+    const box = (await input.boundingBox())!;
+    const devtools = await page.context().newCDPSession(page);
+    for (const net of ["3,299,450", "3,399,450"]) {
+      for (const type of ["dragEnter", "dragOver", "drop"] as const)
+        await devtools.send("Input.dispatchDragEvent", { type, x: box.x + 20, y: box.y + box.height / 2, data: { items: [], files: [path], dragOperationsMask: 1 } });
+      await reads(net);
+      save("3400000", "3399450");
+    }
+  } finally {
+    rmSync(folder, { recursive: true });
   }
 }, 60_000);

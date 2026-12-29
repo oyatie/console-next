@@ -63,6 +63,11 @@ export function payrollErrorMessageKey(code: string): string | null {
     case "exceptions_open":
     case "nothing_calculated":
     case "preflight_blocked":
+    case "payroll_overtime_not_itemized":
+    case "payroll_held_overtime_unverified":
+    case "payroll_carried_overtime_unverified":
+    case "payroll_carried_overtime_unpaid":
+    case "payroll_source_outdated":
     case "payroll_register_deductions_mismatch":
     case "payroll_register_mismatch":
     case "payroll_earnings_mismatch":

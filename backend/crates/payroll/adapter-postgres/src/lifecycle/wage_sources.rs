@@ -5,6 +5,7 @@ pub(super) use earnings::stored;
 mod register;
 mod retained;
 use super::{LifecycleError, invalid_state, run_head};
+use console_kernel_core::KernelError;
 use console_payroll_domain::earned_withholding::{MonthlyWithholdingFacts, earned_withholding};
 pub use register::ExpectedRegister;
 use serde::{Deserialize, Serialize};
@@ -198,8 +199,9 @@ pub async fn record_wage_sources_in_tx(
             retained::check(replaced, input)?;
         }
         if input.expected_revision != current {
-            return Err(LifecycleError::InvalidState(
-                "payroll source changed; reload its revision".into(),
+            return Err(LifecycleError::Refused(
+                KernelError::conflict("payroll source changed; reload its revision")
+                    .with_code("payroll_source_outdated"),
             ));
         }
         accepted.push(batch::NewSource {

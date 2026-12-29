@@ -27,6 +27,14 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
   return base || exc.summary_ko;
 }
 
+/** What an answer to typed hours of an earlier run confirms: the server can't tell which of the pay is for them. */
+export function CarriedPay({ exc }: { exc: PayrollException }) {
+  const holds = exc.carried_from_run_id && exc.status !== "HELD" ? exc.detail.declared_holds ?? [] : [];
+  const months = new Set(holds.map(hold => hold.work_date.slice(0, 7)));
+  return [...months].sort().map(month => <div key={month}>{t("payrollRun.exceptions.carriedPay", { month: fmtMonth(month),
+    hours: fmtMinutes(holds.reduce((sum, hold) => sum + (hold.work_date.startsWith(month) ? hold.minutes : 0), 0)) })}</div>);
+}
+
 /** What an exception of a run is about, and the reason it was answered with. */
 export function ExceptionAbout({ exc }: { exc: PayrollException }) {
   const uninsured = exc.detail.pension_not_insured && pensionReason(exc.resolved_reason);

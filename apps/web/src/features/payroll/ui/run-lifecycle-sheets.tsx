@@ -239,7 +239,7 @@ export function RunLifecycleSheet({
       />
 
       {kind === "calculate" && detail.lines.some(line => line.time_source === "CLOSED_ATTENDANCE") && <p>{t("payrollRun.calculate.closedHours")}</p>}
-      {kind === "calculate" && <RunWageSources lines={detail.lines} selection={source} onChange={setSource} />}
+      {kind === "calculate" && <RunWageSources lines={detail.lines} selection={source} onChange={next => { setSource(next); if (next.rows) cmd.reset(); }} />}
       {kind === "closeAttendance" && (
         <>
           {preflight.isError && (

@@ -161,11 +161,11 @@ describe("run-register domain helpers", () => {
       ],
     };
 
-    expect(deductionRateBasis("NATIONAL_PENSION", line, rates, "2026-11-25")).toEqual({ kind: "taxable", rate: "4.5" });
-    expect(deductionRateBasis("HEALTH_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "taxable", rate: "3.545" });
+    expect(deductionRateBasis("NATIONAL_PENSION", line, rates, "2026-11-25")).toEqual({ kind: "rate", rate: "4.5" });
+    expect(deductionRateBasis("HEALTH_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "rate", rate: "3.545" });
     expect(deductionRateBasis("LONG_TERM_CARE", line, rates, "2026-11-25")).toEqual({ kind: "healthInsurance", rate: "12.95" });
     expect(deductionRateBasis("LONG_TERM_CARE", line, rates, "2026-12-01")).toEqual({ kind: "healthInsurance", rate: "13.14" });
-    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "taxable", rate: "0.9" });
+    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "rate", rate: "0.9" });
     expect(deductionRateBasis("INCOME_TAX", line, rates, "2026-11-25")).toEqual({ kind: "simplifiedTax" });
     expect(deductionRateBasis("LOCAL_INCOME_TAX", line, rates, "2026-11-25")).toEqual({ kind: "localIncomeTax", rate: "10" });
 
@@ -173,9 +173,12 @@ describe("run-register domain helpers", () => {
     const exact = (rate_num: number, bearer: "EMPLOYEE_WHOLE" | "HALF_EACH"): PayrollRates => ({
       ...rates, items: [{ ...rates.items[4]!, rate_num, rate_den: 1_000_000, bearer }],
     });
-    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, exact(345, "EMPLOYEE_WHOLE"), "2026-11-25")).toEqual({ kind: "taxable", rate: "0.0345" });
-    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, exact(690, "HALF_EACH"), "2026-11-25")).toEqual({ kind: "taxable", rate: "0.0345" });
+    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, exact(345, "EMPLOYEE_WHOLE"), "2026-11-25")).toEqual({ kind: "rate", rate: "0.0345" });
+    expect(deductionRateBasis("EMPLOYMENT_INSURANCE", line, exact(690, "HALF_EACH"), "2026-11-25")).toEqual({ kind: "rate", rate: "0.0345" });
 
+    // A day no rate holds for gets none: December's premium is never explained with January's rate.
+    expect(deductionRateBasis("NATIONAL_PENSION", line, rates, "2025-12-31")).toBeNull();
+    expect(deductionRateBasis("NATIONAL_PENSION", line, rates, "2027-01-01")).toBeNull();
     expect(deductionRateBasis("NATIONAL_PENSION", line, undefined, "2026-11-25")).toBeNull();
     expect(deductionRateBasis("INCOME_TAX", makeLine({ tax_table_version: undefined }), undefined, "2026-11-25")).toBeNull();
   });
@@ -190,7 +193,7 @@ describe("run-register domain helpers", () => {
       { ...citation, code: "NATIONAL_PENSION_EMPLOYEE", name: "NPS", value: "1/3", rate_num: 1, rate_den: 3, basis: "PENSION_STANDARD_INCOME", bearer: "EMPLOYEE_WHOLE" },
     ] };
     const line = makeLine();
-    expect(deductionRateBasis("HEALTH_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "taxable", rate: "3.5955" });
+    expect(deductionRateBasis("HEALTH_INSURANCE", line, rates, "2026-11-25")).toEqual({ kind: "rate", rate: "3.5955" });
     expect(deductionRateBasis("NATIONAL_PENSION", line, rates, "2026-11-25")).toBeNull();
   });
 

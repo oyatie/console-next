@@ -202,7 +202,7 @@ export const enPayroll = {
   "payroll.run.prevPage": "Previous {count, number}",
   "payroll.run.openCard": "Open personnel card",
   "payroll.run.previewTitle": "Payslip preview",
-  "payroll.run.rateNote.taxable": "{rate}% of taxable",
+  "payroll.run.rateNote.rate": "{rate}%",
   "payroll.run.rateNote.healthInsurance": "{rate}% of health insurance",
   "payroll.run.rateNote.simplifiedTax": "Simplified tax",
   "payroll.run.rateNote.localIncomeTax": "{rate}% of income tax",
