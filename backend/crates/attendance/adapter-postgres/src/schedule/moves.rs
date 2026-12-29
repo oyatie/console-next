@@ -30,15 +30,23 @@ pub(crate) fn left_after(moves: &[Move], date: Date) -> Option<Option<Uuid>> {
     (!dated_since).then_some(next.from_org_unit_id)
 }
 
-/// The changes `employee_department_spans` reads, but for a hire, which leaves no department.
+/// The changes `employee_department_spans` reads, but for a hire, which leaves no department, and for
+/// the act that gave a person with no department their first placement, or its correction: placed from
+/// the hire date on, they were at that department on the days before the act too.
 /// `$1` is today. A move planned ahead takes what it left from the day it was applied.
-const MOVES_SQL: &str = "SELECT h.employee_id, entity_try_iso_date(h.effective_date) AS moved_on, \
+const MOVES_SQL: &str = "WITH RECURSIVE first_acts AS ( \
+       SELECT a.org_id, a.command_id AS id FROM employment_assignments a \
+       WHERE a.cause IN ('HIRE', 'SETUP_BIND') AND ($2::uuid[] IS NULL OR a.employee_id = ANY($2)) \
+       UNION SELECT l.org_id, l.id FROM employee_lifecycle_events l \
+         JOIN first_acts p ON l.org_id = p.org_id AND l.voids_event_id = p.id) \
+     SELECT h.employee_id, entity_try_iso_date(h.effective_date) AS moved_on, \
        COALESCE(h.applied_at, h.created_at) AS recorded_at, h.from_org_unit_id \
      FROM employee_lifecycle_events h \
      WHERE h.state = 'APPLIED' AND h.event_type NOT IN ('RESCIND', 'ONBOARD', 'REHIRE') \
        AND CASE WHEN h.to_org_unit_id IS NULL THEN h.to_org_unit IS DISTINCT FROM h.from_org_unit \
                 ELSE h.to_org_unit_id IS DISTINCT FROM h.from_org_unit_id END \
        AND entity_try_iso_date(h.effective_date) <= $1 AND ($2::uuid[] IS NULL OR h.employee_id = ANY($2)) \
+       AND (h.from_org_unit_id IS NOT NULL OR NOT EXISTS (SELECT 1 FROM first_acts p WHERE p.org_id = h.org_id AND p.id = h.id)) \
        AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v \
                        WHERE v.org_id = h.org_id AND v.voids_event_id = h.id AND v.state = 'APPLIED')";
 
