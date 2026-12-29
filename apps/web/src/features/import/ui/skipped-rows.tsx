@@ -13,7 +13,7 @@ const SHOWN = 100;
 /** Rows the apply held back: where each is in the file and why. They are corrected in the file and imported again. */
 export function SkippedRows({ rows }: { rows: Skipped[] }) {
   if (rows.length === 0) return null;
-  const title = t(rows.length > SHOWN ? "import.done.skippedFirst" : "import.done.skipped", { count: rows.length, shown: SHOWN });
+  const title = t(rows.length > SHOWN ? "importReview.leftOutFirst" : "import.done.skipped", { count: rows.length, shown: SHOWN });
   return (
     <Card titleId="import-skipped" title={title} level={3}>
       <Table

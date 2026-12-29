@@ -55,7 +55,7 @@ test("a stored result lists the rows it did not apply with where they are and wh
 test("thousands of rows not applied are counted, a hundred are drawn, and all are said to be in the file", () => {
   const rows = Array.from({ length: 2_000 }, (_, i) => ({ ...skipped[2]!, row: i + 2, source_key: `S1:${i + 2}` }));
   const out = renderToStaticMarkup(<SkippedRows rows={rows} />);
-  expect(out).toContain(t("import.done.skippedFirst", { count: 2_000, shown: 100 }));
+  expect(out).toContain(t("importReview.leftOutFirst", { count: 2_000, shown: 100 }));
   expect(out).toContain(t("importReview.place", { sheet: "S1", cell: "101" }));
   expect(out).not.toContain(t("importReview.place", { sheet: "S1", cell: "102" }));
   expect(renderToStaticMarkup(<SkippedRows rows={rows.slice(0, 100)} />)).toContain(t("import.done.skipped", { count: 100 }));

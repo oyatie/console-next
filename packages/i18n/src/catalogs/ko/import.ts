@@ -166,7 +166,6 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.done.held.change": "파일 내용",
   "import.done.held.route": "처리 방법",
   "import.done.skipped": "반영하지 않은 행 {count, number}건: 파일에서 정정한 뒤 다시 가져오십시오",
-  "import.done.skippedFirst": "반영하지 않은 행 {count, number}건 중 처음 {shown, number}건(전체는 CSV): 파일에서 정정한 뒤 다시 가져오십시오",
   "import.done.announce": "명부를 반영했습니다. 신규 {inserted, number}명, 갱신 {updated, number}명",
   "import.summary": "신규 {inserted, number}명 · 갱신 {updated, number}명 · 건너뜀 {skipped, number}명",
   "import.again": "다른 명부 가져오기",

@@ -1,5 +1,6 @@
 export const enImportReview = {
   "importReview.reason.workplace_not_open_on_date": "Hire date precedes the workplace or employer opening date",
+  "importReview.leftOutFirst": "Not applied: {count, number} rows, the first {shown, number} here and all of them in the CSV. Correct them in the file and import it again",
   "importReview.info.workplace_not_open_on_date": "Placement starts on {date}. The original hire date is retained.",
   "importReview.reason.workplace_not_open_on_date_undated": "The workplace or employer has not opened yet",
   "importReview.info.workplace_not_open_on_date_undated": "Placement starts on {date}, when the workplace opens.",
