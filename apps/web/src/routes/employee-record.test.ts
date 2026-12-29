@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { configure, session } from "@console/api";
-import { opening } from "../../../lib/opening";
-import { queryDefaults } from "../../../lib/react/query-defaults";
-import { openCard } from "../api/card-load";
+import { opening } from "../lib/opening";
+import { queryDefaults } from "../lib/react/query-defaults";
+import { openCard } from "../features/people/api/card-load";
 
 const id = "00000000-0000-4000-8000-000000000001", card = `/api/v1/employees/${id}`;
 const everyReader = [card, "/api/v1/employment-assignments"];
