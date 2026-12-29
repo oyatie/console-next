@@ -37,7 +37,8 @@ test("a phone list whose cards differ in height opens a card from its end", asyn
   const { page } = mounted;
   const grid = page.getByRole("grid", { name: "Uneven", exact: true });
   await grid.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // React Aria draws a scrolling list differently until it has rested for 300 ms.
+  await page.waitForTimeout(500);
   await page.getByText("Row 6", { exact: true }).click({ timeout: 5_000 });
   await expect.poll(() => page.evaluate(() => document.body.dataset.opened)).toBe("Row 6");
 }, 30_000);
