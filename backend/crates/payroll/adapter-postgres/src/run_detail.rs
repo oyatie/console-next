@@ -8,9 +8,12 @@ use uuid::Uuid;
 mod earnings;
 #[path = "run_detail_rows.rs"]
 mod rows;
-pub use rows::LinesCalcSummary;
+#[path = "run_detail_totals.rs"]
+mod totals;
 pub(crate) use rows::fetch_run_row;
-use rows::{escape_like, fetch_filtered_lines_in_tx, filtered_totals_in_tx};
+use rows::{escape_like, fetch_filtered_lines_in_tx};
+pub use totals::LinesCalcSummary;
+use totals::filtered_totals_in_tx;
 
 use crate::{
     DEFAULT_LIMIT, MAX_LIMIT, PayrollRunSummary, PgPayrollError, lifecycle, run_summary_from_row,
