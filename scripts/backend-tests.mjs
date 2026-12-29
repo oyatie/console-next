@@ -226,7 +226,41 @@ function sources(directory) {
   });
 }
 
-// Partition build targets, not test execution: linking integration binaries dominates hosted time.
+/**
+ * Whether every test of an integration target needs a database, read from its file and its modules. Anything this cannot
+ * follow or name counts as an ordinary test: a target too many is only linked in vain, one too few would lose a test.
+ */
+export function databaseOnly(file, read = (path) => existsSync(path) ? readFileSync(path, "utf8") : undefined) {
+  let database = false;
+  const visit = (file, children) => {
+    const source = read(file);
+    if (source === undefined) return false;
+    const code = stripRustCommentsAndStringLiterals(source);
+    if (/\binclude!/.test(code)) return false;
+    database ||= DATABASE_TEST.test(code);
+    if ([...code.matchAll(/#\s*!?\s*\[[^\]]*\]/g)].some(([attribute]) => /test/i.test(attribute) && !DATABASE_TEST.test(attribute))) return false;
+    const paths = new Map([...source.matchAll(/#\s*\[\s*path\s*=\s*"([^"]+)"\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g)].map(([, to, name]) => [name, to]));
+    const directory = path.dirname(file);
+    return [...code.matchAll(/\bmod\s+(\w+)\s*;/g)].every(([, name]) => {
+      if (paths.has(name)) { const to = path.join(directory, paths.get(name)); return visit(to, path.dirname(to)); }
+      const own = path.join(children, `${name}.rs`), nested = path.join(children, name);
+      return read(own) === undefined ? visit(path.join(nested, "mod.rs"), nested) : visit(own, nested);
+    });
+  };
+  return visit(file, path.dirname(file)) && database;
+}
+
+const integrationTargets = (metadata) => metadata.packages.filter(pkg => metadata.workspace_members.includes(pkg.id))
+  .flatMap(pkg => pkg.targets.filter(target => target.kind.includes("test") && target.test !== false).map(target => ({ ...target, pkg })));
+/** The names the unit test job does not build. Cargo selects targets by name alone, so one ordinary target keeps its name. */
+export function databaseOnlyTargets(metadata, read) {
+  const targets = integrationTargets(metadata);
+  const ordinary = new Set(targets.filter(target => !target.src_path || !databaseOnly(target.src_path, read)).map(target => target.name));
+  return new Set(targets.map(target => target.name).filter(name => !ordinary.has(name)));
+}
+
+// Partition build targets, not test execution: linking integration binaries dominates hosted time. The database job
+// builds and runs the targets that hold nothing but database tests, so linking them here as well would be in vain.
 export function buildTargets(metadata, index, count) {
   if (index === undefined && count === undefined) return ["--workspace"];
   const shard = Number(index), total = Number(count);
@@ -236,13 +270,14 @@ export function buildTargets(metadata, index, count) {
   assert.ok(packages.every(pkg => pkg.targets.every(target => !target.test || target.kind.some(kind => ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro", "bin", "test"].includes(kind)))), "unsupported nextest test target");
   const features = new Map(metadata.resolve?.nodes.map(node => [node.id, new Set(node.features)]));
   const enabled = new Set(), disabled = new Set();
-  for (const pkg of packages) for (const target of pkg.targets.filter(target => target.kind.includes("test") && target.test !== false)) {
+  for (const { pkg, ...target } of integrationTargets(metadata)) {
     const required = target["required-features"] ?? [];
     assert.ok(!required.length || features.has(pkg.id), `missing resolved features for ${pkg.id}`);
     (required.every(feature => features.get(pkg.id).has(feature)) ? enabled : disabled).add(target.name);
   }
   for (const name of enabled) assert.ok(!disabled.has(name), `ambiguous feature-gated test target: ${name}`);
-  const targets = [...enabled].sort();
+  const elsewhere = databaseOnlyTargets(metadata);
+  const targets = [...enabled].filter(name => !elsewhere.has(name)).sort();
   assert.ok(total <= targets.length, "nextest shard has no integration targets");
   return ["--workspace", ...(shard === 1 ? ["--lib", "--bins"] : []),
     ...targets.filter((_, i) => i % total === shard - 1).flatMap(name => ["--test", name])];
@@ -387,6 +422,10 @@ function main() {
   for (const name of ["junit.xml", "junit-featured.xml", "junit-featured-migrated.xml", "junit-default.xml", "junit-default-migrated.xml"]) rmSync(path.join(report, name), { force: true });
   let expected, runs, label, artifact = inventory;
   if (command.database) {
+    // Only here is every target built, so only here can a test show up that the unit test job leaves out.
+    const unbuilt = databaseOnlyTargets(metadata);
+    assert.deepEqual([...inventory.selected, ...defaultInventory.selected].filter(([binary]) => unbuilt.has(binary.split("::")[1])), [],
+      "ordinary tests in targets the unit test job does not build");
     const ordinaryKeys = new Set(defaultInventory.selected.map(identity));
     const featureOnly = inventory.selected.filter(id => !ordinaryKeys.has(identity(id)));
     const featured = [...inventory.database, ...featureOnly];

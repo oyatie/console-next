@@ -557,8 +557,8 @@ jobs:
     needs: [affected]
     if: *backend-affected
     runs-on: ubuntu-24.04-arm
-    # A cold build takes 37m and the tests 2m. Caches can be evicted at any time, so the budget holds a cold build,
-    # plus setup, result upload and bounded cache maintenance.
+    # Caches can be evicted at any time, so the budget holds a cold build, the tests, setup, result upload and bounded
+    # cache maintenance.
     timeout-minutes: 50
     permissions: {contents: read}
     defaults: *backend-defaults
