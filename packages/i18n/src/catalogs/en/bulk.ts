@@ -91,6 +91,8 @@ export const enBulk = {
   "bulk.refusal.lifecycle_noop": "Already in that unit or title",
   "bulk.refusal.lifecycle_signoff_required": "A required sign-off is missing",
   "bulk.refusal.transfer_cross_entity": "A transfer can’t move someone to another legal entity · moving between entities is a group transfer",
+  "bulk.refusal.employee_unassigned": "No legal entity or workplace yet · place them first, from Unplaced",
+  "bulk.refusal.effective_date_before_placement": "Before their placement starts · pick that day or a later one",
   "bulk.recorded.TRANSFER.future": "Scheduled {count, plural, one {# transfer} other {# transfers}} for {date}",
   "bulk.recorded.TRANSFER.now": "Transferred {count, plural, one {# employee} other {# employees}} as of {date}",
   "bulk.recorded.PROMOTE.future": "Scheduled {count, plural, one {# promotion} other {# promotions}} for {date}",

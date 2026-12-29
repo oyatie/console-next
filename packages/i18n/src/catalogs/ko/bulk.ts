@@ -94,6 +94,8 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.refusal.lifecycle_noop": "이미 그 조직·직위입니다",
   "bulk.refusal.lifecycle_signoff_required": "필요한 확인 사항이 빠졌습니다",
   "bulk.refusal.transfer_cross_entity": "다른 법인으로는 전보할 수 없습니다 · 법인 간 이동은 전적으로 합니다",
+  "bulk.refusal.employee_unassigned": "아직 법인과 사업장이 없는 사람입니다 · 미배치 처리에서 먼저 배치하십시오",
+  "bulk.refusal.effective_date_before_placement": "적용일이 배치 시작일보다 앞섭니다 · 배치 시작일이나 그 뒤의 날짜를 선택하십시오",
   "bulk.recorded.TRANSFER.future": "{count, plural, other {#명}} 전보를 {date}자로 예약했습니다",
   "bulk.recorded.TRANSFER.now": "{count, plural, other {#명}}을 {date}자로 전보했습니다",
   "bulk.recorded.PROMOTE.future": "{count, plural, other {#명}} 승진을 {date}자로 예약했습니다",

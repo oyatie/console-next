@@ -6,7 +6,7 @@ import { Table } from "../../../ui/table";
 import { label } from "../../../lib/labels";
 import type { Kind, Row } from "../domain/bulk";
 import { EMPLOYMENT_TYPES } from "../domain/register";
-import { bulkProblemText } from "../present";
+import { bulkProblemText, bulkRefusalText } from "../present";
 import { suggestTitle, type JobTitle } from "../domain/titles";
 import { SelectInput } from "../../../ui/field/select-input";
 import s from "./bulk-page.module.css";
@@ -33,8 +33,8 @@ export function BulkPeople({ kind, rows, pending = 0, units, unitId, position, t
   sub: string;
   onDrop: (key: string) => void;
   foot: string;
-  /** People the server refused at commit, with its words. */
-  refused: ReadonlyMap<string, { message: string }>;
+  /** People the server refused at commit, and why. */
+  refused: ReadonlyMap<string, { code: string; message: string }>;
   /** What is still missing on the rows (a promotion with people left without a title). */
   error?: string;
 }) {
@@ -43,7 +43,7 @@ export function BulkPeople({ kind, rows, pending = 0, units, unitId, position, t
   const perPerson = kind === "PROMOTE" && titles.length > 0;
   const offers = perPerson ? rows.flatMap((r) => (r.employee && !perRow[r.key] ? [[r.key, suggestTitle(r.employee.position, titles)?.id] as const] : [])).filter((x): x is readonly [string, string] => Boolean(x[1])) : [];
   const check = (r: Row) =>
-    r.employee && refused.has(r.employee.id) ? <Chip tone="danger">{t("bulk.result.refused")} · {refused.get(r.employee.id)!.message}</Chip>
+    r.employee && refused.has(r.employee.id) ? <Chip tone="danger">{t("bulk.result.refused")} · {bulkRefusalText(refused.get(r.employee.id)!)}</Chip>
     : r.problem ? <Chip tone="danger">{bulkProblemText(r, kind)}</Chip>
     : r.hint ? <Chip tone="warn">{t(`bulk.hint.${r.hint}`)}</Chip>
     : r.employee?.employment_type === "CONTRACT" ? <Chip>{t("bulk.page.contractKeeps")}</Chip>
