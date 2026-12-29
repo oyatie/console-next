@@ -24,6 +24,21 @@ pub async fn add_people(w: &World, workplace: Uuid, unit: Option<Uuid>, count: u
     )).await;
 }
 
+/// A second account that holds every right, of somebody who is not on the roster.
+pub async fn second_holder(w: &World) -> Uuid {
+    let id = Uuid::new_v4();
+    seed(
+        &w.owner,
+        format!(
+            "INSERT INTO users (id, org_id, display_name, roles, is_tenant_ops, principal_kind) \
+         VALUES ('{id}', '{org}', 'Second Synthetic', ARRAY['SUPER_ADMIN'], true, 'OPERATIONS');",
+            org = w.org,
+        ),
+    )
+    .await;
+    id
+}
+
 pub async fn rows(w: &World, table: &str) -> i64 {
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
         .fetch_one(&w.owner)

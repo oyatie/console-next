@@ -40,6 +40,7 @@ mod overtime_holds;
 mod overtime_source;
 mod own_limits;
 mod own_month;
+mod own_record;
 mod own_uncounted;
 mod punch_import;
 mod reach;

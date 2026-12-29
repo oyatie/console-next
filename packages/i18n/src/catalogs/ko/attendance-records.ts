@@ -66,6 +66,7 @@ export const koAttendanceRecords: Record<keyof typeof enAttendanceRecords, strin
   "attendanceRecords.grid.name": "성명",
   "attendanceRecords.grid.ownTag": "본인",
   "attendanceRecords.grid.ownRow": "본인 줄은 저장할 수 없습니다 · 다른 담당자가 기록합니다",
+  "attendanceRecords.grid.ownAlone": "다른 담당자가 없어 본인이 직접 기록합니다 · 검토 필요 표시가 붙습니다",
   "attendanceRecords.grid.editKept": "{name}의 줄이 화면에서 빠졌습니다 · 입력하던 값은 {name}의 초안으로 남았습니다",
   "attendanceRecords.grid.editNotKept": "{name}의 줄이 화면에서 빠졌습니다 · 입력하던 값을 이 탭에 초안으로 남기지 못했습니다 · 다시 입력하십시오",
   "attendanceRecords.grid.editDiscarded": "{name}의 줄이 화면에서 빠졌습니다 · 본인 줄이라 입력하던 값은 남기지 않았습니다",

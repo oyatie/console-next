@@ -146,7 +146,9 @@ async fn days(
         .map_err(RestError::schedule)?;
     let rows = || board.groups.iter().flat_map(|group| &group.rows);
     let subjects = rows().map(|row| row.employee_id).collect::<Vec<_>>();
-    let own = rows().find(|row| row.own).map(|row| row.employee_id);
+    let own = rows()
+        .find(|row| row.own || row.own_alone)
+        .map(|row| row.employee_id);
     audit::read(
         &s,
         &p,
@@ -188,7 +190,7 @@ async fn month(
     let own = grid
         .rows
         .iter()
-        .find(|row| row.own)
+        .find(|row| row.own || row.own_alone)
         .map(|row| row.employee_id);
     audit::read(
         &s,

@@ -19273,6 +19273,8 @@ export interface components {
             name: string;
             /** @description the caller's own row (read-only) */
             own: boolean;
+            /** @description True on the caller's own row where nobody else may record it, so the caller does; own is false then. Absent otherwise. Each such save asks for a review in the audit. */
+            own_alone?: boolean;
             day: components["schemas"]["AttendanceDay"];
             month_state: components["schemas"]["AttendanceMonthState"];
         };
@@ -19641,7 +19643,10 @@ export interface components {
             name: string;
             unit_name?: string | null;
             position?: string | null;
+            /** @description the caller's own row (read-only) */
             own: boolean;
+            /** @description True on the caller's own row where nobody else may record it, so the caller does; own is false then. Absent otherwise. Each such save asks for a review in the audit. */
+            own_alone?: boolean;
             cells: components["schemas"]["AttendanceGridCell"][];
             totals: components["schemas"]["AttendanceGridTotals"];
             month_state: components["schemas"]["AttendanceMonthState"];

@@ -17,6 +17,7 @@ use super::BoardAccessFuture;
 use super::cells::{Judging, Outcome, judge, refusal_of};
 use super::entries::{current, one};
 use super::next_month::retire_next_month;
+use super::own_record::{recorded_alone, records_alone};
 use super::roster::{load_members, own_employee};
 use super::save::{check_evidence, tally, write_batch};
 use super::save_rules::deltas;
@@ -231,8 +232,15 @@ impl PgAttendanceStore {
                     }
                     branches.push(p.as_ref().and_then(|p| branch_of(&u, p)));
                 }
-                if own_employee(tx, caller.user_id).await?.is_some_and(|own| ids.contains(&own)) {
-                    return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
+                if let Some(own) = own_employee(tx, caller.user_id).await?.filter(|own| ids.contains(own)) {
+                    let dates = days.iter().filter(|(who, _)| *who == own).map(|(_, date)| *date);
+                    let alone = match members.iter().find(|m| m.id == own) {
+                        Some(member) => records_alone(tx, &caller, member, dates).await?,
+                        None => false,
+                    };
+                    if !alone {
+                        return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
+                    }
                 }
                 lock_months(tx, caller.org_id, days.iter().map(|d| d.1)).await?;
                 let closed = closed_months(tx, &branches).await?;
@@ -246,9 +254,10 @@ impl PgAttendanceStore {
                     .execute(tx.as_mut())
                     .await?;
                 retire_next_month(tx, &days).await?;
+                let own = recorded_alone(tx, &caller, batch, &days).await?;
                 let event = audit(&caller, "attendance.entries.undo", "attendance_batch", batch, json!({"reason": reason}))?;
                 let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
-                Ok((receipt, vec![event]))
+                Ok((receipt, [event].into_iter().chain(own).collect()))
             })
         })
         .await
