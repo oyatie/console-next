@@ -20,6 +20,11 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
     ].join(" · ");
   }
+  if (exc.detail.hours_changed) {
+    return [...exc.detail.hours_changed.map(({ of, from, to }) => t("payrollRun.exceptions.hoursChanged",
+      of === "DAYS" ? { of, from: fmtNumber(from), to: fmtNumber(to) } : { of, from: fmtMinutes(from), to: fmtMinutes(to) })),
+      t("payrollRun.exceptions.payKept", { won: t("payroll.employee.won", { amount: fmtNumber(exc.detail.entered_won) }) })].join(" · ");
+  }
   if (exc.detail.birth_date_missing) return t("payrollRun.exceptions.birthDateMissing");
   if (exc.detail.continues_won != null) return t("payrollRun.exceptions.pensionAfter60", { age: exc.detail.over_65 ? 65 : 60 });
   if (exc.detail.pension_not_insured) return t("payrollRun.exceptions.pensionNotInsured");

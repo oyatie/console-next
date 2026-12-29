@@ -88,6 +88,7 @@ export function RunLifecyclePane({
   const kinds = ([
     { label: "payrollRun.exceptions.selectUnapproved", apart, rows: unapproved.filter(exc => !apart.includes(exc)) },
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
+    { label: "payrollRun.exceptions.selectHoursChanged", rows: open.filter(exc => exc.detail.hours_changed) },
     { label: "payrollRun.exceptions.selectBirthDateMissing", under60: true, rows: open.filter(exc => exc.detail.birth_date_missing) },
     { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
     { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },
