@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtKrw, fmtNumber } from "@console/i18n/format";
 import type { components } from "@console/api/schema";
 import { ID_TYPE, PAY_UNIT, label } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
@@ -16,8 +16,9 @@ import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { farAbove, wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
+import { useFarAbove } from "../../../ui/number-field/use-far-above";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
 
@@ -60,6 +61,8 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   // The form compares and sends the amount; the box shows it as typed for as long as the two agree.
   const payOf = (text: string) => wholeOf(text) ?? (text || null);
   const payText = payOf(typedPay) === v.base_pay_won ? typedPay : String(v.base_pay_won ?? "");
+  const recordedPay = form.base_pay_won.base as number | null;
+  const farAbove = useFarAbove(payText, recordedPay);
   const conflicts = KEYS.filter((k) => isConflict(form[k]));
   const patch = factsPatch(bases(form), v);
   const errors = {
@@ -110,7 +113,8 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
         />
         {m && !payRecorded && (
           <>
-            <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined} warning={farAbove(payText, String(form.base_pay_won.base ?? ""))}>
+            <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined} warning={farAbove}
+              hint={recordedPay == null || farAbove ? undefined : t("uiField.recorded", { value: fmtKrw(String(recordedPay)) })}>
               {(p) => (
                 <WholeInput {...p} value={payText} onValue={(text) => { setTypedPay(text); set("base_pay_won")(payOf(text)); }} />
               )}

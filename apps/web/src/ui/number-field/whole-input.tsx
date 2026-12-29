@@ -17,7 +17,7 @@ export function WholeInput({ value, onValue, ...rest }: Omit<BoxProps, "value" |
   const [typed, setTyped] = useState("");
   const shown = !focused ? wholeText(value) : typedWhole(typed) === value ? typed : value;
   return <TextInput {...rest} {...arrival} ref={input} className="num" inputMode="numeric" value={shown}
-    onFocus={() => { setTyped(""); arrival.onFocus(); }}
+    onFocus={() => { if (!focused) setTyped(""); arrival.onFocus(); }}
     onChange={(e) => { setTyped(e.target.value); onValue(typedWhole(e.target.value)); }} />;
 }
 

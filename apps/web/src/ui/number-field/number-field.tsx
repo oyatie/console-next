@@ -213,7 +213,7 @@ export function NumberField({
         {...arrival}
         onFocus={(event) => {
           arrival.onFocus();
-          setDraft(canonical);
+          if (!focused) setDraft(canonical);
           onFocus?.(event);
         }}
         onBlur={(event) => {

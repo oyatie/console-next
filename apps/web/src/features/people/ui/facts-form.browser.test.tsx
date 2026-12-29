@@ -14,7 +14,9 @@ beforeAll(async () => {
     import { configure } from '@console/api';
     import { loadCatalog } from '@console/i18n';
     import { FactsForm } from '/apps/web/src/features/people/ui/facts-form.tsx';
+    import { bindAnnouncer } from '/apps/web/src/lib/react/announce.ts';
     import '/apps/web/src/app.css';
+    window.said = []; bindAnnouncer((text) => window.said.push(text));
     await loadCatalog('ko'); configure({ baseUrl: location.origin });
     const f = { employee_id: 'e-1', birth_date: null, work_email: null, id_type: null, updated_at: '2026-10-21T00:00:00Z', pending_employment: null,
       employment: { employment_type: 'REGULAR', probation_state: 'NONE', base_pay_won: 3000000, pay_unit: null } };
@@ -31,9 +33,15 @@ test("a base pay clicked into on the card is typed over, and one far above the r
   await page.goto(url);
   const pay = page.getByRole("textbox", { name: t("facts.basePay") });
   const question = page.getByText(t("uiField.farAbove", { now: t("format.krw", { amount: 3_000_000 }), typed: t("format.krw", { amount: 28_000_000 }) }), { exact: true });
+  const recorded = page.getByText(t("uiField.recorded", { value: t("format.krw", { amount: 3_000_000 }) }), { exact: true });
+  await element(recorded).toBeVisible();
   await pay.click();
-  await page.keyboard.type("28000000");
+  await page.keyboard.type("280000000");
+  await page.keyboard.press("Backspace");
   await element(question).toBeVisible();
+  // The question names the recorded amount itself, and it is spoken when it appears, not at each key after it.
+  await element(recorded).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { said: string[] }).said)).toEqual([await question.textContent()]);
   await page.getByRole("radio", { name: t("enum.payUnit.MONTHLY") }).press("Space");
   await element(pay).toHaveValue("28,000,000");
   await pay.click();

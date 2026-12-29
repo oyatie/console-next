@@ -6,7 +6,7 @@ import { chromium, expect as element, type Browser, type Page } from "@playwrigh
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-type Labels = Record<"daily" | "days" | "hourly" | "paid" | "save" | "farAbove" | "wage" | "wageWhole" | "whole", string>;
+type Labels = Record<"daily" | "days" | "hourly" | "paid" | "recorded" | "save" | "farAbove" | "wage" | "wageWhole" | "whole", string>;
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
@@ -32,7 +32,7 @@ beforeAll(async () => {
             key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, payClosed:schedule.pay_withheld, onClose:()=>{}, onCorrect:()=>{}}))));
           return {wage:t('facts.contract.wage'),daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
             save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole'),
-            hourly:t('enum.payUnit.HOURLY'),farAbove:t('uiField.farAbove',{now:t('format.krw',{amount:3000000}),typed:t('format.krw',{amount:30000000})})};
+            hourly:t('enum.payUnit.HOURLY'),recorded:t('uiField.recorded',{value:t('facts.contracts.wage',{unit:t('enum.payUnit.MONTHLY'),amount:'3,000,000'})}),farAbove:t('uiField.farAbove',{now:t('format.krw',{amount:3000000}),typed:t('format.krw',{amount:30000000})})};
         };
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -114,9 +114,12 @@ test("a wage and a number of days clicked into are typed over, and a wage far ab
   const l = await correct({ daily_minutes: 480, scheduled_days_per_week: 4, weekly_paid_minutes: 0 });
   const wage = page.getByRole("textbox", { name: new RegExp(`^${l.wage}`) }).first();
   const question = page.getByText(l.farAbove, { exact: true });
+  const recorded = page.getByText(l.recorded, { exact: true });
+  await element(recorded).toBeVisible();
   await wage.click();
   await page.keyboard.type("30000000");
   await element(question).toBeVisible();
+  await element(recorded).toHaveCount(0);
   // Another unit is another amount: nothing to compare.
   await page.getByRole("radio", { name: l.hourly }).press("Space");
   await element(question).toHaveCount(0);

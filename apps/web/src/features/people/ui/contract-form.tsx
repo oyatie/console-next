@@ -12,8 +12,9 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { farAbove, wholeOf } from "../../../ui/number-field/whole-amount";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { FigureInput, WholeInput } from "../../../ui/number-field/whole-input";
+import { useFarAbove } from "../../../ui/number-field/use-far-above";
 import { CONTRACT_KINDS, LABOUR, PAY_UNITS, contractIssues, dailyMinutes, draftOf, hasEnd, paidMinutes, weeklyMinutes, workDays, type Contract, type ContractDraft, type ContractKind, type PayUnit } from "../domain/facts";
 import { recordContract } from "../api";
 import { contractPay } from "../present";
@@ -65,6 +66,7 @@ export function ContractForm({ employeeId, name, of, payClosed = false, onClose,
   };
   const dirty = JSON.stringify(d) !== JSON.stringify(of ? draftOf(of) : EMPTY);
   const { ref, armed } = useDirtyEscape<HTMLDivElement>(dirty, onClose);
+  const farAbove = useFarAbove(d.wage, of && d.unit === of.pay_unit ? of.wage_won : null);
   const title = of ? t("facts.contracts.correct.title", { start: fmtDate(of.start_date) }) : t("facts.contracts.record");
   return (
     <div ref={ref}>
@@ -92,7 +94,7 @@ export function ContractForm({ employeeId, name, of, payClosed = false, onClose,
           />
         )}
         {payClosed ? <KeyValue items={[{ key: "wage", label: t("facts.contract.wage"), value: of ? contractPay(of) : t("facts.contract.wage.kept") }]} /> : <>
-          <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")} warning={of && d.unit === of.pay_unit ? farAbove(d.wage, String(of.wage_won ?? "")) : undefined}>
+          <Field label={t("facts.contract.wage")} required unit={t("facts.won")} error={error("wage")} warning={farAbove} hint={!of || farAbove ? undefined : t("uiField.recorded", { value: contractPay(of) })}>
             {(p) => <WholeInput {...p} value={d.wage} onValue={set("wage")} />}
           </Field>
           <ChoiceField label={t("facts.contract.unit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={d.unit} onChange={(u) => set("unit")(u as PayUnit)} error={error("unit")} />

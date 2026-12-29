@@ -9,7 +9,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { DateInput } from "../../../ui/date/date-input";
 import { MoneyField, NumberField } from "../../../ui/number-field/number-field";
 import { validationProblem } from "../../../ui/number-field/number-format";
-import { farAbove } from "../../../ui/number-field/whole-amount";
+import { useFarAbove } from "../../../ui/number-field/use-far-above";
 import { recordContractWage, payGroupSchemas, type ContractWage } from "../api";
 const rules = payGroupSchemas.ContractWage.properties;
 const refusal = (code: string) => ({
@@ -32,6 +32,7 @@ export function ContractWageForm({ employeeId, current, onClose }: { employeeId:
   } });
   // Said under the field as it is typed, not only in the browser's passing bubble on save.
   const amountProblem = validationProblem(amount, { variant: "money", min: rules.amount_won.minimum, max: Number.MAX_SAFE_INTEGER });
+  const farAbove = useFarAbove(amount, kind === current?.wage_kind ? current?.amount_won : null);
   return <Composer formId={formId} title={t("payroll.employee.record")} action={{ kind: "contractWage", mode: "save" }} onClose={onClose} dirty={dirty} pending={save.isPending} consequence={t("payroll.employee.appendOnly")}
     notice={<><CommandError error={save.error} own={refusal} />{save.isSuccess && <p role="status">{t("payroll.employee.saved")}</p>}</>}
     onSubmit={() => {
@@ -40,7 +41,7 @@ export function ContractWageForm({ employeeId, current, onClose }: { employeeId:
   }}>
     <Field label={t("payroll.employee.effective")} required>{control => <DateInput {...control} value={effective} onChange={setEffective} />}</Field>
     <Field label={t("payroll.employee.kind")} required>{control => <SelectInput {...control} value={kind} onChange={event => setKind(event.target.value as ContractWage["wage_kind"])}><option value="" disabled>{t("payroll.setup.choose")}</option>{rules.wage_kind.enum.map(value => <option key={value} value={value}>{t(`payroll.rule.${value}`)}</option>)}</SelectInput>}</Field>
-    <Field label={t("payroll.employee.amount")} required error={amountProblem ? t(`uiField.${amountProblem}`) : undefined} warning={current && kind === current.wage_kind ? farAbove(amount, String(current.amount_won)) : undefined}>{control => <MoneyField {...control} min={rules.amount_won.minimum} max={Number.MAX_SAFE_INTEGER} value={amount} onChange={setAmount} />}</Field>
+    <Field label={t("payroll.employee.amount")} required error={amountProblem ? t(`uiField.${amountProblem}`) : undefined} warning={farAbove}>{control => <MoneyField {...control} min={rules.amount_won.minimum} max={Number.MAX_SAFE_INTEGER} value={amount} onChange={setAmount} />}</Field>
     <Field label={t("payroll.employee.hours")} required>{control => <NumberField {...control} variant="integer" min={rules.monthly_standard_hours.minimum} max={rules.monthly_standard_hours.maximum} step={1} value={hours} onChange={setHours} />}</Field>
     <Field label={t("payroll.employee.source")} required>{control => <TextInput {...control} maxLength={rules.source_note.maxLength} pattern={".*\\S.*"} value={source} onChange={event => setSource(event.target.value)} />}</Field>
   </Composer>;

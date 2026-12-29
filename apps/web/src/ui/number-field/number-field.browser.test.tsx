@@ -16,6 +16,7 @@ beforeAll(async () => {
     await loadCatalog("ko");
     const App = () => {
       const [value, onChange] = useState("3000000");
+      window.server = onChange;
       const at = { id: "amount", value, style: { textAlign: "right" } };
       const box = {
         "the payroll forms' box": () => h(MoneyField, { id: "amount", value, onChange }),
@@ -95,15 +96,54 @@ describe.each(["the payroll forms' box", "a form's box for a whole amount", "a p
     expect((await amount(page).inputValue()).replace(/,/g, "")).toBe("2000000");
   });
 
-  test("back from another window the amount is typed on", async () => {
+  /** A window that loses the front blurs its field and keeps it as the active element. */
+  const leaveWindow = (page: Page) => amount(page).dispatchEvent("focusout");
+  const comeBack = (page: Page) => amount(page).dispatchEvent("focusin");
+
+  test("an amount nobody touched is typed over after another window was looked at, however it is entered again", async () => {
+    const { page } = harness;
+    for (const enter of [comeBack, async (p: Page) => { await comeBack(p); await p.mouse.click(...await at(p, 30)); }]) {
+      await page.goto(address());
+      await page.mouse.click(...await at(page, 30));
+      await leaveWindow(page);
+      await enter(page);
+      await page.keyboard.type("2800000");
+      expect(await amount(page).inputValue()).toBe("2800000");
+    }
+  });
+
+  test("a caret set before another window was looked at is still there after it", async () => {
     const { page } = harness;
     await amount(page).focus();
+    await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("ArrowRight");
-    // A window that loses the front blurs its field and keeps it as the active element.
-    await amount(page).dispatchEvent("focusout");
-    await expect.poll(() => amount(page).inputValue()).toBe(box === "a plain box for a figure" ? "3000000" : "3,000,000");
-    await amount(page).dispatchEvent("focusin");
-    await expect.poll(() => amount(page).inputValue()).toBe("3000000");
+    await leaveWindow(page);
+    await comeBack(page);
+    await page.keyboard.type("5");
+    expect(await amount(page).inputValue()).toBe("35000000");
+  });
+
+  test("an amount pasted by the right mouse button replaces the one that stands there", async () => {
+    const { page } = harness;
+    const beside = async () => { const field = (await amount(page).boundingBox())!; return [field.x + 6, field.y + field.height / 2] as const; };
+    for (const press of [() => at(page, 30), beside]) for (const reached of [false, true]) {
+      await page.goto(address());
+      if (reached) await page.mouse.click(...await at(page, 30));
+      await page.mouse.click(...await press(), { button: "right" });
+      await page.keyboard.insertText("2800000");
+      expect(await amount(page).inputValue(), reached ? "marked before" : "first press").toBe("2800000");
+    }
+  });
+
+  test("an amount that somebody else saves meanwhile stays marked until it is touched", async () => {
+    const { page } = harness;
+    const server = (value: string) => page.evaluate((v) => (window as unknown as { server: (value: string) => void }).server(v), value);
+    await page.mouse.click(...await at(page, 30));
+    await server("3100000");
+    await expect.poll(() => selected(page)).toBe("3100000");
+    await page.keyboard.type("28");
+    await server("3200000");
+    await expect.poll(() => amount(page).inputValue()).toBe("3200000");
     expect(await selected(page)).toBe("");
   });
 
