@@ -112,7 +112,7 @@ async fn decider_own_payroll_line_raises_finding_and_finding_failure_never_block
     sqlx::raw_sql(
         "DROP TRIGGER trg_fail_payroll_finding ON governance_findings; \
          REVOKE SELECT ON payroll_run_exceptions FROM console_rt; \
-         GRANT SELECT (id, org_id, run_id, line_id, employee_id, status, detail, carried_from_run_id) \
+         GRANT SELECT (id, org_id, run_id, line_id, employee_id, kind, status, detail, carried_from_run_id) \
             ON payroll_run_exceptions TO console_rt;",
     )
     .execute(&pool)
