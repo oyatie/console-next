@@ -50,6 +50,7 @@ export const koEnum: Record<keyof typeof enEnum, string> = {
   "enum.approvalRole.parent_unit_head": "상위 부서장",
   "enum.approvalRole.workplace_head": "사업장장",
   "enum.approvalRole.named_user": "지정 결재자",
+  "enum.approvalRole.grant_holder": "결재 권한자",
   "enum.stepDecision.PENDING": "대기 중",
   "enum.stepDecision.APPROVED": "승인됨",
   "enum.stepDecision.REJECTED": "반려됨",

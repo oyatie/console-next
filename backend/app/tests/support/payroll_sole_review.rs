@@ -73,7 +73,14 @@ pub async fn reviews(ctx: &http::Ctx) -> Vec<String> {
         .unwrap()
         .iter()
         .filter(|item| item["kind"] == "payroll_sole_holder_review")
-        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .map(|item| {
+            let title = item["title"].as_str().unwrap();
+            assert!(
+                title.starts_with("Pay ") && title.ends_with(" · 2026-12"),
+                "{item}"
+            );
+            item["id"].as_str().unwrap().to_owned()
+        })
         .collect()
 }
 

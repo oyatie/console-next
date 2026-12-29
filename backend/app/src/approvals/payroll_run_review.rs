@@ -123,8 +123,9 @@ pub(crate) async fn items(
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT e.id, e.subject_id, s.id, e.requested_by, ",
         round_submitter!(),
-        ", s.role_key, e.review_due_at, e.consumed_at, COALESCE(u.display_name, ''), r.source_label \
-         FROM governed_exceptions e \
+        ", s.role_key, e.review_due_at, e.consumed_at, COALESCE(u.display_name, ''), ",
+        console_payroll_adapter_postgres::run_name!("r"),
+        " FROM governed_exceptions e \
          JOIN payroll_run_approval_steps s ON s.org_id = e.org_id AND s.sole_holder_exception_id = e.id \
          JOIN payroll_draft_runs r ON r.org_id = e.org_id AND r.id = e.subject_id \
          LEFT JOIN person_accounts_current u ON u.org_id = e.org_id AND u.id = e.requested_by \
