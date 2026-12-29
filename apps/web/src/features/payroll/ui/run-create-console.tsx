@@ -33,6 +33,7 @@ const refusal = (code: string) =>
     regular_run_exists: t("payroll.create.refuse.regular_run_exists"),
     forbidden: t("payroll.create.refuse.forbidden"),
     run_kind_unsupported: t("payroll.create.refuse.run_kind_unsupported"),
+    payroll_run_without_people: t("payroll.create.refuse.payroll_run_without_people"),
     phase_not_operating: t("payroll.create.refuse.phase_not_operating"),
   })[code];
 
@@ -101,8 +102,10 @@ export function PayrollRunCreateConsole() {
         {input ? (
           <RecordSection id="run-create-preview" title={t("payroll.create.preview")}>
             <QueryState q={preview} layout="form" failedActions={membershipRemedy(preview.error)}>
-              {facts => (
-                <KeyValue
+              {facts => {
+                const later = facts.people_placed_later ?? 0;
+                const unplaced = (facts.people_without_legal_entity ?? 0) - later;
+                return <KeyValue
                   readOnly
                   label={t("payroll.create.preview")}
                   items={[
@@ -122,12 +125,16 @@ export function PayrollRunCreateConsole() {
                       ? [{ key: "cutoff", label: t("payroll.cutoffDate"), value: fmtDate(facts.attendance_cutoff_date) }]
                       : []),
                     // People with no legal entity are in no pay group: the run leaves them out and says where to place them.
-                    ...(facts.people_without_legal_entity
-                      ? [{ key: "leftOut", label: t("payroll.create.leftOut"), value: <Link to="/people/unplaced">{t("payroll.create.leftOutCount", { count: facts.people_without_legal_entity })}</Link> }]
+                    ...(unplaced > 0
+                      ? [{ key: "leftOut", label: t("payroll.create.leftOut"), value: <Link to="/people/unplaced">{t("payroll.create.leftOutCount", { count: unplaced })}</Link> }]
+                      : []),
+                    // Those placed from a later day are in no queue: their record is where it is put right.
+                    ...(later > 0
+                      ? [{ key: "placedLater", label: t("payroll.create.placedLater"), value: t("payroll.create.placedLaterDo", { count: later }) }]
                       : []),
                   ]}
-                />
-              )}
+                />;
+              }}
             </QueryState>
           </RecordSection>
         ) : null}

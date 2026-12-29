@@ -35,6 +35,7 @@ export function useUnplacedWorkspace() {
   const setup = checklistQ.data?.phase === "SETUP";
   const [date, setDate] = useState("");
   const [invalidDate, setInvalidDate] = useState(false);
+  const [hireOn, setHireOn] = useState(true);
   const today = todayKst();
   const all = (queue.data?.items ?? []).map(personOf);
   const ids = [...new Set(all.map((e) => e.legal_entity_id ?? UNPLACED_NONE))];
@@ -42,6 +43,9 @@ export function useUnplacedWorkspace() {
   const [tabPick, setTab] = useState<string | null>(null);
   const tab = tabPick && tabs.includes(tabPick) ? tabPick : (tabs[0] ?? UNPLACED_NONE);
   const entity = entities.find((e) => e.id === tab);
+  // Whoever has no legal entity never had a workplace: they belong to the company since they were hired.
+  const hire = !setup && tab === UNPLACED_NONE ? { on: hireOn, set: setHireOn } : undefined;
+  const fromHire = setup || Boolean(hire?.on);
   const groups = groupBySource(all.filter((e) => (e.legal_entity_id ?? UNPLACED_NONE) === tab));
   const [gValue, setGValue] = useState<string | null>(null);
   const found = groups.findIndex((x) => x.value === gValue);
@@ -65,6 +69,11 @@ export function useUnplacedWorkspace() {
   const top = options.find((o) => o.unit.id === suggestions[0]?.unit.id);
   const site = sites.find((o) => top?.workplaceId && o.workplaceId === top.workplaceId) ?? (sites.length === 1 ? sites[0] : undefined);
 
+  // A workplace takes nobody before it opened: say so where that is after somebody's hire date.
+  const aim = options.find((o) => o.unit.id === chosen) ?? site;
+  const opens = hire?.on && aim ? entities.flatMap((e) => e.workplaces).find((w) => w.id === aim.workplaceId)?.placement_admits_from : null;
+  const late = opens ? picked.filter((e) => e.hire_date && e.hire_date < opens).length : 0;
+
   const placer = usePlacePeople(({ people, target, effectiveDate }: Placed) => {
     const unit = units.find((u) => u.id === target.unitId);
     const before = unit?.headcount ?? 0;
@@ -83,8 +92,8 @@ export function useUnplacedWorkspace() {
 
   const place = (unitId: string) => {
     const o = options.find((x) => x.unit.id === unitId);
-    if (picked.length && o && checklistQ.isSuccess && (setup || (isDate(date) && !invalidDate))) {
-      placer.mutate({ people: picked, target: { unitId, entityId: o.entityId, workplaceId: o.workplaceId }, setup, effectiveDate: setup ? today : date });
+    if (picked.length && o && checklistQ.isSuccess && (fromHire || (isDate(date) && !invalidDate))) {
+      placer.mutate({ people: picked, target: { unitId, entityId: o.entityId, workplaceId: o.workplaceId }, fromHire, effectiveDate: fromHire ? today : date });
     }
   };
   const move = (step: number) => (setG(Math.max(0, Math.min(groups.length - 1, g + step))), setSel(new Set()));
@@ -120,8 +129,9 @@ export function useUnplacedWorkspace() {
     today,
     date,
     setDate,
-    invalidDate,
     setInvalidDate,
+    hire,
+    opensLater: opens && late > 0 ? t("unplaced.opensLater", { site: aim?.site ?? "", date: fmtDate(opens), n: late }) : null,
     all,
     tabs,
     tab,
@@ -149,7 +159,7 @@ export function useUnplacedWorkspace() {
     picked,
     site,
     parts,
-    blockReason: !setup && (!isDate(date) || invalidDate) ? t("unplaced.disabled.date") : picked.length === 0 ? t("unplaced.disabled.pick") : null,
+    blockReason: !fromHire && (!isDate(date) || invalidDate) ? t("unplaced.disabled.date") : picked.length === 0 ? t("unplaced.disabled.pick") : null,
     targetOptions: options.map((o) => ({ id: o.unit.id, text: placeText(units, o), name: o.unit.name, content: PlacePath({ option: o, units }), count: t("unplaced.target.count", { n: o.unit.headcount }) })),
     groupHint: (x: (typeof groups)[number]) => {
       const a = suggest(x.value, options.map((o) => ({ unit: o.unit, text: placeText(units, o) })), []);

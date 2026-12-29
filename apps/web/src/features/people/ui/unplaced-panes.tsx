@@ -12,7 +12,7 @@ import { UnplacedGroups } from "./unplaced-groups";
 import { UnplacedRefused } from "./unplaced-refused";
 import { UnplacedRows } from "./unplaced-rows";
 import { UnplacedTargets } from "./unplaced-targets";
-import { UnplacedWhen } from "./unplaced-when";
+import { UnplacedStart } from "./unplaced-start";
 import { UNPLACED_NONE, type useUnplacedWorkspace } from "./use-unplaced-workspace";
 
 export function UnplacedTabsRow({
@@ -58,7 +58,7 @@ export function UnplacedPanes({
           <UnplacedTargets
             consoleMode={consoleMode}
             blockReason={consoleMode ? ws.blockReason : undefined}
-            when={!ws.setup ? <UnplacedWhen today={ws.today} value={ws.date} onChange={ws.setDate} onInvalid={ws.setInvalidDate} /> : undefined}
+            when={!ws.setup ? <UnplacedStart today={ws.today} value={ws.date} onChange={ws.setDate} onInvalid={ws.setInvalidDate} hire={ws.hire} /> : undefined}
             where={t("unplaced.target.where", { entity: ws.entity ? entityNameText(ws.entity) : t("unplaced.noEntity"), value: sourceText(ws.group?.value ?? "") })}
             count={ws.picked.length}
             suggestions={ws.suggestions}
@@ -69,6 +69,7 @@ export function UnplacedPanes({
             onPlace={ws.place}
             onSite={ws.site ? () => ws.place(ws.site!.unit.id) : null}
             onSkip={() => ws.move(1)}
+            opensLater={ws.opensLater}
             pending={Boolean(ws.blockReason) || ws.placer.isPending}
             entity={ws.entity ? entityNameText(ws.entity) : null}
             value={sourceText(ws.group?.value ?? "")}
@@ -90,7 +91,7 @@ export function UnplacedFeedback({ ws, consoleMode = false }: { ws: ReturnType<t
           held={ws.held}
           place={ws.pathOf(ws.held.target.unitId)}
           pending={ws.placer.isPending}
-          onRest={() => ws.placer.mutate({ people: ws.held!.rest, target: ws.held!.target, setup: ws.held!.setup, effectiveDate: ws.held!.effectiveDate })}
+          onRest={() => ws.placer.mutate({ people: ws.held!.rest, target: ws.held!.target, fromHire: ws.held!.fromHire, effectiveDate: ws.held!.effectiveDate })}
           onCancel={() => ws.setHeld(null)}
         />
       )}

@@ -38,7 +38,7 @@ export function UnplacedConsole() {
               band
               crumbs={<Crumbs items={[<Link key="people" to="/people" search={{}}>{t("people.title")}</Link>]} current={t("unplaced.title")} />}
               title={t("unplaced.title")}
-              meta={<PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "unplaced.phaseSetup" : "unplaced.phaseOp")}</PhaseLine>}
+              meta={<PhaseLine phase={setup ? "setup" : "operating"}>{t(setup ? "unplaced.phaseSetup" : ws.hire?.on ? "unplaced.phaseHire" : "unplaced.phaseOp")}</PhaseLine>}
             />
           </PageHeadingLevel>
         </Band>
