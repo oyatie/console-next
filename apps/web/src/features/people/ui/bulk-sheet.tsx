@@ -96,7 +96,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const roots = useQuery({ ...orgStructureRef, retry: false }).data?.entities ?? [];
   const employers = new Set(resolved.rows.map((r) => r.employee?.legal_entity_id).filter(Boolean));
   const targets = open.filter((u) => [...employers].every((id) => withinEntity(roots, u.id, id)));
-  const cmd = useBulkCommand((rs) => {
+  const cmd = useBulkCommand(resolved.rows, (rs) => {
     drafts.delete(key);
     onDone(recordedText(d.kind!, date, rs), rs.map((r) => ({ id: r.batchId, count: r.count })));
   });
@@ -213,10 +213,9 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
           {refusedKeys.length > 0 && (
             <div className={`alert ${s.notice}`} role="alert">
               <span className="grow">{cmd.left.done > 0
-                ? t(cmd.stale.size ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedKeys.length, done: cmd.left.done })
-                : t(cmd.stale.size ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
-              {cmd.stale.size > 0 && <Button onClick={() => void cmd.send(batches(rows), cmd.stale)} disabled={cmd.busy}>{t("bulk.stale.repin", { count: cmd.stale.size })}</Button>}
-              <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>
+                ? t(cmd.stale ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedKeys.length, done: cmd.left.done })
+                : t(cmd.stale ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
+              {refusedKeys.length < count && <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>}
             </div>
           )}
           <CommandError error={cmd.error} own={bulkRefusal} />

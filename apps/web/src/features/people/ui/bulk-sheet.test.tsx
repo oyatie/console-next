@@ -11,7 +11,7 @@ import type { Recorded } from "./use-bulk-command";
 import { todayKst } from "../../../lib/pure/today";
 
 const view = vi.hoisted(() => ({
-  cursor: 0, draft: {}, recorded: [] as Recorded[], ready: true, rows: [] as Row[],
+  cursor: 0, draft: {}, recorded: [] as Recorded[], ready: true, rows: [] as Row[], stale: [] as string[],
   buttons: [] as Parameters<typeof Button>[0][], forms: [] as Parameters<typeof Form>[0][], send: vi.fn(), phase: "OPERATING",
 }));
 vi.mock("react", async (original) => {
@@ -21,7 +21,7 @@ vi.mock("react", async (original) => {
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], entities: [], phase: view.phase }, isSuccess: true }) }));
 vi.mock("./use-bulk-rows", () => ({ useBulkRows: () => ({ rows: view.rows, lines: [], ready: view.ready, progress: { done: 0, total: 1 } }) }));
 vi.mock("../../../lib/reason-codes", () => ({ reasonCodesQuery: vi.fn(), useReasonCodesReady: () => true }));
-vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: view.recorded, recordedIds: new Set(), refused: new Map(), stale: new Set(), left: { done: 0, failed: null, unsent: 0 }, send: view.send }) }));
+vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: view.recorded, recordedIds: new Set(), refused: new Map(view.stale.map((id) => [id, { code: "stale_record", message: "" }])), stale: view.stale.length > 0, left: { done: 0, failed: null, unsent: 0 }, send: view.send }) }));
 // React Aria portals are covered by E2E; keep this unit proof on the composer's actual footer.
 vi.mock("../../../ui/sheet/sheet", () => ({ Sheet: (p: Parameters<typeof Sheet>[0]) => <>{cloneElement(p.children as ReactElement, undefined, null)}{p.notice}{p.consequence}{p.actions}</> }));
 vi.mock("../../../ui/button/button", async (original) => {
@@ -33,7 +33,7 @@ vi.mock("../../../ui/button/button", async (original) => {
 });
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
-  view.cursor = 0; view.recorded = []; view.phase = "OPERATING"; view.ready = true; view.rows = []; view.buttons = []; view.forms = []; view.send.mockClear();
+  view.cursor = 0; view.recorded = []; view.phase = "OPERATING"; view.ready = true; view.rows = []; view.stale = []; view.buttons = []; view.forms = []; view.send.mockClear();
   view.draft = { text: "", kind: "TRANSFER", unitId: "unit", position: "", date: "2099-12-31", code: "OTHER", comment: "Assignment" };
 });
 const input = () => ({ missing: [] as string[], errorLines: 0, count: 1, checking: false, failed: false, progress: { done: 1, total: 1 } });
@@ -76,6 +76,16 @@ test("unmatched rows get the line error rather than an invented missing item", (
   const html = renderToStaticMarkup(<BulkSheet source={{ picked: new Map([["gone", "Gone"]]) }} onClose={vi.fn()} onDone={vi.fn()} />);
   expect(html).toContain(t("bulk.errorsLeft", { count: 1 }));
   expect(html).not.toContain(t("composer.missing", { fields: "" }));
+});
+test.each([[["a"], ["b"]], [["a", "b"], []]])("records of %j changed: the rest can go without them while anybody is left", (stale, rest) => {
+  view.rows = ["a", "b"].map((id) => ({ key: id, merged: [], target: "", employee: { id, name: id } as Row["employee"] }));
+  view.stale = stale;
+  const html = renderToStaticMarkup(<BulkSheet source={{ picked: new Map([["a", "a"], ["b", "b"]]) }} onClose={vi.fn()} onDone={vi.fn()} />);
+  expect(html).toContain(t("bulk.stale.title", { count: stale.length }));
+  const without = view.buttons.filter((b) => b.children === t("bulk.retryWithout", { count: stale.length }));
+  expect(without).toHaveLength(rest.length);
+  without[0]?.onClick?.({} as never);
+  expect(view.send.mock.calls.map(([batches]) => batches[0].employee_ids)).toEqual(rest.length ? [rest] : []);
 });
 test("checking rows blocks the primary until they resolve, then permits submission", () => {
   view.ready = false;

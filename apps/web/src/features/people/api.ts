@@ -2,7 +2,7 @@
 import { api, ApiError, assertBoundPasskey, assertPasskey, session, unwrap } from "@console/api";
 import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import { get, read } from "../../lib/query";
-import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
+import { outcomeUnknown } from "../../lib/react/command";
 import type { components, paths } from "@console/api/schema";
 import { unknownOutcome } from "./domain/accounts";
 import { canonical } from "./domain/canonical";
@@ -104,8 +104,8 @@ export const onAccountChange = (f: () => void) => {
 /** A refusal the screens act on: its status, code and, for lifecycle_schedule_conflict, the scheduled records named. */
 export const problemOf = (e: unknown) =>
   e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, errors: e.errors, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
-/** No answer, or a server fault: the command may have been recorded, so it is looked up before anything is resent. */
-export const unanswered = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || (e.status >= 500 && !REFUSED_BEFORE_WRITE.has(e.code));
+/** No answer, a server fault, or a first sending still held: the command may have been recorded, so it is looked up before anything is resent. */
+export const unanswered = (e: unknown) => !(e instanceof ApiError) || outcomeUnknown(e);
 
 /** Creates an account, linked to its employee record when one is given, under one idempotency key per intent. */
 export const createAccount = (body: { display_name: string; employee_id?: string; roles: string[]; branch_ids: string[]; sign_in_id?: string }, key: string) =>
@@ -350,17 +350,15 @@ export const commitChangeSet = (id: string, signoffs: Signoffs, key: string) =>
   unwrap(api.POST("/api/v1/change-sets/{id}/commit", { params: { path: { id }, header: { "Idempotency-Key": key } }, body: { signoffs } }));
 
 /**
- * Makes the open draft hold exactly `lines`: lines for other people are removed, each line is redrafted keeping the
- * version it was first drafted against (so a change made since is still caught at commit), except the `repin` people,
- * whom the user re-checked: they are drafted against their record now.
+ * Makes the open draft hold exactly `lines`, each against the person's record now: lines for other people are removed,
+ * and one an earlier order left is redrafted, since the version it holds may be long past.
  * one request per line, eight at a time; a bulk line write if 500-line drafts feel slow.
  */
-export async function syncLines(set: ChangeSet, lines: readonly LineDraft[], repin: ReadonlySet<string> = new Set()) {
+export async function syncLines(set: ChangeSet, lines: readonly LineDraft[]) {
   const want = new Set(lines.map((l) => l.employee_id));
-  const drafted = new Map(set.lines.map((l) => [l.employee_id, l.expected_head_version]));
   const work = [
     ...set.lines.filter((l) => !want.has(l.employee_id)).map((l) => () => removeLine(set.id, l.id)),
-    ...lines.map((l) => () => putLine(set.id, { ...l, expected_head_version: repin.has(l.employee_id) ? null : (l.expected_head_version ?? drafted.get(l.employee_id) ?? null) })),
+    ...lines.map((l) => () => putLine(set.id, l)),
   ];
   for (let i = 0; i < work.length; i += 8) await Promise.all(work.slice(i, i + 8).map((w) => w()));
 }
