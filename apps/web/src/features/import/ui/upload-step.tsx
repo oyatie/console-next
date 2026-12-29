@@ -89,7 +89,7 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
         </fieldset>
         {!refused && <CommandError error={upload.error} own={importError} />}
         <div className="form__actions">
-          {reading && <span className="row muted">{t("import.reading")}</span>}
+          {reading && <div className="row muted" role="status">{t("import.reading")}</div>}
           {blocked || problem ? (
             <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.preview")}</Button>} reason={blocked ?? t(`import.${problem!}.title`)} />
           ) : (
