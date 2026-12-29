@@ -67,8 +67,8 @@ async fn a_run_asks_about_the_days_before_a_first_placement(pool: PgPool) {
     shop.done(run, "submit", None).await;
 }
 
-/// Paid this month with the hours of the month before, in which nobody was placed yet: no close can hold those days, so
-/// the run waits for none and asks about all of them.
+/// Paid this month with the hours of the month before, in which nobody was placed yet: that month closes with nobody in
+/// it, so the run waits for no day and asks about all of them.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_run_asks_about_a_whole_month_before_the_first_placements(pool: PgPool) {
     let shop = shop(pool).await;
@@ -77,6 +77,7 @@ async fn a_run_asks_about_a_whole_month_before_the_first_placements(pool: PgPool
     let hours = (before, last_of(before));
     let paid = month.replace_day(25).unwrap();
     let run = shop.run_over((month, last_of(month)), paid, hours).await;
+    shop.close_month(before).await;
     shop.calculate(run, 0).await;
 
     let days: Vec<Date> = (1..=last_of(before).day())

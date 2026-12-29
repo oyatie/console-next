@@ -67,7 +67,7 @@ macro_rules! closed_time {
                                   + holiday_overtime + holiday_overtime_night > 0) AS work_days,
            array_agg(DISTINCT snapshot_id) AS snapshot_ids
     FROM employees e
-    CROSS JOIN LATERAL (SELECT "#, held_from!("p.first"), r#" AS first) own
+    CROSS JOIN LATERAL (SELECT "#, held_from!("p.first"), r#" AS first OFFSET 0) own
     CROSS JOIN LATERAL (
         SELECT DISTINCT ON (sd.work_date) sd.*
         FROM attendance_close_snapshot_days sd
@@ -76,9 +76,9 @@ macro_rules! closed_time {
         ORDER BY sd.work_date, array_position(p.kept, sd.snapshot_id)
     ) cd
     WHERE e.org_id = $1 AND e.id = "#, $employee, r#"
-    GROUP BY e.id, own.first
+    GROUP BY e.id
     HAVING count(*) FILTER (WHERE cd.work_date BETWEEN own.first AND LEAST(p.last, e.exit_on))
-         >= LEAST(p.last, e.exit_on) - own.first + 1
+         >= LEAST(p.last, e.exit_on) - min(own.first) + 1
 "#)
     };
 }

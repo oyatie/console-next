@@ -32,7 +32,7 @@ macro_rules! unplaced_days {
     ($from:literal, $to:literal) => {
         concat!(
             "SELECT work_date, own.placed AS placed_from FROM (SELECT GREATEST(", $from, ", e.hire_on) AS first, ",
-            held_from!($from), " AS placed) own \
+            held_from!($from), " AS placed OFFSET 0) own \
              CROSS JOIN LATERAL (SELECT own.first + n AS work_date FROM generate_series(0, LEAST(own.placed, ", $to, " + 1) - own.first - 1) n) d"
         )
     };
