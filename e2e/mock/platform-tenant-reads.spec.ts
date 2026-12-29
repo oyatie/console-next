@@ -21,7 +21,7 @@ test("a platform session reads no tenant route: the tabs, a refused platform rea
   await page.goto("/platform");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: t("tenants.title"), level: 1 })).toBeVisible({ timeout: 15_000 });
-  await expect(main.getByText(t("common.denied.title.plain")).first()).toBeVisible();
+  await expect(main.getByText(t("tenants.opsFailed"))).toBeVisible();
   const nav = main.getByRole("navigation", { name: t("tenants.tabs") });
   for (const [tab, title] of [["tenants.tab.groups", "tenants.groups.title"], ["tenants.tab.operators", "tenants.operators.title"], ["tenants.tab.support", "tenants.support.title"]] as const) {
     await nav.getByRole("link", { name: t(tab), exact: true }).click();

@@ -267,7 +267,7 @@ function TenantsConsolePage({
       } : null}
       // The usage read may answer, or fail, after the rows: under them, what it says moves no row.
       foot={ops.isError || notices.length > 0 || rows.length > 0 ? <>
-        {ops.isError ? <QueryState q={ops} own={() => t("tenants.opsFailed")}>{() => null}</QueryState> : null}
+        {ops.isError ? <QueryState q={ops} inline own={() => t("tenants.opsFailed")}>{() => null}</QueryState> : null}
         {notices.map((notice) => (
           <RecordBannerBand key={notice.env} tone={notice.state === "EXPIRING" ? "warn" : "neutral"}>
             <bdi>{t(`nts.ops.${notice.state}`, { env: notice.env })}{notice.expires_on ? ` · ${fmtDate(notice.expires_on)}` : ""}</bdi>
