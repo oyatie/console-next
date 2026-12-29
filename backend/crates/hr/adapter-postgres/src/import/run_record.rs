@@ -177,7 +177,6 @@ impl HrService {
                         .pop()
                         .ok_or_else(not_found);
                 }
-                let org = *principal.org_id.as_uuid();
                 let row = sqlx::query(concat!(record_select!(), "AND r.id = $2"))
                     .bind(org)
                     .bind(run)
