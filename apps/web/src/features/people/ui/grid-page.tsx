@@ -232,7 +232,7 @@ function GridWorkspace() {
     },
     invalidates: DETAIL_READS,
     // What is saved is taken back from its history, never by undoing what was typed.
-    onSuccess: (r) => (history.forget(), setResult(r), setStep("done")),
+    onSuccess: (r) => (history.forget(), bulkSelection.spend(), setResult(r), setStep("done")),
   });
   // After applying, the grid keeps only what was not written: cells in error or refused, cells held for a passkey, and
   // every cell of a refused row. It is still the same correction, so its reason and memo stay.
@@ -323,7 +323,7 @@ function GridWorkspace() {
         onCheck={() => check.mutate()}
         onBack={() => (preview && setMarks(refusedCells(preview)), setStep("edit"))}
         onCommit={() => (setTried(true), (reason || setup) && commit.mutate())}
-        onClose={() => void nav({ to: "/people", search: {} })}
+        onClose={() => void nav({ to: "/people", search: bulkSelection.back() })}
       />
     </Suspense>
   );

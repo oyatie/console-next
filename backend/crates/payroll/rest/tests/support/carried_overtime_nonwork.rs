@@ -107,9 +107,9 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
         .unwrap();
     let proof = NonWorkEvidence {
         entry_id: entry,
-        reason_code: "PERSONAL_PRESENCE".into(),
-        evidence_ref: "Signed register page 2".into(),
-        written_notice_on: date,
+        reason_code: Some("PERSONAL_PRESENCE".into()),
+        evidence_ref: Some("Signed register page 2".into()),
+        written_notice_on: Some(date),
     };
     let cmd = OvertimeDecisionInput {
         work_date: date,

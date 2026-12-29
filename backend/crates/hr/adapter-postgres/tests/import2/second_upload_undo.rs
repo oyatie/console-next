@@ -103,7 +103,7 @@ async fn once_live_other_dates_without_an_employment_type_wait_and_are_named(poo
     );
     assert_eq!(held, json!(named));
     let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
-    let said: Vec<_> = (report.held_changes.iter())
+    let said: Vec<_> = (report.held_rows.iter().flat_map(|row| &row.deferred))
         .map(|h| (h.field.as_str(), h.route.as_str()))
         .collect();
     assert_eq!(said, [(DATED[0].0, route[0]), (DATED[1].0, route[1])]);

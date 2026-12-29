@@ -113,10 +113,39 @@ pub async fn validate_reason_code(
     code: &str,
     note: Option<&str>,
 ) -> Result<ValidReason, HrError> {
+    let tenant = tenant_code(tx, org, domain, code).await?;
+    validate_reason(domain, code, note, tenant.as_slice()).map_err(|error| coded(error.into()))
+}
+
+/// What a reason says that was accepted when it was recorded: the company may have retired its own code since,
+/// or ask for a note with it now, and neither changes what was recorded.
+pub(crate) async fn recorded_reason(
+    tx: &mut PgConnection,
+    org: OrgId,
+    domain: ReasonDomain,
+    code: &str,
+    note: Option<&str>,
+) -> Result<ValidReason, HrError> {
+    let tenant = tenant_code(tx, org, domain, code)
+        .await?
+        .map(|own| TenantCode {
+            active: true,
+            requires_note: false,
+            ..own
+        });
+    validate_reason(domain, code, note, tenant.as_slice()).map_err(|error| coded(error.into()))
+}
+
+/// The company's own code, if `code` is one.
+async fn tenant_code(
+    tx: &mut PgConnection,
+    org: OrgId,
+    domain: ReasonDomain,
+    code: &str,
+) -> Result<Option<TenantCode>, HrError> {
     // the tenant-code lookup mirrors settings-adapter's
     // validate_reason_in_tx (an adapter → adapter edge is forbidden); both
     // collapse into one call once ADR-006 moves it to platform/db.
-    let mut tenant = Vec::new();
     if is_tenant_code(code) {
         let row = sqlx::query(
             "SELECT requires_note, active, involuntary, notice_required FROM reason_codes \
@@ -128,16 +157,16 @@ pub async fn validate_reason_code(
         .fetch_optional(tx.as_mut())
         .await?;
         if let Some(row) = row {
-            tenant.push(TenantCode {
+            return Ok(Some(TenantCode {
                 code: code.to_owned(),
                 requires_note: row.try_get("requires_note")?,
                 active: row.try_get("active")?,
                 involuntary: row.try_get("involuntary")?,
                 notice_required: row.try_get("notice_required")?,
-            });
+            }));
         }
     }
-    validate_reason(domain, code, note, &tenant).map_err(|error| coded(error.into()))
+    Ok(None)
 }
 
 /// The `lifecycle_cancel` reason of a correction or rescission, as it is recorded: in SETUP

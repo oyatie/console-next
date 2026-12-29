@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import type { ReactNode } from "react";
 import { t, type MessageId } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { KeyValue } from "../../../ui/key-value/key-value";
@@ -7,8 +8,8 @@ import { Table, type Column } from "../../../ui/table";
 import { tally, type PasteRefusal, type PasteResult, type Skip, type Skipped } from "../domain/grid";
 import { leftText, withLeft } from "../present";
 
-export type PastePerson = { employee_id: string; employee_number: string | null; name: string; own: boolean; closed: boolean; /** Whether the person is on the sheet that day; every day when absent. */ on?: (date: string) => boolean; /** Why the day is left when this value comes with others. */ left?: (date: string, value: string) => Skip | undefined };
-type PreviewRow = { key: string; employeeNumber: string | null; name: string; sourceName: string | null; department: string | null; writable: boolean; skipped: Skipped; values: Record<string, string> };
+export type PastePerson = { employee_id: string; employee_number: string | null; name: string; own: boolean; closed: (date: string) => boolean; /** Whether the person is on the sheet that day; every day when absent. */ on?: (date: string) => boolean; /** Why the day is left when this value comes with others. */ left?: (date: string, value: string) => Skip | undefined };
+type PreviewRow = { key: string; employeeNumber: string | null; name: string; sourceName: string | null; department: string | null; writable: number; skipped: Skipped; values: Record<string, ReactNode> };
 
 const refusalKey: Record<PasteRefusal, MessageId> = {
   employeeNumberHeader: "attendanceRecords.paste.refusal.employeeNumberHeader",
@@ -23,13 +24,18 @@ const refusalKey: Record<PasteRefusal, MessageId> = {
   noCells: "attendanceRecords.paste.refusal.noCells",
 };
 
-/** Whether a person's days are taken, and how many of them are left out and why. */
+/** How many of a person's days are taken and how many are closed or not theirs, then why the others are left. */
 const statusText = ({ writable, skipped }: PreviewRow) => {
-  if (writable) return withLeft(t("attendanceRecords.paste.preview.writable"), skipped);
-  return Object.keys(skipped).some((why) => why !== "locked") ? leftText(skipped) : t("attendanceRecords.paste.preview.locked");
+  const { locked = 0, ...others } = skipped;
+  if (!writable) return leftText(others) ? leftText(skipped) : t("attendanceRecords.paste.preview.locked");
+  return withLeft(t(locked ? "attendanceRecords.paste.preview.partly" : "attendanceRecords.paste.preview.writable", { writable, locked }), others);
 };
 
-const takes = (person: PastePerson | undefined, date: string) => Boolean(person && !person.own && !person.closed && (person.on?.(date) ?? true));
+/** Why a day that is nobody's to type here is left out: the reader's own, not on the sheet, or closed. */
+const lockedText = (person: PastePerson, date: string) =>
+  t(person.own ? "attendanceRecords.grid.ownTag" : person.on?.(date) === false ? "attendanceSchedule.offSheet" : "attendance.close.closed");
+
+const takes = (person: PastePerson | undefined, date: string) => Boolean(person && !person.own && !person.closed(date) && (person.on?.(date) ?? true));
 
 /** Every attendance paste stops here until the user reviews the target people, dates, values, and skipped input. */
 export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { plan: PasteResult; people: readonly PastePerson[]; month: string; onClose: () => void; onAccept: () => void }) {
@@ -45,10 +51,10 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
     else tally(skipped, why);
     if (!person) continue;
     const identity = identities.get(cell.r);
-    const row = groups.get(person.employee_id) ?? { key: person.employee_id, employeeNumber: person.employee_number, name: person.name, sourceName: identity?.name || null, department: identity?.department || null, writable: false, skipped: {}, values: {} };
-    row.writable ||= !why;
+    const row = groups.get(person.employee_id) ?? { key: person.employee_id, employeeNumber: person.employee_number, name: person.name, sourceName: identity?.name || null, department: identity?.department || null, writable: 0, skipped: {}, values: {} };
     if (why) tally(row.skipped, why);
-    row.values[cell.date] = cell.value;
+    else row.writable += 1;
+    row.values[cell.date] = why ? <span className="muted">{cell.value} · {why === "locked" ? lockedText(person, cell.date) : leftText({ [why]: 1 })}</span> : cell.value;
     groups.set(person.employee_id, row);
   }
   const rows = [...groups.values()];
@@ -67,8 +73,7 @@ export function PastePreviewSheet({ plan, people, month, onClose, onAccept }: { 
       open
       title={t("attendanceRecords.paste.preview.title")}
       onClose={onClose}
-      consequence={withLeft(t("attendanceRecords.paste.preview.summary", { month, people: rows.length, cells, writable, locked }), skipped)}
-      notice={plan.refusal && <p role="alert">{t(refusalKey[plan.refusal])}</p>}
+      consequence={plan.refusal ? <div role="alert">{t(refusalKey[plan.refusal])}</div> : withLeft(t("attendanceRecords.paste.preview.summary", { month, people: rows.length, cells, writable, locked }), skipped)}
       actions={
         <>
           <Button onClick={onClose}>{t("attendance.close")}</Button>

@@ -232,8 +232,8 @@ impl Importer {
     }
 
     pub async fn apply(&self, run: Uuid, digest: &str) -> Result<EmployeeImportReport, HrError> {
-        // Boxed: a test's own future holds one of these for every apply it makes, on a 2 MB stack.
-        with_driver_slot(Box::pin(self.f.hr.apply_import(
+        // On the heap: inline, every step of a test that nests this one holds the whole import on its stack again.
+        let import = Box::pin(self.f.hr.apply_import(
             self.f.principal.clone(),
             self.store.clone(),
             run,
@@ -241,8 +241,8 @@ impl Importer {
                 dry_run_digest: digest.into(),
                 skip_unresolved: false,
             },
-        )))
-        .await
+        ));
+        with_driver_slot(import).await
     }
 
     /// Preview with no mapping, dry run with `decisions`, apply.

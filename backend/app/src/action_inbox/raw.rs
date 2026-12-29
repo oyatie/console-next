@@ -31,9 +31,13 @@ impl ActionInboxSourcePort for Raw<'_> {
                 ActionInboxSource::Governance => sources.governance_page(query).await,
                 ActionInboxSource::HrIdentity
                 | ActionInboxSource::HrUnplaced
-                | ActionInboxSource::HrContract => {
+                | ActionInboxSource::HrContract
+                | ActionInboxSource::HrResidence => {
                     sources::hr_followups::page(&sources.pool, &sources.principal, source, query)
                         .await
+                }
+                ActionInboxSource::HrContractPay => {
+                    sources::hr_contract_pay::page(&sources.pool, &sources.principal, query).await
                 }
                 ActionInboxSource::PeriodUnlock => {
                     crate::lifecycle::inbox::page(&sources.pool, &sources.principal, query).await
@@ -101,6 +105,15 @@ impl ActionInboxSourcePort for Raw<'_> {
                 }
                 ActionInboxSource::AccessMoves => {
                     sources::access_moves::page(&sources.pool, &sources.principal, query).await
+                }
+                ActionInboxSource::PlannedSettings => {
+                    sources::planned_settings::page(&sources.pool, &sources.principal, query).await
+                }
+                ActionInboxSource::LostPhone => {
+                    sources::lost_phone::page(&sources.pool, &sources.principal, query).await
+                }
+                ActionInboxSource::LoginCodeFailed => {
+                    sources::login_code_failed::page(&sources.pool, &sources.principal, query).await
                 }
                 ActionInboxSource::EntityCorrections => {
                     sources::entity_corrections::page(&sources.pool, &sources.principal, query)

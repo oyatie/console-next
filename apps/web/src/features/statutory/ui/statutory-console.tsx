@@ -15,6 +15,7 @@ import {
   type RegisterPage,
 } from "../../../reference/statutory/api";
 import { saveFile } from "../../../lib/download";
+import { printHtml } from "../../../lib/print-frame";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -30,10 +31,11 @@ import { SearchField } from "../../../ui/search/search-field";
 import { TabNav } from "../../../ui/tabs/tabs";
 import { tabClass } from "../../../ui/tabs/tab-class";
 import { isEdiEligible } from "../domain/edi-export";
-import { downloadStatutoryEdi, printRegisterConsole, taskKey } from "./statutory-console-columns";
+import { downloadStatutoryEdi, taskKey } from "./statutory-console-columns";
 import { buildFilingSidePane } from "./statutory-console-detail";
 import { RegisterExportTools, StatutoryFilters } from "./statutory-console-filters";
 import { InsuranceTabMain } from "./statutory-console-insurance";
+import { registerPrintHtml } from "./register-print";
 import { StatutoryConsoleOverlays } from "./statutory-console-overlays";
 import { RegisterTabMain } from "./statutory-console-register";
 import s from "./statutory-console.module.css";
@@ -68,6 +70,8 @@ export function StatutoryConsole() {
   const date = search.date && isDate(search.date) ? search.date : today;
   const validDate = date <= today;
   const workplaces = useQuery({ ...workplacesQuery(validDate ? date : today), placeholderData: keepPreviousData });
+  // A register is one workplace's; where there is only one, it is that one's.
+  const registerSite = search.site ?? (workplaces.data?.length === 1 ? workplaces.data[0]!.id : undefined);
 
   const [state, setState] = useState<"PENDING" | "DONE">("PENDING");
   const [insurer, setInsurer] = useState<string>("ALL");
@@ -137,7 +141,7 @@ export function StatutoryConsole() {
   const [triedExport, setTriedExport] = useState(false);
   const [exportedCount, setExportedCount] = useState<number | null>(null);
 
-  const registerScopeKey = `${search.site ?? ""}:${date}`;
+  const registerScopeKey = `${registerSite ?? ""}:${date}`;
   const [lastRegScope, setLastRegScope] = useState(registerScopeKey);
   if (lastRegScope !== registerScopeKey) {
     setLastRegScope(registerScopeKey);
@@ -148,8 +152,8 @@ export function StatutoryConsole() {
   }
 
   const registerRead = useQuery({
-    ...registerQuery(search.site ?? "", date, regAfter),
-    enabled: tab === "register" && validDate && Boolean(search.site),
+    ...registerQuery(registerSite ?? "", date, regAfter),
+    enabled: tab === "register" && validDate && Boolean(registerSite),
     placeholderData: keepPreviousData,
   });
 
@@ -160,7 +164,7 @@ export function StatutoryConsole() {
     const { workplace_id, workplace_name: site, as_of, total } = asked.register;
     const file = await exportRegister(workplace_id, as_of, asked.format, asked.purpose);
     if (file instanceof Blob) saveFile(file, t("statutory.file", { site, date: as_of }));
-    else printRegisterConsole(file);
+    else printHtml(registerPrintHtml(file));
     setExportedCount(total);
   });
 
@@ -185,7 +189,7 @@ export function StatutoryConsole() {
     ...(workplaces.data ?? []).map((w) => ({ id: w.id, label: [w.entity_name, w.name].filter(Boolean).join(" · ") })),
   ];
 
-  const mainQuery: ReadState = tab === "register" && search.site && validDate ? readGroup([workplaces, registerRead]) : workplaces;
+  const mainQuery: ReadState = tab === "register" && registerSite && validDate ? readGroup([workplaces, registerRead]) : workplaces;
   const sidePane =
     tab === "insurance" && inspectedTask
       ? buildFilingSidePane({
@@ -229,7 +233,7 @@ export function StatutoryConsole() {
       filters={
         <StatutoryFilters
           tab={tab}
-          site={search.site}
+          site={tab === "register" ? registerSite : search.site}
           workplaceOptions={workplaceOptions}
           onSiteChange={(site) => void navigate({ search: { ...search, site }, replace: true })}
           insurer={insurer}
@@ -252,7 +256,7 @@ export function StatutoryConsole() {
         ) : undefined
       }
       tools={
-        tab === "register" && search.site ? (
+        tab === "register" && registerSite ? (
           <RegisterExportTools
             purpose={purpose}
             onPurposeChange={setPurpose}
@@ -287,7 +291,7 @@ export function StatutoryConsole() {
             setAfter={setAfter}
           />
         ) : (
-          <RegisterTabMain site={search.site} date={date} validDate={validDate} workplaces={workplaces} registerRead={registerRead} regAfter={regAfter} setRegAfter={setRegAfter} />
+          <RegisterTabMain site={registerSite} validDate={validDate} workplaces={workplaces} registerRead={registerRead} regAfter={regAfter} setRegAfter={setRegAfter} />
         )
       }
       record={sidePane}

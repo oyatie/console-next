@@ -8,6 +8,8 @@
 
 use console_kernel_core::{OrgId, UserId};
 use console_platform_test_support::soft_passkey::SoftKey;
+use console_settings_adapter_postgres::settings_change_binding;
+use console_settings_domain::{SettingKey, SettingValue};
 use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -309,43 +311,31 @@ async fn founder_and_an_admin_invited_in_setup_set_up_without_hurdles_until_go_l
     assert_eq!(status, StatusCode::OK, "{done}");
 
     // After go-live the same acts behave as before: routed, stepped up, reason and evidence asked.
-    let (status, too_soon) = owner
-        .call(
-            "POST",
-            IDLE_TIMEOUT,
-            Some(json!({ "value": 60, "reason_code": "POLICY_REVIEW" })),
-        )
-        .await;
-    assert_eq!(
-        (status, code(&too_soon)),
-        (StatusCode::CONFLICT, "setting_loosening_too_soon"),
-        "{too_soon}"
-    );
-    // A day after the earliest the refusal named, so the clock moving on cannot make it too soon.
-    let later: String = sqlx::query_scalar(
-        "SELECT to_char(($1::timestamptz + interval '1 day') AT TIME ZONE 'UTC', \
-           'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
-    )
-    .bind(
-        too_soon["error"]["earliest_effective_from"]
-            .as_str()
-            .unwrap(),
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    let (status, refused) = owner
-        .call(
-            "POST",
-            IDLE_TIMEOUT,
-            Some(json!({ "value": 60, "reason_code": "POLICY_REVIEW", "effective_from": later })),
-        )
-        .await;
+    // The number of a signing, which is all a page of the release before sends, stands for none.
+    let mut loosen = json!({ "value": 60, "reason_code": "POLICY_REVIEW", "step_up_assertion_id": Uuid::new_v4() });
+    let (status, refused) = owner.call("POST", IDLE_TIMEOUT, Some(loosen.clone())).await;
     assert_eq!(
         (status, code(&refused)),
         (StatusCode::FORBIDDEN, "step_up_required"),
         "{refused}"
     );
+    // Signed with the passkey it is kept, and starts a day later although no date was given.
+    let binding = settings_change_binding(
+        None,
+        SettingKey::AuthIdleTimeoutMinutes,
+        &SettingValue::Int(60),
+    );
+    loosen["step_up"] = passkey.bound_step_up(&pool, owner.user, binding).await;
+    let (status, changed) = owner.call("POST", IDLE_TIMEOUT, Some(loosen)).await;
+    assert_eq!(status, StatusCode::CREATED, "{changed}");
+    let waits: bool = sqlx::query_scalar(
+        "SELECT $1::timestamptz BETWEEN now() + interval '23 hours' AND now() + interval '25 hours'",
+    )
+    .bind(changed["effective_from"].as_str().unwrap())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(waits, "{changed}");
     let routed = rename(&admin, &dept, "Sales Two").await;
     assert_ne!(routed["status"], "APPLIED", "{routed}");
     let (_, refused) = correct_hire_date(&admin, &employee, "2025-11-03").await;

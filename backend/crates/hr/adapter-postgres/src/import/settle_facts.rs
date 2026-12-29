@@ -221,7 +221,7 @@ pub async fn record_import_facts(
     let (mut placing, mut first_places) = (Vec::new(), Vec::new());
     let mut sexes = Vec::new();
     let mut with_facts = Vec::new();
-    let mut created = Vec::new();
+    let (mut created, mut changed) = (Vec::new(), Vec::new());
     for (source_key, employee, outcome, row) in &rows {
         let phone = phones.get(source_key).map(String::as_str);
         let who = (org, actor, *employee);
@@ -264,6 +264,7 @@ pub async fn record_import_facts(
             }
             if ledger(tx, org, actor, run, *employee, change).await? {
                 recorded.ledgered += 1;
+                changed.push(*employee);
             }
         }
         // The two dates need a profile too, as a new person's do.
@@ -274,11 +275,19 @@ pub async fn record_import_facts(
     recorded.ledgered += first_sexes(tx, (org, actor, run), &sexes).await?;
     // After the first register records: a fact write creates the register row the sex insert keys on.
     for (employee, facts) in with_facts {
-        recorded.ledgered += record_facts(tx, (org, actor, run), employee, &facts).await?;
+        let ledgered = record_facts(tx, (org, actor, run), employee, &facts).await?;
+        if ledgered > 0 {
+            recorded.ledgered += ledgered;
+            changed.push(employee);
+        }
     }
     // With what the facts wrote on them: an undo compares each profile with this.
     super::effects::record_all(tx, org, run, "profile_created", &created).await?;
     recorded.profiles = created.len();
+    // The screen judges a lost race by the ledger: the version is the time of these rows.
+    console_ontology_canonical_adapter_postgres::employee_facts::touch_employees(tx, org, &changed)
+        .await?;
+    crate::corrections::ledger_other_records(tx, org, &changed).await?;
     recorded.placed = place(tx, (org, actor, run), &placing, &first_places).await?;
     Ok(recorded)
 }

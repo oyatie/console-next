@@ -20,7 +20,8 @@ function clearActions() {
   const foot = host.getBoundingClientRect().bottom + (parseFloat(host.style.getPropertyValue("--dock-clearance")) || 0);
   const clearance = Math.max(0, ...Array.from(bars, bar => {
     const rect = bar.getBoundingClientRect();
-    return rect.bottom >= foot && rect.top < innerHeight ? innerHeight - rect.top : 0;
+    // As far as the bar is high: the dock already rests above the frame's own foot (a phone's navigation).
+    return rect.bottom >= foot && rect.top < innerHeight ? Math.min(innerHeight, rect.bottom) - rect.top : 0;
   }));
   host.style.setProperty("--dock-clearance", `${clearance}px`);
   reserveSpace();
@@ -32,7 +33,8 @@ export function mountDock(target: HTMLDivElement) {
     host.className = s.dock!;
     host.dataset.statusDock = "";
     document.body.append(host);
-    observer = new ResizeObserver(reserveSpace);
+    // Measured again once a list has made room for what came: its bar then stands above the dock and lifts nothing.
+    observer = new ResizeObserver(clearActions);
     observer.observe(host);
     window.addEventListener("resize", clearActions);
     document.addEventListener("scroll", clearActions, true);

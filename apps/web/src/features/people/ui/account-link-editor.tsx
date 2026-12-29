@@ -15,7 +15,7 @@ const accountRefusal = (code: string) => {
 /** The same link draft, pending confirmation and refusal on either side of an account–employee link. */
 export function AccountLinkEditor({ picker, pending, busy, error, own, focusPicker, children }: {
   picker?: ComponentProps<typeof ServerPicker>;
-  pending?: { title: string; approve?: () => void };
+  pending?: { title: string; approve?: () => void; cancel?: () => void };
   busy: boolean;
   error?: Error | null;
   own?: ComponentProps<typeof PasskeyError>["own"];
@@ -28,9 +28,12 @@ export function AccountLinkEditor({ picker, pending, busy, error, own, focusPick
   }, [focusPicker, error]);
   return <div className="form" ref={editor}>
     {pending ? <Banner tone="info" live="polite" title={pending.title}
-      actions={pending.approve && <Button variant="primary" disabled={busy} onClick={pending.approve}>
-        {t("uiOverrideSheet.stepUp", { action: t("org.change.step.APPROVED") })}
-      </Button>}
+      actions={(pending.approve || pending.cancel) && <>
+        {pending.cancel && <Button disabled={busy} onClick={pending.cancel}>{t("people.account.cancelRequest")}</Button>}
+        {pending.approve && <Button variant="primary" disabled={busy} onClick={pending.approve}>
+          {t("uiOverrideSheet.stepUp", { action: t("org.change.step.APPROVED") })}
+        </Button>}
+      </>}
     /> : picker && <>
       <ServerPicker {...picker} />
       {children}

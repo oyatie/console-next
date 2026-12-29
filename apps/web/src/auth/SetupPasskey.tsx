@@ -11,6 +11,7 @@ import {
   PASSKEY_ENROLLED,
   registerPasskey,
   session,
+  signInCompany,
 } from "@console/api";
 import { t } from "@console/i18n";
 import { chunk } from "../lib/chunk-guard";
@@ -135,7 +136,7 @@ export function SetupPasskey() {
   return (
     <SignInPattern
       title={title}
-      context={t("app.name")}
+      context={signInCompany() ?? t("app.name")}
       busy={busy}
       loading={held ? loadingSkeleton : undefined}
       notices={notices}

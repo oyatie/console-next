@@ -3,15 +3,15 @@
 //! evaluated as the grid evaluates them. Payroll reads these rows, never a live recompute,
 //! so a decision made after the close cannot change what was paid.
 
-use console_attendance_domain::records::{EntryKind, Mark, RECOGNITION_RULE_V2};
+use console_attendance_domain::records::{EntryKind, RECOGNITION_RULE_V2};
 use console_platform_db::{PeriodLockDomain, await_period_lock_key};
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::close_marks::count_blocking;
+use super::close_marks::Counted;
 use super::decisions::DayRecords;
 use super::roster::load_members;
 use super::thresholds::RecordSettings;
@@ -50,8 +50,8 @@ pub(crate) struct Columns {
     off_work: Vec<Option<String>>,
     /// The eight buckets, then scheduled, late, early, away, open and planned minutes.
     minutes: [Vec<i32>; 14],
-    /// The days' blocking marks, by mark: what the close checks, from the same judgement it stores.
-    pub blocking: BTreeMap<Mark, i64>,
+    /// What the close checks, from the same judgement it stores.
+    pub counted: Counted,
 }
 
 fn int(value: u32) -> i32 {
@@ -95,12 +95,13 @@ pub(crate) async fn evaluate(
             if d < first || close.branch.is_some_and(|b| branch_of(&u, &p) != Some(b)) {
                 continue;
             }
-            count_blocking(&mut out.blocking, &e);
+            let kind = entry.map(|x| x.kind);
+            out.counted.add(kind, &e);
             let (pva, r) = (e.planned_vs_actual, e.recognition);
             out.employee.push(m.id);
             out.date.push(d);
             out.day_kind.push(code(json!(e.plan.kind))?);
-            let kind = entry.map(|x| x.kind).filter(|k| *k != EntryKind::Void);
+            let kind = kind.filter(|k| *k != EntryKind::Void);
             out.entry_kind.push(kind.map(|k| k.as_str().to_owned()));
             out.off_work
                 .push(e.off_work.map(|o| code(json!(o))).transpose()?);

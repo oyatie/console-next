@@ -10,7 +10,8 @@ const { open } = tab;
 let page: Page;
 beforeAll(() => { page = tab.page(); });
 
-const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true });
+// The keys are the grid's while the input its active square keeps ready has the focus.
+const grid = () => page.getByRole("grid", { name: t("attendanceRecords.grid.label"), exact: true }), keys = () => grid().locator("[data-focus] input");
 const issues = () => page.getByRole("grid", { name: t("attendance.monthConsole.bottom.issuesTitle"), exact: true });
 const day = (name: string, date: string) => grid().getByRole("gridcell", { name: new RegExp(`^${name} ${date}`) });
 /** The grid's cells named for a date of `month`. */
@@ -160,7 +161,7 @@ test.each([false, true])("a link to a person's days opens on them, from a later 
   if (busy) await control.focus();
   await browserExpect(async () => (release(), browserExpect(day("Choi", "2026-12-31")).toBeVisible({ timeout: 500 }))).toPass();
   await browserExpect(grid().getByRole("gridcell", { selected: true })).toHaveCount(4);
-  await browserExpect(busy ? control : grid()).toBeFocused();
+  await browserExpect(busy ? control : keys()).toBeFocused();
   await (busy ? page.getByRole("button", { name: t("attendanceRecords.rail.asScheduled"), exact: true }).click() : page.keyboard.press("="));
   await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.fill.done", { filled: 4, unscheduled: 0, rest: 0, leave: 0, recorded: 0, locked: 0 }) })).toBeVisible();
 });
@@ -189,6 +190,16 @@ test("a link to a person in an open month speaks for them only while they are se
   await browserExpect(unlock).toBeVisible();
   await day("Choi", "2026-12-02").click();
   await browserExpect(unlock).toHaveCount(0);
+});
+
+test("a value typed into a closed day is not kept, and the note says that the month is closed", async () => {
+  const kim = { ...person("2026-12", 1, "Kim", "E-000001", true), month_state: { state: "CLOSED" as const, lock_id: null, no_period_lock: true } };
+  await open("arrival=clean", 1280, undefined, (m) => ({ ...unrecorded(m), rows: [kim] }));
+  await day("Kim", "2026-12-02").click();
+  await page.keyboard.type("9-18");
+  await page.keyboard.press("Enter");
+  await browserExpect(page.getByRole("status").filter({ hasText: t("attendanceRecords.card.closed", { month: fmtMonth("2026-12") }) })).toBeVisible();
+  await browserExpect(grid().getByRole("gridcell", { name: /9-18/ })).toHaveCount(0);
 });
 
 // Like the cases above from the first link on, these set the page's clock, which stays. Opened by the clock (KST), the tab shows its month; a step
@@ -257,10 +268,11 @@ test("pressed twice from the grid, [ steps two months back while the first is st
   await day("Kim", "2026-12-01").click();
   await page.keyboard.press("[");
   await browserExpect(page.locator("[data-read-region][aria-busy]")).not.toHaveCount(0);
-  await browserExpect(grid()).toBeFocused();
+  await browserExpect(keys()).toBeFocused();
   await page.keyboard.press("[");
   await browserExpect(day("Kim", "2026-10-01")).toBeVisible();
   await browserExpect(page.getByRole("group", { name: t("attendance.period.label"), exact: true }).getByText(fmtMonth("2026-10"), { exact: true })).toBeVisible();
+  // No day of that month is chosen yet: the table itself has the keys.
   await browserExpect(grid()).toBeFocused();
   release();
 });

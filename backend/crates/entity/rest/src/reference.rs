@@ -41,8 +41,15 @@ pub(crate) async fn codes(
     Path(key): Path<String>,
     Query(q): Query<CodesQuery>,
 ) -> Result<Response> {
-    actor(&s, &h, Need::Read, Target::Tenant).await?;
-    let (list, items) = console_refdata::search(&key, &q.q, CODES_PER_PAGE)
+    // Employees choose the bank of their own salary account; the short list is read whole.
+    let limit = if key == console_refdata::BANK_KEY {
+        tenant_actor(&s, &h).await?;
+        usize::MAX
+    } else {
+        actor(&s, &h, Need::Read, Target::Tenant).await?;
+        CODES_PER_PAGE
+    };
+    let (list, items) = console_refdata::search(&key, &q.q, limit)
         .ok_or_else(|| Refusal::not_found("ref_list_not_found"))?;
     Ok(Json(json!({ "list": list, "items": items })).into_response())
 }

@@ -10,6 +10,7 @@ use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+use crate::records::close_marks::Counted;
 use crate::{AttendanceStoreError, ScheduleStoreError, month_after};
 
 /// Leave of the month still waiting for a decision, up to the person's last day of work. A branch's
@@ -105,23 +106,27 @@ pub(crate) async fn close_checks(
         pending_leave: pending,
         already_closed: closed,
         blocking_marks: None,
+        still_working: 0,
+        before_start: None,
     })
 }
 
-/// Adds the marks the days were judged to have, and the open exceptions: one raised while they were judged holds the
+/// Adds what the days were judged to hold, and the open exceptions: one raised while they were judged holds the
 /// close. None is resolved meanwhile, that asks for the month's lock.
 pub(crate) async fn judged(
     tx: &mut Transaction<'_, Postgres>,
     month: Date,
     branch: Option<Uuid>,
     checks: CloseChecks,
-    marks: BTreeMap<Mark, i64>,
+    days: Counted,
 ) -> Result<CloseChecks, AttendanceStoreError> {
     let next = month_after(month)?;
     let open_exceptions: i64 = sqlx::query_scalar("SELECT count(*) FROM attendance_exceptions WHERE status='OPEN' AND work_date >= $1 AND work_date < $2 AND ($3::uuid IS NULL OR branch_id=$3)").bind(month).bind(next).bind(branch).fetch_one(tx.as_mut()).await.map_err(AttendanceStoreError::CloseSourceUnavailable)?;
     Ok(CloseChecks {
         open_exceptions,
-        blocking_marks: Some(marks),
+        blocking_marks: Some(days.marks),
+        still_working: days.still_working,
+        before_start: Some(days.before_start),
         ..checks
     })
 }
@@ -145,8 +150,11 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
             serde_json::from_value(marks.clone()).map_err(|_| AttendanceStoreError::Conflict)?,
         ),
     };
+    // Closes recorded before those days were counted carry no such key either.
+    let before_start = value.get("before_start").and_then(Value::as_i64);
     if open_exceptions < 0
         || pending_leave < 0
+        || before_start.is_some_and(|count| count < 0)
         || blocking_marks.iter().flatten().any(|(_, count)| *count < 0)
     {
         return Err(AttendanceStoreError::Conflict);
@@ -156,6 +164,9 @@ pub(crate) fn decode_close_checks(value: &Value) -> Result<CloseChecks, Attendan
         pending_leave,
         already_closed,
         blocking_marks,
+        // It holds a close, so none was recorded with it.
+        still_working: 0,
+        before_start,
     })
 }
 

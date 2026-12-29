@@ -13,7 +13,7 @@ import { PhaseLine } from "../../../ui/page-head/phase-line";
 import { ListRecord } from "../../../ui/patterns/list-record";
 import { Table } from "../../../ui/table";
 import { grantsQuery, meQuery, rolesQuery, type AccessGrant, type AccessRole } from "../api";
-import { linesText } from "../present";
+import { roleText } from "../present";
 import { AccessNavTabs } from "./access-head";
 import { RoleDelete } from "./role-delete";
 import s from "./access.module.css";
@@ -96,7 +96,7 @@ export function RolesPage() {
               mobileLayout="compact"
               columns={[
                 { card: "fact", rowHeader: true, header: t("access.roles.col.name"), cell: (r) => <Link className={s.plainLink} to="/access/roles/$roleId" params={{ roleId: r.id }}>{r.name_ko}</Link> },
-                { card: "title", header: t("access.roles.col.lines"), cell: (r) => <><span className={`muted ${s.desktopOnly}`}>{linesText(r.lines)}</span><bdi className={s.phoneOnly}>{[linesText(r.lines), t("access.people", { count: r.holder_count })].join(" · ")}</bdi></> },
+                { card: "title", header: t("access.roles.col.lines"), cell: (r) => <><span className={`muted ${s.desktopOnly}`}>{roleText(r.lines)}</span><bdi className={s.phoneOnly}>{[roleText(r.lines), t("access.people", { count: r.holder_count })].join(" · ")}</bdi></> },
                 { card: "omit", header: t("access.roles.col.holders"), cell: (r) => <Holders r={r} grants={live} /> },
                 {
                   card: "action",

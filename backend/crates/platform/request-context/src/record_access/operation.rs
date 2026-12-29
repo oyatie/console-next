@@ -280,11 +280,11 @@ mod tests {
         p.roles = BTreeSet::from([Role::Executive]);
         let original = json!({"entity":{"id":f.entities[0],"biz_kind":"INDIVIDUAL","scheduled":[],"current":{"name":"Public","representatives":["Private"],"directors":[{"name":"Private"}]},"can_manage":true},"unrelated":{"email":"Public"}});
         let mut result = original.clone();
-        mask_saved_result(&f.rt, &p, &mut result).await;
+        mask_saved_result(&f.rt, &p, &json!([]), None, &mut result).await;
         assert_eq!(result, original);
         sqlx::query("UPDATE access_grants SET status='REVOKED',revoked_at=now(),revoked_by=$2 WHERE org_id=$1 AND account_id=$3")
             .bind(f.org.as_uuid()).bind(f.actor.as_uuid()).bind(f.reader.as_uuid()).execute(&f.owner).await.unwrap(); // rls-arming: ok owner fixture
-        mask_saved_result(&f.rt, &p, &mut result).await;
+        mask_saved_result(&f.rt, &p, &json!([]), None, &mut result).await;
         assert_eq!(result["entity"]["current"]["representatives"], Value::Null);
         assert_eq!(result["entity"]["current"]["directors"], Value::Null);
         assert_eq!(result["entity"]["can_manage"], false);

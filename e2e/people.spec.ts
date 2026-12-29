@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible, fits as fitsOn } from "./a11y";
 import { forgetResize } from "./stability";
-import { go, routeReady } from "./flows";
+import { go, routeReady, gotoAndWait } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { rosterXlsx } from "./workbook";
 import { confirmImportColumns, chooseWorkbook, payPeriod } from "./helpers/import";
@@ -15,7 +15,7 @@ test.beforeAll(() => loadCatalog("ko"));
 test("an HR admin imports a roster: preview → dry run → apply bound to it", { tag: "@hr" }, async ({ browser }) => {
   const { admin } = await tenantWithExecutive(browser, "peopleco", "사람주식회사");
   await test.step("a fresh navigation focuses the page heading", async () => {
-    await admin.goto("/people");
+    await gotoAndWait(admin, "/people");
     await expect(admin.getByRole("main").getByRole("heading", { level: 1 })).toBeFocused();
   });
   await test.step("navigation with focus left on the nav link focuses the page heading", async () => {

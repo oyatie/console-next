@@ -24,8 +24,9 @@ use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::lead;
+use super::write_reach::WriteReach;
 use crate::schedule::org::load_org;
-use crate::schedule::preview::{branch_of, visible};
+use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
 
@@ -69,6 +70,7 @@ pub(crate) async fn judge(
     mode: Judging,
     hours: bool,
 ) -> Result<Vec<Judged>, ScheduleStoreError> {
+    let reach = WriteReach::load(tx, caller).await?;
     let void = mode == Judging::Void;
     let today = today_kst();
     let (Some(first), Some(last)) = (
@@ -117,12 +119,13 @@ pub(crate) async fn judge(
         let (id, date) = (cell.employee_id, cell.work_date);
         let now = records.entries.get(&(id, date));
         let refused = |code| (Outcome::Refused(code), None);
+        // Somebody out of range is answered as somebody not there: the square alone is refused.
         let person = members.get(&id).and_then(|m| m.on(date));
+        let person = person.filter(|p| reach.covers(&u, p));
         let mut long_span_minutes = None;
         let mut adjusted = Vec::new();
         let (outcome, after) = match &person {
             None => refused(codes::NOT_ON_ROSTER),
-            Some(p) if !visible(caller, &u, p) => return Err(ScheduleStoreError::Forbidden),
             Some(_) if own == Some(id) => refused(codes::OWN_ROW),
             Some(_) if twice.contains(&(id, date)) => refused(codes::DAY_TWICE),
             Some(p) if !closes.open_for(date, branch_of(&u, p)) => {
@@ -130,14 +133,17 @@ pub(crate) async fn judge(
             }
             Some(p) if now.map(|e| e.id) != cell.base_entry_id => {
                 let (_, plan) = u.day(p, &u.layers_for(p), date);
-                let current = now.cloned().map(|e| as_shown(plan.kind, e));
+                let mut current = now.cloned().map(|e| as_shown(plan.kind, e));
+                // As on every read: who typed it may work elsewhere.
+                if let Some(entry) = current.as_mut().filter(|_| !caller.org_wide) {
+                    entry.created_by_name.clear();
+                }
                 (Outcome::Conflict(current), None)
             }
             Some(p) => {
                 let threshold = settings.for_entity(p.legal_entity_id)?.long_span_minutes;
                 long_span_minutes = Some(threshold);
-                let refs = u.layers_for(p);
-                let (_, plan) = u.day(p, &refs, date);
+                let (_, plan) = u.day(p, &u.layers_for(p), date);
                 let resolved = if void {
                     Ok((EntryKind::Void, Vec::new(), None))
                 } else if let Some(d) = cell.hours {

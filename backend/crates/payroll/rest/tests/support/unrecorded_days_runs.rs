@@ -21,11 +21,21 @@ impl Shop {
     }
 
     pub(super) async fn run(&self, from: Date, to: Date) -> Uuid {
+        self.run_over((from, to), to, (from, to)).await
+    }
+
+    /// Pays the wages of `wages` on `paid`, with the hours worked in `hours`.
+    pub(super) async fn run_over(
+        &self,
+        wages: (Date, Date),
+        paid: Date,
+        hours: (Date, Date),
+    ) -> Uuid {
         // rls-arming: ok owner seeds the run on its own dates; requests use console_rt.
-        let run = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label) VALUES ($1,$2,'REGULAR',date_trunc('month',$4::date),$4,$3,$4,$3,$4,gen_random_uuid()::text) RETURNING id")
-            .bind(self.w.org).bind(self.group).bind(from).bind(to).fetch_one(&self.pool).await.unwrap();
+        let run = sqlx::query_scalar("INSERT INTO payroll_draft_runs (org_id,pay_group_id,kind,attribution_month,pay_date,period_start,period_end,variable_period_start,variable_period_end,source_label) VALUES ($1,$2,'REGULAR',date_trunc('month',$4::date),$5,$3,$4,$6,$7,gen_random_uuid()::text) RETURNING id")
+            .bind(self.w.org).bind(self.group).bind(wages.0).bind(wages.1).bind(paid).bind(hours.0).bind(hours.1).fetch_one(&self.pool).await.unwrap();
         let mut tx = self.pool.begin().await.unwrap();
-        materialise_roster_in_tx(&mut tx, self.w.org, run, from, to)
+        materialise_roster_in_tx(&mut tx, self.w.org, run, wages.0, wages.1)
             .await
             .unwrap();
         tx.commit().await.unwrap();

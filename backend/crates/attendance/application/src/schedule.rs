@@ -132,6 +132,20 @@ pub struct ScheduleDay {
     pub decided_by: Option<Level>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer_id: Option<Uuid>,
+    /// How many of the scope's people work that day, each by the schedule that decides for them.
+    /// None for a person, and where nobody has a schedule.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub working: Option<i64>,
+    /// The hours those people work, by their start.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub shifts: Vec<ShiftPeople>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ShiftPeople {
+    pub start: u16,
+    pub end: u16,
+    pub people: i64,
 }
 
 #[derive(Debug, Clone, Serialize)]

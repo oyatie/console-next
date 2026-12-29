@@ -38,7 +38,7 @@ pub(crate) async fn unit_end_options(
     h: HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Response> {
-    let (a, can) = unit_reader(&s, &h).await?;
+    let (a, can) = unit_reader(&s, &h, id).await?;
     let options = s.store.org_unit_end_options(&a, id, port(&s)?).await?;
     let mut body = json!(options);
     body["can_manage"] = json!(can);

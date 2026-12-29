@@ -41,7 +41,7 @@ async fn reach_uses_descendants_not_siblings_and_ignores_future_only_rows(pool: 
         );
         cmd.scope_entity_id = Some(scope);
         store
-            .change_setting(actor, cmd, audit(), |_| Ok(()))
+            .change_setting(actor, cmd, None, audit(), |_| Ok(()))
             .await
             .unwrap();
     }
@@ -72,8 +72,8 @@ async fn concurrent_expected_version_writes_apply_once(pool: PgPool) {
     let mut cmd = change(json!(20), None);
     cmd.expected_version = Some(console_kernel_core::SettingVersionId::CodeDefault);
     let (a, b) = tokio::join!(
-        store.change_setting(actor, cmd.clone(), audit(), |_| Ok(())),
-        store.change_setting(actor, cmd, audit(), |_| Ok(())),
+        store.change_setting(actor, cmd.clone(), None, audit(), |_| Ok(())),
+        store.change_setting(actor, cmd, None, audit(), |_| Ok(())),
     );
     assert_eq!(
         usize::from(a.is_ok()) + usize::from(b.is_ok()),

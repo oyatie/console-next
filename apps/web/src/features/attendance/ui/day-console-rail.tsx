@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { ComponentProps } from "react";
 import { Link } from "@tanstack/react-router";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { t } from "@console/i18n";
+import { todayKst } from "../../../lib/pure/today";
+import { QueryState } from "../../../lib/react/query-state";
 import { Band } from "../../../ui/band/band";
 import { Button } from "../../../ui/button/button";
 import { ItemList } from "../../../ui/item-list/item-list";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { type DayBoard } from "../api";
-import { cellKey, dayFacts, fillSchedule } from "../domain/grid";
-import { closed } from "../domain/month-state";
-import { boardGroupMeta, fillText, subjectsLabel, type DayDockMode } from "../present";
-import { DayDock } from "./day-dock";
+import { boardCell, cellKey, fillable, fillSchedule } from "../domain/grid";
+import { boardGroupMeta, fillText, refusalText, subjectsLabel, type DayDockMode } from "../present";
+import { ShiftScale } from "../../../ui/shift-bar/shift-bar";
+import { DayDock, SaveDock } from "./attendance-parts";
 import { DayRow } from "./day-row";
-import { SaveDock } from "./save-dock";
+import type { useOvertimePress } from "./use-overtime-press";
+import type { DayPart } from "./use-day-parts";
 import r from "./records.module.css";
 import s from "./attendance-console.module.css";
 
@@ -24,14 +28,18 @@ type KindFn = ComponentProps<typeof SaveDock>["kindOf"];
 
 export function DayLedgerStats({
   ledger,
+  date,
   scopeLabel,
   scopeMeta,
 }: {
   ledger: DayBoard["ledger"];
+  date: string;
   scopeLabel?: string;
   scopeMeta?: string;
 }) {
   if (ledger.people <= 0) return null;
+  // A record can only still be waited for today: a past day that owes none lies before the company started.
+  const clockedIn = ledger.clocked_in ?? 0, waiting = date === todayKst() ? ledger.pending - clockedIn : 0;
   return (
     <StatRow
       label={t("attendanceRecords.toolbar.label")}
@@ -42,6 +50,8 @@ export function DayLedgerStats({
           value: t("attendance.people", { count: ledger.people }),
           meta: scopeMeta,
         },
+        ...(clockedIn > 0 ? [{ key: "clockedIn", label: t("attendanceOverview.day.part.clocked_in"), value: clockedIn }] : []),
+        ...(waiting > 0 ? [{ key: "waiting", label: t("attendanceOverview.day.part.waiting"), value: waiting }] : []),
         ...(ledger.normal > 0 ? [{ key: "normal", label: t("attendanceRecords.ledger.normal", { count: ledger.normal }), value: ledger.normal, tone: "ok" as const }] : []),
         ...(ledger.no_record > 0 ? [{ key: "noRecord", label: t("attendanceRecords.mark.NO_RECORD"), value: ledger.no_record, tone: "danger" as const }] : []),
         ...(ledger.missing_out > 0 ? [{ key: "missingOut", label: t("attendanceRecords.mark.MISSING_OUT"), value: ledger.missing_out, tone: "danger" as const }] : []),
@@ -56,28 +66,49 @@ export function DayGroupSections({
   groups,
   date,
   grammarHintId,
+  press,
   drafts,
   onPutDraft,
-  onExpandUnit,
+  parts,
+  onTogglePart,
   onOpenRow,
   onAssignRow,
 }: {
   groups: readonly DayGroup[];
   date: string;
   grammarHintId: string;
+  press: ReturnType<typeof useOvertimePress>;
   drafts: DraftMap;
-  onPutDraft: (key: string, value: string | null, entryId: string | null) => void;
-  onExpandUnit: (unitId: string) => void;
+  onPutDraft?: (key: string, value: string | null, entryId: string | null) => void;
+  parts: readonly DayPart[];
+  onTogglePart: (key: string) => void;
   onOpenRow: (row: Row) => void;
-  onAssignRow: (row: Row) => void;
+  onAssignRow?: (row: Row) => void;
 }) {
+  const list = (rows: readonly Row[]) => (
+    <div className={s.groupRows}>
+      {rows.map(r => (
+        <div key={r.employee_id} className={s.groupRowWrap}>
+          <DayRow
+            row={r}
+            press={press}
+            grammarHintId={grammarHintId}
+            draft={drafts[cellKey(r.employee_id, date)]}
+            onDraft={onPutDraft && (v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null))}
+            onOpen={() => onOpenRow(r)}
+            onAssign={onAssignRow && (() => onAssignRow(r))}
+          />
+        </div>
+      ))}
+    </div>
+  );
   return (
     <>
       <Band edge="bottom" className={r.boardHeadDock} data-board-head="">
         <div className={r.boardHead}>
           <div>{t("attendanceRecords.board.status")}</div>
           <div>{t("attendanceRecords.board.person")}</div>
-          <div>{t("attendanceRecords.board.time")}</div>
+          <div className={r.hours}><ShiftScale /><div>{t("attendanceRecords.board.time")}</div></div>
           <div>{t("attendanceRecords.board.result")}</div>
           <div>{t("attendanceRecords.board.nextAction")}</div>
         </div>
@@ -91,26 +122,17 @@ export function DayGroupSections({
                 {boardGroupMeta(g)}
               </bdi>
             </div>
-            {g.hidden > 0 && g.unit_id ? (
-              <Button size="sm" variant="ghost" onClick={() => onExpandUnit(g.unit_id!)}>
-                {t("attendanceRecords.board.expand", { count: g.hidden })}
+          </div>
+          {g.rows.length > 0 && list(g.rows)}
+          {parts.filter(p => p.group === g).map(p => (
+            <div key={p.key}>
+              <Button size="sm" variant="ghost" aria-expanded={p.open} onClick={() => onTogglePart(p.key)}>
+                {p.open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
+                {t(`attendanceOverview.day.part.${p.part}`)} {t("attendance.people", { count: p.count })}
               </Button>
-            ) : null}
-          </div>
-          <div className={s.groupRows}>
-            {g.rows.map(r => (
-              <div key={r.employee_id} className={s.groupRowWrap}>
-                <DayRow
-                  row={r}
-                  grammarHintId={grammarHintId}
-                  draft={drafts[cellKey(r.employee_id, date)]}
-                  onDraft={v => onPutDraft(cellKey(r.employee_id, date), v, r.day.entry?.id ?? null)}
-                  onOpen={() => onOpenRow(r)}
-                  onAssign={() => onAssignRow(r)}
-                />
-              </div>
-            ))}
-          </div>
+              {p.open && p.read && <QueryState q={p.read} own={refusalText} inline>{() => list(p.rows)}</QueryState>}
+            </div>
+          ))}
         </section>
       ))}
     </>
@@ -120,7 +142,7 @@ export function DayGroupSections({
 export function DayConsoleRail({
   peopleCount,
   openCount,
-  blockingGroups,
+  groups,
   date,
   drafts,
   onSetDrafts,
@@ -129,14 +151,17 @@ export function DayConsoleRail({
 }: {
   peopleCount: number;
   openCount: number;
-  blockingGroups: readonly DayGroup[];
+  groups: readonly DayGroup[];
   date: string;
   drafts: DraftMap;
-  onSetDrafts: (next: DraftMap) => void;
+  onSetDrafts?: (next: DraftMap) => void;
   onSetNote: (msg: string) => void;
   onGoIssues: () => void;
 }) {
-  if (peopleCount <= 0 || (openCount === 0 && blockingGroups.length === 0)) return undefined;
+  // A group is listed for what holds the month, and for what can be entered here though nothing holds yet: a schedule
+  // before the first one, a record of a day before the company started.
+  const empty = groups.map(g => ({ g, cells: g.rows.map(boardCell) })).filter(({ g, cells }) => g.marks.blocking > 0 || (onSetDrafts && cells.some(c => fillable(c) || (c.unscheduled && !c.entryId))));
+  if (peopleCount <= 0 || (openCount === 0 && empty.length === 0)) return undefined;
   return (
     <RecordPaneSection
       title={t("attendanceRecords.rail.title")}
@@ -148,29 +173,17 @@ export function DayConsoleRail({
         ) : undefined
       }
     >
-      {blockingGroups.length > 0 ? (
+      {empty.length > 0 ? (
         <ItemList
           label={t("attendanceRecords.rail.groups")}
-          items={blockingGroups.map(g => ({
+          items={empty.map(({ g, cells }) => ({
             key: `${g.workplace_id}-${g.unit_id}`,
-            text: t("attendanceRecords.rail.groupLine", { name: g.name, blocking: g.marks.blocking }),
-            end: g.rows.some(r => r.day.marks.includes("NO_RECORD")) ? (
+            text: g.marks.blocking > 0 ? t("attendanceRecords.rail.groupLine", { name: g.name, blocking: g.marks.blocking }) : g.name,
+            end: onSetDrafts && cells.some(fillable) ? (
               <Button
                 size="sm"
                 onClick={() => {
-                  const result = fillSchedule(
-                    g.rows.map(r => ({
-                      key: cellKey(r.employee_id, date),
-                      planKind: r.day.plan.kind,
-                      entryId: r.day.entry?.id ?? null,
-                      own: r.own,
-                      closed: closed(r.month_state),
-                      ...dayFacts(date, r.day),
-                      clocked: !!r.day.clock,
-                      recorded: !!r.day.entry && r.day.entry.kind !== "VOID",
-                    })),
-                    drafts,
-                  );
+                  const result = fillSchedule(cells, drafts);
                   onSetDrafts(result.drafts);
                   onSetNote(fillText(result));
                 }}
@@ -205,7 +218,7 @@ export function DaySavePaneBody({
   kindOf: KindFn;
   month: string;
   onClose: () => void;
-  onSaved: (r: { saved: number; opens: { blocking: number; decision: number }; adjusted?: { employee_id: string; work_date: string; kind: string; minutes: number }[] }, keys: string[]) => void;
+  onSaved: (r: { saved: number; opens: { blocking: number; decision: number }; adjusted?: { employee_id: string; work_date: string; kind: string; minutes: number }[] }, settled: DraftMap) => void;
 }) {
   return (
     <SaveDock

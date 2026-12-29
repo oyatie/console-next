@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { soloTenant } from "./chaos";
-import { newContext, passkeyLogin } from "./flows";
+import { newContext, passkeyLogin, reloadAndWait, gotoAndWait } from "./flows";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { reviseFact } from "./helpers/entity";
 import { setupCompany } from "./setup-flows";
@@ -16,14 +16,14 @@ test("regression: an open 고치기 sheet says the record changed elsewhere, and
   await setupCompany(a, "실시간법인", "본사");
   const record = a.url();
   // A fresh load: the setup's own writes are not this tab's pending echo window when the other tab saves.
-  await a.reload();
+  await reloadAndWait(a);
   await expect(a.getByRole("heading", { name: /실시간법인/, level: 1 })).toBeVisible();
   // The same account on a second browser (its own context and stream), as live.spec's sameUserElsewhere.
   const b = await (await newContext(browser)).newPage();
   await (await virtualAuthenticator(b)).import(await authenticatorOf(a).export());
   await b.goto("/login");
   await passkeyLogin(b);
-  await b.goto(record);
+  await gotoAndWait(b, record);
   await expect(b.getByRole("heading", { name: /실시간법인/, level: 1 })).toBeVisible();
 
   const mine = await reviseFact(a, "대표전화", "setup");

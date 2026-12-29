@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
-use crate::contract::in_force;
+use crate::contract::{in_force, validate_terms};
 use crate::profile::enums::PayUnit;
 use time::macros::date;
 use uuid::Uuid;
@@ -292,3 +292,5 @@ fn ordinary_day_reads_the_recorded_schedule_and_refuses_a_partial_one() {
         Some("contract_schedule_invalid")
     );
 }
+
+mod handed_on;

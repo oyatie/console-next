@@ -19,6 +19,7 @@ const labels: readonly (readonly [prefix: string, label: MessageId])[] = [
   ["employee", "shellRoutes.peopleCard"],
   ["period_lock", "shellRoutes.peoplePeriodLocks"],
   ["account_link", "shellRoutes.peopleAccounts"],
+  ["sign_in", "auth.login.title"],
   ["account", "shell.account"],
   ["workflow_run", "shell.link.approvals"],
   ["leave_request", "approvals.source.leave"],

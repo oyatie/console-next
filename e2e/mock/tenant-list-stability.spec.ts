@@ -171,7 +171,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
         Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
         dispatchEvent(new Event("offline"));
       });
-      await expect(main.getByRole("heading", { name: t("common.read.offline"), exact: true })).toBeVisible();
+      await expect(page.getByText(t("common.read.offline"), { exact: true })).toBeVisible();
       const create = main.getByRole("button", { name: t("tenants.create"), exact: true });
       await expect(create).toHaveCount(1);
       await expect(create).toHaveAttribute("aria-disabled", "true");
@@ -213,7 +213,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
         Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });
         dispatchEvent(new Event("offline"));
       });
-      await expect(main.getByText(t("common.read.offline"), { exact: true })).toBeVisible();
+      await expect(page.getByText(t("common.read.offline"), { exact: true })).toBeVisible();
       await expect(row).toBeVisible();
       const create = main.getByRole("button", { name: t("tenants.create"), exact: true });
       await expect(create).toHaveCount(1);

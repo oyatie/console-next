@@ -35,8 +35,8 @@ export function RegistryActions({ s, sel }: { s: Structure; sel: ReadonlySet<str
   const nav = route.useNavigate();
   const { top } = collapseSelection(s, sel);
   const depts = top.length > 0 && top.every(movable) ? top : [];
-  const one = top.length === 1 ? top[0] : undefined;
-  const sites = top.length > 0 && top.every((n) => n.kind === "site");
+  const one = top.length === 1 && !top[0]!.locked ? top[0] : undefined;
+  const sites = top.length > 0 && top.every((n) => n.kind === "site" && !n.locked);
   const sheet = (id: string, act: "dept-merge" | "dept-delete" | "wp-delete" | "wp-close") => void nav({ search: (q) => ({ ...q, sel: id, act, kind: undefined }) });
   const deleteAct = one?.kind === "dept" ? "dept-delete" : one?.kind === "site" ? (s.phase === "SETUP" ? "wp-delete" : "wp-close") : undefined;
   // In setup a department goes through the structure page's delete, as on the chart.

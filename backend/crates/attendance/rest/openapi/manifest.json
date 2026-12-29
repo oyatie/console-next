@@ -84,6 +84,9 @@
     "/api/v1/attendance/patterns/{pattern_id}/retire": [
       "post"
     ],
+    "/api/v1/attendance/overtime-decisions": [
+      "post"
+    ],
     "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions": [
       "post"
     ],
@@ -154,6 +157,8 @@
     "AttendanceDayKind",
     "AttendanceDaySpec",
     "AttendanceDeclaredHours",
+    "AttendanceOvertimeDaysInput",
+    "AttendanceOvertimeDaysReceipt",
     "AttendanceDeclaredOvertimeDecisionInput",
     "AttendanceEntry",
     "AttendanceEntryConflictBody",

@@ -150,6 +150,29 @@ impl HistoricalAbsence {
     }
 }
 
+/// Why somebody is covered. The register's table takes no other code.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum SubstitutionReason {
+    NoShow,
+    ApprovedLeave,
+    HalfDay,
+    LongTerm,
+    Other,
+}
+impl SubstitutionReason {
+    #[must_use]
+    pub const fn as_db(self) -> &'static str {
+        match self {
+            Self::NoShow => "NO_SHOW",
+            Self::ApprovedLeave => "APPROVED_LEAVE",
+            Self::HalfDay => "HALF_DAY",
+            Self::LongTerm => "LONG_TERM",
+            Self::Other => "OTHER",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ResolutionAction {

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { useState } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, useLocation } from "@tanstack/react-router";
@@ -15,6 +17,7 @@ import { RegisterDesk } from "./register-desk";
 import { RegisterSheet } from "./register-sheet";
 import { RegisterToast } from "./register-toast";
 import { useRegisterForm } from "./use-register-form";
+import { receipts } from "./use-register-receipts";
 import "../../../app.css";
 
 const params = new URLSearchParams(location.search);
@@ -38,9 +41,22 @@ const noop = () => {};
 // What the form asked its route for, and where a link led, for the test to read.
 const says = (what: string) => (id = "") => { document.documentElement.dataset[what] = id; };
 function Sheet() {
+  const [open, setOpen] = useState(true);
+  // Closes the form and opens it again after somebody was registered.
+  Object.assign(window, { reopen: () => {
+    flushSync(() => setOpen(false));
+    receipts.push({ id: "e0", name: "Person 0", number: "0", updatedAt: "2026-11-19T00:00:00Z", undoable: false });
+    setOpen(true);
+  } });
+  return open && <OpenSheet />;
+}
+function OpenSheet() {
   return <RegisterSheet form={useRegisterForm({ onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} />;
 }
 function Desk() {
+  const [, setDrawn] = useState(0);
+  // Draws the form again, as something it waited for does.
+  Object.assign(window, { again: () => setDrawn(n => n + 1) });
   return <RegisterDesk form={useRegisterForm({ goesOn: true, onClose: says("closed"), onOpen: says("opened"), onRehire: says("rehired") })} onInvite={noop} />;
 }
 // The run's entry row before anyone is registered, the whole run page, the registration sheet as the roster opens it, and the page a desktop gives it.

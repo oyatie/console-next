@@ -33,43 +33,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod global_tables;
-pub use global_tables::global_table_allowlist;
+pub use global_tables::{global_table_allowlist, owner_only_table_allowlist};
 
 // ===========================================================================
 // Allowlists.
 // ===========================================================================
-
-/// Platform-global or cross-tenant control/authorization tables that
-/// intentionally have no `org_id`, no RLS policy, and no runtime-role raw table
-/// grants. They are not "global read" tables; access is limited to the migration
-/// owner or a narrow NOLOGIN/SECURITY DEFINER capability. A table listed here is
-/// classified for the tenant gate, and a direct GRANT to console_rt/PUBLIC is a
-/// violation.
-#[must_use]
-pub fn owner_only_table_allowlist() -> &'static [(&'static str, &'static str)] {
-    &[
-        (
-            "group_memberships",
-            "cross-tenant group membership authorization; resolver only",
-        ),
-        (
-            "group_role_grants",
-            "cross-tenant group role authorization; own-grants resolver only",
-        ),
-        (
-            "ont_builtin_catalog_allowlist",
-            "migration-pinned ontology manifest digests; readable only by the NOLOGIN ontology writer capability",
-        ),
-        // 0236: one row per PostgreSQL cluster (singleton PK), naming the fenced
-        // physical writer. No tenant exists at that level; REVOKE ALL from
-        // PUBLIC/console_rt, and only the separately fenced durability
-        // coordinator installs or advances it.
-        (
-            "platform_durability_epoch",
-            "cluster-level physical-writer fencing singleton; no tenant, coordinator-only",
-        ),
-    ]
-}
 
 /// Tenant tables that legitimately have a NULLABLE `org_id` and therefore are
 /// NOT required to enforce `org_id NOT NULL`, while STILL requiring RLS +

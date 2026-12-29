@@ -293,7 +293,7 @@ async fn await_actor_identity_lock_wait(pool: &PgPool, relink_pid: i32) {
             "SELECT EXISTS (SELECT 1 FROM pg_stat_activity a \
                WHERE $1 = ANY(pg_blocking_pids(a.pid)) \
                  AND (a.query LIKE '%SELECT employee_id FROM users WHERE id = $1 FOR %' \
-                   OR a.query LIKE '%SELECT is_active FROM users WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE%') \
+                   OR a.query LIKE '%FROM users WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE%') \
              )",
         )
         .bind(relink_pid)

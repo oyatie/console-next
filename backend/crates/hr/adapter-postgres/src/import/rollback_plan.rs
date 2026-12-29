@@ -2,11 +2,12 @@
 //! A bounded set of reads builds the inverse and its dependency proof.
 
 use super::{Loaded, RollbackPreview, coded};
+use crate::import::own_lines::leave_own;
 use crate::{HrError, import::caps::settings_in_tx};
 use console_hr_domain::import::plan::{ENTITY_UNDECIDED, PLACE_FIELDS};
 use console_hr_domain::import::rollback::{self, Blocker, BlockerKind, InverseField, InverseRow};
 use console_kernel_core::tenant_phase::admit_write;
-use console_kernel_core::{TenantPhase, WriteClass};
+use console_kernel_core::{TenantPhase, UserId, WriteClass};
 use console_ontology_canonical_adapter_postgres::employment::PlaceHead;
 use console_platform_authz::Principal;
 use console_settings_domain::SettingKey;
@@ -19,7 +20,7 @@ pub(super) async fn load(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     run: Uuid,
-    deciding: Option<(Uuid, OffsetDateTime)>,
+    (deciding, asked_by): (Option<(Uuid, OffsetDateTime)>, Option<Uuid>),
     lock: bool,
 ) -> Result<Loaded, HrError> {
     let org = *principal.org_id.as_uuid();
@@ -279,24 +280,39 @@ pub(super) async fn load(
     }
     rollback::remove_redundant_changed_since(&mut blockers);
     name_blockers(&heads, &mut blockers)?;
-    let digest = rollback::preview_digest(&inverse, &blockers)
+    // The digest is of what the one who asked saw: whoever decides then leaves their own line as well.
+    let me = principal.user_id;
+    let asker = asked_by.map_or(me, UserId::from_uuid);
+    let mut plan = (inverse, blockers);
+    let mut own = leave_own(tx, principal.org_id, asker, &mut plan).await?;
+    let digest = rollback::preview_digest(&plan.0, &plan.1)
         .map_err(|_| HrError::internal("rollback digest"))?;
+    if asker != me {
+        let (rows, flagged) = leave_own(tx, principal.org_id, me, &mut plan).await?;
+        own.0.extend(rows);
+        own.1.extend(flagged);
+    }
+    let ((inverse, blockers), (own_rows, flagged)) = (plan, own);
+    // Whoever keeps their line keeps the first place it gave them.
+    unplaced.retain(|h: &PlaceHead| !own_rows.iter().any(|r| r.employee_id == h.employee_id));
     Ok(Loaded {
         heads: locked_heads,
         unplaced,
         routed,
+        flagged,
         preview: RollbackPreview {
             run_id: run,
             mode: if setup { "SETUP" } else { "GOVERNED" },
             basis,
             window_until: (!setup).then_some(applied + Duration::days(days)),
             window_days: days,
-            rows: inverse,
-            allowed: if blockers.is_empty() {
+            allowed: if blockers.is_empty() && !(inverse.is_empty() && !own_rows.is_empty()) {
                 vec!["rollback"]
             } else {
                 vec![]
             },
+            rows: inverse,
+            own_rows,
             blockers,
             preview_digest: digest,
             removes: None,

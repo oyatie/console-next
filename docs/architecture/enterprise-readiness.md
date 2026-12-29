@@ -347,8 +347,7 @@ For the full router test, use a dedicated local PostgreSQL 18 instance with
 and [test role provisioning](../../deploy/dev/postgres-init.sh), retaining normal
 disk durability. Supply the four disposable passwords in `CONSOLE_TEST_RUNTIME_PASSWORD`,
 `CONSOLE_TEST_LEAVE_PASSWORD`, `CONSOLE_TEST_ONTOLOGY_PASSWORD` and
-`CONSOLE_TEST_FORCE_PASSWORD`. Use `CONSOLE_APALIS_OWNER_DATABASE_URL` for the
-disposable migration owner on the same instance. Supply a fresh test-only key for account recovery.
+`CONSOLE_TEST_FORCE_PASSWORD`. Supply a fresh test-only key for account recovery.
 Keep the credentials outside the checkout. The test derives
 the database address from SQLx, authenticates the serving and command pools
 separately and checks the 14-connection API share. It never changes server settings.
@@ -527,8 +526,8 @@ unverified department on a copied payroll line cannot establish that history. Ov
 workplace and department grants count a permitted line once. Whole-run actions retain
 their own checks.
 
-The [attendance view](../../apps/web/src/features/attendance/ui/scoped-month.tsx) displays
-the dates returned by the grid. A full person-month still requires access on every date.
+The [attendance month](../../apps/web/src/features/attendance/ui/month-tab.tsx) displays the
+dates returned by the grid, and a person's month holds the same dates and no other.
 The [register](../../apps/web/src/features/payroll/ui/scoped-register.tsx) uses authorized
 subtotals across all pages. Neither view requires setup data. The mounted browser fixture
 checked 390, 1280 and 1440 pixels in both themes on Chromium, Firefox and WebKit. The

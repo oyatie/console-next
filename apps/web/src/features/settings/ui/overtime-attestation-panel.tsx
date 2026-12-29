@@ -77,7 +77,7 @@ export function OvertimeAttestationPanel({
         rule_reference: ruleRef.trim(),
         worker_notice_method: noticeMethod.trim(),
       }),
-    invalidates: ["/api/v1/settings/overtime-attestations", "/api/v1/onboarding/checklist", "/api/v1/me/action-inbox"],
+    invalidates: ["/api/v1/settings/overtime-attestations", "/api/v1/settings", "/api/v1/onboarding/checklist", "/api/v1/me/action-inbox"],
     awaitFirstRead: true,
     announce: () => t("settingsHub.attestation.saved"),
     onSuccess: () => {

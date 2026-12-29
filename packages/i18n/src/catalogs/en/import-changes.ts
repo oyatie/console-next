@@ -21,6 +21,7 @@ export const enImportChanges = {
   "importChanges.route.employment_type": "fill in Employment type first",
   "importChanges.route.started": "already started: cancel the registration if they never did, or leave it if the file is wrong",
   "importChanges.route.pre_hire": "becomes active on the hire date",
-  "importChanges.route.own_record": "your own record is corrected by someone else",
   "importChanges.route.not_exit": "not used as an exit date",
+  "importChanges.ownRecord": "your own row · someone else handles it",
+  "importChanges.makersRecord": "the importer’s own row · someone else handles it",
 } as const;

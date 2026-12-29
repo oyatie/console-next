@@ -8,9 +8,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::HrError;
-use crate::import::types::{
-    EmployeeImportReport, HeldImportChange, RegisterGaps, SkippedImportRow,
-};
+use crate::import::types::{EmployeeImportReport, HeldImportRow, RegisterGaps, SkippedImportRow};
+use console_hr_domain::import::plan_own::{MAKERS_RECORD, OWN_RECORD};
 use console_hr_domain::import::summary::Unplaced;
 
 /// The leave command's report plus what the settle and the plan add.
@@ -38,7 +37,6 @@ pub async fn final_report(
     // From the planned rows, not the dry run's count: a department offered for creation
     // that was not created leaves its people unplaced.
     report.unplaced = unplaced.map(|_| applied_unplaced(rows.as_ref()));
-    report.held_changes = held_changes(rows.as_ref());
     report.skipped_rows = rows
         .as_ref()
         .and_then(Value::as_array)
@@ -64,30 +62,45 @@ pub async fn final_report(
     Ok(report)
 }
 
-/// What the applied rows left to the flows that own it.
-fn held_changes(rows: Option<&Value>) -> Vec<HeldImportChange> {
-    let text = |value: &Value| value.as_str().map(str::to_owned);
-    let applied = (rows.and_then(Value::as_array).into_iter().flatten()).filter(|row| {
-        matches!(
-            row["outcome"].as_str(),
-            Some("insert" | "update" | "unchanged")
-        )
-    });
-    applied
-        .flat_map(|row| {
-            let held = row["deferred"].as_array().into_iter().flatten();
-            held.map(move |change| HeldImportChange {
-                source_key: text(&row["source_key"]).unwrap_or_default(),
-                name: text(&row["name"]).unwrap_or_default(),
-                employee_id: row["employee_id"].as_str().and_then(|id| id.parse().ok()),
-                employee_number: text(&row["employee_number"]),
-                field: text(&change["field"]).unwrap_or_default(),
-                from: text(&change["from"]),
-                to: text(&change["to"]),
-                route: text(&change["route"]).unwrap_or_default(),
-            })
+/// What the applied rows asked for and the import did not write. Whoever reads it may be anybody.
+pub async fn held_rows(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: Uuid,
+    run_id: Uuid,
+) -> Result<Vec<HeldImportRow>, HrError> {
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT line FROM data_import_runs r, jsonb_array_elements(r.dry_run_summary->'rows') line \
+         WHERE r.org_id = $1 AND r.id = $2 AND line->>'outcome' IN ('insert', 'update', 'unchanged') \
+           AND jsonb_array_length(COALESCE(line->'deferred', '[]')) > 0",
+    )
+    .bind(org)
+    .bind(run_id)
+    .fetch_all(tx.as_mut())
+    .await?;
+    rows.into_iter()
+        .map(|row| {
+            let mut row: HeldImportRow = serde_json::from_value(row)
+                .map_err(|_| HrError::internal("stored import plan is unreadable"))?;
+            for change in row.deferred.iter_mut().filter(|c| c.route == OWN_RECORD) {
+                change.route = MAKERS_RECORD.to_owned();
+            }
+            Ok(row)
         })
         .collect()
+}
+
+/// `report` with its [`held_rows`].
+pub async fn with_held(
+    pool: &PgPool,
+    org: OrgId,
+    run_id: Uuid,
+    mut report: EmployeeImportReport,
+) -> Result<EmployeeImportReport, HrError> {
+    report.held_rows = with_org_conn::<_, _, HrError>(pool, org, move |tx| {
+        Box::pin(async move { held_rows(tx, *org.as_uuid(), run_id).await })
+    })
+    .await?;
+    Ok(report)
 }
 
 /// The new people of the planned rows who come in unplaced, by reason.

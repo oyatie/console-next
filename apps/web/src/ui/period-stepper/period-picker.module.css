@@ -1,0 +1,59 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* ui/period-stepper: the day, month and year choices behind the period. Loads with the picker. Tokens only. */
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.problem {
+  color: var(--danger-tx);
+  font-size: var(--text-sm);
+}
+
+.pickHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.choice {
+  min-height: var(--target-touch);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.choice:hover:not(:disabled) {
+  background: var(--muted);
+}
+
+.choice:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.choice[aria-current="date"] {
+  outline: 1px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.choice[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.choice:disabled {
+  color: var(--steel);
+  cursor: not-allowed;
+}

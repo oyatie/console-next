@@ -65,7 +65,8 @@
     { "files": ["apps/web/src/ui/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [
-          { "group": ["@console/api", "@console/api/**", "@tanstack/**"], "message": "ui primitives know no domain, data or router" } ] }] } },
+          { "group": ["@console/api", "@console/api/**", "@tanstack/**"], "message": "ui primitives know no domain, data or router" } ],
+          "paths": [{ "name": "react-aria-components", "importNames": ["RadioGroup", "CheckboxGroup"], "message": "ui/choice/radio-group.tsx and checkbox-group.tsx keep a choice pressed right after typing" }] }] } },
     { "files": ["packages/api/src/**", "packages/i18n/src/**"],
       "rules": {
         "no-restricted-imports": ["error", { "patterns": [

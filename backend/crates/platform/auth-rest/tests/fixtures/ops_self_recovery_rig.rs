@@ -28,7 +28,11 @@ use tower::ServiceExt;
 use uuid::Uuid;
 
 #[derive(Clone, Default)]
-pub struct CapturingMailer(pub Arc<Mutex<Vec<(String, String)>>>, pub Arc<AtomicBool>);
+pub struct CapturingMailer(
+    pub Arc<Mutex<Vec<(String, String)>>>,
+    pub Arc<AtomicBool>,
+    pub Arc<Mutex<Vec<RenderedEmail>>>,
+);
 
 impl EmailSender for CapturingMailer {
     fn send_otp<'a>(
@@ -49,7 +53,16 @@ impl EmailSender for CapturingMailer {
         Box::pin(async { Ok(()) })
     }
 
-    fn send_rendered<'a>(&'a self, _: &'a RenderedEmail) -> BoxFuture<'a, Result<(), EmailError>> {
+    fn send_rendered<'a>(
+        &'a self,
+        mail: &'a RenderedEmail,
+    ) -> BoxFuture<'a, Result<(), EmailError>> {
+        if self.1.load(Ordering::Relaxed) {
+            return Box::pin(async {
+                Err(EmailError::Config("synthetic transport refusal".to_owned()))
+            });
+        }
+        self.2.lock().unwrap().push(mail.clone());
         Box::pin(async { Ok(()) })
     }
 }

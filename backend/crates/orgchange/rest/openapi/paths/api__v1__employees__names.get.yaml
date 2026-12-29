@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permissions": ["exit:view", "bank:view", "appointment:edit"], "scope": "any"}
+tags:
+  - employees
+operationId: listEmployeeNames
+summary: The people an exit, salary account or appointment line is about
+description: The name, the number and the place of the people at the scope of those lines, and nothing else of their
+  record, for a holder who may not read the employee directory. People who have left are named to the exit and the salary
+  account lines only. Each read leaves an access record.
+security:
+- bearerAuth: []
+parameters:
+- name: employee_id
+  in: query
+  required: false
+  schema:
+    $ref: '#/components/schemas/Uuid'
+  description: One person; outside the scope the list is empty.
+- name: search
+  in: query
+  required: false
+  schema:
+    type: string
+  description: Part of the name or the employee number (case-insensitive).
+- name: limit
+  in: query
+  required: false
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+    maximum: 200
+- name: offset
+  in: query
+  required: false
+  schema:
+    type: integer
+    format: int64
+    minimum: 0
+responses:
+  '200':
+    description: The people, by company and name. `total` counts the people at the scope that match.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/EmployeeNamePage'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'

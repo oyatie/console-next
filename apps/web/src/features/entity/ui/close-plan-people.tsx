@@ -9,7 +9,7 @@ import { canGoWith, planAll, planned, shared, type Draft, type PersonPlan } from
 import { PersonPlanField } from "./close-person-plan";
 
 /**
- * Everyone the close must plan for, one row each (#28: virtualised, so 2,000 rows stay fast; `/` finds a name or employee number,
+ * Everyone the close must plan for, one row each (#28: virtualised, so 2,000 rows stay fast; the find box takes a name or employee number,
  * J/K move between rows). Each row has its own plan (a group transfer to another legal entity only here, one person at a time);
  * choosing rows sets one plan for all of them. A row with no plan yet says so.
  */

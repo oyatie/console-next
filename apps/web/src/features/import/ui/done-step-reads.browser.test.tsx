@@ -41,7 +41,7 @@ async function open(id: string, skipped: number, held = 0) {
   await h.page.route(`**/api/v1/employee-import-runs/${id}`, (r) => r.fulfill({ json: run(id, skipped, held) }));
   await h.page.route(`**/api/v1/employees/import/${id}/apply`, (r) => {
     reads++;
-    return r.fulfill({ json: { run_id: id, state: "done", total: 3, done: 3, report: { input_rows: 3, inserted: 3 - skipped, updated: 0, skipped, companies: [], skipped_rows: Array.from({ length: skipped }, (_, i) => ({ sheet: "S1", row: i + 2, source_key: `S1:${i + 2}`, outcome: "skipped" })), held_changes: Array.from({ length: held }, (_, i) => ({ source_key: `S1:${i + 2}`, name: `Person ${i}`, field: "org_unit", from: "Sales", to: "Finance", route: "lifecycle_transfer" })) } } });
+    return r.fulfill({ json: { run_id: id, state: "done", total: 3, done: 3, report: { input_rows: 3, inserted: 3 - skipped, updated: 0, skipped, companies: [], skipped_rows: Array.from({ length: skipped }, (_, i) => ({ sheet: "S1", row: i + 2, source_key: `S1:${i + 2}`, outcome: "skipped" })), held_rows: Array.from({ length: held }, (_, i) => ({ sheet: "S1", row: i + 2, source_key: `S1:${i + 2}`, name: `Person ${i}`, outcome: "unchanged", deferred: [{ field: "org_unit", from: "Sales", to: "Finance", route: "lifecycle_transfer" }] })) } } });
   });
   await openBrowserTestPage(h.page, `${h.url}?run=${id}`, h.page.locator("#import-done"));
   // An apply read would start as the run is drawn: a second is enough for it to show.

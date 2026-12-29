@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { t } from "@console/i18n";
+import { BankDoubt } from "../../../reference/bank/ui/bank-doubt";
 import { maskedAccount } from "../../../reference/person/present";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
@@ -206,9 +207,10 @@ export function SelfEditableBody({
                   {bank ? `${bankReveal.isRevealed ? `${bank.bank_name} ${formatRevealedValue("BANK_ACCOUNT", bankReveal.revealedValue, relationLabel)}` : maskedAccount(bank.bank_name, bank.account_last4)} · ${bank.holder_name}` : t("account.selfEdit.unregistered")}
                 </div>
                 <SelfRevealError error={bankReveal.error} />
-                {bank && !bank.confirmed && (
+                {bank && (!bank.confirmed || bank.doubt) && (
                   <div className={s.fieldChips}>
-                    <Chip tone="warn" className={s.actionBtn}>{t("account.selfEdit.bankUnconfirmed")}</Chip>
+                    {!bank.confirmed && <Chip tone="warn" className={s.actionBtn}>{t("account.selfEdit.bankUnconfirmed")}</Chip>}
+                    {bank.doubt && <BankDoubt doubt={bank.doubt} code={bank.bank_code} className={s.actionBtn} />}
                   </div>
                 )}
               </div>
@@ -226,7 +228,7 @@ export function SelfEditableBody({
                 />
                 {bank && !bank.confirmed && <BankAccountConfirmButton employeeId={employeeId} seen={bank.recorded_at} />}
                 {bank && <BankAccountReportButton employeeId={employeeId} seen={bank.recorded_at} />}
-                <BankAccountChangeButton employeeId={employeeId} seen={bank?.recorded_at ?? null} />
+                <BankAccountChangeButton employeeId={employeeId} account={bank ?? null} />
               </div>
             </li>
           </ul>

@@ -125,7 +125,7 @@ test("typed text goes out trimmed, empty optional facts as null, and only the fa
   expect(p.body.headOffice).toBe("OFFICE_ONLY");
   expect(p.body.registration).not.toHaveProperty("trade_name");
   expect(p.body.registration).toMatchObject({ production_factor: null, cert_issued_on: null, tax_office_label: "종로세무서장", co_owners: [], issue_reason_sub: null });
-  expect(p.body.registration.business_types.map((b) => [b.is_main, b.sector, b.item])).toEqual([[true, "정보통신업", "개발"], [false, "도매", "부품"]]);
+  expect(p.body.registration.business_types?.map((b) => [b.is_main, b.sector, b.item])).toEqual([[true, "정보통신업", "개발"], [false, "도매", "부품"]]);
   expect(planEntityCreate(filled(), facts())).toMatchObject({ body: { headOffice: "SAME_AS_WORKPLACE" } });
   const dated = planEntityCreate(filled({ incorporatedOn: "2019-03-04", certIssuedOn: "2019-03-05" }), facts());
   expect(dated.ok && [dated.body.entity.incorporated_on, dated.body.registration.cert_issued_on]).toEqual(["2019-03-04", "2019-03-05"]);

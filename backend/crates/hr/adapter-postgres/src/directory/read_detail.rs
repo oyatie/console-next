@@ -25,6 +25,7 @@ use crate::directory::types::{
 use crate::lifecycle::rules::lifecycle_state_rule;
 use crate::metrics::record_hr_read;
 use crate::own_record::{OwnRecord, own_record_decision};
+use crate::pay_right::{may_read_pay, pay_closed, pay_recorded};
 use crate::{
     HrError, HrService, assignment_lateral, failed_event_lateral, leave_return_lateral,
     status_since_lateral,
@@ -131,6 +132,7 @@ pub(crate) async fn load_employee_detail_unfiltered(
                 .try_get::<Option<String>, _>("phone_e164")?
                 .map(|phone| RevealField::Phone.masked(&phone)),
             base_pay: row.try_get("base_pay")?,
+            pay_withheld: false,
             currency: row.try_get("currency")?,
             contract_start_date: row.try_get("contract_start_date")?,
             contract_end_date: row.try_get("contract_end_date")?,
@@ -198,6 +200,7 @@ pub(crate) async fn load_employee_detail_unfiltered(
             .cloned(),
         employment,
         phone_e164: person_phone,
+        pay_editable: None,
         allowed_events: allowed_lifecycle_events(
             &normalize_enum_text(status.unwrap_or_default()),
             employment_type.as_deref(),
@@ -209,7 +212,23 @@ pub(crate) async fn load_employee_detail_unfiltered(
     })
 }
 
-/// Includes only warning matches within the reader's directory access.
+/// Leaves the pay out for a reader who may not read it, and says whether they may state one.
+pub(super) async fn serve_pay(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    reader: &Principal,
+    detail: &mut EmployeeDetailResponse,
+) -> Result<(), HrError> {
+    let person = detail.employee.id;
+    if detail.employment.is_some() && !may_read_pay(tx, reader, person).await? {
+        let recorded = pay_recorded(tx, *reader.org_id.as_uuid(), person).await?;
+        detail.withhold_pay(recorded);
+    }
+    let closed = pay_closed(tx, reader, &[person]).await?;
+    detail.pay_editable = Some(closed.is_empty());
+    Ok(())
+}
+
+/// Includes only the warnings and the pay this reader may see.
 pub(super) async fn detail_with_visible_warnings(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     reader: &Principal,
@@ -219,6 +238,7 @@ pub(super) async fn detail_with_visible_warnings(
     let mut detail = load_employee_detail_unfiltered(tx, org, employee_id).await?;
     detail.warnings = super::read_warnings::current_warnings(tx, org, &detail.employee).await?;
     super::read_warnings::visible_warnings(tx, reader, &mut detail.warnings).await?;
+    serve_pay(tx, reader, &mut detail).await?;
     Ok(detail)
 }
 

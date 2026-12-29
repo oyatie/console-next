@@ -20,7 +20,7 @@ pub use declared::{
 pub use grammar::{Entry, Hours, ParseRefusal, parse};
 pub use half_leave::HalfLeave;
 pub use marks::{Mark, Recorded, Thresholds, Tone, marks};
-pub use open_clock::{OpenClockIn, open_clock_in};
+pub use open_clock::{OpenClockIn, at_work, open_clock_in};
 pub use planned_vs_actual::{PlannedVsActual, compute_planned_vs_actual, night_work_mask};
 pub use recognise::{
     IntervalCategory, IntervalReason, Minutes, RECOGNITION_RULE_VERSION, Recognition,

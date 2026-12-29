@@ -105,7 +105,7 @@ function Peek({ d, today, unitTriggerRef, onOpenUnit }: { d: Detail; today: stri
         <div><dt className={s.peekTerm}>{t("people.field.jobPosition")}</dt><dd>{[e.job, e.position].filter(Boolean).join(" · ") || "—"}</dd></div>
         {e.worksite_name && <div><dt className={s.peekTerm}>{t("enum.importTarget.worksite_name")}</dt><dd>{e.worksite_name}</dd></div>}
         {end && <div><dt className={s.peekTerm}>{t("people.field.contractEnd")}</dt><dd className="num">{fmtDate(end)}{e.status !== "EXITED" && <> · {relDays(daysBetween(today, end))}</>}</dd></div>}
-        <div><dt className={s.peekTerm}>{t("people.field.basePay")}</dt><dd className="num">{!m ? t("format.notComputable") : m.base_pay === undefined ? t("people.field.restricted") : fmtKrw(m.base_pay)}</dd></div>
+        <div><dt className={s.peekTerm}>{t("people.field.basePay")}</dt><dd className="num">{!m ? t("format.notComputable") : m.pay_withheld ? t("facts.pay.withheld") : m.base_pay === undefined ? t("people.field.restricted") : fmtKrw(m.base_pay)}</dd></div>
         {e.leave_remaining != null && <div><dt className={s.peekTerm}>{t("people.field.leave")}</dt><dd className="num">{t("people.field.leaveLeft", { days: leaveDaysText(e.leave_remaining) ?? e.leave_remaining })}</dd></div>}
       </dl>
       {c.manage && (

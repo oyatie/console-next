@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useMemo, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, type ReactNode, type RefObject } from "react";
 import { t } from "@console/i18n";
-import { modHint } from "../../../lib/mod-hint";
 import { Badge } from "../../../ui/badge/badge";
 import { Button } from "../../../ui/button/button";
 import { Segmented } from "../../../ui/button/segmented";
 import { Chip } from "../../../ui/chip";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { EmptyState } from "../../../ui/empty-state";
-import { Kbd } from "../../../ui/kbd/kbd";
 import { MonthGridPattern } from "../../../ui/patterns/month-grid";
 import type { SidePaneSpec } from "../../../ui/pane-grid/pane-grid-side";
 import type { Range } from "../../../ui/sheet-grid/range";
-import { treeQuery, type GridRow } from "../api";
+import type { GridRow } from "../api";
 import { duration } from "../domain/minutes";
 import type { PageState } from "../domain/month-state";
 import { refusalText } from "../present";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
+import { useAttendanceRights, useScheduleTree } from "./use-attendance-rights";
+import { MonthBar } from "./month-bar";
 import { MonthConsoleBottom } from "./month-console-bottom";
 import { monthFooterRows } from "./month-console-footer";
 import { MonthConsoleSummary } from "./month-console-summary";
@@ -50,7 +49,7 @@ type Props = {
   openIssues: readonly OpenIssueRow[];
   draftCount: number;
   refusedDraftCount: number;
-  saveWhy: string | null;
+  online: boolean;
   saveOpen: boolean;
   onOpenSave: () => void;
   onGo: (patch: Record<string, unknown>) => void;
@@ -58,10 +57,13 @@ type Props = {
   store: ReturnType<typeof useDrafts>;
   held: boolean;
   range: Range | null;
+  tableRef: RefObject<HTMLElement | null>;
   onArrived?: () => void;
   onRange: (r: Range) => void;
   act: (a: GridAct) => void;
   notes: ReactNode;
+  /** The lines of the bar at the table's foot, the one that matters most first. */
+  said: readonly ReactNode[];
   emptyBlock: ReactNode;
   moreButton: ReactNode;
   selectedDayKey?: string;
@@ -89,7 +91,7 @@ export function MonthConsoleView({
   openIssues,
   draftCount,
   refusedDraftCount,
-  saveWhy,
+  online,
   saveOpen,
   onOpenSave,
   onGo,
@@ -97,10 +99,12 @@ export function MonthConsoleView({
   store,
   held,
   range,
+  tableRef,
   onArrived,
   onRange,
   act,
   notes,
+  said,
   emptyBlock,
   moreButton,
   selectedDayKey,
@@ -112,16 +116,11 @@ export function MonthConsoleView({
     : monthState.state === "CLOSED"
       ? t("attendance.monthConsole.closeBlocked.closed")
       : null;
-  const focusedRow = range ? rows.find((r) => r.employee_id === range.focus.row) : undefined;
+  const focusedRow = range && days.includes(range.focus.col) ? rows.find((r) => r.employee_id === range.focus.row) : undefined;
   const activeRow = focusedRow ?? filteredRows[0] ?? rows[0];
   const footerRows = useMemo(() => monthFooterRows(filteredRows, days), [filteredRows, days]);
-  const consoleSaveButton = (
-    <Button size="sm" variant={saveOpen ? "secondary" : "primary"} className={s.nowrap} disabled={!!saveWhy} onClick={onOpenSave}>
-      {t("attendanceRecords.toolbar.save")} <Kbd keys={modHint("S")} />
-    </Button>
-  );
-
-  const tree = useQuery(treeQuery());
+  const rights = useAttendanceRights();
+  const tree = useScheduleTree();
   const treeNodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
   const entityNodes = treeNodes.filter((n) => n.kind === "LEGAL_ENTITY");
   const workplaceNodes = treeNodes.filter((n) => n.kind === "WORKPLACE");
@@ -162,7 +161,7 @@ export function MonthConsoleView({
         filters: grid.data && !empty ? (
           <>
             <div className={s.filterPair}>
-              <PeriodStepper unit="month" variant="boxed" value={month} onChange={(m) => onGo({ month: m })} />
+              <PeriodStepper unit="month" variant="boxed" value={month} onChange={(m) => onGo({ month: m, date: undefined })} />
               <ScopePicker
                 compact
                 includeEntities
@@ -188,13 +187,7 @@ export function MonthConsoleView({
         ) : undefined,
         tools: grid.data && !empty ? (
           <div className={s.headTools}>
-            {draftCount > 0 && !grid.error && (
-              <>
-                <bdi role="status" className={`t-xs muted ${s.nowrap}`}>{t("attendanceRecords.toolbar.unsaved", { count: draftCount, refused: refusedDraftCount })}</bdi>
-                {saveWhy ? <DisabledReason layout="disclosure" reason={saveWhy} control={() => consoleSaveButton} /> : consoleSaveButton}
-              </>
-            )}
-            {closeWhy ? (
+            {!rights.schedules ? null : closeWhy ? (
               <DisabledReason
                 layout="disclosure"
                 reason={closeWhy}
@@ -213,15 +206,11 @@ export function MonthConsoleView({
         ) : undefined,
         actions: !empty ? (
           <div className={s.headActions}>
-            <Chip tone={monthState.state === "CLOSED" ? "info" : monthState.state === "REOPENED" ? "warn" : "neutral"} className={s.nowrap}>
-              {monthState.state === "CLOSED"
-                ? t("attendance.close.closed")
-                : monthState.state === "REOPENED"
-                  ? t("attendanceRecords.card.reopenedOpenEnded")
-                  : t("attendance.monthConsole.closeStatus.open")}
+            <Chip tone={monthState.state === "REOPENED" ? "warn" : monthState.state === "CLOSED" || monthState.partly ? "info" : "neutral"} className={s.nowrap}>
+              {t(monthState.state === "CLOSED" ? "attendance.close.closed" : monthState.state === "REOPENED" ? (monthState.partly ? "attendance.monthConsole.closeStatus.partlyReopened" : "attendanceRecords.card.reopenedOpenEnded") : monthState.partly ? "attendance.monthConsole.closeStatus.partly" : "attendance.monthConsole.closeStatus.open")}
             </Chip>
             {openIssues.length > 0 && (
-              <Button size="sm" variant="primary" className={s.nowrap} onClick={() => onInspectIssue(openIssues[0]!)}>
+              <Button size="sm" variant="primary" className={s.nowrap} onClick={() => onFilter("issues")}>
                 {t("attendance.monthConsole.actions.reviewIssues")} <Badge count={openIssues.length} tone="inverse" />
               </Button>
             )}
@@ -253,8 +242,10 @@ export function MonthConsoleView({
               total={total}
               days={days}
               store={store}
+              rights={rights}
               held={held}
               range={range}
+              tableRef={tableRef}
               onArrived={onArrived}
               onRange={onRange}
               act={act}
@@ -267,6 +258,17 @@ export function MonthConsoleView({
           </>
         )
       }
+      foot={!empty || said.length > 0 ? (
+        <MonthBar
+          onDay={focusedRow && !grid.error ? () => act({ kind: "day", row: focusedRow, day: days.indexOf(range!.focus.col) }) : undefined}
+          drafts={{ count: grid.error ? 0 : draftCount, refused: refusedDraftCount }}
+          online={online}
+          saveOpen={saveOpen}
+          onSave={onOpenSave}
+        >
+          {said}
+        </MonthBar>
+      ) : undefined}
       bottom={rows.length > 0 ? <MonthConsoleBottom key={filter} title={late?.label} issues={late?.days ?? openIssues} selectedKey={selectedDayKey} onInspect={onInspectIssue} /> : undefined}
       record={record}
       overlays={overlays}

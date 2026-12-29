@@ -11,7 +11,7 @@ import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
 import { todayKst } from "../../../lib/pure/today";
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { confirmExit, eventsQuery, exitGuardsQuery } from "../api";
-import { blockingSchedules, EMPTY_NOTICE, noticeMissing, protectedLines, EXIT_ACKS, type NoticeDraft, type Effect } from "../domain/exits";
+import { blockingSchedules, EMPTY_NOTICE, noticeMissing, protectedLines, reasonUnread, EXIT_ACKS, type NoticeDraft, type Effect } from "../domain/exits";
 import { OpsExitNote } from "./ops-exit-note";
 import { CaseFacts } from "./exit-facts";
 import { CancelLink, StepFrame, type SheetSpec } from "./exit-foot";
@@ -48,6 +48,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
     setDraftState(next);
   };
   const { note, acks, reason, notice } = draft;
+  const unread = reasonUnread(c);
   const selectedClass = useExitClass(reason);
   const involuntary = selectedClass?.involuntary ?? c.involuntary;
   const noticeRequired = selectedClass?.notice_required ?? c.notice_required;
@@ -59,7 +60,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
 
   const protectedBlock = !hq && involuntary && periods.length > 0;
   const missingNotice = !hq && noticeRequired ? noticeMissing(notice, c.effective_exit_date) : [];
-  const blockReason = protectedBlock ? t("exit.error.exit_protected_period") : !hq && !reason ? t("exit.error.exit_reason_required") : missingNotice.length ? t("exit.notice.required") : dispositionMissing ? t("exit.error.dismissal_notice_short") : !hq && (guards.isPending || guards.isError || pay?.owed === null) ? t("exit.noticePay.reason.statutory_basis_unavailable") : null;
+  const blockReason = protectedBlock ? t("exit.error.exit_protected_period") : !hq && !reason && !unread ? t("exit.error.exit_reason_required") : missingNotice.length ? t("exit.notice.required") : dispositionMissing ? t("exit.error.dismissal_notice_short") : !hq && (guards.isPending || guards.isError || pay?.owed === null) ? t("exit.noticePay.reason.statutory_basis_unavailable") : null;
   const [tried, setTried] = useState(false);
   const formId = useId();
   const name = c.employee_name;
@@ -74,7 +75,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
       onDone(t(hq ? "exit.hqConfirmed" : out.exit_event_state === "SCHEDULED" ? "exit.hrConfirmed.scheduled" : "exit.hrConfirmed", { name, date }), c.id);
     },
   });
-  const missing = hq ? 0 : EXIT_ACKS.filter((k) => !acks[k]).length + Number(!reason) + missingNotice.length + Number(dispositionMissing);
+  const missing = hq ? 0 : EXIT_ACKS.filter((k) => !acks[k]).length + Number(!reason && !unread) + missingNotice.length + Number(dispositionMissing);
   const consequence = t(hq ? "exit.hq.consequence" : scheduled ? "exit.hr.consequence.scheduled" : "exit.hr.consequence", { name, date });
   const locked = run.locked || Boolean(stale);
   return (
@@ -111,7 +112,7 @@ export function ConfirmForm({ c, hq, aside, sheet, stale, follow, onDone }: {
       action={{ kind: hq ? "exitHq" : "exit", mode: !hq && scheduled ? "schedule" : "apply", count: 1 }}
       tone={!hq && !scheduled ? "danger" : "primary"}
     >
-      {!hq && <OpsExitNote employeeId={c.employee_id} search={c.employee_number || c.employee_name} />}
+      {!hq && <OpsExitNote employeeId={c.employee_id} />}
       <fieldset className={s.group} disabled={locked}>
         <CaseFacts c={c} full={!hq} />
         {!hq && <Blocking c={c} />}

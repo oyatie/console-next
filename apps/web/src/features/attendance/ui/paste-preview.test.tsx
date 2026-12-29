@@ -13,7 +13,7 @@ vi.mock("../../../ui/sheet/sheet", () => ({
 }));
 beforeAll(() => loadCatalog("ko"));
 
-const people: PastePerson[] = [{ employee_id: "employee-1", employee_number: "20007", name: "홍길동", own: false, closed: false }];
+const people: PastePerson[] = [{ employee_id: "employee-1", employee_number: "20007", name: "홍길동", own: false, closed: () => false }];
 const preview: PasteResult = {
   cells: [{ r: 0, c: 0, date: "2026-10-01", value: "09:00-18:00" }],
   identities: [{ r: 0, name: "홍길동", department: "인사" }],
@@ -37,14 +37,15 @@ test("the attendance paste sheet shows destinations, ignored input, and an expli
 
 test("a refused paste explains the issue and exposes no accept action", () => {
   const html = render({ ...preview, refusal: "unlabelledMultiRow" });
-  expect(html).toContain('<p role="alert">');
+  expect(html).toContain('role="alert"');
   expect(html).toContain("한 직원이 여러 행에 있습니다");
   expect(html).not.toMatch(/<button[^>]*>[^<]*초안에/);
 });
 
-test("a closed-month row is shown as locked and cannot be accepted", () => {
-  const html = render(preview, [{ ...people[0]!, closed: true }]);
-  expect(html).toContain("잠김 · 반영 안 함");
+test("a closed-month row is shown as closed and cannot be accepted", () => {
+  const html = render(preview, [{ ...people[0]!, closed: () => true }]);
+  expect(html).toContain(`>${t("attendanceRecords.paste.preview.locked")}<`);
+  expect(html).toContain(` · ${t("attendance.close.closed")}<`);
   expect(html).not.toContain("초안에 1칸 반영");
 });
 
@@ -60,4 +61,25 @@ test("days left out for another reason than a lock are named by it and not count
   expect(none).toContain(`>${leftText({ leave: 2 })}</td>`);
   expect(none).not.toContain(t("attendanceRecords.paste.preview.locked"));
   expect(none).not.toContain(t("attendanceRecords.paste.preview.accept", { cells: 2 }));
+});
+
+test("a row with days on both sides of a close says how many are added, and marks each day that is skipped", () => {
+  const cells = ["14", "15", "16"].map((day, c) => ({ r: 0, c, date: `2026-10-${day}`, value: `9-${day}` }));
+  const html = render({ ...preview, cells }, [{ ...people[0]!, closed: (date) => date < "2026-10-16" }]);
+  expect(html).toContain(t("attendanceRecords.paste.preview.partly", { writable: 1, locked: 2 }));
+  const skipped = ` · ${t("attendance.close.closed")}<`;
+  expect(["9-14", "9-15", "9-16"].map((value) => html.includes(value + skipped))).toEqual([true, true, false]);
+});
+
+test("a day the person is not on the sheet is left out as such, and nothing there is called closed", () => {
+  const cells = ["15", "16"].map((day, c) => ({ r: 0, c, date: `2026-10-${day}`, value: `9-${day}` }));
+  const html = render({ ...preview, cells }, [{ ...people[0]!, on: (date) => date < "2026-10-16" }]);
+  expect(html).toContain(`9-16 · ${t("attendanceSchedule.offSheet")}<`);
+  expect(html).not.toContain(t("attendance.close.closed"));
+});
+
+test("the reader's own row is left out as their own, whatever its month", () => {
+  const html = render(preview, [{ ...people[0]!, own: true, closed: () => true }]);
+  expect(html).toContain(` · ${t("attendanceRecords.grid.ownTag")}<`);
+  expect(html).not.toContain(t("attendance.close.closed"));
 });

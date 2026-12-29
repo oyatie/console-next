@@ -58,6 +58,8 @@ export function RunExportsSheet({
 }) {
   const [tab, setTab] = useState<ExportTab>("wageLedger");
   const [purpose, setPurpose] = useState("");
+  // The purpose a file was already taken for.
+  const [taken, setTaken] = useState("");
   const [ledger, setLedger] = useState<PayrollWageLedgerReport | null>(null);
   const [bankBatch, setBankBatch] = useState<PayrollBankTransferBatch | null>(null);
   const [receiptName, setReceiptName] = useState<string | null>(null);
@@ -104,6 +106,7 @@ export function RunExportsSheet({
             : await downloadPayrollBankTransfer(runId, kind === "bankXlsx" ? "xlsx" : "csv", trimmedPurpose, mode);
       saveFile(result.blob, result.filename);
       setReceiptName(result.filename);
+      setTaken(purpose);
       announce(t("payroll.exports.downloaded", { filename: result.filename }));
     } catch (err) {
       // The accounts changed under the list read: it is read again before another file.
@@ -145,6 +148,7 @@ export function RunExportsSheet({
       title={t("payroll.exports.title")}
       consequence={t("payroll.exports.consequence")}
       pending={pending}
+      dirty={purpose !== taken}
       notice={error ? <CommandError error={error} own={exportRefusal} /> : undefined}
       onClose={onClose}
       actions={<Button onClick={onClose}>{t("uiSheet.close")}</Button>}

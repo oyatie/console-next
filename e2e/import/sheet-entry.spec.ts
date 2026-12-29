@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { expectAccessible } from "../a11y";
-import { go } from "../flows";
+import { go, reloadAndWait } from "../flows";
 import { tenantInSetup } from "../setup-flows";
 import { apiOf, bearerOf } from "../helpers/api";
 import { confirmImportColumns } from "../helpers/import";
@@ -99,7 +99,7 @@ test("two people entered by keyboard alone come in, and entering them again find
   const stored = await drafts(admin);
   expect(stored).toContain(rows[1]!.name);
   expect(stored).not.toMatch(/\d{6}\s*-?\s*\d{7}/);
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(grid(admin)).toBeVisible();
   await expect(admin.getByText(t("importEntry.draft"))).toBeVisible();
   await expect(cell(admin, 1, 0)).toHaveText(rows[1]!.name);

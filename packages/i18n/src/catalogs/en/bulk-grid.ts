@@ -55,6 +55,7 @@ export const enBulkGrid = {
   "bulkGrid.field.employment_type": "Employment type",
   "bulkGrid.field.nationality": "Nationality",
   "bulkGrid.field.residence_status": "Visa status",
+  "bulkGrid.field.residence_end_date": "Visa end date",
   "bulkGrid.field.first_hire_date": "First hire date",
   "bulkGrid.field.leave_base_date": "Leave base date",
   "bulkGrid.field.leave_settlement_basis": "Leave settlement",

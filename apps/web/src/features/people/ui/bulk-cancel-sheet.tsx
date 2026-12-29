@@ -12,8 +12,10 @@ import { cancelRefusalText, submitCancelJob } from "../api/bulk-cancel";
  * since it destroys personal data and cannot be undone. The button hands everyone to the server as one job and closes;
  * the roster then follows the job and shows its receipt, here or after leaving and coming back.
  */
-export function BulkCancelSheet({ count, body, onClose, onStarted }: {
+export function BulkCancelSheet({ count, unseen, body, onClose, onStarted }: {
   count: number;
+  /** Who of them is not on the screen. */
+  unseen?: string;
   /** The people by id, or the roster's filter bound to `count`. */
   body: components["schemas"]["BulkSetupDeleteRequest"];
   onClose: () => void;
@@ -37,7 +39,7 @@ export function BulkCancelSheet({ count, body, onClose, onStarted }: {
       tone="danger"
       onSubmit={() => run.mutate(undefined)}
     >
-      {null}
+      {unseen}
     </Composer>
   );
 }

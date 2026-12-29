@@ -142,7 +142,7 @@ events AS (
  SELECT a.id,a.created_at,COALESCE(a.actor::text,'') AS actor_key,a.action,
     (a.occurred_at AT TIME ZONE r.time_zone)::date AS day,
     COALESCE((a.after_snap->>'subject_count')::bigint,0) AS subjects,
-    a.after_snap ? 'export_purpose' AS download,a.outcome='DENIED' AS denied,
+    a.after_snap ? 'export_purpose' AND a.outcome IS DISTINCT FROM 'DENIED' AS download,a.outcome='DENIED' AS denied,
     (a.after_snap->>'self_read')='false' AND a.action<>'access_log.review_read' AS eligible,
     (extract(hour FROM a.occurred_at AT TIME ZONE r.time_zone)>=r.start_hour OR
      extract(hour FROM a.occurred_at AT TIME ZONE r.time_zone)<r.end_hour OR

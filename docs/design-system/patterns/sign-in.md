@@ -13,7 +13,7 @@
 | `loading` | No | Skeleton placeholder replacing the card while initial policy/terms load (withholds interactive controls until settled). |
 | `notices` | No | Error, refusal, or session status banners above `body`. |
 | `body` | Yes | Primary sign-in ID, passkey, or consent enrollment controls. |
-| `secondary` | No | Optional secondary method (e.g. collapsible one-time code disclosure). |
+| `secondary` | No | Optional secondary method (e.g. collapsible sign-in code disclosure). |
 | `foot` | No | Optional help or sign-out/cancel controls. |
 | `facts` | No (optional) | Summary facts (`signInOptionalRegions`). |
 | `overlays` | No | Supporting dialogs mounted inside `<main data-pattern="sign-in">`. |

@@ -62,7 +62,14 @@ test("a late acceptance cannot open a replacement account", async () => {
   session.set({ ...pair(false), access_token: `h.${btoa(JSON.stringify({ sub: "other", org: "tenant" }))}.s` });
   deliver(new Response(JSON.stringify({ accepted: true })));
   await accepting;
-  await expect(ensureSession({ location: { pathname: "/people" } })).rejects.toMatchObject({ options: { to: "/setup-passkey" } });
+  // Another person's screens need a new document, and that one asks for their own consent.
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  let opened = false;
+  void ensureSession({ location: { pathname: "/people" } }).then(() => { opened = true; });
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  expect(opened).toBe(false);
+  expect(session.consentAccepted).toBe(false);
 });
 
 test("changed documents preserve the interrupted URL for this account only", async () => {

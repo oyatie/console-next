@@ -14,6 +14,7 @@ console-attendance-application = { workspace = true }
 console-identity-adapter-postgres.workspace = true
 console-hr-application = { workspace = true }
 console-entity-domain = { workspace = true }
+console-refdata-domain = { workspace = true }
 console-hr-domain = { workspace = true }
 console-identity-application = { workspace = true }
 console-entity-adapter-postgres = { workspace = true }
@@ -43,7 +44,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 time = { workspace = true }
-tokio = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 
@@ -52,6 +53,7 @@ console-compliance-adapter-postgres = { workspace = true }
 # UX-R2 ENDS close_plan tests: the entity suites' fixtures (법인, 사업장, 부서) and canonical port.
 console-ontology-canonical-domain = { path = "../../ontology/canonical-domain" }
 console-inbox-adapter-postgres = { workspace = true }
+console-platform-provisioning = { path = "../../platform/provisioning" }
 console-platform-test-support = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 url = { workspace = true }

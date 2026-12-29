@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { hasUnsavedInput } from "../../experience/dirty-guard";
+import { isTick } from "../../lib/editable";
 import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
 import { onUserInput } from "../../lib/react/announce";
-import { editable, FOCUS_SETTLE_MS, rowStep } from "../long-table/row-keys";
+import { editable, FOCUS_SETTLE_MS, holdsLetters, rowStep } from "../long-table/row-keys";
 import { PaneSplitter, SidePane, type LeavePane, type SidePaneSpec } from "./pane-grid-side";
 import s from "./pane-grid.module.css";
 
@@ -213,21 +214,25 @@ export function PaneGrid({
     else go();
   }, []);
 
+  // Any other key, click or change may change what the warning was about, so the next Escape asks again.
+  const disarm = useCallback((e?: Event) => {
+    // A tick is left to its change (onChangeCapture below), as every other field is: the click comes before the field's
+    // own handler, and drawing in between would put the field back to its old value.
+    if (e && isTick(e.target)) return;
+    clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
+    setArmedFor(null);
+  }, []);
+
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    // Any other key, click or input may change what the warning was about, so the next Escape asks again.
-    const disarm = (e?: Event) => {
-      clickedRef.current = e?.type === "click" ? liveRef.current.armedFor : null;
-      setArmedFor(null);
-    };
     const onKeyDown = (e: KeyboardEvent) => {
       const { openRecord: rec, openRelated: rel, full: isFull, onFull: setFull, closingKey: closing, armedFor: warned } = liveRef.current;
       // Enter and Space press a control: the click they make withdraws it, after its handler was asked.
       if (e.key === "Enter" || e.key === " ") return void (clickedRef.current = null);
       if (e.key !== "Escape") return disarm();
       if (e.defaultPrevented || isImeKey(e) || e.altKey || e.ctrlKey || e.metaKey) return;
-      if ((!rel && !rec) || editable(e.target)) return;
+      if ((!rel && !rec) || holdsLetters(e.target)) return;
       if (
         e.target instanceof Element &&
         (e.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-sheet-layer], [data-escape-scope]') || popupOpen(e.target))
@@ -248,16 +253,11 @@ export function PaneGrid({
     root.addEventListener("keydown", onKeyDown, true);
     // On the page: a control outside the grid (a figure above it) can leave the record too.
     document.addEventListener("click", disarm, true);
-    const onInput = (e: Event) => {
-      if ([recordRef.current, relatedRef.current].some(pane => pane?.contains(e.target as Node))) disarm();
-    };
-    root.addEventListener("input", onInput, true);
     return () => {
       root.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("click", disarm, true);
-      root.removeEventListener("input", onInput, true);
     };
-  }, [closePane]);
+  }, [closePane, disarm]);
 
   useEffect(() => {
     const prevDepth = prevDepthRef.current;
@@ -297,6 +297,9 @@ export function PaneGrid({
     <div
       ref={rootRef}
       className={s.grid}
+      onChangeCapture={({ target }) => {
+        if (isTick(target) || [recordRef.current, relatedRef.current].some(pane => pane?.contains(target as Node))) disarm();
+      }}
       data-pane-grid=""
       data-depth={depth}
       data-full={(full && depth > 0) || undefined}

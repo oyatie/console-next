@@ -4,6 +4,8 @@
 //! (`delivered_to_recovery_contact`, zero screen OTP), commitment-tag tamper
 //! rejection, and suspended-tenant non-cancellation.
 
+#[path = "ops_peer_reset_http/code_after_reset.rs"]
+mod code_after_reset;
 #[path = "fixtures/ops_self_recovery_rig.rs"]
 mod rig;
 

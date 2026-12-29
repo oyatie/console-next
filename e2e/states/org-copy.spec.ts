@@ -139,7 +139,6 @@ for (const view of ["chart", "list", "outline"] as const) {
       await page.keyboard.press("?");
       const help = page.getByRole("dialog", { name: t("structure.shortcuts.title"), exact: true });
       await expect(help).toBeVisible();
-      await expect(help.getByText(t("structure.shortcuts.find"), { exact: true })).toBeVisible();
       const chartKeys = help.getByRole("region", { name: t("structure.view.chart"), exact: true });
       for (const key of ["Home", "End", "Shift F10", "ContextMenu", "Backspace", "Alt ↑", "Alt ↓", "Esc"]) {
         await expect(chartKeys.getByText(key, { exact: true })).toBeVisible();

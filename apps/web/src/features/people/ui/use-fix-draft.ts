@@ -2,15 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import type { AddressValue } from "../../../ui/address-field/address-field";
 import { reasonLabel } from "../../../lib/reason-codes";
+import { krAddress, lacksDistrict, type AddrDraft } from "../../../reference/entity/domain/address";
 import { jobTitlesQuery, type CorrectionChanges } from "../api";
 import { CATALOG_FIELD, correctionField, normalizeDate, type FixField } from "../domain/fix";
 import { tx } from "../present";
 import type { Card } from "./use-card";
 
 /** A typed new value: text or a date, a pick, or an address from the search. */
-export type Draft = string | AddressValue | null;
+export type Draft = string | AddrDraft | null;
 
 /**
  * A field's value now, raw (for the change) and as shown in the sheet (dates formatted). Birth date and address arrive
@@ -64,8 +64,7 @@ export function toChange(field: FixField, v: Draft, c: Card): CorrectionChanges 
   if (v == null || v === "") return null;
   if (field === "address") {
     if (typeof v === "string") return null;
-    const [si = "", sgg = null] = v.road.split(" ");
-    return { address: { source: v.verified ? "JUSO" : "MANUAL_UNVERIFIED", road_addr_part1: v.road, jibun_addr: v.jibun ?? null, zip_no: v.zip, detail: v.detail || null, si_nm: si, sgg_nm: sgg, bd_mgt_sn: v.key ?? null } };
+    return lacksDistrict(v) ? null : { address: krAddress(v) };
   }
   if (typeof v !== "string" || v.trim() === currentOf(c, field).raw) return null;
   const x = field.endsWith("date") ? normalizeDate(v) : v.trim();

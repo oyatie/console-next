@@ -137,7 +137,7 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
     !!place && siblings.length > 1 && {
       label: t("orgStructure.order.field"),
       value: t("orgStructure.order.place", { n: siblings.findIndex((x) => x.id === place.node.id) + 1, of: siblings.length, entity: place.entity.name }),
-      act: manage && !why ? (
+      act: manage && !why && place.entity.can_manage !== false ? (
         <>
           <ToggleButton size="sm" pressed={ordering} onClick={() => setOrdering(!ordering)}>{t("orgStructure.order.field")}</ToggleButton>
           <OrderButtons parent={place.entity} node={place.node} kind="WORKPLACE" editing={ordering} />

@@ -12,6 +12,7 @@ mod config;
 mod consent;
 mod context;
 mod cookies;
+mod credential_authority;
 #[cfg(feature = "dev-auth")]
 mod dev_auth;
 mod device_login;
@@ -20,6 +21,7 @@ mod enroll_handoff;
 mod error;
 mod group_admin;
 mod limits;
+mod lost_phone;
 mod otp;
 mod passkey;
 mod rate_limit;
@@ -47,6 +49,7 @@ use crate::enroll_handoff::enroll_handoff;
 use crate::group_admin::routes::exit_group_admin_tenant_context;
 use crate::group_admin::routes::list_group_admin_groups;
 use crate::group_admin::routes::start_group_admin_tenant_context;
+use crate::lost_phone::lost_phone;
 use crate::otp::redeem_otp;
 use crate::passkey::login::finish_login;
 use crate::passkey::login::start_login;
@@ -62,6 +65,7 @@ use crate::recovery::redeem_recovery;
 use crate::recovery::start_recovery_challenge;
 use crate::recovery::upsert_contact;
 use crate::token::logout::logout;
+use crate::token::logout::logout_everywhere;
 use crate::token::refresh::refresh_token;
 use axum::Router;
 use axum::routing::delete;
@@ -76,6 +80,7 @@ pub const PASSKEY_LOGIN_FINISH_PATH: &str = "/api/v1/auth/passkey/login/finish";
 pub const PASSKEY_STEP_UP_START_PATH: &str = "/api/v1/auth/passkey/step-up/start";
 pub const OTP_REDEEM_PATH: &str = "/api/v1/auth/otp/redeem";
 pub const ADMIN_OTP_ISSUE_PATH: &str = "/api/v1/auth/admin/otp/issue";
+pub const LOST_PHONE_PATH: &str = "/api/v1/auth/lost-phone";
 pub const ADMIN_CREDENTIAL_RESET_PATH: &str = "/api/v1/auth/admin/credential-reset";
 pub const AUTH_PASSKEY_LABEL_POLICY_PATH: &str = "/api/v1/auth/passkeys/policy";
 pub const AUTH_PASSKEYS_PATH: &str = "/api/v1/auth/passkeys";
@@ -89,6 +94,7 @@ pub const PRIVACY_CONSENT_STATUS_PATH: &str = "/api/v1/auth/privacy-consent/stat
 pub const PRIVACY_CONSENT_ACCEPT_PATH: &str = "/api/v1/auth/privacy-consent/accept";
 pub const TOKEN_REFRESH_PATH: &str = "/api/v1/auth/token/refresh";
 pub const LOGOUT_PATH: &str = "/api/v1/auth/logout";
+pub const LOGOUT_EVERYWHERE_PATH: &str = "/api/v1/auth/logout-everywhere";
 pub const RECOVERY_STATUS_PATH: &str = "/api/v1/auth/recovery/status";
 pub const RECOVERY_CONTACT_PATH: &str = "/api/v1/auth/recovery/contact";
 pub const RECOVERY_CODES_GENERATE_PATH: &str = "/api/v1/auth/recovery/codes/generate";
@@ -110,6 +116,7 @@ pub const AUTH_ROUTE_PATHS: &[&str] = &[
     OTP_REDEEM_PATH,
     ADMIN_OTP_ISSUE_PATH,
     ADMIN_CREDENTIAL_RESET_PATH,
+    LOST_PHONE_PATH,
     AUTH_PASSKEYS_PATH,
     AUTH_PASSKEY_LABEL_POLICY_PATH,
     AUTH_PASSKEY_PATH_TEMPLATE,
@@ -122,6 +129,7 @@ pub const AUTH_ROUTE_PATHS: &[&str] = &[
     PRIVACY_CONSENT_ACCEPT_PATH,
     TOKEN_REFRESH_PATH,
     LOGOUT_PATH,
+    LOGOUT_EVERYWHERE_PATH,
     RECOVERY_STATUS_PATH,
     RECOVERY_CONTACT_PATH,
     RECOVERY_CODES_GENERATE_PATH,
@@ -161,6 +169,7 @@ pub fn router(state: AuthRestState) -> Router {
         .route(OTP_REDEEM_PATH, post(redeem_otp))
         .route(ADMIN_OTP_ISSUE_PATH, post(issue_admin_otp))
         .route(ADMIN_CREDENTIAL_RESET_PATH, post(admin_credential_reset))
+        .route(LOST_PHONE_PATH, post(lost_phone))
         .route(AUTH_PASSKEYS_PATH, get(list_self_passkeys))
         .route(
             AUTH_PASSKEY_LABEL_POLICY_PATH,
@@ -182,6 +191,7 @@ pub fn router(state: AuthRestState) -> Router {
         .route(PRIVACY_CONSENT_ACCEPT_PATH, post(accept_privacy_consent))
         .route(TOKEN_REFRESH_PATH, post(refresh_token))
         .route(LOGOUT_PATH, post(logout))
+        .route(LOGOUT_EVERYWHERE_PATH, post(logout_everywhere))
         .route(RECOVERY_STATUS_PATH, get(recovery_status))
         .route(RECOVERY_CONTACT_PATH, put(upsert_contact))
         .route(RECOVERY_CODES_GENERATE_PATH, post(generate_codes))

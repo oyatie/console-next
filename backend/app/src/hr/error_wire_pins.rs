@@ -172,6 +172,25 @@ async fn hr_error_wire_pins_leave_store() {
     .await;
 }
 
+/// The caller learns that the service is busy; what ran out stands in the log.
+#[test]
+fn a_pool_timeout_is_named_in_the_log_and_not_on_the_wire() {
+    let logs = crate::reference_logs::Logs::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || writer.clone())
+        .finish();
+    let error =
+        tracing::subscriber::with_default(subscriber, || HrError::from(sqlx::Error::PoolTimedOut));
+    assert_eq!(error.status.as_u16(), 503);
+    assert_eq!(error.message, "service temporarily unavailable");
+    let raw = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        raw.contains(&sqlx::Error::PoolTimedOut.to_string()),
+        "{raw}"
+    );
+}
+
 #[tokio::test]
 async fn hr_error_wire_pins_from_impls() {
     pin(

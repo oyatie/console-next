@@ -71,29 +71,42 @@ properties:
         refusal_field:
           type: [string, 'null']
           description: The field whose cell the refusal is about.
-  held_changes:
+  held_rows:
     type: array
-    description: What the file says of the applied rows' people that the import did not write, each with the flow that
-      does (the dry run's rows[].deferred). Absent when nothing was held and on runs applied before it existed.
+    description: Differences of applied rows that the import did not write, with the flow that does them; read with the
+      report, so they stay readable later.
     items:
       type: object
-      required: [source_key, name, field, from, to, route]
+      required: [sheet, row, source_key, name, outcome, deferred]
       properties:
+        sheet:
+          type: string
+        row:
+          type: integer
         source_key:
           type: string
         name:
           type: string
         employee_id:
           $ref: '#/components/schemas/Uuid'
+          description: The person on file.
         employee_number:
-          type: [string, 'null']
-        field:
           type: string
-        from:
-          type: [string, 'null']
-        to:
-          type: [string, 'null']
-        route:
+        outcome:
           type: string
-          x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, placement, former, own_record]
+          enum: [insert, update, unchanged]
+        deferred:
+          type: array
+          items:
+            type: object
+            required: [field, route]
+            properties:
+              field:
+                type: string
+              from:
+                type: [string, 'null']
+              to:
+                type: [string, 'null']
+              route:
+                type: string
+                description: As a planned row's; makers_record for the own line of anybody who made this import.

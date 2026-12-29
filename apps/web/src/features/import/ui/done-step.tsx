@@ -11,6 +11,7 @@ import { SectionHead } from "../../../ui/card/section-head";
 import { applyJobQuery, crewsQuery, runQuery, type ImportRun } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
 import type { ImportReport } from "../domain/contract";
+import { heldChanges } from "../domain/changes";
 import { ImportCrews } from "./import-crews";
 import { ReconcilePanel } from "./reconcile-panel";
 import { RegisterGaps } from "./register-gaps";
@@ -75,6 +76,7 @@ export function DoneStep({ report, runId, uploaded, shellActions = false }: {
       );
       const summarySkipped = (r.apply_summary as ImportReport | null | undefined)?.skipped_rows;
       const skippedRows: NonNullable<ImportReport["skipped_rows"]> = report?.skipped_rows ?? job.data?.report?.skipped_rows ?? summarySkipped ?? [];
+      const heldRows = (report ?? job.data?.report)?.held_rows ?? [];
       return <>
     <section className="card panel" aria-labelledby="import-done">
       <h2 id="import-done" className="panel__title" tabIndex={-1}>{t(r.status === "APPLIED" ? "import.done.title" : "importRollback.run.title")}</h2>
@@ -86,13 +88,13 @@ export function DoneStep({ report, runId, uploaded, shellActions = false }: {
         {r.apply_summary && <> · {t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped })}</>}
       </p>
       {r.status === "APPLIED" && <SheetsLeftOut sheets={r.sheets ?? []} />}
-      {(!shellActions || skippedRows.length > 0) && <div className="form__actions">
+      {(!shellActions || skippedRows.length > 0 || heldRows.length > 0) && <div className="form__actions">
         {!shellActions && <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>}
-        {skippedRows.length > 0 && <SkippedDownload rows={skippedRows} uploaded={uploaded} />}
+        <SkippedDownload rows={skippedRows} held={heldRows} uploaded={uploaded} />
         {!shellActions && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
       </div>}
     </section>
-    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges changes={(report ?? job.data?.report)?.held_changes ?? []} /></>}
+    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges changes={heldChanges(heldRows)} /></>}
     {(r.status !== "APPLIED" || !crews.isPending) && <>
     {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}

@@ -115,8 +115,9 @@ pub async fn open_workplace_entity(
     Ok(entity)
 }
 
-/// The legal entity's exact name on `on` when it has a confirmed, non-voided
-/// registration open on the date; no imported label is evidence.
+/// The legal entity's name on `on` (before its first record, that first one): who a person works
+/// for, with or without a certificate. What has to rest on the certificate, as a payslip's
+/// employer does, asks for one itself. `None` when no record names it.
 ///
 /// # Errors
 /// Internal on a database fault.
@@ -127,14 +128,8 @@ pub async fn entity_label(
     on: Date,
 ) -> Result<Option<String>, KernelError> {
     sqlx::query_scalar(
-        "SELECT r.name FROM legal_entities e \
-         JOIN LATERAL (SELECT name FROM legal_entity_revisions x \
-           WHERE x.org_id = $1 AND x.legal_entity_id = e.id AND x.effective_from <= $3 \
-           ORDER BY x.effective_from DESC, x.version DESC LIMIT 1) r ON true \
-         WHERE e.org_id = $1 AND e.id = $2 \
-           AND EXISTS (SELECT 1 FROM business_registrations h \
-             WHERE h.org_id = $1 AND h.legal_entity_id = e.id AND NOT h.needs_confirmation \
-               AND h.voided_at IS NULL AND (h.closed_on IS NULL OR h.closed_on > $3))",
+        "SELECT name FROM legal_entity_revisions WHERE org_id = $1 AND legal_entity_id = $2 \
+         ORDER BY effective_from > $3, abs(effective_from - $3), version DESC LIMIT 1",
     )
     .bind(org)
     .bind(entity)

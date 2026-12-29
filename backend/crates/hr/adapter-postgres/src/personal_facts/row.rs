@@ -20,6 +20,7 @@ pub struct PersonalRow {
     pub group_service_start_date: Option<String>,
     pub bank_account_registered: Option<String>,
     pub residence_status: Option<String>,
+    pub residence_end_date: Option<String>,
     pub first_hire_date: Option<String>,
     pub leave_base_date: Option<String>,
     pub leave_settlement_basis: Option<String>,
@@ -42,6 +43,7 @@ impl PersonalRow {
             "group_service_start_date" => self.group_service_start_date.as_deref(),
             "bank_account_registered" => self.bank_account_registered.as_deref(),
             "residence_status" => self.residence_status.as_deref(),
+            "residence_end_date" => self.residence_end_date.as_deref(),
             "first_hire_date" => self.first_hire_date.as_deref(),
             "leave_base_date" => self.leave_base_date.as_deref(),
             "leave_settlement_basis" => self.leave_settlement_basis.as_deref(),
@@ -56,6 +58,7 @@ impl PersonalRow {
 const LOAD: &str = "SELECT f.name_hanja, f.name_en, f.nationality, f.personal_email, \
      f.photo_upload_id::text AS photo, to_char(f.group_service_start_date, 'YYYY-MM-DD') AS group_start, \
      f.bank_account_registered::text AS bank_account_registered, f.residence_status, \
+     to_char(f.residence_end_date, 'YYYY-MM-DD') AS residence_end_date, \
      to_char(f.first_hire_date, 'YYYY-MM-DD') AS first_hire_date, \
      to_char(f.leave_base_date, 'YYYY-MM-DD') AS leave_base_date, f.leave_settlement_basis, \
      f.work_arrangement, f.qualifications::text AS qualifications, \
@@ -92,6 +95,7 @@ pub async fn load_in_tx(
         group_service_start_date: row.try_get("group_start")?,
         bank_account_registered: row.try_get("bank_account_registered")?,
         residence_status: row.try_get("residence_status")?,
+        residence_end_date: row.try_get("residence_end_date")?,
         first_hire_date: row.try_get("first_hire_date")?,
         leave_base_date: row.try_get("leave_base_date")?,
         leave_settlement_basis: row.try_get("leave_settlement_basis")?,

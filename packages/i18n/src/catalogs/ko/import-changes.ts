@@ -24,6 +24,7 @@ export const koImportChanges: Record<keyof typeof enImportChanges, string> = {
   "importChanges.route.employment_type": "고용형태를 먼저 입력하십시오",
   "importChanges.route.started": "이미 입사한 직원입니다. 입사하지 않았으면 등록을 취소하고, 파일이 틀렸으면 그대로 둡니다",
   "importChanges.route.pre_hire": "입사일에 재직으로 바뀝니다",
-  "importChanges.route.own_record": "본인의 기록은 다른 담당자가 정정합니다",
   "importChanges.route.not_exit": "퇴직 날짜로 쓰지 않았습니다",
+  "importChanges.ownRecord": "본인 행 · 다른 담당자가 처리합니다",
+  "importChanges.makersRecord": "가져온 사람 본인의 행 · 다른 담당자가 처리합니다",
 };

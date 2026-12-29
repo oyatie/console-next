@@ -296,6 +296,17 @@ pub(crate) fn validate_export_as_of(
     Ok(())
 }
 
+/// The standard export as of a day, bound at each `$day`.
+const STANDARD_AS_OF: &str = concat!(
+    "SELECT CASE WHEN ao.exit_on <= $day THEN to_char(ao.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date, ",
+    crate::export_name_sql!(company, "$day"),
+    " AS company, e.name, e.employee_number, ao.org_unit, p.employment_type, \
+     e.job, ao.position, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
+     ao.status AS employment_status, e.leave_remaining::TEXT AS leave_remaining, ",
+    crate::export_name_sql!(workplace, "$day"),
+    " AS workplace"
+);
+
 /// Pushes the `SELECT ...` projection for CSV exports (standard or register) on `as_of`.
 pub(crate) fn push_export_select(
     builder: &mut QueryBuilder<Postgres>,
@@ -309,17 +320,12 @@ pub(crate) fn push_export_select(
     };
     match layout {
         ExportLayout::Standard => {
-            builder.push(
-                "SELECT e.company, e.name, e.employee_number, ao.org_unit, \
-                 aw.name AS worksite_name, e.job, ao.position, to_char(ao.hire_on, 'YYYY-MM-DD') AS hire_date, \
-                 CASE WHEN ao.exit_on <= ",
-            );
-            builder.push_bind(date);
-            builder.push(
-                "::date THEN to_char(ao.exit_on, 'YYYY-MM-DD') ELSE NULL END AS exit_date, \
-                 ao.status AS employment_status, \
-                 e.leave_remaining::TEXT AS leave_remaining",
-            );
+            for (index, part) in STANDARD_AS_OF.split("$day").enumerate() {
+                if index > 0 {
+                    builder.push_bind(date).push("::date");
+                }
+                builder.push(part);
+            }
             Ok(())
         }
         ExportLayout::Register => unreachable!("validated above"),

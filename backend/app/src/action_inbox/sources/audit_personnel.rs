@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Personnel projections retain the directory's access-before-reveal contract.
-use console_action_inbox_application::ActionInboxSourcePage;
+use console_action_inbox_application::{ActionInboxSource, ActionInboxSourcePage};
 use console_hr_adapter_postgres::{
     HrError,
     directory::access_log::{DirectoryAccess, access_event, actor_employee_id},
@@ -11,6 +11,24 @@ use console_platform_db::with_audits;
 use std::collections::{BTreeSet, HashMap};
 use uuid::Uuid;
 
+/// The sources whose rows show people, so that whoever reads them is written to the access log.
+pub(crate) fn shows_people(source: ActionInboxSource) -> bool {
+    matches!(
+        source,
+        ActionInboxSource::HrIdentity
+            | ActionInboxSource::AccountBindingReview
+            | ActionInboxSource::HrUnplaced
+            | ActionInboxSource::HrContract
+            | ActionInboxSource::HrContractPay
+            | ActionInboxSource::HrResidence
+            | ActionInboxSource::HrRegister
+            | ActionInboxSource::HrLifecycle
+            | ActionInboxSource::HrExit
+            | ActionInboxSource::HrRequests
+            | ActionInboxSource::Leave
+    )
+}
+
 pub(crate) async fn record(
     pool: &sqlx::PgPool,
     principal: &Principal,
@@ -20,7 +38,7 @@ pub(crate) async fn record(
         .items
         .iter()
         .flat_map(|i| &i.links)
-        .filter(|link| link.kind == "employee")
+        .filter(|link| matches!(link.kind.as_str(), "employee" | "payroll_employee"))
         .map(|link| Uuid::parse_str(&link.id))
         .collect::<Result<_, _>>()
         .map_err(|_| KernelError::internal("invalid personnel projection"))?;

@@ -28,14 +28,14 @@ const policy = (state: State, key = policyKeys[0]): components["schemas"]["Setti
   looser_when: "higher", governance: state === "fixed" ? "fixed" : "tenant", legal_basis: null,
   value: state === "direct" || state === "fresh" || key !== policyKeys[0] ? "none" : "route", version: "code_default", effective_from: null,
   source: { layer: state === "fixed" ? "platform" : state === "fresh" ? "code_default" : "tenant", scope_entity_id: null }, chain: [],
-  scheduled: state === "scheduled" && key === policyKeys[0] ? [{ id: id(91), scope_entity_id: null, value: "none", effective_from: "2026-12-01T00:00:00Z" }] : [],
+  scheduled: state === "scheduled" && key === policyKeys[0] ? [{ id: id(91), scope_entity_id: null, value: "none", effective_from: "2026-12-01T00:00:00Z", set_by_name: null }] : [],
 });
 const displayStyle = (state: State): components["schemas"]["SettingEntry"] => ({
   key: "display.experience", kind: { type: "code", allowed: ["baseline", "console"] }, default: "baseline",
   looser_when: "neutral", governance: state === "fixed" ? "fixed" : "tenant", legal_basis: null,
   value: state === "populated" || state === "scheduled" ? "console" : "baseline", version: "code_default", effective_from: null,
   source: { layer: state === "fixed" ? "platform" : state === "fresh" ? "code_default" : "tenant", scope_entity_id: null }, chain: [],
-  scheduled: state === "scheduled" ? [{ id: id(92), scope_entity_id: null, value: "baseline", effective_from: "2026-12-01T00:00:00Z" }] : [],
+  scheduled: state === "scheduled" ? [{ id: id(92), scope_entity_id: null, value: "baseline", effective_from: "2026-12-01T00:00:00Z", set_by_name: null }] : [],
 });
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const state of states) {

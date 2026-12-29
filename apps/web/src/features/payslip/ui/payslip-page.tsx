@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { Download, History } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth, fmtNumber } from "@console/i18n/format";
+import { useFormerUntil } from "../../../lib/react/former";
 import { QueryState } from "../../../lib/react/query-state";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
@@ -22,17 +23,19 @@ import { PayslipDesk } from "./payslip-desk";
 import { usePayslip, type PayslipState } from "./use-payslip";
 import s from "./payslip-page.module.css";
 
-/** My issued payslips (`/payslips`): the year's register on a desktop, one month's statement (`P13`) below it. */
+/** My issued payslips (`/payslips`): the year's register on a desktop, one month's statement (`P13`) below it. The
+ * register leads on to the attendance and the year's tax, which somebody who has left cannot open: they get the statement. */
 export function PayslipPage() {
   const c = usePayslip();
-  return useIsDesktop() ? <PayslipDesk c={c} /> : <PayslipStatement c={c} />;
+  const former = useFormerUntil();
+  return useIsDesktop() && !former ? <PayslipDesk c={c} /> : <PayslipStatement c={c} />;
 }
 
 function PayslipStatement({ c }: { c: PayslipState }) {
   const { listQuery, items, active, month, detailQuery, payload: displayPayload, pay, payLine } = c;
   const [historyOpen, setHistoryOpen] = useState(false);
   const hero = useRef<HTMLDivElement>(null);
-  const { disablePrev, disableNext, latestDoc } = stepBoundaries(month, items);
+  const { minMonth, maxMonth, latestDoc } = stepBoundaries(items);
   const activePayDate = formatShortMonthDay(active?.payslip_meta?.pay_date ?? displayPayload?.payDate);
 
   const selectDoc = (doc: InboxDocSummary) => {
@@ -47,8 +50,8 @@ function PayslipStatement({ c }: { c: PayslipState }) {
         variant="plain"
         showCurrent={false}
         value={month}
-        disablePrev={disablePrev}
-        disableNext={disableNext}
+        min={minMonth ?? month}
+        max={maxMonth ?? month}
         label={t("payslip.period.label")}
         onChange={c.selectMonth}
       />

@@ -31,7 +31,7 @@ export function FoundingFields({ c }: { c: CreateState }) {
     <>
       <p className="notice">{t("entityOps.founding.notice")}</p>
       {reps.map((n, i) => (
-        <Field key={i} label={t(i === 0 ? "entityCreate.field.representative" : "entityCreate.field.representativeN", { n: i + 1 })} required={i === 0} >
+        <Field key={i} label={t(i === 0 ? "entityCreate.field.representative" : "entityCreate.field.representativeN", { n: i + 1 })} required={i === 0 && !c.setup}>
           {(f) => (
             <span className="row">
               <TextInput {...f} className="grow" maxLength={100} value={n} onChange={(e) => put("representatives", reps.map((x, j) => (j === i ? e.target.value : x)))} />
@@ -43,7 +43,7 @@ export function FoundingFields({ c }: { c: CreateState }) {
       ))}
       <AddressField
         label={t("entityCreate.field.headOfficeAddress")}
-        required
+        required={!c.setup}
         value={d.headOfficeAddress}
         onChange={(v) => {
           put("headOffice", "OTHER");

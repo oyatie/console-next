@@ -216,6 +216,12 @@ properties:
     description: System-authored comment catalog code; absent on legacy or user-written notes.
   comment:
     type: string
+    description: Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm,
+      approve or settle exits.
+  reason_withheld:
+    type: boolean
+    description: Present and true on an exit whose reason the reader may not read, their own included.
+      reason_code, comment_code, failure_code and failure_reason are then omitted.
   signoffs:
     $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
   created_by:

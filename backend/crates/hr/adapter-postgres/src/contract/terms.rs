@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-use super::RecordContractRequest;
+use super::{RecordContractRequest, Stored, load_stored};
 use crate::HrError;
+use crate::pay_right::{guard_pay_change, may_read_pay, pay_closed};
 use console_hr_application::contract::ContractRowsPort;
 use console_hr_domain::contract::{
-    ContractRow, ContractTerms, MonthlyStandardHours, in_force, monthly_standard_hours,
-    ordinary_day, validate_terms,
+    ContractRow, ContractTerms, MonthlyStandardHours, handed_on, in_force, monthly_standard_hours,
+    ordinary_day, pay_undetermined, validate_terms, validate_unpaid_terms,
 };
+use console_hr_domain::profile::enums::PayUnit;
 use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_platform_authz::Principal;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -21,8 +24,20 @@ impl ContractRowsPort<Transaction<'_, Postgres>> for ContractRows {
         org: Uuid,
         employee: Uuid,
     ) -> Result<Vec<ContractRow>, HrError> {
-        super::load_rows(tx, org, employee).await
+        load_rows(tx, org, employee).await
     }
+}
+
+pub(crate) async fn load_rows(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    employee_id: Uuid,
+) -> Result<Vec<ContractRow>, HrError> {
+    Ok(load_stored(tx, org_id, employee_id)
+        .await?
+        .into_iter()
+        .map(|s| s.row)
+        .collect())
 }
 
 /// Appends one validated row in the caller's transaction; the registration
@@ -61,9 +76,58 @@ pub(crate) async fn insert_row(
     .await?)
 }
 
-/// The terms a record or correction request states, validated at the boundary.
-pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms, HrError> {
-    let terms = ContractTerms {
+/// The recorded pay a request leaves alone: that of the corrected row, of the contract whose wage goes on with
+/// the new one, or of the profile while there is no contract. A labour contract without a
+/// wage has none, and the profile of somebody rehired may still name the pay of the time before.
+async fn kept_pay(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    terms: &ContractTerms,
+    supersedes: Option<Uuid>,
+    rows: &[ContractRow],
+) -> Result<Option<(i64, PayUnit)>, HrError> {
+    let kept = match supersedes {
+        Some(target) => rows.iter().find(|row| row.id == target),
+        None => handed_on(rows, terms),
+    };
+    if let Some(row) = kept.filter(|row| !pay_undetermined(&row.terms)) {
+        return Ok(Some((row.terms.wage_won, row.terms.pay_unit)));
+    }
+    if !rows.is_empty() {
+        return Ok(None);
+    }
+    let profile: Option<(Option<i64>, Option<String>)> = sqlx::query_as(
+        "SELECT p.base_pay_won, p.pay_unit FROM employee_employment_profiles p \
+         WHERE p.org_id = $1 AND p.employee_id = $2 \
+           AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events l \
+                            WHERE l.org_id = p.org_id AND l.employee_id = p.employee_id \
+                              AND l.event_type = 'REHIRE' AND l.state = 'APPLIED')",
+    )
+    .bind(org)
+    .bind(employee)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    match profile {
+        Some((Some(won), Some(unit))) => Ok(Some((won, PayUnit::parse(&unit)?))),
+        _ => Ok(None),
+    }
+}
+
+/// The terms a record or correction request states, validated at the boundary. A pay it states is refused
+/// before anything stored under its Idempotency-Key is looked at, so no answer says whether a guess is
+/// right. A pay it leaves out stays as recorded; where none carries over and the caller may not set one,
+/// the contract is recorded without a wage.
+pub(super) async fn terms_of(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    employee: Uuid,
+    command_id: Uuid,
+    request: &RecordContractRequest,
+    all: &[Stored],
+) -> Result<ContractTerms, HrError> {
+    let rows: Vec<ContractRow> = all.iter().map(|stored| stored.row.clone()).collect();
+    let mut terms = ContractTerms {
         kind: request.kind,
         start_date: parse_yyyy_mm_dd(&request.start_date)?,
         end_date: request
@@ -71,15 +135,47 @@ pub(super) fn terms_of(request: &RecordContractRequest) -> Result<ContractTerms,
             .as_deref()
             .map(parse_yyyy_mm_dd)
             .transpose()?,
-        wage_won: request.wage_won,
-        pay_unit: request.pay_unit,
+        wage_won: 0,
+        pay_unit: rows
+            .first()
+            .map_or(PayUnit::Monthly, |row| row.terms.pay_unit),
         weekly_minutes: request.weekly_minutes,
         daily_minutes: request.daily_minutes,
         scheduled_days_per_week: request.scheduled_days_per_week,
         weekly_paid_minutes: request.weekly_paid_minutes,
         terms_effective_from: None,
     };
-    validate_terms(&terms)?;
+    let org = *principal.org_id.as_uuid();
+    let kept = kept_pay(tx, org, employee, &terms, request.supersedes_id, &rows).await?;
+    match (request.wage_won, request.pay_unit) {
+        (Some(won), Some(unit)) => {
+            // Whoever may see the recorded pay may repeat it.
+            if kept != Some((won, unit)) || !may_read_pay(tx, principal, employee).await? {
+                guard_pay_change(tx, principal, employee).await?;
+            }
+            (terms.wage_won, terms.pay_unit) = (won, unit);
+            validate_terms(&terms)?;
+        }
+        (None, None) => {
+            let replayed = all.iter().find(|stored| stored.command_id == command_id);
+            let kept = replayed.map_or(kept, |stored| {
+                Some((stored.row.terms.wage_won, stored.row.terms.pay_unit))
+            });
+            if let Some(pay) = kept {
+                (terms.wage_won, terms.pay_unit) = pay;
+            } else if pay_closed(tx, principal, &[employee]).await?.is_empty() {
+                return Err(HrError::validation(
+                    "wage_won and pay_unit are required: no pay is recorded to keep",
+                ));
+            }
+            validate_unpaid_terms(&terms)?;
+        }
+        _ => {
+            return Err(HrError::validation(
+                "wage_won and pay_unit are stated together",
+            ));
+        }
+    }
     Ok(terms)
 }
 

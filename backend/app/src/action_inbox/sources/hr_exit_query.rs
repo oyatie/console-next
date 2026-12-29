@@ -39,7 +39,7 @@ pub(super) async fn candidates(
 ) -> Result<Vec<Exit>, HrError> {
     let mut q = QueryBuilder::new(
         "WITH candidates AS (SELECT c.id,c.employee_id,c.branch_id,e.name,e.worksite_name AS site,c.status, \
-         c.effective_exit_date AS exit_date,c.hr_confirmed_by,c.created_at, \
+         c.effective_exit_date AS exit_date,c.hr_confirmed_by,c.hr_confirmed_at,c.created_at, \
          ((CASE WHEN c.status IN ('REPORTED','HR_CONFIRMED') THEN c.effective_exit_date \
            WHEN c.effective_exit_date <= ",
     );

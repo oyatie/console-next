@@ -81,37 +81,49 @@ pub(super) async fn ask_again(
     Ok(())
 }
 
-pub(crate) async fn access(
+/// The step "access ended" of the person's exit, from whichever job, is done by the event that ended it, never by the
+/// plan to.
+pub(crate) async fn access_ended(
     tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
-    case: Uuid,
-    events: &mut Vec<AuditEvent>,
+    org: Uuid,
+    employee: Uuid,
+    event: Uuid,
 ) -> Result<(), HrError> {
-    let observed = if let Some(event) = events
-        .iter()
-        .find(|e| e.action.as_str() == "user.access.end_on_exit")
-    {
-        *event.id.as_uuid()
-    } else {
-        // The sweep also has a receipt when the employee has no account to end.
-        let event = AuditEvent::new(
-            Some(actor),
-            AuditAction::new("lifecycle_case.access_checked")?,
-            "lifecycle_case",
-            case.to_string(),
-            TraceContext::generate(),
-            time::OffsetDateTime::now_utc(),
-        )
-        .with_org(org);
-        let id = *event.id.as_uuid();
-        events.push(event);
-        id
-    };
-    sqlx::query("UPDATE lifecycle_case_items SET status='DONE_OBSERVED',observed_ref=jsonb_build_object('table','audit_events','id',$3::uuid),\
-      done_at=now(),version=version+1 WHERE org_id=$1 AND case_id=$2 AND item_key='X16' AND status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
-        .bind(org.as_uuid()).bind(case).bind(observed).execute(tx.as_mut()).await?;
+    sqlx::query("UPDATE lifecycle_case_items i SET status='DONE_OBSERVED',observed_ref=jsonb_build_object('table','audit_events','id',$3::uuid),\
+      done_at=now(),version=i.version+1 FROM lifecycle_cases c WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id \
+      AND (c.employee_id=$2 OR c.employee_id IN (SELECT job FROM person_jobs($1,$2))) \
+      AND c.kind='EXIT' AND c.state<>'CANCELLED' AND i.item_key='X16' AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
+        .bind(org).bind(employee).bind(event).execute(tx.as_mut()).await?;
     Ok(())
+}
+
+/// The access goes on with another job of the same person: there is nothing to end.
+pub(crate) async fn access_stays(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    case: Uuid,
+) -> Result<(), HrError> {
+    sqlx::query("UPDATE lifecycle_case_items SET status='NOT_APPLICABLE',status_code='APPLICABILITY_EXCLUDED',done_at=now(),version=version+1 \
+      WHERE org_id=$1 AND case_id=$2 AND item_key='X16' AND status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
+        .bind(org).bind(case).execute(tx.as_mut()).await?;
+    Ok(())
+}
+
+/// The receipt when the leaver has no account to end.
+pub(crate) fn access_checked(
+    org: OrgId,
+    actor: Option<UserId>,
+    case: Uuid,
+) -> Result<AuditEvent, HrError> {
+    Ok(AuditEvent::new(
+        actor,
+        AuditAction::new("lifecycle_case.access_checked")?,
+        "lifecycle_case",
+        case.to_string(),
+        TraceContext::generate(),
+        time::OffsetDateTime::now_utc(),
+    )
+    .with_org(org))
 }
 
 pub(crate) async fn request(

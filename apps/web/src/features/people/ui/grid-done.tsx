@@ -6,6 +6,7 @@ import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import { Card } from "../../../ui/card/card";
+import { ownHeld } from "../domain/grid";
 import s from "./grid-page.module.css";
 
 type Result = components["schemas"]["BulkEmployeeCorrectionResult"];
@@ -31,6 +32,7 @@ export function GridDone({ result, cells, now, reason, left, held, refusedCells 
 }) {
   const k = result.counts;
   const refusedRows = result.rows.filter((r) => r.outcome === "REFUSED" && r.code !== "stale_record").length;
+  const own = result.rows.some(ownHeld);
   const locked = result.rows.reduce((n, r) => n + (r.held?.length ?? 0), 0);
   const errors = left + refusedCells;
   const open = errors + locked + held;
@@ -54,7 +56,8 @@ export function GridDone({ result, cells, now, reason, left, held, refusedCells 
           {locked > 0 && <li><KeyRound size={14} aria-hidden />{t("bulkGrid.done.nextHeld", { n: locked })}</li>}
           {held > 0 && <li><Flag size={14} aria-hidden />{t("bulkGrid.paste.held", { n: held })}</li>}
           {k.pending > 0 && <li><CalendarClock size={14} aria-hidden />{t("bulkGrid.done.nextPending", { n: k.pending })}</li>}
-          {open === 0 && k.pending === 0 && <li>{t("bulkGrid.done.nextNone")}</li>}
+          {own && <li><Flag size={14} aria-hidden />{t("importChanges.ownRecord")}</li>}
+          {open === 0 && k.pending === 0 && !own && <li>{t("bulkGrid.done.nextNone")}</li>}
         </ul>
       </Card>
     </div>

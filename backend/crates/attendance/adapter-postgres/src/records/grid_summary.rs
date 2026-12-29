@@ -8,14 +8,23 @@ use time::{Date, Weekday};
 use uuid::Uuid;
 
 use super::late_clocks::{LateDay, LateDays};
+use super::roster::Member;
+use super::{BoardReadAccess, BoardReadTarget};
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::universe::Universe;
 
 pub(super) async fn load_positions(
     tx: &mut Transaction<'_, Postgres>,
-    ids: &[Uuid],
+    page: &[Member],
+    access: &BoardReadAccess,
 ) -> Result<HashMap<Uuid, String>, ScheduleStoreError> {
     let mut positions = HashMap::new();
+    let mut ids = Vec::new();
+    for m in page {
+        if access(BoardReadTarget::Position(m.unit, m.current_workplace))? {
+            ids.push(m.id);
+        }
+    }
     if ids.is_empty() {
         return Ok(positions);
     }

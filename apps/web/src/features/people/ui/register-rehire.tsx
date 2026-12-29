@@ -19,6 +19,7 @@ import { Chip } from "../../../ui/chip";
 import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
+import { KeyValue } from "../../../ui/key-value/key-value";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
 import { WholeInput } from "../../../ui/number-field/whole-input";
@@ -57,11 +58,13 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
   const [tried, setTried] = useState(false);
   const minHire = e.exit_date ? retirementDate(e.exit_date) : undefined;
   const dateRefusal = e.exit_date ? t("people.refusal.rehire_date_not_after_exit", { date: fmtDate(retirementDate(e.exit_date)) }) : undefined;
+  // A pay is on record that this reader may not change: the server refuses any amount, so none is asked for.
+  const payClosed = d.pay_editable === false;
   const gaps: (typeof NEEDED[number] | "phone" | "pay" | "payUnit")[] = NEEDED.filter((k) => (k === "end" ? f.type === "CONTRACT" && !f.end : k === "type" ? !f.type : k === "hire" ? !f.hire || Boolean(minHire && f.hire < minHire) : !f[k]));
   if (!d.employment) {
     if (!phoneE164(f.phone)) gaps.push("phone");
-    if (wholeOf(f.pay) === null) gaps.push("pay");
-    if (!f.payUnit) gaps.push("payUnit");
+    if (!payClosed && wholeOf(f.pay) === null) gaps.push("pay");
+    if (!payClosed && !f.payUnit) gaps.push("payUnit");
   }
   const place = options.find((o) => o.unit.id === f.unit);
   const run = useCommand({
@@ -149,11 +152,11 @@ export function RehireSheet({ d, onClose, onDone }: { d: Detail; onClose: () => 
           <legend className={s.flabel}>{t("register.rehire.profile")}</legend>
           <div className={s.extraRow}>
             <MaskedField label={t("register.phone")} required format={FORMATS.phone} value={f.phone} onChange={(v) => set("phone", v)} error={tried && gaps.includes("phone") ? t("register.err.phone") : undefined} />
-            <Field label={t("register.field.pay")} required error={tried && gaps.includes("pay") ? wholeProblem(f.pay) ?? t("register.err.pay") : undefined}>
+            {!payClosed && <Field label={t("register.field.pay")} required error={tried && gaps.includes("pay") ? wholeProblem(f.pay) ?? t("register.err.pay") : undefined}>
               {(p) => <WholeInput {...p} value={f.pay} onValue={(pay) => set("pay", pay)} />}
-            </Field>
+            </Field>}
           </div>
-          <ChoiceField label={t("facts.payUnit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={f.payUnit} onChange={(u) => set("payUnit", u as PayUnit)} />
+          {payClosed ? <KeyValue items={[{ key: "pay", label: t("register.field.pay"), value: t("facts.pay.withheld") }]} /> : <ChoiceField label={t("facts.payUnit")} required options={PAY_UNITS.map((u) => ({ value: u, label: label(PAY_UNIT, u) }))} value={f.payUnit} onChange={(u) => set("payUnit", u as PayUnit)} />}
         </fieldset>}
       </div>
     </Composer>

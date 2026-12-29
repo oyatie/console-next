@@ -116,6 +116,7 @@ pub(crate) async fn create_setup_org(
             id: e.id,
             name: e.name.clone(),
             opened: day(e.opened.as_ref()),
+            opened_on: None,
         })
         .collect();
     let workplaces: Vec<(Uuid, Draft)> = (setup.workplaces.iter())
@@ -124,6 +125,7 @@ pub(crate) async fn create_setup_org(
                 id: w.id,
                 name: w.name.clone(),
                 opened: day(w.opened.as_ref()),
+                opened_on: None,
             };
             (w.legal_entity_id, draft)
         })

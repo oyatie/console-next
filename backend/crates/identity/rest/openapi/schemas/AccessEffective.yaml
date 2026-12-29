@@ -29,6 +29,18 @@ properties:
     - OPERATING
   as_of:
     $ref: '#/components/schemas/Timestamp'
+  former_job:
+    type: object
+    description: >-
+      The person left this job and works on in another, and nobody has looked at the roles from before. Only for a caller
+      who administers access in the whole company; `keepAccountRoles` answers it.
+    required: [company, last_day]
+    properties:
+      company:
+        type: string
+      last_day:
+        type: string
+        format: date
   entries:
     type: array
     description: One row per grant × domain × level, Cedar-checked; ENFORCED rows are what counts now.

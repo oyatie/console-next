@@ -17,15 +17,18 @@ import { MonthGridPaneBody } from "../../../ui/patterns/month-grid-parts";
 import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
+import { undecided } from "../domain/grid";
 import { toKeep } from "../domain/month-console-summary";
 import { closed } from "../domain/month-state";
-import { bucketsText, clockedText, clockText, dateText, entryText, leftOutText, outsideText, plannedVsActualSummaryText, refusalText, shiftText, shortText, useDeclaredHours, type DayDockMode } from "../present";
+import { bucketsText, clockedText, clockText, closedText, dateText, entryText, leftOutText, outsideText, plannedVsActualSummaryText, refusalText, shiftText, shortText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
-import { DeclaredOvertimeApproval } from "./declared-overtime-approval";
 import { KeepRecords } from "./keep-records";
 import { MarkChip } from "./mark-chip";
+import { OvertimePress, OvertimeTold } from "./overtime-press";
+import { useAttendanceRights } from "./use-attendance-rights";
+import { useOvertimePress } from "./use-overtime-press";
 import s from "./records.module.css";
 
 /**
@@ -33,7 +36,7 @@ import s from "./records.module.css";
  * entries behind it and where each came from), and history (every change, voids struck through).
  * Its verbs: record of an empty day, correction (a new value with a reason), void (back to empty, kept as history),
  * record again after a void (type in the grid again), and, while hours entry is released, the day's hours as work lines.
- * The own row and a closed month are read-only.
+ * The own row and a closed month are read-only; a reader who may not write hours has no verbs.
  */
 export function DayDock({ employeeId, date, own, variant = "dock", mode: controlledMode, onModeChange, onClose, onRewrite, onDone }: {
   employeeId: string;
@@ -49,6 +52,8 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   useLiveHold(variant === "pane");
   const month = useQuery(personMonthQuery(employeeId, date.slice(0, 7)));
   const declaredHours = useDeclaredHours();
+  const press = useOvertimePress();
+  const { writes } = useAttendanceRights();
   const [tab, setTab] = useState("day");
   const [uncontrolledMode, setUncontrolledMode] = useState<DayDockMode>("view");
   const mode = controlledMode ?? uncontrolledMode;
@@ -62,7 +67,8 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
   // The clock times on screen: a form's save decides about these, never about later ones.
   const seen = { clock: day?.clock, clockedAt: (day?.clock_difference ?? day?.kept)?.clocked_at };
-  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(month.data?.month_state) ? t("attendanceRecords.grid.closedRow") : null;
+  const state = day?.month_state ?? month.data?.month_state;
+  const locked = own ? t("attendanceRecords.grid.ownRow") : closed(state) ? closedText(date) : null;
   if (mode === "hours" && declaredHours && month.data && !locked) {
     // Keyed per person-day: a draft never carries over to another day.
     return <HoursForm key={`${employeeId}:${date}`} entry={entry} {...seen} employeeId={employeeId} name={month.data.name} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
@@ -72,7 +78,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
     return <EntryForm employeeId={employeeId} mode={mode} entry={entry} {...seen} name={month.data?.name ?? ""} date={date} planKind={day?.plan.kind} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
   const verb = (label: string, go: () => void) =>
-    locked ? <DisabledReason reason={locked} control={(p) => <Button {...p}>{label}</Button>} /> : <Button onClick={go}>{label}</Button>;
+    writes && (locked ? <DisabledReason reason={locked} control={(p) => <Button {...p}>{label}</Button>} /> : <Button onClick={go}>{label}</Button>);
   const actions = (
     <div className={s.dayActions}>
       <Button onClick={onClose}>{t("attendance.close")}</Button>
@@ -81,18 +87,19 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.void"), () => setMode("void"))}
         {month.data && empty && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
         {month.data && declaredHours && verb(t("attendance.hours.open"), () => setMode("hours"))}
-        {/* A closed month still takes both: keeping a record changes no hours, and approvals settle what payroll carried. */}
-        {!own && <KeepRecords days={toKeep(day?.clock_difference)} />}
-        {!own && entry && day?.kept && <KeepRecords undo days={[{ entry_id: entry.id, clocked_at: day.kept.clocked_at }]} />}
-        {!own && entry?.kind === "DECLARED" && (day?.recognition.excess_open ?? 0) > 0 && (
-          <DeclaredOvertimeApproval employee={employeeId} date={date} entryId={entry.id} open={day?.recognition.excess_open ?? 0} />
-        )}
+        {/* A closed month still takes this: it says who read the clock times and changes no hours. */}
+        {writes && !own && <KeepRecords days={toKeep(day?.clock_difference)} />}
+        {writes && !own && entry && day?.kept && <KeepRecords undo days={[{ entry_id: entry.id, clocked_at: day.kept.clocked_at }]} />}
+        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.excess_open, locked !== null)} />
+        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.post_approved, locked !== null)} undo />
       </div>
     </div>
   );
   const body = (
     // The person's month is the whole pane, so its refusal says who can grant and offers the request, as a page does;
     // the screen beside a pane stays open, so the pane's refusal names the item, not the screen.
+    <>
+    <OvertimeTold press={press} undo={false} />
     <QueryState q={month} own={refusalText} deniedTitle={variant === "pane" ? t("common.denied.panel") : undefined}>
       {() => (
         <Tabs
@@ -105,6 +112,7 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         </Tabs>
       )}
     </QueryState>
+    </>
   );
   if (variant === "pane") {
     return (
@@ -157,6 +165,7 @@ function DayPanel({ day }: { day: Day }) {
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },
           { key: "outside", label: t("attendanceRecords.day.outside"), value: t("attendanceRecords.day.outsideValue", { outside: duration(r.outside_scheduled ?? r.approved + r.early_unrecognised + r.late_unrecognised), open: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised) }) },
           { key: "notWorked", label: t("attendanceRecords.day.notWorked"), value: t("attendanceRecords.day.notWorkedValue", { late: r.late_in, early: r.early_out, away: r.away }) },
+          ...(day.week_elsewhere_minutes ? [{ key: "weekElsewhere", label: t("attendanceRecords.day.weekElsewhere"), value: duration(day.week_elsewhere_minutes) }] : []),
         ]}
       />
       {day.intervals ? <><h3>{t("attendanceOverview.day.minutes")}</h3><Table label={t("attendanceOverview.day.minutes")} rows={day.intervals} rowId={i => `${i.start}-${i.end}-${i.category}`} columns={[

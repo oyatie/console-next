@@ -1,0 +1,4 @@
+{
+  "baseline": { "apps/web/src/reference/bank/ui/bank-pick.tsx#BankPick": 14 },
+  "newScreens": { "apps/web/src/reference/bank/ui/bank-pick.tsx#BankPick": { "FACT": 9, "REFUSAL": 4, "EMPTY": 1, "LEGAL": 0, "RECEIPT": 0, "EXPLANATION": 0 } }
+}

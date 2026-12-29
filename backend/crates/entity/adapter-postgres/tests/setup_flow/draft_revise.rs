@@ -269,7 +269,6 @@ async fn after_go_live_a_drafted_legal_entity_and_workplace_are_completed_like_a
     let founder = OnboardingActor {
         org: actor.org,
         user: actor.user,
-        roles: vec!["SUPER_ADMIN".into()],
         trace: TraceContext::generate(),
     };
     let terms: String = sqlx::query_scalar(

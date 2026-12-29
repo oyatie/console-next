@@ -16,6 +16,8 @@ const officialSource = source => {
   const url = new URL(source);
   return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password
     && (OFFICIAL_DOMAINS.some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`))
+      // Anybody may publish on the open data portal, so each data set is named.
+      || (url.hostname === "www.data.go.kr" && url.pathname === "/data/15163980/fileData.do")
       || (url.hostname === "github.com" && url.pathname.startsWith("/unicode-org/cldr-json/")));
 };
 const isDebtTest = file => /(?:^|\/)(?:tests?|__tests__)(?:\/|\.)|(?:[._-](?:tests?|spec))\.[^.]+$/.test(file);

@@ -4,9 +4,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::{Date, Month, OffsetDateTime};
 use uuid::Uuid;
 
-use super::self_service::{
-    SelfCertificateKind, SelfIssueCertificateRequest, require_self_employee,
-};
+use super::self_service::{SelfCertificateKind, SelfIssueCertificateRequest, certificate_employee};
 use super::{commands::audit, not_found, read::from_row, refused, settings, validation};
 use crate::{HrError, HrService};
 use console_platform_authz::Principal;
@@ -170,7 +168,7 @@ impl HrService {
         let key = validate_idempotency_key(key.as_deref()).map_err(HrError::validation)?;
         with_audits::<_, _, HrError>(&self.pool, p.org_id, move |tx| {
             Box::pin(async move {
-                let (_, employee_id) = require_self_employee(tx, &p).await?;
+                let employee_id = certificate_employee(tx, &p).await?;
                 let fingerprint = json!({
                     "actor": p.user_id,
                     "employee_id": employee_id,

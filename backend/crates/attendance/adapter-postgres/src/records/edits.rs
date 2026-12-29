@@ -14,15 +14,16 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judging, judge, refusal_of};
+use super::cells::{Judging, Outcome, judge, refusal_of};
 use super::entries::{current, one};
 use super::next_month::retire_next_month;
-use super::roster::load_members;
+use super::roster::{load_members, own_employee};
 use super::save::{check_evidence, tally, write_batch};
 use super::save_rules::deltas;
+use super::write_reach::WriteReach;
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
-use crate::schedule::preview::{branch_of, visible};
+use crate::schedule::preview::branch_of;
 use crate::schedule::universe::Universe;
 use crate::schedule::{
     ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_months,
@@ -115,9 +116,15 @@ impl PgAttendanceStore {
                     return Ok(((receipt, false), vec![]));
                 }
                 queue_attendance_change(tx, caller.org_id, AttendanceQueue::Records).await?;
+                // Before the entry is looked for: who may write nobody's hours learns nothing of it.
+                WriteReach::load(tx, &caller).await?;
                 let (employee, date) = current_entry(tx, id).await?;
                 let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3), clocked_at };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
+                // Asked for by its id: whose day it is stays unsaid.
+                if !caller.org_wide && matches!(judged[0].outcome, Outcome::Refused(codes::NOT_ON_ROSTER)) {
+                    return Err(ScheduleStoreError::Forbidden);
+                }
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);
                 }
@@ -210,6 +217,7 @@ impl PgAttendanceStore {
         let caller = caller.clone();
         with_audits::<_, _, ScheduleStoreError>(&self.pool, OrgId::from_uuid(caller.org_id), move |tx| {
             Box::pin(async move {
+                let reach = WriteReach::load(tx, &caller).await?;
                 let row: Option<(bool, i32)> = sqlx::query_as("SELECT undone_at IS NOT NULL, cells FROM attendance_batches WHERE id = $1 FOR UPDATE")
                     .bind(batch)
                     .fetch_optional(tx.as_mut())
@@ -233,10 +241,13 @@ impl PgAttendanceStore {
                 let mut branches = Vec::new();
                 for (employee, date) in &days {
                     let p = members.iter().find(|m| m.id == *employee).and_then(|m| m.on(*date));
-                    if p.as_ref().is_some_and(|p| !visible(&caller, &u, p)) {
+                    if !p.as_ref().map_or(reach.unplaced(), |p| reach.covers(&u, p)) {
                         return Err(ScheduleStoreError::Forbidden);
                     }
                     branches.push(p.as_ref().and_then(|p| branch_of(&u, p)));
+                }
+                if own_employee(tx, caller.user_id).await?.is_some_and(|own| ids.contains(&own)) {
+                    return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
                 }
                 lock_months(tx, caller.org_id, days.iter().map(|d| d.1)).await?;
                 let closed = closed_months(tx, &branches).await?;

@@ -17,6 +17,8 @@ let clocks: { id: string; kind: Kind; work_date: string; occurred_at: string; st
 let shift: object | undefined;
 /** The months whose reads wait to be let go, or of one read alone: `schedule 2026-12`. */
 let held: Map<string, (() => void)[]>;
+/** Minutes of overtime that wait for a decision, by date. */
+let waiting: Record<string, number>;
 
 const record = (kind: Kind, occurred_at: string) => ({ id: `${kind}-${clocks.length}`, kind, work_date: TODAY, occurred_at, state_after: kind === "CLOCK_IN" ? "CLOCKED_IN" : "OFF_DUTY" });
 
@@ -29,7 +31,7 @@ function ownMonth(month: string): S["OwnAttendanceMonth"] {
     for (let n = 0; n < 7; n++) days.push({
       date: addDays(monday, n),
       plan: n < 5 ? { kind: "WORK", holiday_work: false, shift: { start: 480, end: 1020, breaks: [], minutes: 540 } } : { kind: "REST_DAY", holiday_work: false },
-      expected_minutes: 0, approved_minutes: 0, planned_overtime_minutes: 0, waiting_minutes: 0, marks: [],
+      expected_minutes: 0, approved_minutes: 0, planned_overtime_minutes: 0, waiting_minutes: waiting[addDays(monday, n)] ?? 0, marks: [],
     });
   }
   return { month, days, weeks, overtime: [], corrections: [] };
@@ -79,7 +81,7 @@ beforeAll(async () => {
   await app.page.route("**/api/v1/**", serve);
 }, 60_000);
 afterAll(async () => { await app?.close(); }, 60_000);
-beforeEach(() => { clocks = []; shift = undefined; held = new Map(); });
+beforeEach(() => { clocks = []; shift = undefined; held = new Map(); waiting = {}; });
 
 const grid = (month: string) => app.page.getByRole("grid", { name: t("me.attendance.desk.month.title", { month: fmtMonth(month) }), exact: true });
 const button = (kind: Kind) => app.page.getByRole("button", { name: t(kind === "CLOCK_IN" ? "me.attendance.records.clockIn" : "me.attendance.records.clockOut"), exact: true });
@@ -178,4 +180,14 @@ test("on a phone the old month's lists stay until the next month's are there, an
   await expectElement(scheduled).not.toContainText(days(21));
   held.get(reads[1]!)![0]!();
   await expectElement(scheduled).toContainText(days(23));
+});
+
+test.each([1024, 1440])("overtime in hours and minutes is whole in its day of the month (%i px)", async width => {
+  waiting = { "2026-11-05": 92, "2026-11-06": 632 };
+  await open(width);
+  const cut = (text: string) => grid("2026-11").getByText(text, { exact: true }).evaluate(mark => {
+    const [mine, day] = [mark, mark.closest("td")!].map(el => el.getBoundingClientRect()) as [DOMRect, DOMRect];
+    return mine.left < day.left || mine.right > day.right;
+  });
+  expect([await cut("+1:32"), await cut("+10:32")]).toEqual([false, false]);
 });

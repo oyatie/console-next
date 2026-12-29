@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::action_refusals::{VoidAction, permission, permission_denied};
+use super::action_refusals::{VoidAction, authorize_target, permission, permission_denied};
 use super::batch_undo::withdraw_scheduled;
 use super::correction_authorization::authorize_sensitive_correction;
 pub use super::correction_authorization::lifecycle_correction_binding;
@@ -238,6 +238,7 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let holds_permission = super::action_refusals::require_permission(tx, &principal, employee_id).await?;
+                authorize_target(tx, &principal, &transition).await?;
                 let reason_code = check_void_reason(tx, org, &request.reason_code, request.note.as_deref()).await?;
                 let original = load_voidable(tx, org_uuid, employee_id, event_id, (actor, holds_permission), VoidAction::Correct).await?;
                 // Setup asks no reason (owner): a replacement sent without a comment records the setup reason.

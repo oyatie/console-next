@@ -70,7 +70,7 @@ properties:
       held_changes:
         type: integer
         minimum: 0
-        description: How many changes the finished apply job's report names as not written (report.held_changes); absent for none.
+        description: How many changes the report names as not written (report.held_rows), in the read of one run; absent for none and in the list.
       companies:
         type: array
         items:
@@ -148,6 +148,18 @@ properties:
                 type: string
               message:
                 type: string
+      left:
+        type: array
+        description: The people whose own line stayed when the run was rolled back, because they asked for it or decided it. Somebody else changes these; absent where there are none.
+        items:
+          type: object
+          required: [id, name]
+          properties:
+            id:
+              $ref: '#/components/schemas/Uuid'
+            name:
+              type: string
+              nullable: true
       refusal_code:
         type: string
         nullable: true

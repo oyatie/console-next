@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { fits } from "../a11y";
+import { virtualAuthenticator } from "../auth";
 import { screens } from "../states/registry";
 import { accountScreens } from "../states/account";
 import { accountReads } from "./account";
@@ -57,6 +58,8 @@ for (const { screen, path } of [
 for (const theme of ["light", "dark"] as const) test(`sign-in opens the stream before any screen read at 390px ${theme}`, { tag: "@webkit-pr" }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(value => localStorage.setItem("console.theme", value), theme);
+  // WebKit on Linux knows no passkeys, and a browser without them is shown the way out instead of the code form.
+  await virtualAuthenticator(page);
   const fixture = await mockScreen(page, screens[0], "populated");
   await mockRoute(page, "post", "/api/v1/auth/passkey/login/start", { status: 403, json: failure("forbidden") });
   await mockRoute(page, "post", "/api/v1/auth/otp/redeem", { status: 200, json: token() });

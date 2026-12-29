@@ -164,8 +164,12 @@ test("an upgraded tab never restores a previous account's owner-less attendance 
 
 test("attendance recovery copies both cells and sign-out purges them before another account signs in", async ({ page }) => {
   const fixture = await setup(page, 5);
-  let ended = false;
-  await mockRoute(page, "post", "/api/v1/attendance/entries/preview", () => ({ status: ended ? 401 : 503, json: failure(ended ? "unauthorized" : "service_unavailable") }));
+  let ended = false, asked = 0;
+  await mockRoute(page, "post", "/api/v1/attendance/entries/preview", request => {
+    const cells = request.postData() ?? "";
+    if (cells.includes("9-18") && cells.includes("9-17")) asked += 1;
+    return { status: ended ? 401 : 503, json: failure(ended ? "unauthorized" : "service_unavailable") };
+  });
   await page.route("**/api/v1/auth/logout", route => route.fulfill({ status: 204 }));
   await page.goto("/attendance?tab=day&date=2026-10-06&detail=true");
   const first = page.getByRole("textbox", { name: /^근태직원 1 입력/ });
@@ -175,14 +179,18 @@ test("attendance recovery copies both cells and sign-out purges them before anot
   await second.click();
   await page.keyboard.type("9-17");
   await expect.poll(() => page.evaluate(() => Object.values(sessionStorage).some(v => v.includes("9-18") && v.includes("9-17")))).toBe(true);
+  await expect.poll(() => asked).toBe(1);
   await page.reload();
   await expect(first).toHaveValue("9-18");
   await expect(second).toHaveValue("9-17");
+  // The reloaded page asks about both cells once more. Answered after the session has ended, that would shut the page
+  // before the next entry is typed.
+  await expect.poll(() => asked).toBe(2);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
     writeText: async (text: string) => { (window as unknown as { copied: string }).copied = text; },
   } }));
   ended = true;
-  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 401, json: failure("session_passkey_reset") });
+  await mockRoute(page, "post", "/api/v1/auth/token/refresh", { status: 403, json: failure("tenant_inactive") });
   await second.click();
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.insertText("9-16");

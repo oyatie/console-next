@@ -171,6 +171,7 @@ mod tests {
         let id = Uuid::from_u128(7);
         let workplace = WorkplaceView {
             placement_opens_on: None,
+            placement_admits_from: None,
             opened_on_basis: "ENTERED".into(),
             read: ReadStamp {
                 as_of: "2026-01-01".into(),
@@ -198,6 +199,8 @@ mod tests {
             current: Some(state(1, None)),
             scheduled: vec![state(2, Some("Hong Gildong")), state(3, None)],
             insurance: Vec::new(),
+            insurance_scheduled: Vec::new(),
+            insurance_version: 0,
             withholding: WithholdingTarget::SelfUnit { basis: "test" },
             headcount: 0,
             org_unit_id: None,

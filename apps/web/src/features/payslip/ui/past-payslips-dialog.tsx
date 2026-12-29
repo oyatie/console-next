@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
+import { useFormerUntil } from "../../../lib/react/former";
 import { Button } from "../../../ui/button/button";
 import { Dialog } from "../../../ui/dialog";
 import { EmptyState } from "../../../ui/empty-state";
@@ -26,13 +27,14 @@ export function PastPayslipsDialog({
   onSelect: (item: InboxDocSummary) => void;
   onClose: () => void;
 }) {
+  const former = useFormerUntil();
   return (
     <Dialog open={open} title={t("payslip.past.title")} onClose={onClose} size="sm">
       {items.length === 0 ? (
         <EmptyState title={t("payslip.past.empty")} reason={null} />
       ) : (
         <div className={s.historyList}>
-          {open && <AnnualWithholding items={items} activeId={activeId} pay={pay} onSelect={onSelect} />}
+          {open && !former && <AnnualWithholding items={items} activeId={activeId} pay={pay} onSelect={onSelect} />}
           <ul className="list-divided">
             {items.map(item => {
               const month = payslipMonth(item);

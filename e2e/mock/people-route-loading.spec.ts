@@ -36,7 +36,7 @@ for (const action of ["multi", "exit.report"]) for (const width of [1440, 390]) 
   page.on("request", request => {
     if (/\/assets\/people-route-[^/]+\.js$/.test(request.url())) rosterChunks.push(request.url());
   });
-  await page.route(/\/assets\/person-act-[^/]+\.js$/, async route => {
+  await page.route(action === "multi" ? /\/assets\/fix-host-[^/]+\.js$/ : /\/assets\/exit-report-[^/]+\.js$/, async route => {
     requested++;
     await held.promise;
     await route.continue();

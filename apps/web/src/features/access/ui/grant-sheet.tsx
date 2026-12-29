@@ -14,13 +14,15 @@ import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { orgStructureRef } from "../../../reference/entity/api";
 import { blankLine, grantOp, missing, ready, startProblem, type DraftLine, type Start } from "../domain/grants";
+import { rulesFor } from "../domain/grid";
 import type { OrgNode } from "../domain/scope";
 import { ACCESS_READS, applyGrants, previewGrants, type AccessGrantPreview, type Batch, type AccessCatalog, type AccessGrant, type AccessRole, type Account } from "../api";
 import { accountLabel, enforcementText, grantDoneText, scheduledText, scopeLabel } from "../present";
 import { personLabel } from "../../../reference/person/present";
 import { PersonHead } from "./holder";
 import { GrantLine } from "./grant-line";
-import { CurrentGrants, GrantPreviewSummary, StartPick } from "./grant-sheet-parts";
+import { GrantReach } from "./grant-reach";
+import { CurrentGrants, GrantPreviewSummary, NoRoles, StartPick } from "./grant-sheet-parts";
 import { ScopeSheet } from "./scope-picker";
 import { Refused, refusalsOf } from "./use-grant-batch";
 import { useReasons } from "./use-reasons";
@@ -81,7 +83,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   if (scoping)
     return (
       <ScopeSheet
-        rules={cat.scope_kinds}
+        rules={rulesFor(cat.scope_kinds, roles.find((r) => r.id === scoping.role_id)?.lines, cat.domains)}
         value={scoping.scope}
         subtitle={[accountLabel(account, account.id), roles.find((r) => r.id === scoping.role_id)?.name_ko].filter(Boolean).join(" · ")}
         onDone={(scope) => (set({ ...scoping, scope }), setPicking(null))}
@@ -103,6 +105,9 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
   // ROL-M4-grant-person: a narrower-than-tenant HR line says what it reaches (AX-5) before it is saved.
   const HR = new Set(["hr_basic", "appointment", "exit"]);
   const scopedHr = lines.some((l) => ready(l) && l.scope.kind !== "TENANT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => HR.has(x.domain)));
+  // The same for a department: its holder corrects hours there and assigns no schedule.
+  const inDepartment = lines.some((l) => ready(l) && l.scope.kind === "DEPARTMENT" && roles.find((r) => r.id === l.role_id)?.lines.some((x) => x.domain === "attendance" && x.levels.includes("edit")));
+  const limits = [scopedHr && t("accessGrants.scoped.note"), inDepartment && t("accessCodes.caveat.workplace_records")].filter(Boolean);
   const consequence = blocked ? (
     <>
       <strong className={s.bad}>{t(`access.grant.blocked.${blocked}`)}</strong>
@@ -113,7 +118,8 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
       {preview ? preview.items.map((item) => <strong key={item.index}>{named[item.index]} · {scheduledText(item) ?? enforcementText(item.enforcement_after ?? "")}</strong>) : (
         <strong>{from ? t("accessGrants.consequence.from", { name, grants: named.join(", "), date: from }) : t(live ? "access.grant.consequence.now" : "access.grant.consequence.golive", { name, grants: named.join(", ") })}</strong>
       )}
-      {scopedHr && <span className="muted">{t("accessGrants.scoped.note")}</span>}
+      <GrantReach lines={lines} roles={roles} cat={cat} />
+      {limits.length > 0 && <span className="muted">{limits.join(" · ")}</span>}
       <span className="muted">{t(account.has_passkey ? "access.grant.consequence.kept" : "access.grant.consequence.noPasskey", { name })}</span>
     </>
   ) : (
@@ -143,9 +149,8 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
     >
       {preview ? <GrantPreviewSummary items={preview.items} named={named} /> : <>
         {blocked && <Banner tone="danger">{t(`access.grant.blocked.${blocked}`)} · {t(`access.grant.blocked.${blocked}.why`)}</Banner>}
-        {!roles.length && <Banner>{t("access.grant.noRoles")}</Banner>}
         <CurrentGrants accountId={account.id} />
-        <div className={s.lines} role="group" aria-labelledby="ac-lines">
+        {!roles.length ? <NoRoles /> : <div className={s.lines} role="group" aria-labelledby="ac-lines">
           <span id="ac-lines" className="field__label">{t("access.grant.lines")}</span>
           {lines.map((l, i) => (
             <GrantLine
@@ -153,6 +158,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
               n={i + 1}
               line={l}
               roles={roles}
+              cat={cat}
               today={today}
               missing={tried ? gaps[i]! : []}
               refusal={refused.get(i)}
@@ -162,7 +168,7 @@ export function GrantSheet({ account, me, ops: primaryOps, opsIds, cat, roles, s
             />
           ))}
           <div><Button variant="ghost" onClick={() => setLines([...lines, blankLine(crypto.randomUUID())])}><Plus size={16} aria-hidden />{t("access.grant.addLine")}</Button></div>
-        </div>
+        </div>}
         {setup && (
           <div className={s.when}>
             <ChoiceField

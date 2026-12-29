@@ -40,7 +40,7 @@ export function RegistryForm({ c }: { c: CreateState }) {
         <div className={s.span}>
           <ChoiceField
             label={t("entityCreate.field.representationMode")}
-            required={createRequirements(d).entity.includes("representationMode")}
+            required={createRequirements(d, c.setup).includes("representationMode")}
             options={REPRESENTATION.values.filter((v) => v !== "SINGLE").map((v) => ({ value: v, label: label(REPRESENTATION, v) }))}
             value={d.representationMode}
             onChange={(v) => put("representationMode", v as typeof d.representationMode)}

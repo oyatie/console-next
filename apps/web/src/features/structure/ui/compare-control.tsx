@@ -35,8 +35,8 @@ export function CompareControl({ unavailable }: { unavailable?: ButtonHTMLAttrib
       ? void nav({ search: (search) => ({ ...search, compare_a: undefined, compare_b: undefined }) }) : apply(a, b)}>{t("asof.compare")}</ToggleButton>
     {active && <>
       <div className="row">
-        <DateField label={t("asof.compareFrom")} today={today} required value={a} onChange={(chosen) => { setA(chosen); apply(chosen, b); }} error={!isDate(a) ? t("asof.dateInvalid") : undefined} />
-        <DateField label={t("asof.compareTo")} today={today} required value={b} onChange={(chosen) => { setB(chosen); apply(a, chosen); }} error={!isDate(b) ? t("asof.dateInvalid") : undefined} />
+        <DateField label={t("asof.compareFrom")} today={today} required value={a} onChange={(chosen, entered) => { setA(chosen); if (entered) apply(chosen, b); }} error={!isDate(a) ? t("asof.dateInvalid") : undefined} />
+        <DateField label={t("asof.compareTo")} today={today} required value={b} onChange={(chosen, entered) => { setB(chosen); if (entered) apply(a, chosen); }} error={!isDate(b) ? t("asof.dateInvalid") : undefined} />
       </div>
       {!valid && <Banner tone="warn" placement="page" title={t("asof.rangeError")} actions={<Button onClick={() => { setB(a); apply(a, a); }}>{t("asof.rangeRemedy")}</Button>} />}
       <div className="row" role="group" aria-label={t("asof.compare")}>{MARKS.map((mark) => <Chip key={mark} data-diff={mark}>{t(`asof.${mark}`)}</Chip>)}</div>

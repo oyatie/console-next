@@ -35,9 +35,9 @@ beforeEach(() => {
   view.cursor = 0; view.phase = "OPERATING"; view.ready = true; view.rows = []; view.buttons = []; view.forms = []; view.send.mockClear();
   view.draft = { text: "", kind: "TRANSFER", unitId: "unit", position: "", date: "2099-12-31", code: "OTHER", comment: "Assignment" };
 });
-const input = () => ({ missingCount: 0, errorLines: 0, count: 1, checking: false, failed: false, progress: { done: 1, total: 1 } });
+const input = () => ({ missing: [] as string[], errorLines: 0, count: 1, checking: false, failed: false, progress: { done: 1, total: 1 } });
 test.each([
-  [{ missingCount: 1 }, { id: "bulk.missing", params: { count: 1 } }],
+  [{ missing: ["Kind", "Date"] }, { id: "composer.missing", params: { fields: "Kind, Date" } }],
   [{ count: 0, errorLines: 2 }, { id: "bulk.errorsLeft", params: { count: 2 } }],
   [{ checking: true }, { id: "bulk.paste.checking", params: { done: 1, total: 1 } }],
   [{ failed: true, checking: true }, { id: "bulk.paste.failed" }],
@@ -46,18 +46,18 @@ test.each([
   expect(bulkBlock({ ...input(), ...change })).toEqual(expected);
 });
 test.each([
-  ["targets", {}, true],
-  ["kind", { kind: null }, false],
-  ["unit", { unitId: "" }, false],
-  ["position", { kind: "PROMOTE", position: "" }, false],
-  ["date", { date: "" }, false],
-  ["code", { code: null }, false],
-  ["comment", { comment: " \u3000" }, false],
-] as const)("one missing %s is one visible field, never an invented target", (_field, change, paste) => {
+  ["targets", {}, true, "bulk.paste.label"],
+  ["kind", { kind: null }, false, "bulk.kind"],
+  ["unit", { unitId: "" }, false, "bulk.unit"],
+  ["position", { kind: "PROMOTE", position: "" }, false, "bulk.position"],
+  ["date", { date: "" }, false, "bulk.date"],
+  ["code", { code: null }, false, "lifecycle.reasonCode"],
+  ["comment", { comment: " \u3000" }, false, "bulk.reason"],
+] as const)("one missing %s is named once, never an invented target", (_field, change, paste, label) => {
   view.draft = { ...view.draft, ...change };
   const source = paste ? { paste: "" } : { picked: new Map<string, string>() };
   const html = renderToStaticMarkup(<BulkSheet source={source} onClose={vi.fn()} onDone={vi.fn()} />);
-  expect(html).toContain(t("bulk.missing", { count: 1 }));
+  expect(html).toContain(`>${t("composer.missing", { fields: t(label) })}<`);
 });
 test("complete appointments need no block", () => expect(bulkBlock(input())).toBeNull());
 test("an empty roster has no invisible paste field, and its primary names the missing targets once", () => {
@@ -74,7 +74,7 @@ test("unmatched rows get the line error rather than an invented missing item", (
   view.rows = [{ key: "1", merged: [], target: "", problem: "notFound" }];
   const html = renderToStaticMarkup(<BulkSheet source={{ picked: new Map([["gone", "Gone"]]) }} onClose={vi.fn()} onDone={vi.fn()} />);
   expect(html).toContain(t("bulk.errorsLeft", { count: 1 }));
-  expect(html).not.toContain(t("bulk.missing", { count: 1 }));
+  expect(html).not.toContain(t("composer.missing", { fields: "" }));
 });
 test("checking rows blocks the primary until they resolve, then permits submission", () => {
   view.ready = false;
@@ -97,7 +97,7 @@ test("a header-only paste names the absence of people without inventing an empty
   view.ready = false;
   const html = renderToStaticMarkup(<BulkSheet source={{ paste: "" }} onClose={vi.fn()} onDone={vi.fn()} />);
   expect(html).toContain(t("bulk.noTargets"));
-  expect(html).not.toContain(t("bulk.missing", { count: 1 }));
+  expect(html).not.toContain(t("composer.missing", { fields: "" }));
   expect(html).not.toContain(t("bulk.paste.checking", { done: 0, total: 1 }));
 });
 
@@ -126,6 +126,7 @@ test("a bulk appointment in setup misses nothing for its date, reason or note", 
     return renderToStaticMarkup(<BulkSheet source={{ paste: "" }} onClose={vi.fn()} onDone={vi.fn()} />);
   };
   // The empty paste is missing either way; after go-live the date, reason and note are missing too.
-  expect(render("OPERATING")).toContain(t("bulk.missing", { count: 4 }));
-  expect(render("SETUP")).toContain(t("bulk.missing", { count: 1 }));
+  const wait = (...ids: Parameters<typeof t>[0][]) => t("composer.missing", { fields: ids.map((id) => t(id)).join(", ") });
+  expect(render("OPERATING")).toContain(wait("bulk.paste.label", "bulk.date", "lifecycle.reasonCode", "bulk.reason"));
+  expect(render("SETUP")).toContain(`>${wait("bulk.paste.label")}<`);
 });

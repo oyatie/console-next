@@ -6,7 +6,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::{BoardReadAccess, BoardReadTarget};
+use super::BoardReadAccess;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::moves::{Move, left_after, load_moves};
 use crate::schedule::org::Person;
@@ -62,73 +62,51 @@ impl Member {
         self.places.iter().map(|span| span.value.0)
     }
 
-    /// Intersect each assignment with the department intervals the reader may
-    /// see. Never substitute today's department for an unknown historical owner.
-    /// The person card requires the entire employed portion of each assignment.
+    /// Keeps the days of `first..=last` whose workplace or department the reader may see, and says
+    /// whether any is left. Who may read a day is asked as who may write or decide it is: by
+    /// where the person was on it, never by where they are now.
     pub(super) fn restrict_to_grants(
         &mut self,
         access: &BoardReadAccess,
         first: Date,
         last: Date,
-        whole_month: bool,
     ) -> Result<bool, ScheduleStoreError> {
-        let department = |unit: Option<Uuid>, workplace: Option<Uuid>| match (unit, workplace) {
-            (Some(unit), Some(workplace)) => {
-                access(BoardReadTarget::Department { unit, workplace })
-            }
-            _ => Ok(false),
-        };
-        if !access(BoardReadTarget::Person {
-            workplace: self.current_workplace,
-        })? && !department(self.unit, self.current_workplace)?
-        {
-            return Ok(false);
-        }
-        let mut allowed = Vec::with_capacity(self.places.len());
-        for span in self.places.drain(..) {
-            let workplace = span.value.1;
-            if access(BoardReadTarget::Person { workplace })? {
-                allowed.push(span);
-                continue;
-            }
-            let start = first.max(span.from).max(self.hire_on.unwrap_or(first));
-            let end = last
-                .min(self.exit_on.unwrap_or(last))
+        let mut allowed: Vec<Span<_>> = Vec::new();
+        let mut day = first;
+        while day <= last {
+            let next = day
                 .next_day()
                 .ok_or(ScheduleStoreError::Corrupt("roster date"))?;
-            let end = end.min(span.to.unwrap_or(end));
-            let mut covered_until = start;
-            for owner in &self.departments {
-                let from = start.max(owner.from);
-                let until = end.min(owner.to.unwrap_or(end));
-                if from >= until || !department(owner.value, workplace)? {
-                    continue;
+            if let Some(at) = self.placed_on(day)
+                && super::reaches(access, self.unit_on(day), at.1)?
+            {
+                match allowed.last_mut() {
+                    Some(run) if run.to == Some(day) && run.value == at => run.to = Some(next),
+                    _ => allowed.push(Span {
+                        from: day,
+                        to: Some(next),
+                        value: at,
+                    }),
                 }
-                if whole_month && from > covered_until {
-                    return Ok(false);
-                }
-                covered_until = until;
-                allowed.push(Span {
-                    from,
-                    to: Some(until),
-                    value: span.value,
-                });
             }
-            if whole_month && covered_until < end {
-                return Ok(false);
-            }
+            day = next;
         }
         self.places = allowed;
         Ok(!self.places.is_empty())
     }
 
-    /// The person as placed on `date`, or nobody when not employed there. Every reader and
-    /// the month close judge a day by the department, workplace and crew held on it.
-    pub fn on(&self, date: Date) -> Option<Person> {
+    /// The legal entity and workplace of `date`, or none when not employed there.
+    fn placed_on(&self, date: Date) -> Option<(Option<Uuid>, Option<Uuid>)> {
         if self.hire_on.is_some_and(|h| date < h) || self.exit_on.is_some_and(|x| date > x) {
             return None;
         }
-        let (legal_entity_id, workplace_id) = covering(&self.places, date)?;
+        covering(&self.places, date)
+    }
+
+    /// The person as placed on `date`, or nobody when not employed there. Every reader and
+    /// the month close judge a day by the department, workplace and crew held on it.
+    pub fn on(&self, date: Date) -> Option<Person> {
+        let (legal_entity_id, workplace_id) = self.placed_on(date)?;
         Some(Person {
             id: self.id,
             number: self.number.clone(),
@@ -144,7 +122,7 @@ impl Member {
 /// The current workplace is where the employee directory places a person: today's, or the last
 /// one held for someone who has left, so a reader who had them keeps the days they worked.
 const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
-     COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') AS name, \
+     CASE WHEN $5 THEN COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') ELSE '' END AS name, \
      e.org_unit_id, e.hire_on, e.exit_on, \
      a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, live.workplace_id AS current_workplace \
      FROM employees e JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id \
@@ -170,6 +148,26 @@ pub(crate) async fn load_members(
     last: Date,
     only: Option<&[Uuid]>,
 ) -> Result<Vec<Member>, ScheduleStoreError> {
+    load(tx, first, last, only, true).await
+}
+
+/// The same people without their names, whose lookup takes most of the time for a whole company.
+pub(crate) async fn load_unnamed(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: Option<&[Uuid]>,
+) -> Result<Vec<Member>, ScheduleStoreError> {
+    load(tx, first, last, only, false).await
+}
+
+async fn load(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: Option<&[Uuid]>,
+    named: bool,
+) -> Result<Vec<Member>, ScheduleStoreError> {
     let only: Option<Vec<Uuid>> = only.map(<[Uuid]>::to_vec);
     let today = crate::schedule::universe::today_kst();
     let rows = sqlx::query(PEOPLE_SQL)
@@ -177,6 +175,7 @@ pub(crate) async fn load_members(
         .bind(last)
         .bind(&only)
         .bind(today)
+        .bind(named)
         .fetch_all(tx.as_mut())
         .await?;
     let mut moves = load_moves(tx, today, only.as_deref()).await?;

@@ -19,9 +19,10 @@ use super::{
 };
 use crate::PgAttendanceStore;
 
+/// The members on `$1` and whoever joins later, each with their dates.
 const MEMBERS_SQL: &str = "SELECT m.crew_id, m.employee_id, e.employee_number, e.name, m.valid_from, m.valid_to \
-     FROM attendance_crew_members m JOIN employees e ON e.id = m.employee_id AND e.org_id = m.org_id \
-     WHERE m.valid_from <= $1 AND (m.valid_to IS NULL OR m.valid_to > $1) ORDER BY e.employee_number NULLS LAST, e.name";
+     FROM attendance_crew_members m JOIN person_employees_current e ON e.id = m.employee_id AND e.org_id = m.org_id \
+     WHERE m.valid_to IS NULL OR m.valid_to > $1 ORDER BY e.employee_number NULLS LAST, e.name, m.valid_from";
 
 async fn crews(
     tx: &mut Transaction<'_, Postgres>,

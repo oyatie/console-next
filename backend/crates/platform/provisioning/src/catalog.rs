@@ -18,3 +18,6 @@ pub(crate) fn ops_recovery_notice(action: &str) -> &'static str {
         }
     }
 }
+
+/// Its first line is the subject. Whoever reads it by a wrong address learns neither a name nor a company.
+pub(crate) const RECOVERY_CONTACT_CHECK: &str = "복구 연락처 확인\n이 주소가 운영 계정의 복구 연락처로 등록되었습니다. 복구 코드로 로그인할 때 인증 코드를 이 주소로 보냅니다.\n\n등록한 적이 없다면 이 메일을 무시하십시오.";

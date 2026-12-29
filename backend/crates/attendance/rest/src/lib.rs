@@ -29,7 +29,6 @@ use uuid::Uuid;
 
 #[path = "records_audit.rs"]
 mod audit;
-mod close_preflight;
 mod closes_read;
 mod own_month;
 mod read_dto;
@@ -123,7 +122,7 @@ pub fn router(state: AttendanceRestState) -> Router {
         )
         .route(
             ATTENDANCE_CLOSE_PREFLIGHT_PATH,
-            post(close_preflight::close_preflight),
+            post(closes_read::close_preflight),
         )
         .route(
             ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
@@ -745,7 +744,7 @@ struct AssignBody {
     from_minutes: i32,
     to_minutes: i32,
     covered_employee_id: Uuid,
-    reason_kind: String,
+    reason_kind: console_attendance_domain::SubstitutionReason,
     reason_detail: Option<String>,
     worker_employee_id: Uuid,
     exception_id: Option<Uuid>,
@@ -774,7 +773,7 @@ async fn assign_substitute(
         site: body.site,
         role: body.role,
         covered_employee_id: body.covered_employee_id,
-        reason_kind: body.reason_kind,
+        reason_kind: body.reason_kind.as_db().to_owned(),
         reason_detail: body.reason_detail,
         worker_employee_id: Some(body.worker_employee_id),
         // The store replaces these implementation-only fields from canonical
@@ -906,21 +905,6 @@ impl From<MonthCloseRead> for MonthCloseDto {
         }
     }
 }
-#[derive(Serialize)]
-struct MonthCloseItemDto {
-    branch_scope: String,
-    closed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    close: Option<MonthCloseDto>,
-    open_exceptions: i64,
-    pending_leave: i64,
-}
-#[derive(Serialize)]
-struct MonthCloseBoardDto {
-    month: String,
-    items: Vec<MonthCloseItemDto>,
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CloseBody {
@@ -1212,12 +1196,13 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            14 + 13 + 10 + 2,
-            "14 manager and own paths, 13 schedule paths, 10 record/import paths, and 2 overtime decision resources"
+            14 + 13 + 10 + 3,
+            "14 manager and own paths, 13 schedule paths, 10 record/import paths, and 3 overtime decision resources"
         );
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DECLARED_PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DAYS_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_ME_MONTH_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
@@ -1391,7 +1376,7 @@ mod tests {
             "from_minutes": 480,
             "to_minutes": 960,
             "covered_employee_id": Uuid::new_v4(),
-            "reason_kind": "LEAVE",
+            "reason_kind": "APPROVED_LEAVE",
             "worker_employee_id": Uuid::new_v4(),
             "worker_name": "client cannot choose this"
         });

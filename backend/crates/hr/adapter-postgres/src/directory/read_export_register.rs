@@ -27,6 +27,7 @@ use crate::register_facts::exit_reason::exit_reason_code_sql;
 use console_hr_domain::profile::mask::RevealField;
 use console_hr_domain::register::{CAREER_NONE, exit_reason_label, sex_label};
 use console_hr_domain::text::parse_yyyy_mm_dd;
+use console_kernel_core::kr::PhoneE164;
 
 /// Which columns an employee export writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +40,36 @@ pub enum ExportLayout {
 
 const REGISTER_HEADER: &str = "사번,성명,성별,생년월일,주소,전화번호,사업장,소속,종사 업무,고용일,갱신일,계약기간,마지막 근무일,퇴직일,퇴직(해고) 사유,이력,그 밖에 필요한 사항\r\n";
 
+/// The company or the workplace a file names: the assigned one's name nearest to `$day`, as the
+/// screens show it, else the imported text.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! export_name_sql {
+    (company, $day:literal) => {
+        $crate::export_name_sql!("legal_entity", $day, "e.company")
+    };
+    (workplace, $day:literal) => {
+        $crate::export_name_sql!("workplace", $day, "e.worksite_name")
+    };
+    ($of:literal, $day:literal, $imported:literal) => {
+        concat!(
+            "COALESCE((SELECT r.name FROM ",
+            $of,
+            "_revisions r WHERE r.org_id = e.org_id AND r.",
+            $of,
+            "_id = ea.",
+            $of,
+            "_id ORDER BY r.effective_from > ",
+            $day,
+            ", abs(r.effective_from - ",
+            $day,
+            "), r.version DESC LIMIT 1), ",
+            $imported,
+            ")"
+        )
+    };
+}
+
 /// The register's row source; the correlated reads use the list's `e`, `p`
 /// and `ea`. The workplace is the assigned workplace's name today (E-S3a),
 /// else the imported worksite text; `workplace_id=` cuts one workplace's
@@ -46,12 +77,9 @@ const REGISTER_HEADER: &str = "사번,성명,성별,생년월일,주소,전화�
 pub(crate) const REGISTER_SELECT: &str = concat!(
     "SELECT e.employee_number, e.name, e.birth_date::TEXT AS birth_date, \
     CASE WHEN console_employee_facts(e.org_id,e.id) ? 'phone' THEN console_employee_facts(e.org_id,e.id)->>'phone' ELSE p.phone_e164 END AS phone_e164, \
-    COALESCE( \
-      (SELECT w.name FROM workplace_revisions w \
-        WHERE w.org_id = e.org_id AND w.workplace_id = ea.workplace_id \
-          AND w.effective_from <= (now() AT TIME ZONE 'Asia/Seoul')::date \
-        ORDER BY w.effective_from DESC, w.version DESC LIMIT 1), \
-      e.worksite_name) AS worksite_name, \
+    ",
+    crate::export_name_sql!(workplace, "entity_today()"),
+    " AS worksite_name, \
     e.org_unit, e.job, to_char(e.hire_on, 'YYYY-MM-DD') AS hire_date, \
     (SELECT max(r.effective_date) FROM employee_lifecycle_events r \
       WHERE r.org_id = e.org_id AND r.employee_id = e.id \
@@ -148,7 +176,7 @@ impl ExportLayout {
 
     pub fn header(self) -> &'static str {
         match self {
-            Self::Standard => crate::directory::read_export::CSV_HEADER,
+            Self::Standard => &crate::directory::read_export::CSV_HEADER,
             Self::Register => REGISTER_HEADER,
         }
     }
@@ -190,6 +218,10 @@ pub(crate) fn register_cells(
                         .unwrap_or_default(),
                 ),
                 Some(SEX) => sex_label(&optional_row_text(row, "sex")?).to_owned(),
+                // A reason belongs to a leaving date: a report without one is not a leaving yet.
+                Some(EXIT_REASON) if optional_row_text(row, "exit_date")?.is_empty() => {
+                    String::new()
+                }
                 Some(EXIT_REASON) => {
                     let code = optional_row_text(row, "exit_reason_code")?;
                     exit_reason_label(&code)
@@ -200,6 +232,10 @@ pub(crate) fn register_cells(
                     Some(true) => CAREER_NONE.to_owned(),
                     _ => optional_row_text(row, "careers_line")?,
                 },
+                Some("phone_e164") => {
+                    let stored = optional_row_text(row, "phone_e164")?;
+                    PhoneE164::parse(&stored).map_or(stored, |phone| phone.display())
+                }
                 Some(key) => optional_row_text(row, key)?,
             };
             Ok(match column.and_then(RevealField::from_column) {

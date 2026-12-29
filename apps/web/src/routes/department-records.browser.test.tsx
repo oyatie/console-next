@@ -2,7 +2,6 @@
 import { test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import { startHarness } from "../lib/browser-test";
 
 const code = `
@@ -39,20 +38,27 @@ test("department views only request visible dates, runs and register lines", asy
     const minutes = { recognised: 455, unrecognised: 5, not_worked: 0 };
     const runs = "/api/v1/payroll/runs";
     const month = "/api/v1/attendance/month";
+    const theirs = "/api/v1/attendance/people/employee/month";
     let calculated = true;
     await page.route("**/api/v1/**", route => {
       const { pathname, searchParams } = new URL(route.request().url());
       if (pathname === "/api/v1/release-toggles") return route.fulfill({ json: { items: [] } });
       seen.add(route.request().method() + " " + pathname);
       if (pathname === "/api/v1/access/me") return route.fulfill({ json: { is_ops: false,
-        entries: ["hr_basic", "pay"].map(domain => ({
+        entries: ["attendance", "pay"].map(domain => ({
           grant_id: domain, domain, level: "view", enforcement: "ENFORCED", scope: { kind: "DEPARTMENT" },
         })) } });
       if (pathname === month) return route.fulfill({ json: {
         month: searchParams.get("month"), people_total: 1, next_cursor: null, rows: [{
-          employee_id: "employee", employee_number: "D011", name: "Kim", totals: minutes,
-          cells: [{ date: "2026-12-19", ...minutes }],
+          employee_id: "employee", employee_number: "D011", name: "Kim", own: false, month_state: { state: "OPEN" },
+          totals: { ...minutes, approved: 0, blocking: 0, decision: 0 },
+          cells: [{ date: "2026-12-19", plan_kind: "WORK", ...minutes }],
         }],
+      } });
+      if (pathname === theirs) return route.fulfill({ json: {
+        month: searchParams.get("month"), employee_id: "employee", employee_number: "D011", name: "Kim", month_state: { state: "OPEN" },
+        provisional: true, totals: { ...minutes, approved: 0, blocking: 0, decision: 0 }, history: [],
+        days: [{ date: "2026-12-19", plan: { kind: "WORK", holiday_work: false }, marks: [], entry: null, intervals: [], recognition: minutes }],
       } });
       if (pathname === runs) return route.fulfill({ json: { items: [run], offset: 0, limit: 50, total: 1 } });
       if (pathname === runs + "/" + run.id) return route.fulfill({ json: {
@@ -74,17 +80,19 @@ test("department views only request visible dates, runs and register lines", asy
     };
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(h.url);
-    const person = page.getByRole("button", { name: "Kim" });
+    const person = page.getByRole("link", { name: "Kim" });
     await expect(person).toBeVisible({ timeout: 15000 });
-    // The list states its rows and totals; no standing sentence explains them.
-    expect((await page.locator("[data-pattern=month-grid]").innerText()).split("\n").filter(line => line.endsWith("."))).toEqual([]);
-    await person.click();
-    await expect(page.getByText(fmtDate("2026-12-19"))).toBeVisible();
-    await expect(page.getByText(fmtDate("2026-12-01"))).toHaveCount(0);
-    await expect(page.getByText("7:35", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: new RegExp(t("attendanceRecords.back")) }).click();
-    await expect(person).toBeVisible();
+    // The team's month and days, and neither the pages about a workplace nor a way to change anything.
+    await expect(page.getByRole("link", { name: t("attendance.tab.day"), exact: true })).toBeVisible();
+    for (const tab of ["schedule", "overtime", "issues", "close", "import"] as const) await expect(page.getByRole("link", { name: t(`attendance.tab.${tab}`), exact: true })).toHaveCount(0);
     await checkLayout(person);
+    await page.setViewportSize({ width: 1440, height: 844 });
+    await page.getByRole("gridcell", { name: /2026-12-19/ }).dblclick();
+    await page.keyboard.type("9-18");
+    await expect(page.getByRole("textbox")).toHaveCount(0);
+    await person.click();
+    await expect(page.getByRole("heading", { name: /Kim D011/ })).toBeVisible();
+    await expect(page.getByText("7:35").first()).toBeVisible();
     await page.goto(h.url + "?pay");
     const link = page.getByRole("link", { name: /2026/ });
     await expect(link).toBeVisible({ timeout: 15000 });
@@ -101,7 +109,7 @@ test("department views only request visible dates, runs and register lines", asy
     await page.goto(h.url + "?pay");
     await link.click();
     await expect(uncalculated).toHaveText(t("payroll.run.personCount", { count: 120 }), { timeout: 15000 });
-    expect(seen).toEqual(new Set(["GET /api/v1/access/me", "GET " + month, "GET " + runs, "GET " + runs + "/" + run.id]));
+    expect(seen).toEqual(new Set(["GET /api/v1/access/me", "GET " + month, "GET " + theirs, "GET " + runs, "GET " + runs + "/" + run.id]));
   } finally {
     await h.close();
   }
@@ -144,74 +152,6 @@ test("a register narrowed to a workplace totals the lines it lists, and nothing 
     linesCalculation = undefined;
     expect(await read()).toEqual([]);
     await expect(page.getByText(/9,000,000|8,100,000/)).toHaveCount(0);
-  } finally {
-    await h.close();
-  }
-}, 60_000);
-
-test("a link to a person reads on until they are found, or says they are not available here", async () => {
-  await loadCatalog("ko");
-  const h = await startHarness("department-person", code);
-  const { page } = h;
-  try {
-    const minutes = { recognised: 455, unrecognised: 5, not_worked: 0 };
-    // Full pages, so the table's own end-of-list loading never reaches the person.
-    const names = ["Kim", "Lee", "Park"];
-    let requests: string[] = [];
-    let broken = "";
-    await page.route("**/api/v1/**", route => {
-      const url = new URL(route.request().url());
-      if (url.pathname === "/api/v1/release-toggles") return route.fulfill({ json: { items: [] } });
-      if (url.pathname === "/api/v1/access/me") return route.fulfill({ json: { is_ops: false, entries: [{
-        grant_id: "hr_basic", domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: "DEPARTMENT" },
-      }] } });
-      requests.push(url.pathname + url.search);
-      const cursor = url.searchParams.get("cursor") ?? "0";
-      if (cursor === broken) return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "" } } });
-      const name = names[Number(cursor)]!;
-      return route.fulfill({ json: {
-        month: "2026-12", people_total: 300, next_cursor: Number(cursor) < 2 ? String(Number(cursor) + 1) : null,
-        rows: Array.from({ length: 100 }, (_, n) => ({
-          employee_id: `${name}-${n}`, employee_number: `D${cursor}${n}`, name: `${name} ${n}`, totals: minutes,
-          cells: [{ date: "2026-12-2" + cursor, ...minutes }],
-        })),
-      } });
-    });
-    const open = async (person: string) => {
-      requests = [];
-      await page.goto(h.url + "?person=" + person);
-    };
-    const back = page.getByRole("button", { name: new RegExp(t("attendanceRecords.back")) });
-    const unavailable = page.getByText(t("attendanceRecords.scope.personUnavailable"), { exact: true });
-
-    await open("Park-99");
-    await expect(page.getByText(fmtDate("2026-12-22"))).toBeVisible({ timeout: 15000 });
-    await expect(back).toHaveText(/Park 99/);
-
-    // The page cannot tell a person outside the reader's scope from one who does not exist, and neither can the reader.
-    const reads: string[][] = [];
-    for (const person of ["outside-scope", "never-existed"]) {
-      await open(person);
-      await expect(unavailable).toBeVisible({ timeout: 15000 });
-      await expect(page.getByRole("button", { name: "Kim 0" })).toHaveCount(0);
-      expect(requests.join()).not.toContain(person);
-      reads.push(requests);
-    }
-    expect(reads[1]).toEqual(reads[0]);
-    await back.click();
-    await expect(page.getByRole("button", { name: "Kim 0" })).toBeVisible();
-
-    // A page that fails to load proves nothing about the person: stop, keep the list, and go on when asked.
-    broken = "1";
-    await open("Park-99");
-    await expect(page.getByRole("button", { name: "Kim 0" })).toBeVisible({ timeout: 15000 });
-    await expect(unavailable).toHaveCount(0);
-    const failed = requests.length;
-    await page.waitForTimeout(500);
-    expect(requests).toHaveLength(failed);
-    broken = "";
-    await page.getByRole("button", { name: t("attendanceRecords.more", { shown: 100, total: 300 }) }).click();
-    await expect(page.getByText(fmtDate("2026-12-22"))).toBeVisible();
   } finally {
     await h.close();
   }

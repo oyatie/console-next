@@ -52,6 +52,8 @@ test("someone a colleague changed since is left out of the next undo, with the w
   await undoAll(4).click();
   await element(left(2)).toContainText(t("crud.bulkCancel.refusal.conflict"));
   await element(undoOf(2)).toHaveCount(0);
+  // The other two are refused before the next answers are set: a slow run would give them the new ones.
+  for (const n of [3, 4]) await element(left(n)).toContainText(t("common.failed.status", { status: "500" }));
   await element(undoOf(3)).toBeVisible();
   asked = undoing(() => OK);
   await undoAll(2).click();

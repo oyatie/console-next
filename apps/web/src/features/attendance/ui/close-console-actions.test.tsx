@@ -35,7 +35,6 @@ test("the preflight lists each check as a row: its label, the line under it and 
       preflightPending={false}
       onRunPreflight={() => {}}
       onOpenConfirm={() => {}}
-      onOpenAmend={() => {}}
     />,
   );
   const list = new RegExp(`<ul[^>]*aria-label="${t("attendance.close.preflightTitle")}"[^>]*>(.*?)</ul>`, "s").exec(html)?.[1];

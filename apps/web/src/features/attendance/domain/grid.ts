@@ -3,6 +3,7 @@
 import type { components } from "@console/api/schema";
 import { NAME_TITLES, NUMBER_TITLES } from "../../../ui/sheet-grid/titles";
 import { parseDraft, type DraftCode } from "./grammar";
+import { closed } from "./month-state";
 
 type Pos = { r: number; c: number };
 
@@ -31,14 +32,29 @@ export const baseOf = (drafts: Drafts, key: string, current: string | null) => (
 export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean; clocked?: boolean; recorded: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
-export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
+const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
-type DayRead = Partial<Pick<components["schemas"]["AttendanceDay"], "off_work" | "half_leave" | "marks" | "plan">>;
-/** What keeps a day from being filled as scheduled, one answer for the month grid and the day board: leave, no schedule, or a planned shift still to end. The month's read has no shift, so there today counts as over. */
+/** A person whose month needs a schedule: a day is marked short of one, or none of it has any, which before the company's first schedule no day is marked for. */
+export const needsSchedule = (cells: components["schemas"]["AttendanceGridRow"]["cells"]) =>
+  cells.some((c) => shortOfSchedule(c.marks)) || (cells.length > 0 && cells.every((c) => c.plan_kind === "NO_SCHEDULE" && !c.off_work));
+
+const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
+const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
+/** Whether a day is a holiday or a rest day of one person's. */
+export const dayTone = (kind: string) => HOLIDAY.has(kind) ? "holiday" as const : REST.has(kind) ? "rest" as const : undefined;
+/** What a day is for everybody on the sheet, by their plans of it: a holiday of anyone's names itself. In a rotation one person's day off is another's shift, so it is a day of rest only where nobody planned works. */
+export function columnTone(kinds: readonly string[]) {
+  if (kinds.some((k) => HOLIDAY.has(k))) return "holiday" as const;
+  const planned = kinds.filter((k) => k !== "NO_SCHEDULE");
+  return planned.length > 0 && planned.every((k) => REST.has(k)) ? "rest" as const : undefined;
+}
+
+type DayRead = Partial<Pick<components["schemas"]["AttendanceDay"], "off_work" | "half_leave" | "marks" | "plan"> & Pick<components["schemas"]["AttendanceGridCell"], "plan_kind" | "shift">>;
+/** What keeps a day from being filled as scheduled, one answer for the month grid and the day board: leave, no schedule, or a planned shift still to end. */
 export const dayFacts = (date: string, day?: DayRead) => ({
   offWork: Boolean(day?.off_work || day?.half_leave?.length),
-  unscheduled: shortOfSchedule(day?.marks),
-  notOver: Date.parse(`${date}T00:00:00+09:00`) + (day?.plan?.shift?.end ?? 0) * 60_000 > Date.now(),
+  unscheduled: shortOfSchedule(day?.marks) || ((day?.plan?.kind ?? day?.plan_kind) === "NO_SCHEDULE" && !day?.off_work),
+  notOver: Date.parse(`${date}T00:00:00+09:00`) + ((day?.plan?.shift ?? day?.shift)?.end ?? 0) * 60_000 > Date.now(),
 });
 
 type GridRow = Pick<components["schemas"]["AttendanceGridRow"], "cells">;
@@ -48,12 +64,23 @@ export const cellOn = (row: GridRow, date: string) => {
   return usual?.date === date ? usual : row.cells.find((cell) => cell.date === date);
 };
 
-/** A month-grid cell as the selection's actions read it: short of a schedule by its mark, never its plan. A day the person was not on the sheet takes nothing, like a closed one. */
+/** Whether a day takes writes: its own state, sent only where a move in mid-month made it differ from the row's. */
+export const dayState = (row: Pick<components["schemas"]["AttendanceGridRow"], "cells" | "month_state">, date: string) => cellOn(row, date)?.month_state ?? row.month_state;
+
+/** A day's minutes outside the plan as a decision names them; none where nothing is open or the day takes no write. */
+export const undecided = (employee_id: string, work_date: string, entry_id: string | undefined, minutes: number | undefined, locked: boolean) =>
+  entry_id && minutes && !locked ? [{ employee_id, work_date, entry_id, minutes }] : [];
+
+/** A month-grid cell as the selection's actions read it. A day the person was not on the sheet takes nothing, like a closed one. */
 export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
   const { work_date } = splitKey(key);
   const cell = cellOn(row, work_date);
   return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, ...dayFacts(work_date, cell), clocked: cell?.clocked, recorded: Boolean(cell?.entry_kind) };
 }
+
+/** A day-board row's cell, as `cellFacts` gives the month grid's. */
+export const boardCell = ({ employee_id, own, day, month_state }: Pick<components["schemas"]["AttendanceBoardRow"], "employee_id" | "own" | "day" | "month_state">): CellFacts =>
+  ({ key: cellKey(employee_id, day.date), planKind: day.plan.kind, entryId: day.entry?.id ?? null, own, closed: closed(month_state), ...dayFacts(day.date, day), clocked: !!day.clock, recorded: !!day.entry && day.entry.kind !== "VOID" });
 
 /** Whether a value records the planned hours: alone, or with overtime on top. */
 const plannedHours = (value: string) => {
@@ -98,6 +125,9 @@ export const fillSchedule = (cells: readonly CellFacts[], drafts: Drafts) => fil
     : c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE" ? "rest"
     // An unscheduled day without the mark is a day of a leave of absence, off work by right.
     : c.planKind !== "WORK" ? "leave" : undefined);
+
+/** Whether fill-as-scheduled would write the cell. */
+export const fillable = (cell: CellFacts) => fillSchedule([cell], {}).filled > 0;
 
 export type PasteRefusal = "employeeNumberHeader" | "employeeNumberRequired" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "unlabelledMultiRow" | "unsupportedRowType" | "clockOutOnly" | "noCells";
 export type PasteResult = {

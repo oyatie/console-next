@@ -3,7 +3,7 @@ import { accountsSearch, holdsActive, holdsLink, sheetOf, unknownOutcome } from 
 
 // regression (governance-01): no preset roles — a role in the URL is not state, and no role sheet opens.
 test("URL state: roles and unknown acts are dropped, the toggle reads 1 or true", () => {
-  expect(accountsSearch({ role: "SUPER_ADMIN", inactive: "1", act: "", employee: "e1" })).toEqual({ inactive: true, act: undefined, employee: "e1" });
+  expect(accountsSearch({ role: "SUPER_ADMIN", inactive: "1", norole: true, act: "", employee: "e1" })).toEqual({ inactive: true, norole: true, act: undefined, employee: "e1" });
   expect(sheetOf("invite")).toEqual({ kind: "invite" });
   expect(sheetOf("role:u1")).toBeUndefined();
   expect(sheetOf("TRANSFER")).toBeUndefined();

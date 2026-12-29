@@ -167,7 +167,7 @@ export function StructureToolbar({
           }}
         />
         <Button variant="ghost" onClick={() => commands.current?.fold()} {...unavailable}>{t("structure.collapseAll")}</Button>
-        {!readOnly && orgEdit && addTo && <AddUnit n={addTo} onAdd={inline ? () => commands.current?.add(addTo) : undefined} />}
+        {!readOnly && orgEdit && addTo && !addTo.locked && <AddUnit n={addTo} onAdd={inline ? () => commands.current?.add(addTo) : undefined} />}
       </div>
       {value > today && !q.known_at && !q.compare_a && parent?.unitId && (
         <Button onClick={() => void nav({ search: (search) => ({ ...search, act: "create", sel: parent.unitId, kind: "DEPARTMENT" }) })}>{t("asof.create")}</Button>

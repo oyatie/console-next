@@ -15,3 +15,23 @@ properties:
         name: { type: string }
         start_date: { type: string, format: date }
         end_date: { type: string, format: date }
+  before_start:
+    type: array
+    description: The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers.
+    items:
+      type: object
+      required: [from, to, days, people, named]
+      properties:
+        from: { type: string, format: date }
+        to: { type: string, format: date }
+        days: { type: integer, description: 'How many of the days from the first to the last each of them is short of' }
+        people: { type: integer }
+        named:
+          type: array
+          description: The first three of them; nobody after the fifth group, where people are only counted
+          items:
+            type: object
+            required: [employee_id, name]
+            properties:
+              employee_id: { $ref: '#/components/schemas/Uuid' }
+              name: { type: string }

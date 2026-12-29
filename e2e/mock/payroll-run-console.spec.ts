@@ -86,6 +86,20 @@ async function setupSaeonPayrollRun(page: Page, theme: "light" | "dark" = "light
   return { fixture, runId, initialDetail, groups };
 }
 
+// A phone's list of the run has no box to tick.
+for (const width of [1440, 1280]) test(`ticking a person of the run moves no row (${width}px)`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  const { runId } = await setupSaeonPayrollRun(page);
+  await page.goto(`/payroll/runs/${runId}`);
+  const rows = page.getByRole("grid", { name: t("payroll.run.registerLabel"), exact: true }).locator("tbody tr[data-id]");
+  await expect(rows).toHaveCount(10);
+  const places = () => rows.evaluateAll((all) => all.map((row) => row.getBoundingClientRect().top));
+  const box = rows.nth(2).getByRole("checkbox"), before = await places();
+  await box.locator("xpath=ancestor::label[1]").click();
+  await expect(box).toBeChecked();
+  expect(await places()).toEqual(before);
+});
+
 for (const width of [1440, 1280, 390]) {
   for (const theme of ["light", "dark"] as const) {
     test(`Console /payroll/runs/$id renders P6 RegisterTotals with 18-col register, totals, blockers, preview, and status bar at ${width}px ${theme}`, async ({

@@ -73,6 +73,7 @@ const KNOWN_HINT_CODES = new Set([
   "workplace_conflict",
   "status_conflict",
   "identity_conflict",
+  "same_person_on_file",
   "employee_number_taken",
   "duplicate_in_file",
   "exit_date_required",

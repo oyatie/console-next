@@ -1,14 +1,14 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { createElement } from "react";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
-import { readRequirement } from "./route-reads";
+import { peopleReadAccess, readRequirement } from "./route-reads";
 import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { chunk } from "../lib/chunk-guard";
 import type { PeopleSearch } from "../features/people/People";
 import type { ExitFilter } from "../features/people/api";
 import { accountsSearch, type AccountsSearch } from "../features/people/domain/accounts";
 import { parsePeopleTab, parseExitFilter } from "../features/people/domain/people-tabs";
-import { app, gridDays, screen, str } from "./app";
+import { app, day, gridDays, screen, str } from "./app";
 
 const unplaced = createRoute({ getParentRoute: () => app, path: "/people/unplaced", staticData: { access: readRequirement("/people/unplaced"), floorplan: "P-03" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/unplaced-page")), "UnplacedPage") });
 const bulk = createRoute({ getParentRoute: () => app, path: "/people/bulk", staticData: { access: readRequirement("/people/bulk"), floorplan: "P-04", pattern: "wizard" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/bulk-page")), "BulkPage") });
@@ -113,7 +113,7 @@ const appointments = createRoute({
 });
 const people = createRoute({
   getParentRoute: () => app,
-  path: "/people", staticData: { preloadUserCapabilities: true, access: readRequirement("/people"), floorplan: "P-01", pattern: "list-record" },
+  path: "/people", staticData: { preloadUserCapabilities: true, access: peopleReadAccess, floorplan: "P-01", pattern: "list-record" },
   beforeLoad: () => ({ peopleAccess: peopleAccess() }),
   // The search term (a person's name) stays out of the URL and so out of history; only ids, filters and the view go here.
   // The accounts view adds its role chip, inactive toggle, open sheet (`act`) and the person to invite.
@@ -125,7 +125,7 @@ const people = createRoute({
     sel: str(s.sel),
     sel2: str(s.sel2),
     full: str(s.sel) && (s.full === 1 || s.full === "1") ? 1 : undefined,
-    view: s.view === "accounts" ? "accounts" : undefined,
+    view: s.view === "accounts" || s.view === "names" ? s.view : undefined,
     unit: str(s.unit),
     ids: str(s.ids),
     status: str(s.status),
@@ -135,10 +135,10 @@ const people = createRoute({
     review: str(s.review),
     inProbation: flag(s.inProbation),
     addressMissing: flag(s.addressMissing),
-    // `bulk=paste` opens the bulk appointment sheet from a paste (pushed: Back closes it).
-    bulk: s.bulk === "paste" ? "paste" : undefined,
-    // Keep the existing export options; the dated register is also available in /statutory.
-    export: s.export === "register" ? "register" : undefined,
+    hiredFrom: day(s.hiredFrom),
+    hiredTo: day(s.hiredTo),
+    // `bulk=paste` opens the bulk appointment sheet from a paste, `bulk=logins` the logins of everybody listed (pushed: Back closes it).
+    bulk: s.bulk === "paste" || s.bulk === "logins" ? s.bulk : undefined,
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/people-route")), "PeopleRoute"),
   // Its own, so a cold load of the sheet's address waits in the roster's shape, not in the sheet's empty one.

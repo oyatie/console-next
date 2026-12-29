@@ -4,12 +4,14 @@ import type { components } from "@console/api/schema";
 import { nextNumber, placeOptions, resolvePlace, type PlaceOption } from "./register-place";
 
 test("registration uses the server's first permitted placement date, including for a picked workplace", () => {
-  const entity = { id: "entity", current: { name: "법인", effective_from: "2026-10-24" }, workplaces: [{ id: "workplace", default_branch_id: "branch", placement_opens_on: "2020-03-02", current: { name: "본사", effective_from: "2026-10-24" } }] } as unknown as components["schemas"]["LegalEntity"];
+  const at = (placement_admits_from: string | null) => ({ id: "entity", current: { name: "법인", effective_from: "2026-10-24" }, workplaces: [{ id: "workplace", default_branch_id: "branch", placement_opens_on: "2026-10-24", placement_admits_from, current: { name: "본사", effective_from: "2026-10-24" } }] }) as unknown as components["schemas"]["LegalEntity"];
   const place = { unit: { id: "unit" }, workplaceId: "workplace" } as PlaceOption;
-  expect(resolvePlace(place, [entity], "")?.opensOn).toBe("2020-03-02");
-  const picked = resolvePlace({ ...place, workplaceId: null }, [entity], "workplace");
+  expect(resolvePlace(place, [at("2020-03-02")], "")?.opensOn).toBe("2020-03-02");
+  const picked = resolvePlace({ ...place, workplaceId: null }, [at("2020-03-02")], "workplace");
   expect(picked?.opensOn).toBe("2020-03-02");
   expect(picked?.site).toBe("본사");
+  // The day the workplace was typed is no opening: until one is entered during setup, any start is taken.
+  expect(resolvePlace(place, [at(null)], "")?.opensOn).toBeUndefined();
 });
 
 test("a grant narrower than the tenant offers only the places its structure shows; the whole tenant keeps an unplaced unit", () => {

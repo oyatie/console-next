@@ -6,8 +6,18 @@
 //! after the exit date) and, once that has passed, suspends the account and
 //! ends its sessions — in the exit's own transaction. Red on 99dafebc.
 
+#[path = "exit_access/after_the_last_day.rs"]
+mod after_the_last_day;
+#[path = "exit_access/first_code.rs"]
+mod first_code;
 #[path = "support/go_live.rs"]
 mod go_live;
+#[path = "exit_access/jobs_and_owners.rs"]
+mod jobs_and_owners;
+#[path = "exit_access/older_receipt.rs"]
+mod older_receipt;
+#[path = "exit_access/taken_back.rs"]
+mod taken_back;
 
 use std::collections::BTreeSet;
 
@@ -108,7 +118,7 @@ impl World {
             )
             .bind(self.org)
             .bind(ops)
-            .bind(format!("역할 {until}"))
+            .bind(format!("역할 {until} {account}"))
             .fetch_one(&self.owner)
             .await
             .unwrap();

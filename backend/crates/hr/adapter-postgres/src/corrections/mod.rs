@@ -12,6 +12,7 @@ mod head;
 mod hire_follow;
 mod id_type;
 pub mod identity;
+mod ledger;
 pub mod merge;
 mod number_conflict;
 pub mod patch;
@@ -25,6 +26,7 @@ use console_hr_domain::corrections::{
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -34,10 +36,9 @@ use crate::requests::{ChangeRequestResponse, reason_code};
 pub use apply::apply_requested_correction_in_tx;
 pub(crate) use fields::normalize_value;
 pub(crate) use head::{LockedEmployee, lock_employee, read_employee};
+pub(crate) use ledger::{ledger_other_records, ledger_value};
 pub(crate) use profile::{PROFILE_FIELDS, update_in_tx as update_profile_in_tx};
-pub(crate) use write::{
-    FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record, ledger_value,
-};
+pub(crate) use write::{FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record};
 
 /// Whether the tenant is in SETUP, where an admin's correction applies as entered: every
 /// field now, with no second person, step-up or review flag (owner: nothing governs before
@@ -79,6 +80,38 @@ impl crate::HrService {
     #[must_use]
     pub const fn pool(&self) -> &sqlx::PgPool {
         &self.pool
+    }
+}
+
+/// The second-person facts of a correction, by field: another pay is approved by somebody who may change
+/// it too, everything else by any other holder of the staff record.
+#[derive(Debug, Clone)]
+pub struct CorrectionHolders {
+    pub record: SecondPersonContext,
+    pub pay: SecondPersonContext,
+    /// By company with a sensitive pay group, for the pay of somebody whom that group may hold.
+    pub sensitive_pay: HashMap<Uuid, SecondPersonContext>,
+}
+
+impl From<SecondPersonContext> for CorrectionHolders {
+    fn from(record: SecondPersonContext) -> Self {
+        Self {
+            record,
+            pay: record,
+            sensitive_pay: HashMap::new(),
+        }
+    }
+}
+
+impl CorrectionHolders {
+    /// The facts for `field` of somebody whose pay is sensitive in `company`, if it is.
+    pub(crate) fn of(&self, field: &str, company: Option<Uuid>) -> SecondPersonContext {
+        if !crate::pay_right::is_pay_field(field) {
+            return self.record;
+        }
+        company
+            .and_then(|company| self.sensitive_pay.get(&company).copied())
+            .unwrap_or(self.pay)
     }
 }
 

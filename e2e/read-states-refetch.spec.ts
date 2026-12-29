@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { components } from "@console/api/schema";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { apiOf, bearerOf, stepUpAssertion } from "./helpers/api";
-import { go, kstDate, registerEmployee, routeReady } from "./flows";
+import { go, kstDate, registerEmployee, routeReady, gotoAndWait } from "./flows";
 import { EXEC_NAME, SETUP_DEPARTMENT, setupCompany, tenantBeforeSetup } from "./setup-flows";
 import { openAsOf } from "./dates";
 import { expectHeldReadLayout } from "./helpers/read";
@@ -28,7 +28,7 @@ const cases = [
   { path: "/org/changes", read: "/api/v1/org-changes", button: /^완료 / },
   { path: "/people", read: "/api/v1/employees", search: "이름 또는 사번" },
   { path: "/people?view=accounts", read: "/api/v1/directory/people", search: "계정 이름·사번 검색" },
-  { path: "/people?view=accounts", read: "/api/v1/directory/people", button: "비활성 계정 포함" },
+  { path: "/people?view=accounts", read: "/api/v1/directory/people", button: "로그인 차단된 계정 포함" },
   { path: "/access/grants", read: "/api/v1/access/grants", select: "역할" },
   { path: "/people/exits", read: "/api/v1/hr/exit-cases", search: "이름 또는 사번" },
 ];
@@ -222,7 +222,7 @@ test.describe("read boundaries keep chrome, previous content and keyboard focus"
         : route.continue();
     });
     try {
-      await page.goto(`/attendance?tab=${tab}&wp=${unknown}`);
+      await gotoAndWait(page, `/attendance?tab=${tab}&wp=${unknown}`);
       const main = page.getByRole("main");
       await expect(main.getByText(status === 403 ? "이 화면에 접근 권한이 없습니다" : "기록을 찾을 수 없습니다", { exact: true })).toBeVisible();
       // The picker names its pick, then its label; the pick is the workplace that cannot be read.

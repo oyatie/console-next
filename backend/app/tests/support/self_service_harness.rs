@@ -61,6 +61,16 @@ pub(crate) async fn token_for(
         pub_pem.as_bytes(),
     )
     .unwrap();
+    // What a sign-in at this moment would write into the token.
+    let (version, generation): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(max(version), 0), COALESCE(max(session_generation), 0) FROM subject_authz_versions \
+          WHERE org_id = $1 AND user_id = $2",
+    )
+    .bind(org.as_uuid())
+    .bind(uid.as_uuid())
+    .fetch_one(pool)
+    .await
+    .unwrap();
     console_platform_test_support::issue_session_token(
         pool,
         &issuer,
@@ -74,9 +84,9 @@ pub(crate) async fn token_for(
             read_only: false,
             display_name: None,
             feature_grants: vec![],
-            authz_subject_version: 0,
+            authz_subject_version: u64::try_from(version).unwrap(),
             authz_policy_version: 0,
-            session_generation: 0,
+            session_generation: u64::try_from(generation).unwrap(),
             issued_at: OffsetDateTime::now_utc(),
         },
         None,

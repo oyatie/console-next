@@ -66,7 +66,7 @@ pub struct Planner {
     pub user: UserId,
     /// The request's Idempotency-Key.
     pub command: Uuid,
-    /// Their grants: a group transfer line is authorized on its receiving place.
+    /// Their grants: every line is authorized on its receiving place.
     pub principal: Principal,
 }
 
@@ -171,7 +171,7 @@ impl HrService {
                 let ids: Vec<Uuid> = scope.site_org_unit_id.into_iter().chain(units.iter().map(|u| u.org_unit_id)).collect();
                 let people = entity::people_at(tx, workplace, &ids, today).await.map_err(entity_error)?;
                 let at = Holdings { scope: &scope, units: &units, people: &people };
-                let mut lines = check(tx, who.org, &at, &body).await?;
+                let mut lines = check(tx, &who, &at, &body).await?;
                 let (mut events, joined) = open_exits(tx, &who, on, &mut lines).await?;
                 // A new exit is dated the day before the closing day, on which the others move.
                 let mut days: BTreeSet<Date> = on.previous_day().filter(|_| !events.is_empty()).into_iter().collect();

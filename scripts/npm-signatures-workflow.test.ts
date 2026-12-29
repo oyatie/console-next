@@ -25,21 +25,22 @@ test.each(["pull_request", "merge_group"])("%s audits a changed or unclassified 
   const install = web.steps.findIndex(s => s.run === "npm ci --no-audit --no-fund");
   const verify = web.steps.findIndex(s => s.name === "Verify npm registry signatures and provenance");
   expect(web.steps[verify]?.run).toBe('test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }\nnpm audit signatures\n');
-  const checks = web.steps.findIndex(s => s.run === "npm run check");
+  const checks = web.steps.findIndex(s => s.run === "npm run check:static");
   expect(install).toBeGreaterThanOrEqual(0);
   expect(verify).toBeGreaterThan(install);
   expect(checks).toBeGreaterThan(verify);
   expect(web.steps[verify]["continue-on-error"]).toBeUndefined();
 
-  expect(web.strategy.matrix.shard).toEqual([1, 2]);
-  for (const shard of web.strategy.matrix.shard) for (const lockfile of ["true", "false", ""]) {
+  const shards = web.strategy.matrix.include.map(row => row.shard);
+  expect(shards).toContain("static");
+  for (const shard of shards) for (const lockfile of ["true", "false", ""]) {
     const steps = { paths: { outputs: { web: "true", lockfile } }, import: { outputs: {} } };
     const outputs = Object.fromEntries(["web", "lockfile"].map(key =>
       [key, evaluate(affected.outputs[key] ?? "''", { steps }) ?? ""]));
     const context = { github, matrix: { shard }, needs: { affected: { outputs } } };
     const runs = evaluate(web.if ?? "true", context) && evaluate(web.steps[verify].if ?? "true", context);
-    // Shard 1 runs the checks after it, so one audit covers the job.
-    expect(runs, `shard=${shard} lockfile=${lockfile}`).toBe(shard === 1 && lockfile !== "false");
+    // The static part runs the checks after it, so one audit covers the job.
+    expect(runs, `shard=${shard} lockfile=${lockfile}`).toBe(shard === "static" && lockfile !== "false");
   }
 });
 

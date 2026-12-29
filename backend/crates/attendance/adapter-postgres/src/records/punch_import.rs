@@ -147,7 +147,8 @@ impl PgAttendanceStore {
                             judge(tx, &caller, cell_inputs, Judging::Preview, false).await?
                         };
                         subjects.extend(resolve::subjects(&caller, &judged));
-                        let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
+                        let declared_kept =
+                            resolve::keep_declared(&caller, &mut judged, &built, &current);
                         let (judged_errors, long_spans) =
                             resolve::collect_judged_outcomes(&mut judged, &built);
                         parse_errors.extend(judged_errors);
@@ -235,7 +236,8 @@ impl PgAttendanceStore {
                     let cell_inputs = built.iter().map(|b| b.cell.clone()).collect();
                     let mut judged = judge(tx, &caller, cell_inputs, Judging::Save, false).await?;
                     subjects.extend(resolve::subjects(&caller, &judged));
-                    let declared_kept = resolve::keep_declared(&mut judged, &built, &current);
+                    let declared_kept =
+                        resolve::keep_declared(&caller, &mut judged, &built, &current);
                     let (judged_errors, long_spans) =
                         resolve::collect_judged_outcomes(&mut judged, &built);
                     errors.extend(judged_errors);

@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use super::AppointmentNoticeListQuery;
 use crate::authz::authorize_hr_org_wide;
+use crate::exits::reader::withhold_from_events;
 use crate::lifecycle::events_page::encode_events_cursor;
 use crate::lifecycle::rows::employee_lifecycle_event_from_row;
 use crate::lifecycle::types::EmployeeLifecycleEventResponse;
@@ -37,9 +38,10 @@ impl HrService {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
         let page = query.page()?;
         let org = *principal.org_id.as_uuid();
-        let rows = with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
-            Box::pin(async move {
-                Ok(sqlx::query(concat!(
+        let (people, events) =
+            with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
+                Box::pin(async move {
+                    let rows = sqlx::query(concat!(
                     "SELECT c.*, e.name, e.employee_number FROM (",
                     lifecycle_event_select!(
                         "WHERE l.org_id = $1 AND l.state IN ('APPLIED', 'SCHEDULED') \
@@ -59,24 +61,29 @@ impl HrService {
                 .bind(page.before.map(|(_, id)| id))
                 .bind(page.limit + 1)
                 .fetch_all(tx.as_mut())
-                .await?)
+                .await?;
+                    let (mut people, mut events) = (Vec::new(), Vec::new());
+                    for row in rows {
+                        people.push((row.try_get("name")?, row.try_get("employee_number")?));
+                        events.push(employee_lifecycle_event_from_row(row)?);
+                    }
+                    withhold_from_events(tx, &principal, &mut events).await?;
+                    Ok((people, events))
+                })
             })
-        })
-        .await?;
-        let mut items = rows
+            .await?;
+        let mut items: Vec<_> = people
             .into_iter()
-            .map(|row| {
-                let name = row.try_get("name")?;
-                let employee_number = row.try_get("employee_number")?;
-                let event = employee_lifecycle_event_from_row(row)?;
-                Ok(AppointmentNoticeCandidate {
+            .zip(events)
+            .map(
+                |((name, employee_number), event)| AppointmentNoticeCandidate {
                     employee_id: event.employee_id,
                     employee_number,
                     name,
                     event,
-                })
-            })
-            .collect::<Result<Vec<_>, HrError>>()?;
+                },
+            )
+            .collect();
         let limit = usize::try_from(page.limit).unwrap_or(1);
         let next_cursor = if items.len() > limit {
             items.truncate(limit);

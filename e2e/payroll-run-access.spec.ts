@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import type { components } from "@console/api";
 import { apiOf, bearerOf, codeOf } from "./helpers/api";
 import { tenantInSetup } from "./setup-flows";
-import { chooseRadio, go } from "./flows";
+import { chooseRadio, go, reloadAndWait } from "./flows";
 import { activatePendingGrants } from "./second-person-fixture";
 import { expectAxe, fits } from "./a11y";
 
@@ -193,7 +193,7 @@ test("payroll reads and commands require tenant pay access", { tag: ["@hr", "@ne
     const disabledCommand = await opsApi("/payroll/pay-groups", "POST", groupInput);
     expect(disabledCommand.status()).toBe(403);
     expect(await codeOf(disabledCommand)).toBe("module_disabled");
-    await admin.reload();
+    await reloadAndWait(admin);
     await expect(admin.getByRole("navigation", { name: "주 메뉴", exact: true }).getByRole("link", { name: "급여", exact: true })).toHaveCount(0);
     expect((await opsApi("/settings/module.payroll.enabled", "POST", { value: true, reason_code: "POLICY_REVIEW" })).status()).toBe(201);
     expect((await opsApi("/payroll/runs")).status()).toBe(200);

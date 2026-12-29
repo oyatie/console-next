@@ -1,7 +1,7 @@
 use crate::context::grants::resolve_feature_grant_keys_for_user_in_tx;
 #[cfg(feature = "dev-auth")]
 use crate::context::load::UserAuthContext;
-use crate::context::load::load_user_auth_context_tx;
+use crate::context::load::load_sign_in_context_tx;
 use crate::cookies::refresh_set_cookie;
 use crate::cookies::select_refresh_credential;
 use crate::cookies::wants_cookie_transport;
@@ -22,6 +22,7 @@ use axum::response::Response;
 use console_platform_auth::AuthError;
 use console_platform_auth::RefreshRotation;
 use console_platform_db::DbError;
+use console_platform_provisioning::adds_further_phone_tx;
 use time::OffsetDateTime;
 
 /// Rate limited per refresh FAMILY (one session), not per IP: every browser in
@@ -82,7 +83,7 @@ pub(crate) async fn refresh_token(
     // Refresh is a pre-auth route (no tenant middleware); rotate_in_tx armed the
     // token's Company GUC. Keep current-user reads and JWT signing in that same
     // transaction so a signing failure never spends an undisclosed token.
-    let mut user = load_user_auth_context_tx(&mut tx, issue.user_id).await?;
+    let mut user = load_sign_in_context_tx(&mut tx, issue.user_id).await?;
     if user.org_id != issue.org_id {
         return Err(RestError::unauthorized("refresh Account Company changed"));
     }
@@ -115,6 +116,11 @@ pub(crate) async fn refresh_token(
     .fetch_one(tx.as_mut())
     .await
     .map_err(DbError::Sqlx)?;
+    let requires_passkey_setup = requires_passkey_setup
+        || (enrollment
+            && adds_further_phone_tx(&mut tx, issue.org_id, issue.family_id)
+                .await
+                .map_err(DbError::Sqlx)?);
     let privacy_consent_accepted =
         crate::consent::session_consent_accepted(&mut tx, issue.family_id).await?;
     let access_token = issue_access_token(services, &user, &issue, enrollment)?;

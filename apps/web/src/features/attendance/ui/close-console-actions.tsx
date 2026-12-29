@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, CircleAlert, TriangleAlert } from "lucide-react";
 import { t } from "@console/i18n";
@@ -7,13 +8,51 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
+import { daysBetween } from "../../../ui/date/days";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { HandoffState } from "../../../ui/handoff/handoff";
 import { ItemList } from "../../../ui/item-list/item-list";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
-import { closeCheckDetail, closeCheckLabel } from "../present";
+import { closeCheckDetail, closeCheckLabel, dateText } from "../present";
+import { useMayLock } from "./use-may-lock";
 import s from "./attendance-console.module.css";
+
+/** The way to the unlock of the lock behind the close, or who has it. */
+function RequestUnlock({ lock }: { lock: string }) {
+  const mayLock = useMayLock();
+  if (!mayLock) return mayLock === false && t("attendanceClose.askLocks");
+  return (
+    <Link to="/people/period-locks" search={{ unlock: lock }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
+      {t("attendanceRecords.month.requestUnlock")}
+    </Link>
+  );
+}
+
+/** Who is without a record before the start, and on which days: a line for the people who share them, which opens the days. */
+function BeforeStart({ groups, month }: { groups: NonNullable<ClosePreflight["before_start"]>; month: string }) {
+  // The server names the first lines only.
+  const rest = groups.filter(g => !g.named.length).reduce((n, g) => n + g.people, 0);
+  return (
+    <>
+      {groups.filter(g => g.named.length).map(({ from, to, days, people, named }, i) => {
+        const names = named.map(p => p.name).join(", "), more = people - named.length;
+        const range = from === to ? dateText(from) : t("common.dateRange", { from: dateText(from), to: dateText(to) });
+        const whole = days === daysBetween(from, to) + 1;
+        return (
+          <Fragment key={i}>
+            {i > 0 && <br />}
+            <Link to="/attendance" search={{ tab: "month", month, row: named[0]?.employee_id, from, to }}>
+              {more ? t("attendanceClose.beforeStart.people", { names, more }) : names}
+            </Link>{" "}
+            {whole ? range : t("attendanceClose.beforeStart.days", { range, days })}
+          </Fragment>
+        );
+      })}
+      {rest > 0 && <><br />{t("attendanceClose.beforeStart.rest", { more: rest })}</>}
+    </>
+  );
+}
 
 export function CloseConsoleActions({
   row,
@@ -22,7 +61,6 @@ export function CloseConsoleActions({
   preflightPending,
   onRunPreflight,
   onOpenConfirm,
-  onOpenAmend,
 }: {
   row: AttendanceMonthCloseItem;
   activePreflight: ClosePreflight | null;
@@ -30,7 +68,6 @@ export function CloseConsoleActions({
   preflightPending: boolean;
   onRunPreflight: () => void;
   onOpenConfirm: () => void;
-  onOpenAmend: () => void;
 }) {
   return (
     <>
@@ -41,15 +78,7 @@ export function CloseConsoleActions({
             from={{ who: t("attendance.close.closed"), note: t("attendance.close.handoffSummary") }}
             to={{
               who: t("attendanceRecords.month.requestUnlock"),
-              note: (
-                <Link
-                  to="/people/period-locks"
-                  search={{ unlock: row.close.period_lock_id }}
-                  className={buttonClass("secondary", { size: "sm", className: s.nowrap })}
-                >
-                  {t("attendanceRecords.month.requestUnlock")}
-                </Link>
-              ),
+              note: <RequestUnlock lock={row.close.period_lock_id} />,
             }}
           />
         </RecordPaneSection>
@@ -63,7 +92,8 @@ export function CloseConsoleActions({
               items={activePreflight.checks.map((c, i) => {
                 // A warning passes yet is shown as one: pending leave with a count reads "warning", not "pass".
                 const tone = c.warn ? "warn" : c.ok ? "ok" : "danger";
-                const detail = closeCheckDetail(c);
+                const early = c.key === "before_start" && activePreflight.before_start?.length ? activePreflight.before_start : null;
+                const detail = early ? <BeforeStart groups={early} month={activePreflight.month.slice(0, 7)} /> : closeCheckDetail(c);
                 const undecided = c.key === "pending_leave" ? activePreflight.undecided_leave ?? [] : [];
                 return {
                   key: `${c.key}-${c.mark ?? i}`,
@@ -112,18 +142,7 @@ export function CloseConsoleActions({
             )}
           </div>
         </RecordPaneSection>
-      ) : (
-        <div className={s.paneActions}>
-          <Button
-            size="sm"
-            variant="secondary"
-            className={s.nowrap}
-            onClick={onOpenAmend}
-          >
-            {t("attendance.close.amendButton")}
-          </Button>
-        </div>
-      )}
+      ) : null}
     </>
   );
 }

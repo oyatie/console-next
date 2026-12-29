@@ -209,3 +209,26 @@ test("on a desktop an account with no employee record lights no menu link", asyn
   await element(menu().getByRole("link").first()).toBeVisible();
   await element(current()).toHaveCount(0);
 });
+
+// Somebody may be typing when the line goes or a part of the page stays missing: the notice takes the status bar's room, never the page's.
+test("on a desktop a lost line is said over the status bar, and neither the page nor any chrome moves", async () => {
+  await openPhoneShell("LINKED", { width: 768 });
+  const says = page.getByRole("region", { name: t("live.noticesLabel"), exact: true }).getByRole("status");
+  await page.locator("[data-workspace-tab]").first().waitFor();
+  const bar = page.getByRole("contentinfo", { name: t("shell.status.label"), exact: true });
+  await element(bar).toBeVisible();
+  await settleFonts(page);
+  const [chrome, frame, room] = [await chromePlaces(), await pageFrame(page), await bar.boundingBox()];
+  try {
+    await page.context().setOffline(true);
+    await element(says).toContainText(t("common.read.offline"));
+    await frames(page);
+    expect(await pageFrame(page)).toEqual(frame);
+    expect(await chromePlaces()).toEqual(chrome);
+    expect(await says.boundingBox()).toEqual(room);
+    // It lies on top of the bar, not under it.
+    expect(await says.evaluate(el => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })).toBe(true);
+  } finally { await page.context().setOffline(false); }
+  await element(says).toHaveCount(0);
+  expect(await pageFrame(page)).toEqual(frame);
+});

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { t } from "@console/i18n";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
@@ -33,12 +33,15 @@ function statusChip(item: OpenIssueRow) {
   return <Chip tone="info">{t("attendance.monthConsole.bottom.infoShort")}</Chip>;
 }
 
+/** Rows drawn at first, and again each time the end of the list comes into view: more than the panel shows at once. */
+const STEP = 50;
+
 /**
  * Lower split panel for Console `/attendance` Month (`P5` `bottom`): open exceptions derived from loaded rows
  * alongside the recognition basis (`attendanceRecords.recognition.basis`) and concise mark legend. `title` names the days
  * of a filter shown in place of the exceptions.
  */
-export function MonthConsoleBottom({
+export const MonthConsoleBottom = memo(function MonthConsoleBottom({
   title = t("attendance.monthConsole.bottom.issuesTitle"),
   issues,
   selectedKey,
@@ -49,8 +52,16 @@ export function MonthConsoleBottom({
   selectedKey?: string;
   onInspect: (item: OpenIssueRow) => void;
 }) {
-  const [limit, setLimit] = useState(12);
-  const shown = issues.slice(0, limit);
+  const [drawn, setDrawn] = useState(STEP);
+  const shown = issues.slice(0, drawn);
+  const end = useRef<HTMLDivElement>(null);
+  const more = shown.length < issues.length;
+  useEffect(() => {
+    if (!more) return;
+    const seen = new IntersectionObserver(([entry]) => entry!.isIntersecting && setDrawn((n) => n + STEP));
+    seen.observe(end.current!);
+    return () => seen.disconnect();
+  }, [drawn, more]);
   const byKey = new Map(shown.map(item => [item.key, item]));
 
   return (
@@ -136,7 +147,7 @@ export function MonthConsoleBottom({
               },
             ]}
           />
-          {issues.length > limit && <Button size="sm" onClick={() => setLimit(limit + 100)}>{t("attendance.monthConsole.bottom.more", { count: issues.length - limit })}</Button>}
+          {more && <div ref={end} />}
           </>
         )
       }
@@ -144,6 +155,7 @@ export function MonthConsoleBottom({
       basisText={t("attendanceRecords.recognition.basis")}
       legendItems={[
         { key: "work", glyph: "·", text: t("attendance.dayKind.WORK") },
+        { key: "plan", glyph: "09", text: t("attendance.monthConsole.legend.plan") },
         { key: "rest", glyph: "—", text: t("attendance.dayKind.WEEKLY_HOLIDAY") },
         { key: "annual", glyph: t("attendanceRecords.cell.ANNUAL_LEAVE"), text: t("attendanceRecords.offWork.ANNUAL_LEAVE") },
         { key: "half", glyph: t("leave.type.halfMark"), text: t("leave.type.half") },
@@ -156,4 +168,4 @@ export function MonthConsoleBottom({
       ]}
     />
   );
-}
+});

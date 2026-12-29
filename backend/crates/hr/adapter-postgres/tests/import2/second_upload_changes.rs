@@ -222,14 +222,27 @@ async fn once_live_a_title_and_recorded_dates_are_held_and_the_phone_is_written(
     assert_eq!(review.len(), held.len(), "each is listed for review");
     let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
     // The result names each too, now and when the run is opened again.
-    let named = serde_json::to_value(&report).unwrap()["held_changes"].clone();
+    let named = serde_json::to_value(&report).unwrap()["held_rows"].clone();
+    let row = &named[0];
     assert_eq!(
-        named[0],
-        json!({"source_key": plan.rows[0].source_key, "name": "Synthetic One", "employee_id": one,
-               "employee_number": plan.rows[0].employee_number, "field": "position",
-               "from": "Staff", "to": "Manager", "route": "lifecycle_transfer"})
+        (
+            &row["source_key"],
+            &row["name"],
+            &row["employee_id"],
+            &row["employee_number"]
+        ),
+        (
+            &json!(plan.rows[0].source_key),
+            &json!("Synthetic One"),
+            &json!(one),
+            &json!(plan.rows[0].employee_number)
+        )
     );
-    assert_eq!(named.as_array().map(Vec::len), Some(held.len()));
+    assert_eq!(
+        row["deferred"][0],
+        json!({"field": "position", "from": "Staff", "to": "Manager", "route": "lifecycle_transfer"})
+    );
+    assert_eq!(row["deferred"].as_array().map(Vec::len), Some(held.len()));
     let record = (i.f.hr.import_run(i.f.principal.clone(), run).await).unwrap();
     assert_eq!(record.apply_summary.unwrap()["held_changes"], held.len());
     let (job, position): (Option<String>, Option<String>) =

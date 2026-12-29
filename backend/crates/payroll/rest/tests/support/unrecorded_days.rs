@@ -17,6 +17,8 @@ mod reads;
 mod runs;
 #[path = "unrecorded_days_shop.rs"]
 mod shop;
+#[path = "unrecorded_days_start.rs"]
+mod start;
 use shop::{Shop, contract, holiday, hourly_wage, last_of, month_from_now, paper, shop};
 
 /// The last day of a period that is paid on the 25th.

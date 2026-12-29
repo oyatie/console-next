@@ -127,7 +127,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
         return { changed: rows };
       }
     },
-    // In setup an apply registers the legal entities, workplaces and departments the file names.
+    // In setup the file also makes legal entities, workplaces and departments.
     invalidates: [...STRUCTURE_READS, "/api/v1/employment-assignments"],
     announce: (r) => ("report" in r ? t("import.done.announce", { inserted: r.report.inserted, updated: r.report.updated }) : "job" in r ? t("importJob.started") : t("import.changed", { count: r.changed })),
     onSuccess: (r) => ("report" in r ? onApplied(r.report) : "job" in r ? (keepJob({ runId: dry.run_id, digest: dry.dry_run_digest }), onJob(r.job)) : setChanged(r.changed)),

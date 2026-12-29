@@ -12,6 +12,8 @@ use uuid::Uuid;
 use crate::authz::{HrReach, Tier, hr_reach_in};
 use crate::{HrError, HrService};
 
+#[path = "run_left.rs"]
+mod left;
 #[path = "run_page.rs"]
 mod page;
 #[path = "run_policy.rs"]
@@ -73,6 +75,9 @@ pub struct RunRollback {
     pub window_days: i64,
     pub pending_request: Option<PendingRollback>,
     pub job: Option<super::rollback::job::RollbackJobStatus>,
+    /// Whose own line stayed when the run was undone; somebody else changes it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<RunActor>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -93,8 +98,7 @@ macro_rules! record_select {
     () => {
         "SELECT r.id, r.source_filename, r.status, r.apply_job->>'state' AS apply_job_state, r.created_at, r.applied_at, \
          r.applied_by, a.display_name AS applied_by_name, \
-         CASE WHEN r.status IN ('APPLIED', 'ROLLED_BACK') THEN r.apply_summary || jsonb_strip_nulls(jsonb_build_object( \
-           'held_changes', jsonb_array_length(r.apply_job #> '{report,held_changes}'))) END AS apply_summary, r.rolled_back_at, \
+         CASE WHEN r.status IN ('APPLIED', 'ROLLED_BACK') THEN r.apply_summary END AS apply_summary, r.rolled_back_at, \
          r.rolled_back_by, b.display_name AS rolled_back_by_name, \
          r.rollback_reason_code, r.rollback_note, r.rollback_ledger_complete, r.rollback_job, \
          pending.id AS pending_id, pending.requested_by AS pending_requested_by, pending.created_at AS pending_created_at \
@@ -209,6 +213,7 @@ fn record(row: PgRow, policy: &ReadPolicy) -> Result<EmployeeImportRun, HrError>
             window_days: policy.window_days,
             pending_request,
             job,
+            left: Vec::new(),
         },
         allowed: if can_preview {
             vec!["preview_rollback"]
@@ -249,6 +254,14 @@ impl HrService {
                     .ok_or_else(not_found)?;
                 let mut whole = record(row, &policy_in_tx(tx, org).await?)?;
                 whole.sheets = sheets::read(tx, org, run).await?;
+                if let Some(Value::Object(summary)) = &mut whole.apply_summary {
+                    let held = super::apply_report::held_rows(tx, org, run).await?;
+                    let changes: usize = held.iter().map(|row| row.deferred.len()).sum();
+                    if changes > 0 {
+                        summary.insert("held_changes".to_owned(), changes.into());
+                    }
+                }
+                left::name(tx, org, &mut whole).await?;
                 Ok(whole)
             })
         })

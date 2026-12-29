@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({ getRouteApi: () => ({ useNavigate: ()
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { revisions: [], items: [] } }) }));
 vi.mock("../../../reference/authz/ui/use-can", () => ({ useCan: () => () => false }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false }) }));
-vi.mock("./dept-actions", () => ({ DeptActions: () => null }));
+vi.mock("./dept-actions", () => ({ DeptActionSection: () => null }));
 vi.mock("./dept-details", () => ({ DeptDetails: () => null }));
 vi.mock("./unit-history", () => ({ UnitHistory: () => null }));
 vi.mock("../../../reference/org/ui/structure-members", () => ({ Members: () => null }));

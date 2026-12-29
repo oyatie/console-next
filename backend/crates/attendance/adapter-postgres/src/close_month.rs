@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Closing an attendance month: the checks, the payroll lock of an organisation-wide close,
 //! the close row, and the snapshot of what it froze, in one transaction.
+use console_attendance_domain::close::MonthState;
+
 use super::*;
 
 impl PgAttendanceStore {
@@ -21,7 +23,7 @@ impl PgAttendanceStore {
                 let checks = close_checks(tx, caller_org, range.from, branch_scope).await?;
                 // Read with their count: leave decided while the days are judged is in both.
                 let undecided_leave = undecided_leave(tx, range.from, branch_scope).await?;
-                let marks = records::close_marks::blocking_marks(
+                let days = records::close_marks::close_days(
                     tx,
                     caller_org,
                     range.from,
@@ -30,16 +32,47 @@ impl PgAttendanceStore {
                 )
                 .await
                 .map_err(close_checks::unavailable)?;
-                let checks = judged(tx, range.from, branch_scope, checks, marks).await?;
+                let checks = judged(tx, range.from, branch_scope, checks, days.counted).await?;
                 Ok(ClosePreflightRead {
                     month: range.from,
                     branch_id: branch_scope,
                     checks: checks.read(),
                     can_close: checks.ready(),
+                    before_start: days.before_start,
+                    nothing_recorded: days.nothing,
                     undecided_leave,
                 })
             })
         })
+        .await
+    }
+
+    /// Whether the workplace's close alone holds the month, with no period lock over any day of
+    /// it: only for a reader who may lock it.
+    pub async fn no_period_lock(
+        &self,
+        org_id: Uuid,
+        month: Date,
+        branch: Uuid,
+    ) -> Result<bool, AttendanceStoreError> {
+        with_org_conn::<_, _, AttendanceStoreError>(
+            &self.pool,
+            OrgId::from_uuid(org_id),
+            move |tx| {
+                Box::pin(async move {
+                    let state = schedule::Closes::shown(tx, month, true)
+                        .await?
+                        .state(month, &[Some(branch)]);
+                    Ok(matches!(
+                        state,
+                        MonthState::Closed {
+                            no_period_lock: true,
+                            ..
+                        }
+                    ))
+                })
+            },
+        )
         .await
     }
 
@@ -71,11 +104,11 @@ impl PgAttendanceStore {
             let rule = records::weekly_limit::FirstRuleMonths::load(tx).await?.rule(month);
             let row = records::snapshot::CloseRef { id, month, branch };
             let days = records::snapshot::evaluate(tx, caller.org_id, row, rule).await.map_err(close_checks::unavailable)?;
-            let checks = judged(tx, month, branch, checks, days.blocking.clone()).await?;
+            let checks = judged(tx, month, branch, checks, days.counted.clone()).await?;
             if !checks.ready() {
                 return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
             }
-            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks});
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks, "before_start": checks.before_start});
             // A branch close is an attendance evidence snapshot only. It must
             // never acquire or create the organization-wide payroll period lock.
             // Organization-wide closes reuse or create that lock atomically.

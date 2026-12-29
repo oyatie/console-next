@@ -4,7 +4,7 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
-import { heldName, heldSides, routeLabel } from "../present";
+import { changeLine, changeText, heldName, routeLabel } from "../present";
 import { PersonName } from "./person-name";
 import s from "./import.module.css";
 
@@ -21,8 +21,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
   const cells = changedCells(dry.rows);
   if (cells.length === 0) return null;
   const people = new Set(cells.map((c) => c.key)).size;
-  const now = (c: ChangedCell) => heldSides(c)[0];
-  const file = (c: ChangedCell) => (c.staged ? t("importChanges.staged") : heldSides(c)[1]);
+  const file = (c: ChangedCell) => (c.staged ? t("importChanges.staged") : changeText(c, "to"));
   const title = t("importChanges.title", { cells: cells.length, people });
   return (
     <Card
@@ -67,14 +66,14 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
               consoleMode ? (
                 <>
                   <b className={s.desktopOnly}>{heldName(c)}</b>
-                  <bdi className={s.phoneOnly}>{t("import.rows.change", { field: heldName(c), before: now(c), after: file(c) })}</bdi>
+                  <bdi className={s.phoneOnly}>{c.staged ? t("import.rows.change", { field: heldName(c), before: changeText(c, "from"), after: file(c) }) : changeLine(c)}</bdi>
                 </>
               ) : (
                 <b>{heldName(c)}</b>
               ),
             fit: true,
           },
-          { header: t("importChanges.col.now"), card: consoleMode ? "omit" : undefined, cell: now },
+          { header: t("importChanges.col.now"), card: consoleMode ? "omit" : undefined, cell: (c) => changeText(c, "from") },
           { header: t("importChanges.col.file"), card: consoleMode ? "omit" : undefined, cell: (c) => <b>{file(c)}</b> },
           {
             header: t("importChanges.col.record"),

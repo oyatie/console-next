@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
@@ -10,7 +11,7 @@ import { DecisionComposer, PostponeComposer } from "./privacy-intake-composers";
 import s from "./privacy-intake.module.css";
 
 const PrivacyObjectionComposer = lazy(() =>
-  import("./privacy-objection-composer").then(m => ({ default: m.PrivacyObjectionComposer })),
+  chunk(() => import("./privacy-objection-composer")).then(m => ({ default: m.PrivacyObjectionComposer })),
 );
 
 export function PrivacyIntakeWorkbench({

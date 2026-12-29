@@ -301,18 +301,7 @@ impl ActionInboxSourcePort for PgActionInboxSources {
                 tracing::error!(source = ?source, support_reference = %self.support_reference, error = %error, "inbox source unavailable");
                 error
             })?;
-            if self.log_access && matches!(
-                source,
-                ActionInboxSource::HrIdentity
-                    | ActionInboxSource::AccountBindingReview
-                    | ActionInboxSource::HrUnplaced
-                    | ActionInboxSource::HrContract
-                    | ActionInboxSource::HrRegister
-                    | ActionInboxSource::HrLifecycle
-                    | ActionInboxSource::HrExit
-                    | ActionInboxSource::HrRequests
-                    | ActionInboxSource::Leave
-            ) {
+            if self.log_access && sources::audit_personnel::shows_people(source) {
                 sources::audit_personnel::record(&self.pool, &self.principal, &mut page).await.map_err(|error| {
                     tracing::error!(source = ?source, support_reference = %self.support_reference, error = %error, "inbox source audit unavailable"); error
                 })?;

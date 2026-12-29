@@ -5,13 +5,14 @@
 //! mark unless time is recorded on them, which still needs a schedule to judge it. The day board counts a day of annual leave with the days off and leaves a person on a leave of absence out of
 //! its head count.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use console_attendance_domain::records::OffWork;
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
+use super::day::owes_schedule;
 use crate::schedule::ScheduleStoreError;
 
 // A half day still owes a record for the half worked, so only a whole day of leave counts: a full day, or the
@@ -35,6 +36,25 @@ const ABSENCE_SQL: &str = "SELECT l.employee_id, l.event_type, entity_try_iso_da
        AND NOT EXISTS (SELECT 1 FROM employee_lifecycle_events v WHERE v.org_id = l.org_id \
          AND v.voids_event_id = l.id AND v.state NOT IN ('CANCELLED', 'APPLY_FAILED')) \
      ORDER BY l.employee_id, on_date, l.created_at, l.id";
+
+/// The people of `people` who owe no schedule on `date`, by [`owes_schedule`].
+pub(crate) async fn owing_no_schedule(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    date: Date,
+    people: &[Uuid],
+) -> Result<HashSet<Uuid>, ScheduleStoreError> {
+    let away = off_work(tx, org, date, date, people).await?;
+    if away.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let entries = super::entries::current(tx, date, date, Some(people)).await?;
+    Ok(away
+        .into_iter()
+        .filter(|(day, why)| !owes_schedule(Some(*why), entries.get(day)))
+        .map(|((person, _), _)| person)
+        .collect())
+}
 
 pub(crate) async fn off_work(
     tx: &mut Transaction<'_, Postgres>,

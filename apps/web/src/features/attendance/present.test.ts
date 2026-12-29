@@ -86,6 +86,12 @@ test.each([
   expect(closeCheckLabel(check)).not.toBe(check.note ?? check.key);
 });
 
+test("a close held by people at work names them as the day page does", () => {
+  const check: Check = { key: "still_working", ok: false, note: "2" };
+  expect(closeCheckLabel(check)).toBe(`${t("attendanceOverview.day.part.clocked_in")} ${t("attendance.people", { count: 2 })}`);
+  expect(closeCheckDetail(check)).toBe(t("attendanceClose.detail.still_working"));
+});
+
 test("an unknown check falls back to what the server sent", () => {
   expect(closeCheckLabel({ key: "future_check", ok: false, note: "later" })).toBe("later");
   expect(closeCheckLabel({ key: "pending_leave", ok: true, note: "1 pending" })).toBe("1 pending");

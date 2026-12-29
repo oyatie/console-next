@@ -79,7 +79,8 @@ async fn weekly_warning_bounds_match_the_register_and_sql_refuses_the_danger_lin
         SettingKind::Int {
             unit: Unit::Hours,
             min: Some(standard),
-            max: Some(standard + overtime - 1)
+            max: Some(standard + overtime - 1),
+            hour_of_day: false,
         }
     );
     assert_eq!(key.def().looser_when, LooserWhen::Higher);

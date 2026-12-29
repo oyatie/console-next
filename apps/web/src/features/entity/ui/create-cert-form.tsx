@@ -37,8 +37,7 @@ const CERT_LISTS = ["ksic", "admin_region", "tax_office"] as const;
  */
 export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () => void }) {
   const { draft: d, put, problems: p } = c;
-  const requirements = createRequirements(d);
-  const required = new Set([...requirements.entity, ...requirements.registration]);
+  const required = new Set(createRequirements(d, c.setup));
   const ind = d.bizKind === "INDIVIDUAL";
   const place = useAddressSearch();
   const head = useAddressSearch();
@@ -50,7 +49,7 @@ export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () 
       <div className={s.span}>
         <ChoiceField
           label={t("entityCreate.field.taxType")}
-          required={required.has("taxType")}
+          required={false}
           options={(ind ? IND_TAX : CORP_TAX).map((v) => ({ value: v, label: label(TAX_TYPE, v) }))}
           value={d.taxType}
           onChange={(v) => put("taxType", v as typeof d.taxType)}
@@ -65,7 +64,7 @@ export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () 
       </div>
       {!d.brnPendingReason && <MaskedField
         label={t("entityCreate.field.brn")}
-        required={required.has("brn")}
+        required={false}
         format={FORMATS.bizRegNo}
         value={d.brn}
         onChange={(v) => put("brn", v)}
@@ -110,7 +109,7 @@ export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () 
         </div>
       </Item>
       <Item no={3}>
-        <DateField label={t("entityCreate.field.openedOn")} required={required.has("openedOn")} value={d.openedOn} onChange={(v) => put("openedOn", v)} today={c.today} error={p.openedOn && t("entityCreate.problem.futureOpened", { date: fmtDate(c.today) })} remedy={p.openedOn ? undefined : openedWarningText(d)} />
+        <DateField label={t("entityCreate.field.openedOn")} required={false} value={d.openedOn} onChange={(v) => put("openedOn", v)} today={c.today} error={p.openedOn && t("entityCreate.problem.futureOpened", { date: fmtDate(c.today) })} remedy={p.openedOn ? undefined : openedWarningText(d)} />
       </Item>
       {ind && (
         <Item no={4}>
@@ -129,7 +128,7 @@ export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () 
         />
       </Item>
       <Item no={5} span>
-        <AddressField label={t("entityCreate.field.businessAddress")} required={required.has("businessAddress")} value={d.businessAddress} onChange={(v) => put("businessAddress", v && place.withCodes(v))} query={place.query} onQueryChange={place.setQuery} hits={place.hits} loading={place.loading} problem={place.problem} />
+        <AddressField label={t("entityCreate.field.businessAddress")} required={false} value={d.businessAddress} onChange={(v) => put("businessAddress", v && place.withCodes(v))} query={place.query} onQueryChange={place.setQuery} hits={place.hits} loading={place.loading} problem={place.problem} />
         <DistrictPick a={d.businessAddress} onChange={(a) => put("businessAddress", a)} />
       </Item>
       {!ind && (
@@ -144,7 +143,7 @@ export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () 
         </Item>
       )}
       <Item no={ind ? 6 : 7} span>
-        <span className="field__label">{t("entityCreate.field.business")}<Marker required={required.has("businessTypes")} /></span>
+        <span className="field__label">{t("entityCreate.field.business")}<Marker required={false} /></span>
         <BusinessRows rows={d.businessTypes} onChange={(r) => put("businessTypes", r)} />
       </Item>
       {ind && (
@@ -164,7 +163,7 @@ export function CertForm({ c, onOpenTaken }: { c: CreateState; onOpenTaken?: () 
       <Item no={10}>
         <ChoiceField
           label={t("entityCreate.field.unitTaxation")}
-          required={required.has("unitTaxation")}
+          required={false}
           options={[{ value: "Y", label: t("entityCreate.unitTaxation.yes") }, { value: "N", label: t("entityCreate.unitTaxation.no") }]}
           value={d.unitTaxation === null ? null : d.unitTaxation ? "Y" : "N"}
           onChange={(v) => put("unitTaxation", v === "Y")}

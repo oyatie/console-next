@@ -26,9 +26,10 @@ use super::select::resolve;
 use super::{BulkCorrectionRequest, BulkCorrectionResult, BulkCorrectionResultRow};
 use crate::authz::authorize_hr_org_wide;
 use crate::corrections::{
-    LedgerMeta, SecondPersonContext, apply_fields_in_tx, in_setup, reason_in_phase, refusal,
+    CorrectionHolders, LedgerMeta, apply_fields_in_tx, in_setup, reason_in_phase, refusal,
 };
 use crate::idempotency::idempotency_key_reused;
+use crate::own_record::own_record_guard_many;
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
 use crate::{HrError, HrService};
@@ -85,9 +86,10 @@ impl HrService {
         passkeys: &PasskeyService,
         idempotency_key: Option<String>,
         body: BulkCorrectionRequest,
-        holders: SecondPersonContext,
+        holders: impl Into<CorrectionHolders>,
     ) -> Result<Value, HrError> {
         authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)?;
+        let holders = holders.into();
         let key =
             validate_idempotency_key(idempotency_key.as_deref()).map_err(HrError::validation)?;
         let fingerprint = body.fingerprint();
@@ -120,7 +122,7 @@ impl HrService {
                     .execute(tx.as_mut())
                     .await?;
                 let mut planned =
-                    plan(tx, org_uuid, inputs, holders, &reason, note.as_deref()).await?;
+                    plan(tx, &principal, inputs, &holders, &reason, note.as_deref()).await?;
                 let fresh = &planned.preview;
                 if fresh.preview_digest != expected {
                     let rows = fresh.rows.iter().map(serde_json::to_value)
@@ -154,6 +156,11 @@ impl HrService {
                 }
                 let sole = assertion.is_some();
                 let CorrectionPlan { preview: fresh, records } = planned;
+                let written: Vec<Uuid> = fresh.rows.iter().zip(&records)
+                    .filter(|(_, record)| !record.writes.is_empty())
+                    .map(|(row, _)| row.employee_id)
+                    .collect();
+                own_record_guard_many(tx, org, actor, &written, Feature::EmployeeDirectoryManage).await?;
                 let mut held = held.into_iter();
                 let job = fresh.preview_id;
                 let mut fields: Vec<String> = records.iter()
@@ -192,9 +199,12 @@ impl HrService {
                         rows.push(result);
                         continue;
                     };
-                    let review = record.writes.iter().any(|(_, path)| *path == FieldPath::SoleHolderReview);
-                    if review {
-                        sole_holder_cedar(&principal, row.employee_id, holders)?;
+                    let mut review = false;
+                    for ((field, _), path) in &record.writes {
+                        if *path == FieldPath::SoleHolderReview {
+                            sole_holder_cedar(&principal, row.employee_id, holders.of(field, record.sensitive))?;
+                            review = true;
+                        }
                     }
                     let now: Vec<_> = record.writes.iter()
                         .filter(|(_, path)| *path != FieldPath::SecondPerson)

@@ -24,7 +24,7 @@ test("a setup rollback says what stays and who is placed there, the first three 
     { kind: "workplace", records: [{ id: "site-1", name: "Head office" }], people: 1, held_by: ["Synthetic One"] },
     { kind: "department", records: [{ id: "unit-1", name: "Sales" }, { id: "unit-2", name: "Lab" }], people: 5, held_by: ["Synthetic One", "Synthetic Three", "Synthetic Two"] },
   ]} />);
-  expect(out).toContain(`aria-label="${t("importRollback.stays")}"`);
+  expect(out).toContain(`aria-label="${t("importRollback.staysLabel")}"`);
   expect(out).toContain(`${t("importRollback.stays.workplace", { names: "Head office" })} · ${t("importRollback.stays.people", { people: 1, names: "Synthetic One" })}`);
   expect(out).toContain(`${t("importRollback.stays.department", { names: "Sales, Lab" })} · ${t("importRollback.stays.people", { people: 5, names: "Synthetic One, Synthetic Three, Synthetic Two, …" })}`);
   expect(out).not.toContain(t("importRollback.stays.changed"));

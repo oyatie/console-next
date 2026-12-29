@@ -35,6 +35,22 @@ test("a day clocked after the close keeps what it shows and gets a marked corner
   expect(shown(false)).toBe("7");
 });
 
+test("a day without a record says when its shift starts, or what the rotation calls it", () => {
+  const plan = (over: Partial<GridRow["cells"][number]>) => renderToStaticMarkup(<>{consoleCellContent(cell({ shift: { start: 540, end: 1080 }, ...over }))}</>);
+  expect(plan({})).toContain(">09<");
+  expect(plan({ shift: { start: 570, end: 1080 } })).toContain(">9:30<");
+  expect(plan({ shift: { start: 1320, end: 1860 }, slot_code: "N" })).toContain(">N<");
+  expect(plan({ plan_kind: "PUBLIC_HOLIDAY" })).toContain(">09<");
+  // What happened or is missing on the day comes first.
+  for (const over of [{ entry_kind: "TIMES", recognised: 480 }, { entry_kind: "ABSENT" }, { marks: ["NO_RECORD"] }, { off_work: "ANNUAL_LEAVE" }, { off_work: "LEAVE_OF_ABSENCE" }, { half_leave: ["AM"] }] as const) expect(plan(over as Partial<GridRow["cells"][number]>)).not.toContain('data-badge="plan"');
+});
+
+test("whoever is still at work shows when they came, and only an owed clock-out is an issue", () => {
+  const came = cell({ entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 417, end: 417 }], shift: { start: 420, end: 900 } });
+  expect(consoleCellContent(came)).toBe("6:57-");
+  expect(renderToStaticMarkup(<>{consoleCellContent({ ...came, marks: ["MISSING_OUT"] })}</>)).toContain("blocking");
+});
+
 type Cell = GridRow["cells"][number];
 const html = (cell: Cell) => renderToStaticMarkup(<>{consoleCellContent(cell)}</>);
 const declared = (work: number, overtime: number, marks: Cell["marks"], plan_kind: Cell["plan_kind"] = "WORK"): Cell =>
@@ -62,4 +78,10 @@ test("a day with clock times and no record says so on the sheet, in the tone of 
   expect(drawn({ clock_difference: { owed: false, clocked_at: "2026-10-13T12:00:00Z" } })).toBe(words);
   // Without a schedule that comes first.
   expect(drawn({ plan_kind: "NO_SCHEDULE", marks: ["NO_SCHEDULE"] })).not.toContain(words);
+});
+
+test("somebody at work shows when they came in, and is marked once the clock-out is missed", () => {
+  const came: Partial<Cell> = { entry_kind: "CLOCK_IN_ONLY", segments: [{ start: 480, end: 481 }] };
+  for (const plan_kind of ["WORK", "REST_DAY", "PUBLIC_HOLIDAY"] as const) expect(renderToStaticMarkup(<>{consoleCellContent(cell({ ...came, plan_kind }))}</>)).toBe("8-");
+  expect(renderToStaticMarkup(<>{consoleCellContent(cell({ ...came, marks: ["MISSING_OUT"] }))}</>)).toContain('data-badge="blocking"');
 });

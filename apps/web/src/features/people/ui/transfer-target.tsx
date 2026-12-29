@@ -34,6 +34,7 @@ export function UnitTarget({ label, icon, options, units, value, onChange, error
         onChange={onChange}
         placeholder={t("register.place.unitPlaceholder")}
         label={label}
+        required
         openLabel={t("register.place.open")}
         invalid={error != null}
         empty={empty}

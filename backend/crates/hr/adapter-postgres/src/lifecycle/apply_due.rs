@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::audit::scheduled_lifecycle_audit;
 use super::classification::resolve_kept_status;
+use super::company_names::refresh_company_names;
 use super::hooks::LIFECYCLE_HOOKS;
 use super::prepare::resolve_lifecycle_target;
 use super::record::{apply_lifecycle_head, promote_from_title};
@@ -32,6 +33,7 @@ impl HrService {
     /// valid, APPLY_FAILED with the refusal (`employee.lifecycle.apply_failed`).
     /// A server fault leaves it SCHEDULED for the next run. Idempotent and safe
     /// to run from several processes at once (rows are claimed with SKIP LOCKED).
+    /// Then closes the logins of people whose last working day is over.
     /// Returns how many events left SCHEDULED.
     pub async fn apply_due(&self, today: Date) -> Result<usize, String> {
         let pool = &self.pool;
@@ -72,6 +74,9 @@ impl HrService {
                 Err(error) => {
                     tracing::warn!(org = %org, error = %error.message, "placement routing repair failed; retrying next run")
                 }
+            }
+            if let Err(error) = refresh_company_names(pool, org).await {
+                tracing::warn!(org = %org, error = %error.message, "company names not refreshed; retrying next run");
             }
             let today = today.clone();
             let due: Vec<(Uuid, Uuid, String, String)> =
@@ -169,6 +174,8 @@ impl HrService {
                     }
                 }
             }
+            self.close_leaver_logins(org, applied_on).await;
+            self.end_former_logins(org).await;
         }
         Ok(settled)
     }

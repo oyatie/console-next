@@ -3,7 +3,7 @@ import { fieldLabel } from "../../reference/import/present";
 // Words for the import contract's codes. Every enum on screen goes through here, never the raw code.
 import { i18n, isMessageId, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import type { Classification, ImportDeferred, ImportOutcome, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
+import type { Classification, ImportDeferred, ImportOutcome, ImportReport, ImportRow, ReasonCatalogEntry, ReviewItem } from "./domain/contract";
 
 /** A code's words when the catalog has them; otherwise the code (a value the server added after this build). */
 const known = (id: string, code: string) => (isMessageId(id) ? t(id) : code);
@@ -19,8 +19,11 @@ export const sourceLabel = (s: string) => known(`importSheet.source.${s}`, s);
 export const columnFieldId = (sheet: string, column: string) => `import-column-${encodeURIComponent(sheet)}-${column}`;
 export const candidateBasisLabel = (basis: string) => known(`importValues.basis.${basis}`, basis);
 
+const OWN = { own_record: "importChanges.ownRecord", makers_record: "importChanges.makersRecord" } as const;
+/** A line held because it is on the record of somebody who made this import: the reader, or another person. */
+export const heldAsOwn = (route: string): route is keyof typeof OWN => route in OWN;
 // Nothing plans the route `employment_type` any more, but a file checked by the release before still shows it: its words may go one release after this.
-export const routeLabel = (r: ImportDeferred["route"]) => known(`import.route.${r}`, known(`importChanges.route.${r}`, r));
+export const routeLabel = (r: ImportDeferred["route"]) => (heldAsOwn(r) ? t(OWN[r]) : known(`import.route.${r}`, known(`importChanges.route.${r}`, r)));
 export const refusalLabel = (code: string) =>
   known(`import.refusal.${code}`, known(`importReview.refusal.${code}`, code));
 export const employmentTypeLabel = (code: string) => known(`enum.employmentType.${code}`, code);
@@ -85,12 +88,29 @@ export function factText(field: string, v: unknown): string {
 export const changedTo = (c: { field: string; from?: unknown; to?: unknown }) =>
   c.field === "phone" && c.from === c.to ? t("importChanges.phoneMiddle", { phone: factText("phone", c.to) }) : factText(c.field, c.to);
 
-type Held = { field: string; from?: string | null; to?: string | null; route?: string };
+type Change = { field: string; from?: string | null; to?: string | null; route?: string };
 /** What a change is of: the field, or the file's own heading of a cell that is not the exit date taken. */
-export const heldName = (c: Held) => ((c.route === "not_exit" && c.from) || fieldLabel(c.field));
-/** The two sides of a change; one named without either (never sent to this page) is a dash, not a blank. */
-export const heldSides = (c: Held): [string, string] =>
-  c.from == null && c.to == null ? ["—", "—"] : [factText(c.field, c.route === "not_exit" ? null : c.from), changedTo(c)];
+export const heldName = (c: Change) => ((c.route === "not_exit" && c.from) || fieldLabel(c.field));
+/** A change with neither side is a value the server never sends (a registration number, an address). */
+const unsent = (c: Change) => c.from == null && c.to == null;
+/** One side of a planned change. */
+export const changeText = (c: Change, side: "from" | "to") =>
+  unsent(c) ? "—" : side === "to" ? changedTo(c) : factText(c.field, c.route === "not_exit" ? null : c.from);
+/** Both sides of a planned change; one dash for a value that is never sent. */
+export const changeSides = (c: Change) => (unsent(c) ? "—" : `${changeText(c, "from")} → ${changeText(c, "to")}`);
+/** A planned change in one line; one without its values is named only. */
+export const changeLine = (c: Change) =>
+  unsent(c) ? heldName(c) : t("import.rows.change", { field: heldName(c), before: changeText(c, "from"), after: changeText(c, "to") });
+
+/** The columns of the file of rows left out. */
+export const LEFT_OUT = ["sheet", "row", "source_key", "employee_number", "outcome", "reason_code", "changes"];
+
+/** What the file of rows left out holds: the rows not applied, then the own lines somebody else is to write, with their changes. */
+export const leftOut = (skipped: NonNullable<ImportReport["skipped_rows"]>, held: NonNullable<ImportReport["held_rows"]>) => [
+  ...skipped.map((x) => [x.sheet, x.row, x.source_key, x.employee_number ?? "", x.outcome, x.reason_code ?? "", ""]),
+  ...held.filter((x) => x.deferred.some((d) => heldAsOwn(d.route)))
+    .map((x) => [x.sheet, x.row, x.source_key, x.employee_number ?? "", x.outcome, x.deferred[0]!.route, x.deferred.map(changeLine).join("; ")]),
+];
 
 /** A reason code's words: a tenant code carries its own label, a system code its catalog entry. */
 export const reasonLabel = (domain: string, r: ReasonCatalogEntry) =>

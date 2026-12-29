@@ -7,8 +7,8 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { myAccessQuery } from "../../../reference/authz/api";
 import { readDelimited } from "../../../lib/pure/sheet-text";
-import type { HeldChange } from "../domain/contract";
-import { appointmentLines } from "../domain/changes";
+import type { HeldChange, ImportRow } from "../domain/contract";
+import { appointmentLines, heldChanges } from "../domain/changes";
 import { routeLabel } from "../present";
 import { HeldChanges } from "./held-changes";
 
@@ -74,4 +74,33 @@ test("a held value that is never sent here is a dash, not a blank", async () => 
   expect(out).toContain("— → —");
   expect(out).toContain(routeLabel("own_record"));
   expect(out).not.toContain(t("import.rows.blank"));
+});
+
+const row = (key: string, outcome: ImportRow["outcome"], deferred: ImportRow["deferred"]) =>
+  ({ source_key: key, sheet: "S", row: 1, name: `Synthetic ${key}`, employee_id: `id-${key}`, outcome, deferred }) as unknown as ImportRow;
+
+test("the done step names every held change of an applied row and the flow that makes it", async () => {
+  const rows = [
+    row("a", "unchanged", [{ field: "org_unit", from: "Sales", to: "Finance", route: "lifecycle_transfer" }]),
+    row("b", "update", [{ field: "hire_date", from: null, to: "2024-03-04", route: "correction" }]),
+    // A refused or left-out row wrote nothing, so it holds nothing back.
+    row("c", "refused", [{ field: "org_unit", from: "Sales", to: "Ops", route: "lifecycle_transfer" }]),
+    row("d", "insert", []),
+  ];
+  expect(heldChanges(rows).map((h) => [h.name, h.field, h.route])).toEqual([
+    ["Synthetic a", "org_unit", "lifecycle_transfer"],
+    ["Synthetic b", "hire_date", "correction"],
+  ]);
+  const out = await drawn(heldChanges(rows), false);
+  expect(out).toContain(t("import.done.held", { count: 2 }));
+  expect(out).toContain("Sales → Finance");
+});
+
+test("a value the server does not send back is no blank one", async () => {
+  const out = await drawn(heldChanges([row("a", "unchanged", [
+    { field: "rrn", from: null, to: null, route: "own_record" },
+    { field: "leave_base_date", from: null, to: "2024-03-04", route: "own_record" },
+  ])]), false);
+  expect(out).toContain(">—</td>");
+  expect(out).toContain(`${t("import.rows.blank")} → ${fmtDate("2024-03-04")}`);
 });

@@ -61,6 +61,7 @@ pub use dto::{CalculationOutcome, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
+pub mod not_insured;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod overtime_pay;
@@ -217,12 +218,13 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
 }
 
 /// An exception row that still counts: nobody can resolve one whose line left the run, and it
-/// counts again if the line returns, nor one of days that a run has come to list. One carried from
-/// another run names no line and stays.
+/// counts again if the line returns, nor one of days that a run has come to list or of a pension
+/// base that was corrected. One carried from another run names no line and stays.
 macro_rules! of_a_line_on_the_run {
     () => {
         "NOT EXISTS (SELECT 1 FROM payroll_draft_lines off \
-           WHERE off.id = line_id AND off.calculation_status = 'VOID') AND detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb"
+           WHERE off.id = line_id AND off.calculation_status = 'VOID') AND detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb \
+           AND detail->'pension_not_insured' IS DISTINCT FROM 'false'::jsonb"
     };
 }
 pub(crate) use of_a_line_on_the_run;
@@ -327,9 +329,11 @@ pub async fn resolve_exceptions_in_tx(
         return Err(LifecycleError::AlreadyResolved);
     }
     overtime_holds::verify_resolutions(tx, run_id, &asked, action).await?;
+    not_insured::verify_answers(tx, run_id, &asked, action, reason).await?;
     let mut answered = sqlx::query(
         "WITH resolved AS (UPDATE payroll_run_exceptions \
-             SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
+             SET status = $3, resolved_by = $4, resolved_at = now(), \
+                 resolved_reason = COALESCE($5, detail->>'last_reason'), \
                  updated_at = now() \
              WHERE run_id = $1 AND id = ANY($2) RETURNING *) \
          SELECT * FROM resolved ORDER BY id",

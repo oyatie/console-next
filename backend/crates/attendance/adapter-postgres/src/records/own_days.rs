@@ -7,15 +7,13 @@ use std::collections::{BTreeMap, HashMap};
 use console_attendance_application::UncountedDay;
 use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnKept, OwnMonthDay};
 use console_attendance_application::records_read::EntryRead;
-use console_attendance_domain::records::{
-    EntryKind, Mark, OpenClockIn, evaluate_with_decisions, open_clock_in,
-};
+use console_attendance_domain::records::{EntryKind, Mark, OpenClockIn, evaluate_with_decisions};
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::clocks::{Clocks, clocks, kst};
-use super::day::{Evaluated, as_shown, counted, plan_read};
+use super::day::{Evaluated, as_shown, counted, plan_read, stands};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
 use super::late_clocks::{LateDay, LateDays, late_days};
@@ -204,13 +202,11 @@ impl DaySource {
         clock_in: u16,
     ) -> Result<OpenClockIn, ScheduleStoreError> {
         let entity = placed.and_then(|(person, _)| person.legal_entity_id);
-        let shift = placed.and_then(|(_, day)| day.plan.shift.as_ref());
-        let decisions = self.records.decisions.get(&(id, date)).into_iter();
-        let approved = decisions.flat_map(|d| &d.prior).map(|w| w.end);
-        Ok(open_clock_in(
+        Ok(stands(
+            placed.map(|(_, day)| &day.plan),
+            self.records.decisions.get(&(id, date)),
             clock_in,
-            shift.map(|s| s.end).into_iter().chain(approved).max(),
-            self.settings.for_entity(entity)?.long_span_minutes,
+            self.settings.for_entity(entity)?,
             (self.today - date).whole_minutes() + self.minute,
         ))
     }

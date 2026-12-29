@@ -9,7 +9,7 @@ security:
 parameters:
 - name: actor
   in: query
-  description: Exact actor ID from filter_options. All structured filters combine with AND and affect items and totals, preserving full-month flag classification.
+  description: Exact actor ID from filter_options; the all-zero ID stands for every account of an erased customer. All structured filters combine with AND and affect items and totals, preserving full-month flag classification.
   schema:
     type: string
     format: uuid

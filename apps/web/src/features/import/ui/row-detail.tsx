@@ -6,7 +6,7 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
 import { heldTasks, stagedOnly } from "../domain/changes";
-import { changedTo, factText, fieldLabel, heldName, heldSides, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { changedTo, changeLine, changeText, factText, fieldLabel, heldAsOwn, heldName, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -31,7 +31,7 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {(r.diff?.length ?? 0) > 0 && (
         <ul className={s.lines}>
-          {r.diff!.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: factText(c.field, c.to) })}</li>)}
+          {r.diff!.map((c) => <li key={c.field}>{changeLine(c)}</li>)}
         </ul>
       )}
       {facts.length + unread.length + staged.length > 0 && (
@@ -43,10 +43,11 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {tasks.length > 0 && (
         <ul className={s.lines}>
-          {tasks.map((h, at) => {
-            const [before, after] = heldSides(h);
-            return <li key={at} className={s.held}>{t("import.rows.held", { field: heldName(h), before, after, route: routeLabel(h.route) })}</li>;
-          })}
+          {own.length > 0 && <li className={s.held}>{routeLabel(own[0]!.route)}</li>}
+          {own.map((h) => <li key={h.field}>{changeLine(h)}</li>)}
+          {other.map((h, at) => (
+            <li key={at} className={s.held}>{t("import.rows.held", { field: heldName(h), before: changeText(h, "from"), after: changeText(h, "to"), route: routeLabel(h.route) })}</li>
+          ))}
           {r.employee_id && <li><Link to="/people/$id" params={{ id: r.employee_id }} target="_blank" rel="noopener noreferrer" className="link">{t("importChanges.openPerson")}</Link></li>}
         </ul>
       )}

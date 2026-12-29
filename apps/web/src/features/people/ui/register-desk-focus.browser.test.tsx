@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { expect as element } from "@playwright/test";
 import { t } from "@console/i18n";
-import { type Answer, created, held, mayBe, openRegisterDesk, refused } from "./register-desk.browser-harness";
+import { type Answer, created, held, mayBe, named, openRegisterDesk, refused } from "./register-desk.browser-harness";
 
 let reply: Answer = created;
 beforeEach(() => { reply = created; });
@@ -71,13 +71,18 @@ test.each(["desk", "run"] as const)("after a lost answer the focus is on the che
   expect(sent).toBe(2);
 });
 
-test("on the page, the held rows scroll from the keyboard while an answer is unknown, and a refusal then gives the focus back", async () => {
+// The form takes the focus at once, or half a second after the last key: a quick refusal and a slow one lead to the same place.
+test.each([0, 700])("on the page, the held rows scroll from the keyboard while an answer is unknown, and a refusal after %s ms gives the focus back to the field the send came from", async wait => {
   await page.route("**/api/v1/requests/*", route => route.fulfill(refused(404, "request_not_found")));
   let sent = 0;
-  reply = () => (sent += 1) === 1 ? refused(500, "internal", { support_ref: "019a0000-0000-7000-8000-000000000001" }) : refused(409, "employee_number_taken");
+  reply = async () => {
+    if ((sent += 1) === 1) return refused(500, "internal", { support_ref: "019a0000-0000-7000-8000-000000000001" });
+    await new Promise(answer => setTimeout(answer, wait));
+    return refused(409, "employee_number_taken");
+  };
   await page.setViewportSize({ width: 1440, height: 480 });
   try {
-    const { form, field } = await typed("desk", "Hong Gildong");
+    const { form } = await typed("desk", "Hong Gildong");
     const check = form.getByRole("button", { name: t("requestOutcome.check"), exact: true });
     await element(check).toBeFocused();
     // Back past what the notice offers.
@@ -87,7 +92,7 @@ test("on the page, the held rows scroll from the keyboard while an answer is unk
     await element.poll(() => rows.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
     await page.keyboard.press("Control+Enter");
     await element(check).toHaveCount(0);
-    await element(field).toBeFocused();
+    await element(form.getByRole("textbox", { name: named("register.hire") })).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await element(rows).not.toBeFocused();
   } finally {

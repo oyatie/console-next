@@ -79,9 +79,9 @@ properties:
       x-extensible-enum: [address, personal_email, emergency_contacts, phone]
   facts_unread:
     type: array
-    description: Roster fact targets whose cell could not be read, or that the person's record contradicts (a residence
-      status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and the
-      row still imports.
+    description: Roster fact targets whose cell could not be read or that the person's record contradicts (a residence
+      status without a foreign nationality, a first hire date after the hire date); nothing is recorded for them and
+      the row still imports.
     items:
       type: string
   deferred:
@@ -90,7 +90,8 @@ properties:
       it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation
       end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go
       through a leave order. For a new person the cells that need another one (leave dates and type without the status
-      on leave).
+      on leave). On the own record of whoever uploaded the file, planned it or applies it that is every difference,
+      routed own_record or makers_record.
     items:
       type: object
       required: [field, route]
@@ -98,8 +99,10 @@ properties:
         field:
           type: string
           x-extensible-enum: [org_unit, workplace, exit_date, employment_status, employment_type, employee_number, company, hire_date,
-            id_type, position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date,
-            leave_type, leave_return_date]
+            id_type, job, position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date,
+            leave_type, leave_return_date, birth_date, nationality, residence_status, first_hire_date, leave_base_date,
+            leave_settlement_basis, work_arrangement, qualifications, severance_interim_date, address, personal_email,
+            register_note, emergency_contacts, rrn]
           description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
         from:
           type: [string, 'null']
@@ -108,15 +111,15 @@ properties:
         route:
           type: string
           x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-            employee_number_change, entity_transfer, placement, former, own_record, employment_type,
+            employee_number_change, entity_transfer, placement, former, own_record, makers_record, employment_type,
             started, pre_hire, not_exit]
           description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
             personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
             On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
             `legal entity > place`.
             placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people, and not named again while the same text waits there. former — the record of someone who
-            left stays as it is. own_record — a roster fact or first place of the uploader, which someone else corrects; an address, email or note
-            is named without its value. employment_type — only in a run checked by an earlier release, where a contract or
+            left stays as it is. own_record — nobody changes their own record, so somebody else does it; makers_record — the same
+            on the record of another person who uploaded, planned or applies the file. Of either, a value that is never sent here is named without it. employment_type — only in a run checked by an earlier release, where a contract or
             probation end needed the employment type first. started — the file has a pending hire who has already started: no order undoes a start.
             pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the
             exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the
@@ -282,11 +285,12 @@ properties:
         description: Non-blocking gaps the person comes in with, to fill in later.
   refusal_code:
     type: string
+    description: 'same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time.'
     x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
       workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
       exit_date_required, exit_dates_differ, end_before_contract_start, leave_start_required, leave_type_unmapped, leave_return_required,
       not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
-      id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required]
+      id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required, same_person_on_file]
   refusal_field:
     type: string
     x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,

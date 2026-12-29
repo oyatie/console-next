@@ -172,10 +172,10 @@ pub(super) async fn held_errors(
 }
 
 /// Takes out of the import the days that hold typed hours, whatever the punches would have
-/// made of them: a punch never replaces hours someone typed. Runs after `judge`, so a day
-/// outside the caller's scope has already been refused as any other row is and is never
-/// listed here.
+/// made of them: a punch never replaces hours someone typed. A day outside the caller's scope
+/// stays refused as any other row is and is never listed here.
 pub(super) fn keep_declared(
+    caller: &CallerScope,
     judged: &mut Vec<Judged>,
     built: &[BuiltCell],
     current: &HashMap<(Uuid, Date), EntryRead>,
@@ -186,7 +186,7 @@ pub(super) fn keep_declared(
         let typed = current
             .get(&key)
             .is_some_and(|e| e.kind == EntryKind::Declared);
-        if !typed {
+        if !typed || !seen(caller, j) {
             return true;
         }
         if let Some(b) = built

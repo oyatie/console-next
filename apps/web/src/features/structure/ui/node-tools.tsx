@@ -48,7 +48,7 @@ export function NodeTools({ box, layout, scale, view, visible, g, canEdit }: {
       onSize={measure}
       label={t("structure.tools.label", { name: n.name })}
     >
-      {canEdit && <AddUnit n={n} icon={compact} onAdd={() => g.add(n)} />}
+      {canEdit && !n.locked && <AddUnit n={n} icon={compact} onAdd={() => g.add(n)} />}
       {!compact && <DetailLink n={n} className={buttonClass("ghost")} />}
       {/* Registering people is the other half of setup (#21): straight from the place they work, prefilled. */}
       {!compact && canEdit && (n.kind === "site" || n.kind === "dept") && n.unitId && (

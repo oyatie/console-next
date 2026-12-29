@@ -8,14 +8,14 @@ pub(crate) mod access;
 mod keep;
 #[path = "records_query.rs"]
 mod query;
-use query::{DaysQuery, MonthQuery, PersonMonthQuery};
+use query::{DaysQuery, MonthQuery, PersonMonthQuery, Rows};
 
 use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use console_attendance_adapter_postgres::{
-    BoardQuery, GridQuery, RECORDS_PAGE_LIMIT, ScheduleStoreError,
+    BoardQuery, Folded, GridQuery, RECORDS_PAGE_LIMIT, ScheduleStoreError,
 };
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
@@ -39,7 +39,7 @@ macro_rules! may_approve {
     };
 }
 
-use crate::schedule::{Body, WRITE, caller};
+use crate::schedule::Body;
 use crate::{AttendanceQuery, AttendanceRestState, RestError, idempotency, parse_date, principal};
 
 pub const DAYS_PATH: &str = "/api/v1/attendance/days";
@@ -131,7 +131,13 @@ async fn days(
         unit_id: q.unit_id,
         issues_only: q.issues_only.unwrap_or(false),
         no_schedule_only: q.no_schedule_only.unwrap_or(false),
-        all_rows: q.rows.is_some(),
+        all_rows: matches!(q.rows, Some(Rows::All)),
+        folded: match q.rows {
+            Some(Rows::ClockedIn) => Some(Folded::ClockedIn),
+            Some(Rows::Waiting) => Some(Folded::Waiting),
+            Some(Rows::Others) => Some(Folded::Others),
+            Some(Rows::All) | None => None,
+        },
         mark: q.mark,
         cursor: q.cursor,
         limit: read_limit(q.limit)?,
@@ -233,7 +239,7 @@ async fn preview(
     Body(b): Body<PreviewInput>,
 ) -> Result<Json<SavePreview>, RestError> {
     let p = principal(&s, &h).await?;
-    let c = caller(&p, WRITE)?;
+    let c = access::writer(&p);
     let preview = s
         .store
         .preview_entries_approving(
@@ -262,7 +268,7 @@ async fn save(
     Body(b): Body<SaveInput>,
 ) -> Written {
     let p = principal(&s, &h).await?;
-    let c = caller(&p, WRITE)?;
+    let c = access::writer(&p);
     let key = idempotency(&h)?;
     Ok(written(
         s.store
@@ -284,7 +290,7 @@ async fn undo(
     Path(id): Path<Uuid>,
     Body(b): Body<UndoInput>,
 ) -> Result<Json<SaveReceipt>, RestError> {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let c = access::writer(&principal(&s, &h).await?);
     Ok(Json(
         s.store
             .undo_batch(&c, id, b)
@@ -300,7 +306,7 @@ async fn correct(
     Body(b): Body<CorrectInput>,
 ) -> Written {
     let p = principal(&s, &h).await?;
-    let c = caller(&p, WRITE)?;
+    let c = access::writer(&p);
     let key = idempotency(&h)?;
     Ok(written(
         s.store
@@ -316,7 +322,7 @@ async fn void(
     Path(id): Path<Uuid>,
     Body(b): Body<VoidInput>,
 ) -> Written {
-    let c = caller(&principal(&s, &h).await?, WRITE)?;
+    let c = access::writer(&principal(&s, &h).await?);
     let key = idempotency(&h)?;
     Ok(written(
         s.store.void_entry(&c, &key, id, b).await.map_err(refused)?,

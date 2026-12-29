@@ -31,9 +31,13 @@ for (const path of ["/", "/inbox"]) test(`the selected column on ${path} takes f
   await page.clock.pauseAt(start + 60_000);
   try {
     const id = inbox(fixture.count).items[0]!.id;
+    const answered = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/me/action-inbox");
     await page.goto(`${path}?${path === "/inbox" ? "tab=turn&" : ""}sel=${encodeURIComponent(id)}`);
-    await advanceUntil(page, page.locator("[data-phase-pending] :is([data-flexible-columns], [data-pane-grid]) aside").waitFor({ state: "attached" }));
+    // The inbox lays its columns out under the cover. Home is drawn only once the phase is known.
+    const covered = page.locator("[data-phase-pending] :is([data-flexible-columns], [data-pane-grid]) aside");
+    await advanceUntil(page, path === "/inbox" ? covered.waitFor({ state: "attached" }) : answered.then(response => response.finished()));
     await page.clock.runFor(32);
+    await expect(covered).toHaveCount(path === "/inbox" ? 1 : 0);
     await expect(page.locator("[data-focused-while-held]")).toHaveCount(0);
     held.resolve();
     await page.clock.resume();

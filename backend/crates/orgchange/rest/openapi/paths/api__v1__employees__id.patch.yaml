@@ -22,7 +22,9 @@ description: >-
   step_up_required without, step_up_failed when it does not verify),
   unless `authz.sole_holder.mode` is `refuse` (403). Cedar
   change_request_decide decides the sole holder's self-decision. A field
-  that holds no value yet is a first recording and applies at once. Only
+  that holds no value yet is a first recording and applies at once. A
+  recorded `base_pay` or `pay_unit` also needs the payroll right over the
+  person (403 `pay_right_required`, whatever the value). Only
   `job`, `work_email` and `probation_end_date` may be cleared (null).
   `position_id` (a promotion or transfer) and the placement text twins
   `company`, `worksite_name`, `worksite_address` and `org_unit` (the
@@ -50,6 +52,7 @@ description: >-
   never after the hire date (422). `photo` is the id of a confirmed upload of
   this employee (409 `photo_upload_unconfirmed`, 404
   `photo_upload_not_found`). Roster facts `residence_status`,
+  `residence_end_date`,
   `first_hire_date`, `leave_base_date`, `leave_settlement_basis`,
   `work_arrangement`, `qualifications` and `severance_interim_date` apply at
   once and may be cleared. Read them with GET

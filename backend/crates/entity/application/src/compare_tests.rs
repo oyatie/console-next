@@ -34,6 +34,8 @@ fn node(id: u128, name: &str, children: Vec<OrgStructureNode>) -> OrgStructureNo
         children,
         scheduled_by: None,
         changed_after: false,
+        can_manage: false,
+        can_propose: false,
         version: Some(1),
         org_unit_id: None,
         workplace_kind: None,
@@ -48,6 +50,7 @@ fn node(id: u128, name: &str, children: Vec<OrgStructureNode>) -> OrgStructureNo
 }
 fn structure(entities: Vec<OrgStructureNode>) -> OrgStructure {
     OrgStructure {
+        can_manage: false,
         tenant_name: "Tenant".into(),
         phase: "OPERATING".into(),
         entities,

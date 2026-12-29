@@ -13,9 +13,11 @@ use uuid::Uuid;
 
 use super::layers::scope_name;
 use super::moves::load_moves;
-use super::org::{Person, load_org, load_roster, roster_on};
+use super::org::{Person, load_org, roster_on};
+use super::placed::person_near;
 use super::preview::authorize_scope;
 use super::universe::{StoredLayer, Universe, today_kst};
+use super::working::count_working;
 use super::{ScheduleStoreError, codes};
 use crate::PgAttendanceStore;
 
@@ -102,13 +104,15 @@ fn stack(u: &Universe, p: &Person, refs: &[LayerRef], at: Date) -> Vec<StackEntr
     out
 }
 
+/// One scope's month. A person comes with the day they are opened as of: they have a schedule
+/// only on the days they work here, and one who starts after the month is told as of the start.
 async fn calendar_for(
     tx: &mut Transaction<'_, Postgres>,
     u: &Universe,
     level: Level,
     id: Uuid,
     month: &str,
-    person: Option<Person>,
+    person: Option<(Date, Person)>,
 ) -> Result<ScheduleCalendar, ScheduleStoreError> {
     let (first, last) = month_range(month)?;
     let today = today_kst();
@@ -118,25 +122,27 @@ async fn calendar_for(
         first
     };
     let base = match &person {
-        Some(p) => p.clone(),
+        Some((_, p)) => p.clone(),
         None => u
             .stand_in(level, id)
             .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?,
     };
     let mut days = Vec::new();
-    // Whoever the person was on the day the order of levels is told for.
-    let mut then = base.clone();
+    // The day the order of levels is told for, and whoever the person was then: `at`, else the
+    // first day after it, else the last before.
+    let mut told: Option<(Date, Person)> = None;
     let moves = load_moves(tx, today, Some(&[id])).await?;
     let mut d = first;
     while d <= last {
         // one roster read per day for a person (31 small reads), so a
         // mid-month relocation shows on its day; batch by assignment range if it shows.
-        let p = match &person {
-            Some(_) => roster_on(tx, d, Some(id), &moves)
-                .await?
-                .pop()
-                .unwrap_or_else(|| base.clone()),
-            None => base.clone(),
+        let there = match &person {
+            Some(_) => roster_on(tx, d, Some(id), &moves).await?.pop(),
+            None => Some(base.clone()),
+        };
+        let Some(p) = there else {
+            d += Duration::days(1);
+            continue;
         };
         let refs = u.layers_for(&p);
         let (w, plan) = u.day(&p, &refs, d);
@@ -149,12 +155,17 @@ async fn calendar_for(
             holiday_work: plan.holiday_work,
             decided_by: w.as_ref().map(|w| w.level),
             layer_id: w.map(|w| w.id),
+            working: None,
+            shifts: Vec::new(),
         });
-        if d == at {
-            then = p;
+        if told.as_ref().is_none_or(|(day, _)| *day < at) {
+            told = Some((d, p));
         }
         d += Duration::days(1);
     }
+    let (at, then) = told
+        .or_else(|| person.filter(|(day, _)| *day > last))
+        .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;
     let refs = u.layers_for(&then);
     let upcoming = u
         .layers
@@ -191,19 +202,18 @@ impl PgAttendanceStore {
                     let (first, _) = month_range(&month)?;
                     let org = load_org(tx).await?;
                     let u = Universe::load(tx, org, (first.year(), first.year())).await?;
-                    let at = today_kst().max(first);
-                    let roster = if level == Level::Person {
-                        load_roster(tx, at, Some(id)).await?
+                    let person = if level == Level::Person {
+                        person_near(tx, id, today_kst().max(first)).await?
                     } else {
-                        Vec::new()
+                        None
                     };
-                    let roster = if roster.is_empty() && level == Level::Person {
-                        load_roster(tx, first, Some(id)).await?
-                    } else {
-                        roster
-                    };
-                    authorize_scope(&caller, &u, &roster, level, id)?;
-                    calendar_for(tx, &u, level, id, &month, roster.into_iter().next()).await
+                    let roster = person.as_ref().map(|(_, p)| std::slice::from_ref(p));
+                    authorize_scope(&caller, &u, roster.unwrap_or_default(), level, id)?;
+                    let mut calendar = calendar_for(tx, &u, level, id, &month, person).await?;
+                    if level != Level::Person {
+                        count_working(tx, &u, &caller, &mut calendar).await?;
+                    }
+                    Ok(calendar)
                 })
             },
         )
@@ -228,13 +238,8 @@ impl PgAttendanceStore {
                 let employee = employee.ok_or(ScheduleStoreError::Forbidden)?;
                 let org = load_org(tx).await?;
                 let u = Universe::load(tx, org, (first.year(), first.year())).await?;
-                let mut roster =
-                    load_roster(tx, today_kst().clamp(first, last), Some(employee)).await?;
-                if roster.is_empty() {
-                    roster = load_roster(tx, first, Some(employee)).await?;
-                }
-                let me = roster
-                    .pop()
+                let me = person_near(tx, employee, today_kst().clamp(first, last))
+                    .await?
                     .ok_or(ScheduleStoreError::NotFound(codes::SCOPE_NOT_FOUND))?;
                 calendar_for(tx, &u, Level::Person, employee, &month, Some(me)).await
             })

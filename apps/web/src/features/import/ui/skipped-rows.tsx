@@ -6,6 +6,8 @@ import { useDownload } from "../../../lib/react/download";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { Table } from "../../../ui/table";
+import type { ImportReport } from "../domain/contract";
+import { LEFT_OUT, leftOut } from "../present";
 import { skippedReason, skippedWorkbook, type Skipped, type Uploaded } from "../api/skipped-workbook";
 
 /** Rows the apply held back: where each is in the file and why. They are corrected in the file and imported again. */
@@ -32,16 +34,14 @@ export function SkippedRows({ rows }: { rows: Skipped[] }) {
  * The rows left out, to correct and upload again: in the form's layout while the page still holds the uploaded file.
  * Later only the list of them is left (the server keeps no copy of the file), as a CSV.
  */
-export function SkippedDownload({ rows, uploaded }: { rows: Skipped[]; uploaded?: Uploaded }) {
+export function SkippedDownload({ rows, held = [], uploaded }: { rows: Skipped[]; held?: NonNullable<ImportReport["held_rows"]>; uploaded?: Uploaded }) {
   const file = useDownload(() => skippedWorkbook(uploaded!, rows), "employee-import-skipped.xlsx");
-  const csv = () => downloadCsv(
-    "employee-import-skipped.csv",
-    ["sheet", "row", "source_key", "employee_number", "outcome", "reason_code"],
-    rows.map((x) => [x.sheet, x.row, x.source_key, x.employee_number ?? "", x.outcome, x.reason_code ?? ""]),
-  );
+  // The own lines of whoever made the import are for somebody else to write: the form is not uploaded again for them, so they are in the list.
+  const left = leftOut(rows, held);
+  const form = uploaded !== undefined && rows.length > 0;
   return <>
-    {uploaded && <Button pending={file.isPending} onClick={file.start}>{t("importReview.downloadSkipped", { count: rows.length })}</Button>}
-    {(!uploaded || file.error) && <Button onClick={csv}>{t("import.downloadSkippedCsv", { count: rows.length })}</Button>}
+    {form && <Button pending={file.isPending} onClick={file.start}>{t("importReview.downloadSkipped", { count: rows.length })}</Button>}
+    {left.length > 0 && (!form || left.length > rows.length || file.error) && <Button onClick={() => downloadCsv("employee-import-skipped.csv", LEFT_OUT, left)}>{t("import.downloadSkippedCsv", { count: left.length })}</Button>}
     {file.error && <CommandError error={file.error} read />}
   </>;
 }

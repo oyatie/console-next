@@ -95,7 +95,6 @@ export const koCrud: Record<keyof typeof enCrud, string> = {
   "crud.bulkExit.open": "선택한 {count, number}명 퇴직",
   "crud.bulkExit.kicker": "퇴직 · {count, number}명",
   "crud.bulkExit.title": "{count, number}명 퇴직 보고",
-  "crud.bulkExit.subtitle": "한 명씩 보고할 때와 같은 확인을 사람마다 거칩니다 · 확인과 정산은 퇴직 관리에서 이어 갑니다",
   "crud.bulkExit.done": "보고 {ok, number}명 · 거절 {refused, number}명",
   "crud.bulkExit.consequence": "{count, number}명의 퇴직({date})을 보고합니다 · 인사 확인 전까지 재직 상태는 바뀌지 않습니다",
   "crud.bulkExit.needDate": "마지막 근무일과 사유를 입력하면 보고합니다",

@@ -72,6 +72,7 @@ const ACTION_KINDS = {
   demotion: ["composer.action.demotion", "people"],
   employeeNumber: ["composer.action.employeeNumber", "people"],
   profile: ["composer.action.profile", "people"],
+  bankAccount: ["identifiers.bank.title", "people"],
   registration: ["composer.action.registration", "people"],
   settingPolicy: ["settingsHub.policy.noun", "units"],
   attendanceClose: ["attendance.close.noun", "units"],
@@ -86,6 +87,8 @@ const ACTION_KINDS = {
   accessLogReview: ["accessLog.review.noun", "units"],
   privacyIntake: ["privacy.intake.noun", "units"],
   accountInvite: ["accounts.invite", "people"],
+  account: [null, "people"],
+  firstCode: ["composer.action.firstCode", "people"],
 } as const;
 
 /** Withdraw pending approval; cancel before effect; correct an applied fact; revoke an applied act. */
@@ -94,7 +97,8 @@ const ACTION_VERBS = {
   caseReply: "cases.reply",
   caseResolve: "cases.resolve",
   caseReopen: "cases.reopen",
-  confirm: "reports.confirm",
+  confirm: "composer.verb.confirm",
+  confirmDiary: "reports.confirm",
   end: "composer.verb.end",
   assign: "composer.verb.assign",
   calculate: "composer.verb.calculate",
@@ -114,6 +118,9 @@ const ACTION_VERBS = {
   record: "composer.verb.record",
   enter: "composer.verb.enter",
   issue: "empDoc.cert.commit",
+  issueCode: "composer.verb.issueCode",
+  reissueCode: "accounts.invite.retryCode",
+  invite: "accounts.invite.commit",
 } as const;
 
 export type ActionDescription = { kind: keyof typeof ACTION_KINDS; mode: keyof typeof ACTION_VERBS; count?: number; continuation?: "next"; /** The value it changes to, in place of the noun. */ to?: string };

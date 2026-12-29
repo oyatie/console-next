@@ -74,6 +74,21 @@ async fn settings_cedar_scope_and_grant_grid(pool: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body["error"]["code"], "out_of_scope", "{body}");
 
+    // A planned change that is gone belongs to no place: whoever may change the settings of one is told
+    // that it came too late, somebody without any right is refused.
+    let nobody = seed_user(&pool, org, "MEMBER").await;
+    let nobody = token(&pool, &keys, org, nobody, "MEMBER").await;
+    for (token, answer) in [
+        (&scoped_token, (StatusCode::CONFLICT, true)),
+        (&nobody, (StatusCode::FORBIDDEN, false)),
+    ] {
+        let path = "/api/v1/settings/auth.idle_timeout_minutes/planned";
+        let path = format!("{path}/{}/cancel", Uuid::new_v4());
+        let (status, body) = send(&service, "POST", &path, Some(token), None).await;
+        let gone = body["error"]["code"] == "setting_planned_gone";
+        assert_eq!((status, gone), answer, "{body}");
+    }
+
     for sql in [
         "SELECT count(*) FROM tenant_setting_overrides WHERE org_id = $1",
         "SELECT count(*) FROM reason_codes WHERE org_id = $1",

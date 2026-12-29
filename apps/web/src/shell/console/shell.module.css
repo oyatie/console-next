@@ -202,8 +202,18 @@
 }
 
 .noticesArea {
+  display: contents;
+}
+
+.noticesArea > * {
   grid-area: notices;
   min-width: 0;
+}
+
+/* Over the status bar, in the room it always has: a line goes while somebody types, and nothing under their hands moves. */
+.noticesArea > .lineArea {
+  grid-area: status;
+  z-index: var(--z-bar);
 }
 
 .statusArea {
@@ -254,6 +264,17 @@
     position: sticky;
     inset-block-end: 0;
     z-index: var(--z-bar);
+  }
+
+  /* The page scrolls: a strip that stayed at its top would answer a press down the list where nobody sees it. */
+  .lineArea {
+    position: sticky;
+    inset-block-start: var(--phone-top-h);
+    z-index: var(--z-bar);
+  }
+
+  :global(html):has(.shell .lineArea) {
+    scroll-padding-block-start: calc(var(--phone-top-h) + var(--row-h));
   }
 
   /* Each bar's room, drawn as the empty bar until the bar itself draws, so the page neither moves nor shows through

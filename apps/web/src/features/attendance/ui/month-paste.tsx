@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "rea
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
 import type { GridRow } from "../api";
-import { baseOf, cellFacts, cellKey, cellOn, leftOut, readPaste, tally, type PasteResult, type Skipped } from "../domain/grid";
+import { baseOf, cellFacts, cellKey, cellOn, dayState, leftOut, readPaste, tally, type PasteResult, type Skipped } from "../domain/grid";
 import { closed } from "../domain/month-state";
 import { withLeft } from "../present";
 import type { PastePerson } from "./paste-preview";
@@ -14,7 +14,7 @@ type PendingPaste = { scope: string; month: string; people: PastePerson[]; plan:
 
 /** ⌘V while the month grid has the focus: rows by employee number, one row across from the focused cell, shown first and then taken as drafts. */
 export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store, onNote }: {
-  table: RefObject<HTMLTableElement | null>;
+  table: RefObject<HTMLElement | null>;
   rows: readonly GridRow[];
   days: readonly string[];
   focus: { r: number; c: number } | null;
@@ -35,7 +35,7 @@ export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store,
     if (pasting.plan.cells.some((cell) => {
       const person = pasting.people[cell.r];
       const row = person && currentRows.get(person.employee_id);
-      return !days.includes(cell.date) || !row || row.own !== person.own || closed(row.month_state) !== person.closed;
+      return !days.includes(cell.date) || !row || row.own !== person.own || closed(dayState(row, cell.date)) !== person.closed(cell.date);
     })) {
       setPasting(null);
       onNote(t("attendanceRecords.paste.preview.stale"));
@@ -48,7 +48,7 @@ export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store,
       const person = pasting.people[cell.r]!;
       const row = currentRows.get(person.employee_id)!;
       const key = cellKey(person.employee_id, cell.date);
-      const now = cellFacts(key, row, closed(row.month_state));
+      const now = cellFacts(key, row, closed(dayState(row, cell.date)));
       const why = leftOut(now, cell.value, store.drafts);
       if (why === "locked") locked += 1;
       else if (why) tally(skipped, why);
@@ -73,7 +73,10 @@ export function MonthPaste({ table, rows, days, focus: f, held, heldNote, store,
       if (!focus) return;
       if (shownOnly) return refuse();
       const plan = readPaste(text, rs.map((r) => r.employee_number ?? null), days, focus);
-      const people = rs.map((row) => ({ employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: closed(row.month_state), on: (date: string) => Boolean(cellOn(row, date)), left: (date: string, value: string) => leftOut(cellFacts(cellKey(row.employee_id, date), row, closed(row.month_state)), value, store.drafts) }));
+      const people = rs.map((row) => {
+        const shut = (date: string) => closed(dayState(row, date));
+        return { employee_id: row.employee_id, employee_number: row.employee_number ?? null, name: row.name, own: row.own, closed: shut, on: (date: string) => Boolean(cellOn(row, date)), left: (date: string, value: string) => leftOut(cellFacts(cellKey(row.employee_id, date), row, shut(date)), value, store.drafts) };
+      });
       const bases = plan.cells.map((cell) => {
         const row = rs[cell.r]!;
         const key = cellKey(row.employee_id, cell.date);

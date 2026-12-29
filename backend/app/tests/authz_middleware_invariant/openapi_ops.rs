@@ -31,6 +31,7 @@ pub(super) const PUBLIC_OPERATIONS: &[(Method, &str)] = &[
     (Method::GET, "/api/v1/auth/passkeys/policy"),
     (Method::POST, "/api/v1/auth/device-login/start"),
     (Method::POST, "/api/v1/auth/device-login/poll"),
+    (Method::POST, "/api/v1/auth/lost-phone"),
     (Method::POST, "/api/v1/auth/recovery/challenge"),
     (Method::POST, "/api/v1/auth/recovery/redeem"),
     (Method::POST, "/api/v1/auth/logout"),
