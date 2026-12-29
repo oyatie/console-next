@@ -98,3 +98,21 @@ test("the pane lists what else the person is missing, fills it there, and comes 
   expect(dh.now.sent).toEqual([{ person: 1, changes: { job: "Welding" } }]);
 }, 60_000);
 
+test("somebody placed from their hire date is told beforehand that the workplace opens later", async () => {
+  await dh.page.route(/\/api\/v1\/(org-units|legal-entities|org-structure|onboarding\/checklist)/, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    return route.fulfill({
+      json: path.endsWith("/org-units") ? { items: [{ id: "site", name: "HQ", kind: "SITE", status: "ACTIVE", headcount: 1, parentId: null }] }
+        : path.endsWith("/legal-entities") ? { items: [{ id: "entity", current: { name: "Hanbit" }, workplaces: [{ id: "workplace", placement_admits_from: "2026-12-29", current: { name: "HQ" }, is_primary: true }] }] }
+        : path.endsWith("/org-structure") ? { entities: [{ id: "entity", kind: "LEGAL_ENTITY", children: [{ id: "workplace", kind: "WORKPLACE", org_unit_id: "site", children: [] }] }] }
+        : { phase: "OPERATING", steps: [] },
+    });
+  });
+  await dh.open({ gaps: [{ step: "REGISTER", field: "unplaced", who: [1] }] });
+  await dh.grid().getByRole("row", { name: new RegExp(t("dataHealth.field.unplaced")) }).click();
+  const note = dh.pane().getByText(t("unplaced.opensLater", { site: "HQ", date: "2026. 12. 29.", n: 1 }));
+  await dh.pane().getByRole("button", { name: t("unplaced.target.open") }).click();
+  await element(note).toHaveCount(0);
+  await dh.page.getByRole("option", { name: /HQ/ }).click();
+  await element(note).toBeVisible();
+}, 60_000);

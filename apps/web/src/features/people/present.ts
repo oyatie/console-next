@@ -19,6 +19,9 @@ import { daysBetween, type VerbWhy } from "./domain/lifecycle";
 import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
+import type { PlaceOption } from "./domain/register-place";
+
+type Schemas = components["schemas"];
 
 /** The account screens' words for their typed refusals (governance-01/22): `accounts.code.<code>`, else none. */
 export const accountRefusal = (code: string) => {
@@ -240,6 +243,18 @@ export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined =
 export const refusedText = (code: string) => (isMessageId(`common.failed.code.${code}`) ? t(`common.failed.code.${code}` as never) : t("bulkGrid.rowRefused"));
 /** Why someone cannot be placed, with what to do: the placement's own words, else the shared ones. */
 export const placeRefusalText = (code: string, fromHire: boolean) => (fromHire && code === "effective_date_before_hire" ? t("unplaced.why.setup.effective_date_before_hire") : isMessageId(`unplaced.why.${code}`) ? t(`unplaced.why.${code}` as never) : refusedText(code));
+
+/** Who of `people`, placed at one of `places` from their hire date, starts on another day, and why: said before anything is recorded. */
+export function startNotes(people: readonly Schemas["Employee"][], places: readonly (PlaceOption | undefined)[], entities: readonly Schemas["LegalEntity"][]) {
+  const sites = new Map(places.flatMap((p) => (p?.workplaceId ? [[p.workplaceId, p.site] as const] : [])));
+  const later = [...sites].flatMap(([id, site]) => {
+    const opens = entities.flatMap((e) => e.workplaces).find((w) => w.id === id)?.placement_admits_from;
+    const n = opens ? people.filter((e) => e.hire_date && e.hire_date < opens).length : 0;
+    return opens && n ? [t("unplaced.opensLater", { site, date: fmtDate(opens), n })] : [];
+  });
+  const n = people.filter((e) => !e.hire_date).length;
+  return n ? [...later, t("unplaced.noHire", { n })] : later;
+}
 
 /**
  * A catalog id built from server codes and field keys (`empRec.education.level.BACHELOR`): the code sets are the

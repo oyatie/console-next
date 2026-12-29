@@ -155,6 +155,8 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.refusal.entity_change_needs_group_transfer": "다른 법인의 부서로는 전보할 수 없습니다. 법인이 바뀌는 발령은 전적(지금 법인 퇴직과 그 법인 채용)입니다. 이 법인의 부서를 선택하거나, 인사카드 법인 칸의 「전적으로」에서 전적하십시오",
   "people.refusal.org_unit_at_other_workplace": "선택한 부서는 다른 사업장에 있습니다. 사업장은 부서를 따라갑니다. 사업장을 변경하려면 그 사업장의 부서로 전보하십시오",
   "people.refusal.home_branch_not_workplace": "소속은 사업장을 따라 정해집니다. 다른 사업장에 배치하려면 그 사업장의 부서로 전보하십시오",
+  "people.refusal.placement_in_closed_payroll": "배치한 뒤 마감한 급여가 이 배치를 반영했습니다. 그 급여 기간의 잠금 해제를 요청한 뒤 다시 철회하십시오.",
+  "people.refusal.assignment_after_move": "이 뒤에 기록한 법인 · 사업장 배치가 있습니다. 인사 이력에서 그 배치를 먼저 철회하십시오.",
   "people.sameName.sameHireDate": "이름과 입사일이 같은 직원이 있습니다. 사번과 생년월일을 확인하십시오.",
   "people.warning.pay.title": "최저임금 미달",
   "people.warning.pay.body": "기록한 급여가 적용되는 최저임금 {floor}보다 낮습니다. 인사카드에서 급여와 계약의 근무시간을 확인하십시오.",

@@ -14,7 +14,7 @@ import c from "./unplaced-console.module.css";
  * used last), a search limited to the company, directly under the workplace, or leave them unplaced. Nothing is placed until a place is
  * pressed; with nobody picked every place says so.
  */
-export function UnplacedTargets({ where, count, suggestions, options, sitePath, chosen, onChoose, onPlace, onSite, onSkip, opensLater, pending, entity, when, consoleMode = false, blockReason }: {
+export function UnplacedTargets({ where, count, suggestions, options, sitePath, chosen, onChoose, onPlace, onSite, onSkip, notes, pending, entity, when, consoleMode = false, blockReason }: {
   where: string;
   count: number;
   suggestions: readonly Suggestion[];
@@ -27,8 +27,8 @@ export function UnplacedTargets({ where, count, suggestions, options, sitePath, 
   /** Directly under the company's workplace; null when the company has several (the search picks one). */
   onSite: (() => void) | null;
   onSkip: () => void;
-  /** Why some of the picked people start later than their hire date. */
-  opensLater: string | null;
+  /** Why some of the picked people start on another day than their hire date. */
+  notes: readonly string[];
   pending: boolean;
   entity: string | null;
   value: string;
@@ -76,7 +76,7 @@ export function UnplacedTargets({ where, count, suggestions, options, sitePath, 
           )) : null}
           <Button variant="ghost" className={consoleMode ? c.nowrap : undefined} onClick={onSkip}>{t("unplaced.target.keep")}</Button>
         </div>
-        {opensLater && <span className={s.sub}>{opensLater}</span>}
+        {notes.map((x) => <span key={x} className={s.sub}>{x}</span>)}
       </div>
     </aside>
   );

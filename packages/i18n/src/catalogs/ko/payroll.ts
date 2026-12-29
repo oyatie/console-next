@@ -43,7 +43,7 @@ export const koPayroll: Record<keyof typeof enPayroll, string> = {
   "payroll.create.leftOut": "이번 급여 제외",
   "payroll.create.leftOutCount": "법인 미정 {count, number}명",
   "payroll.create.placedLater": "이번 급여 제외 · 기간 뒤 배치",
-  "payroll.create.placedLaterDo": "{count, number}명 · 인사카드에서 배치 전보를 철회하고 미배치 처리에서 입사일부터 다시 배치하면 포함됩니다",
+  "payroll.create.placedLaterDo": "{count, number}명 · 인사 이력에 배치 전보가 있으면 철회하고 미배치 처리에서 입사일부터 다시 배치하면 포함됩니다",
   "payroll.create.submit": "급여 등록",
   "payroll.create.saved": "급여를 등록했습니다.",
   "payroll.create.noGroups": "등록할 급여 그룹이 없습니다",

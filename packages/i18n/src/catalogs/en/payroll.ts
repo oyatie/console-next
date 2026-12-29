@@ -42,7 +42,7 @@ export const enPayroll = {
   "payroll.create.leftOut": "Not in this run",
   "payroll.create.leftOutCount": "{count, plural, one {# person} other {# people}} with no legal entity",
   "payroll.create.placedLater": "Not in this run · placed after the period",
-  "payroll.create.placedLaterDo": "{count, plural, one {# person} other {# people}} · take back their placement transfer on their record, then place them again from the hire date on the unplaced screen to include them",
+  "payroll.create.placedLaterDo": "{count, plural, one {# person} other {# people}} · if their history shows a placement transfer, take it back and place them again from the hire date on the unplaced screen to include them",
   "payroll.create.submit": "Register payroll",
   "payroll.create.saved": "Payroll registered.",
   "payroll.create.noGroups": "No pay group is available",
