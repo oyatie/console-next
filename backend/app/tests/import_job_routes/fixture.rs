@@ -43,7 +43,7 @@ pub(super) async fn planned_people(
     planned_table(pool, org, ops, "c", (0..people).map(person).collect()).await
 }
 
-fn person(n: u32) -> Vec<String> {
+pub(super) fn person(n: u32) -> Vec<String> {
     vec![
         format!("김일{n}"),
         "2024-03-04".into(),
@@ -53,18 +53,8 @@ fn person(n: u32) -> Vec<String> {
     ]
 }
 
-/// The day the person of [`planned`] left, by a second list.
-pub(super) const LEAVES: &str = "2026-06-30";
-
-/// The person of [`planned`] again, once that run is applied, with the day they left.
-pub(super) async fn planned_again(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid, String)> {
-    let mut row = person(0);
-    row.push(LEAVES.into());
-    planned_table(pool, org, ops, "d", vec![row]).await
-}
-
 /// A staged and dry-run list of `rows`, whose content differs from another's by `mark`.
-async fn planned_table(
+pub(super) async fn planned_table(
     pool: &PgPool,
     org: Uuid,
     ops: UserId,

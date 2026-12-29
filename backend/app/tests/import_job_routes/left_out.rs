@@ -10,9 +10,12 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use super::fixture::{LEAVES, planned_again};
+use super::fixture::{person, planned_table};
 use super::harness::{Caller, keys, router, token, user};
 use super::{Out, completed_job, e, planned};
+
+/// The day somebody on file left, by a second list.
+const LEAVES: &str = "2026-06-30";
 
 struct Imports {
     ops: Caller,
@@ -38,7 +41,10 @@ async fn imports(pool: &PgPool) -> Out<Imports> {
     let (run, digest) = planned(pool, org, ops_id).await?;
     let (status, first) = apply(&ops, run, &digest, false).await?;
     assert_eq!(status, StatusCode::OK, "{first}");
-    let (run, digest) = planned_again(pool, org, ops_id).await?;
+    // The same person again, now that they are on file, with the day they left.
+    let mut left = person(0);
+    left.push(LEAVES.into());
+    let (run, digest) = planned_table(pool, org, ops_id, "d", vec![left]).await?;
     Ok(Imports { ops, run, digest })
 }
 
