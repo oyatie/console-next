@@ -3,6 +3,7 @@
 //! mask keeps the first seven digits, which say the date.
 use console_hr_domain::import::rrn_value::birth_date_of;
 use console_kernel_core::{AuditAction, AuditEvent, AuditSource, OrgId, TraceContext};
+use console_ontology_canonical_adapter_postgres::employee_facts::fill_birth_dates;
 use console_platform_db::with_audits;
 use serde_json::json;
 use sqlx::PgPool;
@@ -60,8 +61,9 @@ async fn fill_batch(
                 .await?;
             let people: Vec<(Uuid, String, Date)> = sqlx::query_as(
                 "SELECT e.id, r.masked, (now() AT TIME ZONE 'Asia/Seoul')::date FROM employees e \
+                 JOIN person_employees_current p ON p.org_id = e.org_id AND p.id = e.id \
                  JOIN employee_rrn r ON r.org_id = e.org_id AND r.employee_id = e.id \
-                 WHERE e.org_id = $1 AND e.id > $2 AND e.birth_date IS NULL AND e.pii_destroyed_at IS NULL \
+                 WHERE e.org_id = $1 AND e.id > $2 AND p.birth_date IS NULL AND e.pii_destroyed_at IS NULL \
                  ORDER BY e.id LIMIT $3 FOR NO KEY UPDATE OF e SKIP LOCKED",
             )
             .bind(org_id)
@@ -83,17 +85,8 @@ async fn fill_batch(
                 return Ok(((0, last), Vec::new()));
             }
             // The person's facts and their other records follow by the triggers that follow a correction.
-            sqlx::query(
-                "UPDATE employees e SET birth_date = born.on_day, updated_at = now() \
-                 FROM unnest($2::uuid[], $3::date[]) AS born(id, on_day) \
-                 WHERE e.org_id = $1 AND e.id = born.id",
-            )
-            .bind(org_id)
-            .bind(&ids)
-            .bind(&dates)
-            .execute(tx.as_mut())
-            .await?;
-            let events = ids
+            let filled = fill_birth_dates(tx, org_id, &ids, &dates).await?;
+            let events = filled
                 .iter()
                 .map(|id| {
                     Ok(AuditEvent::new(
@@ -112,7 +105,7 @@ async fn fill_batch(
                     ))
                 })
                 .collect::<Result<Vec<_>, HrError>>()?;
-            Ok(((ids.len(), last), events))
+            Ok(((filled.len(), last), events))
         })
     })
     .await
