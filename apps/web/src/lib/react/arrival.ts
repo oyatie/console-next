@@ -32,7 +32,7 @@ export function useFreshOnArrival<R extends { isFetchedAfterMount: boolean; isEr
  * A read that a screen waits for and draws only as answered since it opened. Where the console opens at this screen, its
  * route asked for it while the code still loaded, and that answer counts; on a later visit the cache holds an older one.
  */
-export function useReadOnOpen<T>(read: { queryKey: readonly unknown[]; queryFn: (context?: { signal?: AbortSignal }) => Promise<T>; enabled?: boolean; retry?: false }) {
+export function useReadOnOpen<T>(read: Parameters<typeof isInvalidated>[1] & { queryFn: (context?: { signal?: AbortSignal }) => Promise<T>; enabled?: boolean; retry?: false }) {
   const [first] = useState(opening.first);
   const q = useQuery({ ...read, refetchOnMount: first || "always" });
   const arrived = useFreshOnArrival(q, read);

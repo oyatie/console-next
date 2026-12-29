@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { session } from "@console/api";
-import { opening } from "../../../lib/opening";
-import type { QueryClient } from "../../../lib/query";
-import { openCard } from "./card-load";
+import { opening } from "../../lib/opening";
+import { queryPath, type QueryClient } from "../../lib/query";
+import { openCard } from "./api/card-load";
 
 const card = "/api/v1/employees/{id}", account = `${card}/bank-account`;
 const everyVisit = [card, "/api/v1/employment-assignments"];
@@ -18,7 +18,7 @@ afterEach(() => { session.set(null); opening.first = true; });
 async function asked(held: [domain: string, level: string][], { is_ops = false, meanwhile = () => {} } = {}) {
   const paths: unknown[] = [], access = Promise.withResolvers<object>();
   const opened = openCard({
-    prefetchQuery: ({ queryKey }: { queryKey: unknown[] }) => { paths.push(queryKey[0]); },
+    prefetchQuery: (read: Parameters<typeof queryPath>[0]) => { paths.push(queryPath(read)); },
     ensureQueryData: () => access.promise,
   } as unknown as QueryClient, "one");
   meanwhile();
