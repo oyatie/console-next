@@ -20,7 +20,7 @@ import { EmptyState } from "../../../ui/empty-state";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { SheetGrid, type SheetGridColumn, type SheetGridHandle } from "../../../ui/sheet-grid/sheet-grid";
 import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
-import { commitBulkCorrection, previewBulkCorrection } from "../api";
+import { commitBulkCorrection, previewBulkCorrection } from "../api/bulk-correction";
 import { DETAIL_READS } from "../api/data-health";
 import { LEAVE_BASES, WORK_ARRANGEMENTS } from "../domain/roster-facts";
 import { DEFAULT_COLUMNS, GRID_FIELDS, TYPES, clears, isBlank, keepsOnPaste, parseTsv, previewCounts, readCell, refusedCells, rowState, shownText, shownValue, unsavedCells, type Cell, type GridKey } from "../domain/grid";

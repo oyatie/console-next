@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
 import { announce } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";

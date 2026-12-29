@@ -29,7 +29,7 @@ export const changedCells = (rows: readonly ImportRow[]): ChangedCell[] =>
     ];
   });
 
-export type HeldRow = Pick<ImportRow, "source_key" | "name" | "employee_id" | "employee_number" | "outcome" | "deferred">;
+type HeldRow = Pick<ImportRow, "source_key" | "name" | "employee_id" | "employee_number" | "outcome" | "deferred">;
 
 /** The differences of applied rows that the import did not write, so the done step names each and the flow that makes it. */
 export const heldChanges = (rows: readonly HeldRow[]): HeldChange[] =>

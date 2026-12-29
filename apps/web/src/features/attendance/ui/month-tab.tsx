@@ -19,10 +19,10 @@ import { adjustedText, clockDifferenceText, dayPaneHead, fillText, monthText, re
 import { DayDock, Frame, parts, SaveDock } from "./attendance-parts";
 import { Ahead, part } from "../../../lib/react/part";
 import { FirstSchedule } from "./first-schedule";
-import { useKeepRecords, type KeepDay } from "./keep-records";
+import { useKeepRecords, type KeepDay } from "./use-keep-records";
 import { BarLine, ClosedDaysLine } from "./month-bar";
 import { MonthConsoleView } from "./month-console-view";
-import { clockDifferenceFilter, extractOpenIssues, filterMonthRows, recordsToKeep, summarizeMonth, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
+import { clockDifferenceFilter, extractOpenIssues, filterMonthRows, monthSummary, recordsToKeep, type MonthFilter, type OpenIssueRow } from "../domain/month-console-summary";
 import type { GridAct } from "./month-grid-view";
 import { MonthStateBanner } from "./month-state-banner";
 import { OvertimePress } from "./overtime-press";
@@ -170,34 +170,7 @@ export function MonthTab() {
   const saving = dock?.kind === "save" && drafts.length > 0 && !held;
   const empty = grid.isSuccess && firstPage !== undefined && total === 0;
 
-  const summary = useMemo(() => {
-    const local = summarizeMonth(loaded, total, days);
-    if (!serverSummary) return local;
-    return {
-      ...local,
-      scheduledDays: serverSummary.scheduled_days,
-      weekdayHolidays: serverSummary.weekday_holidays,
-      recognisedMinutes: serverSummary.recognised_minutes,
-      outsideMinutes: serverSummary.outside_minutes,
-      unapprovedMinutes: serverSummary.unapproved_minutes,
-      ...(serverSummary.scheduled_minutes !== undefined
-        ? {
-            hasPlannedVsActual: true,
-            scheduledMinutes: serverSummary.scheduled_minutes,
-            actualWorkedMinutes: serverSummary.recognised_minutes,
-            overtimeMinutes: serverSummary.overtime_minutes ?? local.overtimeMinutes,
-            nightMinutes: serverSummary.night_minutes ?? local.nightMinutes,
-            holidayMinutes: serverSummary.holiday_minutes ?? local.holidayMinutes,
-            varianceMinutes: serverSummary.variance_minutes ?? local.varianceMinutes,
-          }
-        : {}),
-      blockingCount: serverSummary.blocking_count,
-      decisionCount: serverSummary.decision_count,
-      overtimePeopleCount: serverSummary.overtime_people_count,
-      // Keep filterMonthRows(..., "issues") parity when rows include LATE/ABSENT info marks.
-      issuePeopleCount: Math.max(serverSummary.issue_people_count, local.issuePeopleCount),
-    };
-  }, [loaded, total, days, serverSummary]);
+  const summary = useMemo(() => monthSummary(loaded, total, days, serverSummary), [loaded, total, days, serverSummary]);
   const openIssues = useMemo(() => extractOpenIssues(loaded), [loaded]);
   const lateDays = useMemo(() => (lateFilter ? { label: clockDifferenceText(lateFilter), days: extractOpenIssues(filteredRows, lateFilter) } : undefined), [filteredRows, lateFilter]);
   // Kept the same from one drawing to the next, so that a key in the table does not draw a long list of exceptions again.

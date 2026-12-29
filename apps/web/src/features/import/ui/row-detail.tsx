@@ -16,6 +16,9 @@ import s from "./import.module.css";
 export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?: ReactNode; toCreate?: boolean }) {
   const leave = r.new_person?.leave;
   const tasks = heldTasks(r);
+  // The own line of whoever made this import is held whole: said once, then its fields.
+  const own = tasks.filter((h) => heldAsOwn(h.route));
+  const other = tasks.filter((h) => !heldAsOwn(h.route));
   // The roster facts the row records (nationality, visa status, dates, codes, qualifications), and the ones whose cell
   // the import could not read, which stay empty for a later fill.
   const facts = r.facts ?? [];

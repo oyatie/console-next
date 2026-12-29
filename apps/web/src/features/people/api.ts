@@ -1,5 +1,5 @@
 // Employee records, lifecycle events and exit cases: query descriptors.
-import { api, ApiError, assertBoundPasskey, assertBoundPasskeyHash, assertPasskey, session, unwrap } from "@console/api";
+import { api, ApiError, assertBoundPasskey, assertPasskey, session, unwrap } from "@console/api";
 import { hrWaterfallApi } from "@console/api/hr-waterfall";
 import { get, read } from "../../lib/query";
 import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
@@ -7,7 +7,7 @@ import type { components, paths } from "@console/api/schema";
 import { unknownOutcome } from "./domain/accounts";
 import { canonical } from "./domain/canonical";
 import { versionPast } from "./api/changed-since";
-import { employeeRecord, pinned, versionToSend } from "../../lib/record-versions";
+import { employeeRecord, pinned } from "../../lib/record-versions";
 import type { PatchOp } from "./domain/facts";
 
 export type LifecycleEvent = components["schemas"]["EmployeeLifecycleEvent"];
@@ -420,24 +420,6 @@ export const setupDeleteEmployee = (id: string, body: components["schemas"]["Set
 /** The same person starts a new period after an exit (same employee number and history; REHIRE event). */
 export const rehireEmployee = (id: string, body: components["schemas"]["RehireEmployeeRequest"]) =>
   unwrap(api.POST("/api/v1/employees/{id}/rehire", { params: { path: { id } }, body }));
-
-// --- bulk correction grid (spec E6-grid, MR-27) ---
-export type BulkCorrection = components["schemas"]["BulkEmployeeCorrectionRequest"];
-/** Each row at the version read, past this tab's own writes to other fields (its answer names no versions to keep). */
-const pastOwn = (body: BulkCorrection): BulkCorrection => ({
-  ...body,
-  rows: body.rows?.map((r) => (r.expected_updated_at ? { ...r, expected_updated_at: versionToSend(employeeRecord(r.employee_id), r.expected_updated_at, Object.keys(r.changes)) } : r)),
-});
-/** Checks every row against the record now and returns what would be written, with a digest to commit by. */
-export const previewBulkCorrection = (body: BulkCorrection) => unwrap(api.POST("/api/v1/employees/corrections/bulk/preview", { body: pastOwn(body) }));
-/**
- * Writes the previewed rows, all bound to the preview's digest. A sole holder's fields need their passkey over that
- * preview; without it (cancelled, or none registered) the server saves the other cells and names the ones it held.
- */
-export async function commitBulkCorrection(body: BulkCorrection, preview: components["schemas"]["BulkEmployeeCorrectionPreview"], key: string) {
-  const step_up = preview.step_up_required ? await assertBoundPasskeyHash("EXCEPTION_DECIDE", preview.preview_id, preview.preview_digest).catch(() => undefined) : undefined;
-  return unwrap(api.POST("/api/v1/employees/corrections/bulk", { params: { header: { "Idempotency-Key": key } }, body: pastOwn({ ...body, preview_digest: preview.preview_digest, step_up }) }));
-}
 
 // --- appointment notices (spec E5-notice, BE-EMP-UI §4) ---
 export type Notice = components["schemas"]["AppointmentNotice"];

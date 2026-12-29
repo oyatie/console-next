@@ -28,7 +28,7 @@ export function FixValue({ c, field, value, onChange, focus }: { c: Card; field:
   if (field === "employment_type")
     return <ChipChoice label={name} options={TYPES.filter((x) => x !== (c.d.employment ?? c.d.pending_employment)?.employment_type).map((x) => ({ value: x, label: label(EMPLOYMENT_TYPE, x) }))} value={typeof value === "string" ? value : null} onChange={onChange} />;
   if (field === "exit_reason")
-    return <ReasonCodeField domain="exit_reason" groupExit look="chips" required={false} label={name} value={typeof value === "string" ? value : null} onChange={onChange} />;
+    return <ReasonCodeField domain="exit_reason" look="chips" required={false} label={name} value={typeof value === "string" ? value : null} onChange={onChange} />;
   if (field === "address") {
     const address = value && typeof value !== "string" ? value : null;
     return (

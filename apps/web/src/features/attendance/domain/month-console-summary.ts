@@ -154,6 +154,36 @@ export function summarizeMonth(rows: readonly GridRow[], total: number, days: re
   };
 }
 
+/** The month's numbers: the server's, over everybody, where it sent them, else those of the rows loaded. */
+export function monthSummary(rows: readonly GridRow[], total: number, days: readonly string[], server: components["schemas"]["AttendanceMonthGridSummary"] | undefined) {
+  const local = summarizeMonth(rows, total, days);
+  if (!server) return local;
+  return {
+    ...local,
+    scheduledDays: server.scheduled_days,
+    weekdayHolidays: server.weekday_holidays,
+    recognisedMinutes: server.recognised_minutes,
+    outsideMinutes: server.outside_minutes,
+    unapprovedMinutes: server.unapproved_minutes,
+    ...(server.scheduled_minutes !== undefined
+      ? {
+          hasPlannedVsActual: true,
+          scheduledMinutes: server.scheduled_minutes,
+          actualWorkedMinutes: server.recognised_minutes,
+          overtimeMinutes: server.overtime_minutes ?? local.overtimeMinutes,
+          nightMinutes: server.night_minutes ?? local.nightMinutes,
+          holidayMinutes: server.holiday_minutes ?? local.holidayMinutes,
+          varianceMinutes: server.variance_minutes ?? local.varianceMinutes,
+        }
+      : {}),
+    blockingCount: server.blocking_count,
+    decisionCount: server.decision_count,
+    overtimePeopleCount: server.overtime_people_count,
+    // Keep filterMonthRows(..., "issues") parity when rows include LATE/ABSENT info marks.
+    issuePeopleCount: Math.max(server.issue_people_count, local.issuePeopleCount),
+  };
+}
+
 export function filterMonthRows(rows: readonly GridRow[], filter: MonthFilter): readonly GridRow[] {
   if (filter === "issues") {
     return rows.filter(hasIssue);

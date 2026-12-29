@@ -8,7 +8,7 @@ const { post, passkey } = vi.hoisted(() => ({ post: vi.fn(), passkey: vi.fn() })
 vi.mock("@console/api", async (original) => ({
   ...await original<typeof import("@console/api")>(), api: { POST: post }, assertBoundPasskeyHash: passkey,
 }));
-const { commitBulkCorrection } = await import("../api");
+const { commitBulkCorrection } = await import("../api/bulk-correction");
 const { previewCounts, refusedCells, unsavedCells } = await import("../domain/grid");
 const { GridDone } = await import("./grid-done");
 

@@ -105,7 +105,7 @@ test("a paste handed over by an import opens filled in, its date and reason stil
   view.cursor = 1_000;
   const html = renderToStaticMarkup(<BulkSheet source={{ paste: "E-1\tFinance\tSynthetic a", kind: "TRANSFER" }} onClose={vi.fn()} onDone={vi.fn()} />);
   // The unit (no line is read here), date, reason and note: neither the people nor the kind.
-  expect(html).toContain(t("bulk.missing", { count: 4 }));
+  expect(html).toContain(t("composer.missing", { fields: [t("bulk.unit"), t("bulk.date"), t("lifecycle.reasonCode"), t("bulk.reason")].join(", ") }));
   expect(renderToStaticMarkup(<>{view.buttons.findLast((p) => p.variant === "primary")!.children}</>)).toContain(t("enum.lifecycleEvent.TRANSFER"));
 });
 
