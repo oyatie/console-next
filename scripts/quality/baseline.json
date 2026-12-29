@@ -109,7 +109,6 @@
   "unused-export:apps/web/src/features/org/ui/unit-proposal.tsx:UnitIntent": 1,
   "unused-export:apps/web/src/features/org/ui/use-govern.ts:Govern": 1,
   "unused-export:apps/web/src/features/org/ui/use-unit-kit.ts:consequenceOf": 1,
-  "unused-export:apps/web/src/features/people/api.ts:BulkCorrection": 1,
   "unused-export:apps/web/src/features/people/api.ts:ChangeSet": 1,
   "unused-export:apps/web/src/features/people/api.ts:CLOSED_EXIT_STATUSES": 1,
   "unused-export:apps/web/src/features/people/api.ts:DuplicateOverride": 1,

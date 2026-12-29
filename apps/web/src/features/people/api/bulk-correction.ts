@@ -4,7 +4,7 @@ import { api, assertBoundPasskeyHash, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { employeeRecord, versionToSend } from "../../../lib/record-versions";
 
-export type BulkCorrection = components["schemas"]["BulkEmployeeCorrectionRequest"];
+type BulkCorrection = components["schemas"]["BulkEmployeeCorrectionRequest"];
 /** Each row at the version read, past this tab's own writes to other fields (its answer names no versions to keep). */
 const pastOwn = (body: BulkCorrection): BulkCorrection => ({
   ...body,
