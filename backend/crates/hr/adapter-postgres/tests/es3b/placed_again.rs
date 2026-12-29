@@ -118,6 +118,29 @@ async fn somebody_who_has_only_the_department_is_placed_there(pool: PgPool) {
     assert_eq!(checked.refusals[0]["code"], "lifecycle_noop");
 }
 
+/// Somebody who left and came back into a department at no workplace: the placement of their first
+/// time here has ended, and they get one for the second.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn somebody_who_came_back_is_placed_from_their_return(pool: PgPool) {
+    let (f, workplace, unit) = unplaced(pool, true).await;
+    let (entity, before) = f.entity(1).await;
+    f.place_from(entity, before[0], "2022-01-03").await;
+    let left = "UPDATE employment_assignments SET valid_to = '2024-02-01' WHERE employee_id = ";
+    seed(&f.owner, f.org, format!("{left}'{}'", f.employee)).await;
+    let back = "UPDATE employees SET hire_date = '2024-03-04' WHERE id = ";
+    seed(&f.owner, f.org, format!("{back}'{}'", f.employee)).await;
+    let first = f.live().await;
+    assert_eq!(first.len(), 1);
+    let done = from_hire(&f, unit).await;
+    let mut both = first.clone();
+    both.push(("2024-03-04".into(), None, Some(workplace), "HIRE".into()));
+    assert_eq!(f.live().await, both);
+    f.rescind(&done["items"][0]).await;
+    assert_eq!(f.live().await, first);
+    from_hire(&f, unit).await;
+    assert_eq!(f.live().await, both);
+}
+
 /// Placed today where work starts later: a correction to another place of work moves nobody.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_corrected_placement_does_not_wander_before_it_starts(pool: PgPool) {
