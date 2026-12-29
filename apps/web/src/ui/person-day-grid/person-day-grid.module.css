@@ -1,6 +1,9 @@
 /* ui/person-day-grid: people × days with sticky header, sticky lead and tail columns, virtual rows. Tokens only. */
 .box { position: relative; flex: 1; overflow: auto; min-height: 0; max-height: 100%; overscroll-behavior-x: contain; }
 .table:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+/* No cell chosen to carry it: on the box, as the table's own edges lie under the sticky cells or are scrolled away. */
+.table:focus-visible:not([aria-activedescendant]) { outline: none; }
+.box:has(> .table:focus-visible:not([aria-activedescendant])) { outline: 2px solid var(--primary); outline-offset: -2px; }
 .table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
 .table thead th { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--border); padding: var(--space-1) var(--space-2); font-weight: var(--fw-medium); color: var(--steel); }
 .lead { position: sticky; left: 0; z-index: 1; background: var(--surface); text-align: left; padding: 0 var(--space-2); white-space: nowrap; font-weight: var(--fw-body); }
