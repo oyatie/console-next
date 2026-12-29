@@ -4,8 +4,12 @@
 
 use super::support::{World, assign, key, office, seed, today, world};
 
+use console_attendance_adapter_postgres::ScheduleStoreError;
+use console_attendance_adapter_postgres::schedule::employee_schedule_spans_in_tx;
 use console_attendance_application::schedule::{PatternInput, ScheduleTree};
 use console_attendance_domain::schedule::{DayKind, Level};
+use console_kernel_core::OrgId;
+use console_platform_db::with_org_conn;
 use serde_json::json;
 use sqlx::PgPool;
 use time::{Date, Duration, macros::date};
@@ -84,11 +88,15 @@ async fn a_person_follows_the_new_departments_schedule_from_the_day_they_move(ow
     assert!(starts(&w, stayer).await.iter().all(|(_, s)| *s == 540));
 
     // Leave charged over the move reads the same days.
-    let span = w
-        .store
-        .resolve_employee_schedule_span(w.org, mover, MOVED_ON - Duration::days(1), MOVED_ON)
+    let asked = (mover, MOVED_ON - Duration::days(1), MOVED_ON);
+    let span =
+        with_org_conn::<_, _, ScheduleStoreError>(w.store.pool(), OrgId::from_uuid(w.org), |tx| {
+            Box::pin(async move { employee_schedule_spans_in_tx(tx, &[asked]).await })
+        })
         .await
         .unwrap()
+        .pop()
+        .flatten()
         .unwrap();
     assert_ne!(span.days[0].layer_id, span.days[1].layer_id);
 

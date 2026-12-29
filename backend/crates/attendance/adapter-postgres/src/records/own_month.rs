@@ -21,7 +21,7 @@ use super::entries::history;
 use super::own_days::{DaySource, OwnDays};
 use super::own_decisions::{approved_minutes, corrections, waiting, windows, with_reasons};
 use super::roster::load_members;
-use super::weekly_limit::lead;
+use super::weekly_limit::weeks;
 use crate::schedule::org::load_org;
 use crate::schedule::read::month_range;
 use crate::self_service::linked_employee_id;
@@ -105,7 +105,8 @@ async fn load(
     range: (Date, Date),
 ) -> Result<(DaySource, OwnDays), AttendanceStoreError> {
     let model = load_org(tx).await?;
-    let members = load_members(tx, lead(range.0), range.1, Some(&[employee])).await?;
+    let (first, last) = weeks(range.0, range.1);
+    let members = load_members(tx, first, last, Some(&[employee])).await?;
     let mut source = DaySource::load(tx, org, model, &[employee], members.iter(), range).await?;
     let days = source.person(employee, members.first())?;
     Ok((source, days))

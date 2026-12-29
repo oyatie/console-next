@@ -46,8 +46,15 @@ fn workbook(ko: bool, roster_header: Vec<String>) -> Vec<GridSheet> {
             form_spec().sheets.instructions.get(ko),
             &[vec!["anything".into()]],
         ),
+        example(ko, form_spec().sheets.example.get(ko)),
         sheet(MARKER_SHEET, &marker_rows(ko)),
     ]
+}
+
+/// The example sheet as the form writes it, under `name`.
+fn example(ko: bool, name: &str) -> GridSheet {
+    let title = vec![form_spec().example.title.get(ko).to_owned()];
+    sheet(name, &[vec![title, headers(ko)], example_rows(ko)].concat())
 }
 
 pub(super) fn mapped(
@@ -167,7 +174,9 @@ fn a_form_upload_maps_every_column_by_key_and_skips_its_own_sheets() {
         assert_eq!(marker.version, form_spec().version);
         assert!(marker.is_form_sheet(form_spec().sheets.instructions.get(ko)));
         assert!(marker.is_form_sheet(MARKER_SHEET) && marker.is_form_sheet(LISTS_SHEET));
+        assert!(marker.is_form_sheet(form_spec().sheets.example.get(ko)));
         assert!(!marker.is_form_sheet(&marker.roster));
+        assert_eq!(own_sheet(Some(&marker), &sheets[0]), None);
         let keys: Vec<_> = form_columns(ko).iter().map(|c| Some(c.key)).collect();
         let got = mapped(marker.detect(&sheets[0]));
         assert_eq!(got.iter().map(|c| c.0).collect::<Vec<_>>(), keys);
@@ -218,39 +227,86 @@ fn the_forms_own_labels_name_their_fields() {
     assert_eq!(form_target_for_header("Notes"), None);
 }
 
+/// Every label an earlier form wrote and this one does not, as those files hold them.
+const FORMER_LABELS: [(&str, &str); 5] = [
+    ("workplace", "Statutory workplace"),
+    ("position", "Position"),
+    ("exit_date", "Exit date"),
+    ("exit_date", "퇴직일"),
+    ("residence_status", "비자분류"),
+];
+
+/// The labels the form still reads, as `(field key, label)`.
+fn former_labels() -> Vec<(&'static str, &'static str)> {
+    (form_spec().columns.iter())
+        .flat_map(|c| (c.formerly.iter()).map(|l| (c.key.as_str(), l.as_str())))
+        .collect()
+}
+
 #[test]
 fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
-    let renamed: Vec<_> = form_spec()
-        .columns
-        .iter()
-        .flat_map(|c| c.formerly.iter().map(|old| (c.key.as_str(), old.as_str())))
-        .collect();
-    // The visa status had an everyday Korean name, on forms and rosters alike.
-    let keys: Vec<_> = renamed.iter().map(|(key, _)| *key).collect();
-    assert_eq!(keys, ["workplace", "position", "residence_status"]);
-    for (key, old) in renamed {
+    assert_eq!(former_labels(), FORMER_LABELS);
+    for (key, old) in FORMER_LABELS {
         assert_eq!(form_target_for_header(old), Some(key));
-        // Any other roster that still writes the old word maps too.
+        // A client's own file, with no marker, is suggested the same column.
         assert_eq!(employee_import_target_for_header(old), Some(key));
-        let mut header = headers(false);
-        let at = form_columns(false)
+        for ko in [false, true] {
+            let mut header = headers(ko);
+            let at = (form_columns(ko).iter()).position(|c| c.key == key);
+            header[at.unwrap()] = old.to_owned();
+            let mut rows = marker_rows(ko);
+            let written = rows
+                .iter_mut()
+                .find(|r| r[0] == "column" && r[1] == key)
+                .unwrap();
+            written[2] = old.to_owned();
+            let roster = form_spec().sheets.roster.get(ko);
+            let sheets = vec![sheet(roster, &[header]), sheet(MARKER_SHEET, &rows)];
+            assert!(
+                read_marker(&sheets).unwrap().detect(&sheets[0]).is_some(),
+                "{key}"
+            );
+        }
+    }
+}
+
+#[test]
+fn every_column_has_an_example_and_no_example_person_has_a_real_number() {
+    use crate::import::rrn_value::Rrn;
+    let columns = form_columns(true);
+    for person in &form_spec().example.people {
+        for key in person.keys() {
+            assert!(columns.iter().any(|c| c.key == key), "{key}");
+        }
+    }
+    for ko in [false, true] {
+        let rows = example_rows(ko);
+        for (at, column) in columns.iter().enumerate() {
+            assert!(rows.iter().any(|r| !r[at].is_empty()), "{}", column.key);
+        }
+        let rrn = columns.iter().position(|c| c.key == "rrn").unwrap();
+        for person in &rows {
+            // Thirteen digits, so it shows how one is written, on a day that does not exist.
+            let digits = person[rrn].chars().filter(char::is_ascii_digit).count();
+            assert_eq!((digits, Rrn::parse(&person[rrn]).is_err()), (13, true));
+        }
+        // The situations the example is there to show.
+        let of = |key: &str| {
+            let at = columns.iter().position(|c| c.key == key).unwrap();
+            (rows.iter()).map(|r| r[at].clone()).collect::<Vec<_>>()
+        };
+        let status: Vec<_> = of("employment_status")
             .iter()
-            .position(|c| c.key == key)
-            .unwrap();
-        header[at] = old.to_owned();
-        let mut rows = marker_rows(false);
-        let written = rows
-            .iter_mut()
-            .find(|r| r[0] == "column" && r[1] == key)
-            .unwrap();
-        written[2] = old.to_owned();
-        let sheets = vec![sheet("Employees", &[header]), sheet(MARKER_SHEET, &rows)];
-        assert!(
-            read_marker(&sheets).unwrap().detect(&sheets[0]).is_some(),
-            "{key}"
-        );
+            .map(|s| status_code(s).unwrap())
+            .collect();
+        assert_eq!(status, ["ACTIVE", "ACTIVE", "ON_LEAVE", "EXITED", "ACTIVE"]);
+        assert!(of("residence_status").iter().any(|s| s == "E-9"));
+        assert!(of("org_unit").iter().any(|unit| unit.contains(" > ")));
     }
 }
 
 #[path = "form_order_tests.rs"]
 mod order;
+
+#[path = "form_own_sheets_tests.rs"]
+mod own_sheets;

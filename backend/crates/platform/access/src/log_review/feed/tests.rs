@@ -46,6 +46,7 @@ fn cursor_round_trips_exact_timestamps_and_is_bound_to_the_query() {
         search: None,
         filters: Filters::default(),
         flagged: false,
+        rows_only: false,
         cursor: None,
         limit: None,
     };
@@ -76,6 +77,7 @@ fn malformed_cursor_components_refuse_without_panicking() {
         search: None,
         filters: Filters::default(),
         flagged: false,
+        rows_only: false,
         cursor: None,
         limit: None,
     };
@@ -146,7 +148,7 @@ fn structured_filters_validate_options_and_calendar_bounds() {
     let zero: Query = serde_json::from_value(json!({"from":"0000-09-01"})).unwrap();
     assert_eq!(
         zero.filters
-            .validate("0000-09", &json!({}))
+            .validate("0000-09", Some(&json!({})))
             .unwrap_err()
             .code,
         "filter_invalid"
@@ -166,7 +168,10 @@ fn structured_filters_validate_options_and_calendar_bounds() {
     ] {
         let q: Query = serde_json::from_value(value.clone()).unwrap();
         assert_eq!(
-            q.filters.validate("2026-09", &options).unwrap_err().code,
+            q.filters
+                .validate("2026-09", Some(&options))
+                .unwrap_err()
+                .code,
             "filter_invalid",
             "{value}"
         );
@@ -176,6 +181,6 @@ fn structured_filters_validate_options_and_calendar_bounds() {
         json!({"actor":actor,"action":"employee.export","target_type":"employee","from":"2026-09-01","to":"2026-09-30"}),
     ] {
         let q: Query = serde_json::from_value(value).unwrap();
-        q.filters.validate("2026-09", &options).unwrap();
+        q.filters.validate("2026-09", Some(&options)).unwrap();
     }
 }

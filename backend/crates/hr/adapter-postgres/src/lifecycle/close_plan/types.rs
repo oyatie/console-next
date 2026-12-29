@@ -1,11 +1,17 @@
 //! The wire of a workplace close plan (`/api/v1/workplaces/{id}/close-plan`).
 
+use std::collections::BTreeSet;
+
 use console_entity_adapter_postgres::PgEntityError;
 use console_entity_adapter_postgres::workplace_close_plan::{ClosePerson, CloseScope, ScopeUnit};
 use console_kernel_core::ErrorKind;
+use console_ontology_canonical_adapter_postgres::employment::EMPLOYMENT_FREEZE_DOMAINS;
+use console_platform_db::{PERIOD_LOCKED, locked_period};
 use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sqlx::{Postgres, Transaction};
+use time::Date;
 use uuid::Uuid;
 
 use crate::HrError;
@@ -163,6 +169,26 @@ pub(crate) fn plan_refused(code: &'static str, refusals: Vec<Value>) -> HrError 
         ),
         refusals: Some(Box::new(Value::Array(refusals))),
     }
+}
+
+/// The locked payroll and accounting periods that hold one of `days`. Each is one refusal without a
+/// person, with the first of the days it holds: it stands for everybody whose employment changes then.
+pub(super) async fn locked_periods(
+    tx: &mut Transaction<'_, Postgres>,
+    days: &BTreeSet<Date>,
+) -> Result<Vec<Value>, HrError> {
+    let mut locked = Vec::new();
+    for domain in EMPLOYMENT_FREEZE_DOMAINS {
+        for day in days {
+            if let Some((lock, from, to)) = locked_period(tx, domain, *day).await?
+                && !locked.iter().any(|l: &Value| l["lock_id"] == json!(lock))
+            {
+                locked.push(json!({ "code": PERIOD_LOCKED, "day": day.to_string(), "domain": domain.as_str(),
+                    "lock_id": lock, "period_start": from.to_string(), "period_end": to.to_string() }));
+            }
+        }
+    }
+    Ok(locked)
 }
 
 pub(crate) fn conflict(code: &'static str, message: &str) -> HrError {

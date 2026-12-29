@@ -72,8 +72,11 @@ fn door(resource_type: &str) -> Option<Door> {
 }
 
 pub(crate) fn may_read(principal: &Principal, row: &ChangeRow) -> bool {
-    // Keyed by the account it is for: a workspace's owner, a bulk job's submitter.
-    if matches!(row.resource_type.as_str(), "workspace" | "bulk_job_own") {
+    // Keyed by the account it is for: a workspace's owner, a bulk job's submitter, a leave request's readers.
+    if matches!(
+        row.resource_type.as_str(),
+        "workspace" | "bulk_job_own" | crate::leave::HINT
+    ) {
         return row
             .resource_id
             .as_deref()

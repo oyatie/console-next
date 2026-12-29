@@ -5,7 +5,7 @@ import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { focusIfLost } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
-import { readGroup } from "../../../lib/react/query-view";
+import { queryView, readGroup } from "../../../lib/react/query-view";
 import { entitiesRef } from "../../../reference/entity/api";
 import { rulesQuery } from "../../../reference/identifiers/api";
 import { excludeReasonsQuery, preview as upload } from "../api";
@@ -28,6 +28,9 @@ export function useImportWorkspace() {
   const reasons = useQuery(excludeReasonsQuery);
   const reads = [entities, numbers, reasons];
   const references = readGroup(reads);
+  // The guide is drawn with the first thing the step says, on a phone below it, and stays when that is asked again.
+  const [guided, setGuided] = useState(false);
+  if (!guided && queryView(references) !== "loading") setGuided(true);
   const failed = reads.findIndex((q) => q.error === references.error && q.error != null);
   const labels = [t("importReference.entities"), t("importReference.numbers"), t("importReference.reasons")];
   const { mode, run } = route.useSearch();
@@ -81,7 +84,8 @@ export function useImportWorkspace() {
       onRead(p);
     },
   });
-  const restart = (row?: number) => (leave(), setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), reread.reset(), reperiod.reset());
+  const forgetReading = () => (reread.reset(), reperiod.reset());
+  const restart = (row?: number) => (leave(), setLand(row), setSource(null), setMapping({}), setPreview(null), setPicks(null), setDry(null), setExpired(false), forgetReading());
   const toSheets = () => (leave(), setDry(null));
   const navigate = useNavigate();
   const onApplied = useCallback((r: ImportReport) => {
@@ -108,11 +112,13 @@ export function useImportWorkspace() {
 
   return {
     references,
+    guided,
     failedName: labels[failed] ?? "",
     mode,
     run,
     source,
     mapping,
+    setMapping,
     preview,
     picks,
     setPicks,
@@ -131,6 +137,7 @@ export function useImportWorkspace() {
     at: AT[step],
     reread,
     reperiod,
+    forgetReading,
     restart,
     toSheets,
     onApplied,

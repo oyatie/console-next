@@ -9,7 +9,7 @@ mod pattern;
 mod resolve;
 mod standing;
 
-pub use assign::{AssignRules, LayerReason, check_assign, check_cancel, month_of};
+pub use assign::{AssignRules, LayerReason, check_assign, check_cancel, month_of, reaches_closed};
 pub use break_floor::{BreakFloorRow, break_to_add};
 pub use pattern::{DaySpec, Derived, HolidayRule, PatternSpec, Shift, Slot, Window};
 pub use resolve::{

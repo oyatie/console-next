@@ -126,6 +126,13 @@ test.each(["en", "ko"] as const)("%s: a question about overtime names what this 
   // Whose line the register does not show has the way to it in the same place.
   expect(card({}, { line_id: "l9" })).toContain(t("payrollRun.exceptions.showOvertimePaid"));
   expect(card({ overtime_pay_won: 0 })).not.toContain(t("payrollRun.exceptions.showOvertimePaid"));
+  // The question names the amount itself: once is enough, on whatever page of the register the person is.
+  for (const [won, named] of [[162_000, t("payrollRun.exceptions.overtimeInPay", { amount: t("payroll.employee.won", { amount: "162,000" }) })],
+    [null, t("payrollRun.exceptions.overtimeNotInPay")]] as const) for (const line_id of ["l1", "l9"]) {
+    const html = card({ overtime_pay_won: won }, { line_id, overtime_pay_won: won });
+    expect(html.split(named).length).toBe(2);
+    expect(html).not.toContain('<div tabindex="-1">');
+  }
   // About an earlier run or about something else: nothing is claimed.
   const silent = [card({ overtime_pay_won: 0 }, { carried_from_run_id: "r0" }), card({ overtime_pay_won: 0 }, { kind: "ACCOUNT_VERIFICATION" })];
   for (const html of silent) for (const words of [t("payrollRun.exceptions.overtimePaid", { won: "" }).trim(), t("payrollRun.exceptions.showOvertimePaid")])

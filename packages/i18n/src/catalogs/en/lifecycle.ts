@@ -30,7 +30,7 @@ export const enLifecycle = {
   "lifecycle.reason.missing": "Enter a reason",
   "lifecycle.signoffs": "Statements",
   "lifecycle.transfer.unit": "Where to",
-  "lifecycle.transfer.missing": "Select the new unit",
+  "lifecycle.transfer.missing": "Select the new unit or enter a work location",
   "lifecycle.transfer.placementUnknown": "The current placement and destination workplace must be confirmed before recording.",
   "lifecycle.promote.current": "Current title {position}",
   "lifecycle.promote.position": "New title",

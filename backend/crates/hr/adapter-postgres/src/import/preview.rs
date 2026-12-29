@@ -16,6 +16,7 @@ use crate::import::identities;
 use crate::import::mask::employee_import_mapping_profile;
 use crate::import::memory::remember_columns;
 use crate::import::parsed::ParsedEmployeeImportWorkbook;
+use crate::import::period::{PERIOD_TARGETS, drop_period_values};
 use crate::import::types::{EmployeeImportPreviewResponse, XlsxUpload};
 use crate::{HrError, HrService};
 
@@ -30,7 +31,7 @@ impl HrService {
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
         if upload.pay_period_start.is_none() {
-            crate::import::period::drop_period_values(&mut parsed);
+            drop_period_values(&mut parsed);
         }
         let actor = principal.user_id;
         let run_id = Uuid::new_v4();
@@ -63,7 +64,7 @@ impl HrService {
             .filter(|note| note.reason == "sheet_needs_mapping")
             .count();
         let sealed = parsed.identities.len();
-        let preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
+        let mut preview = with_audit::<_, _, HrError>(&self.pool, event, |tx| {
             let identities = parsed.identities.clone();
             let phones = parsed.phones.clone();
             let staged_facts = parsed.staged_facts.clone();
@@ -154,6 +155,9 @@ impl HrService {
         })
         .await?;
 
+        if upload.pay_period_start.is_none() {
+            (preview.available_targets).retain(|target| !PERIOD_TARGETS.contains(target));
+        }
         metrics::counter!("hr_data_import_runs_total", "stage" => "preview").increment(1);
         Ok(EmployeeImportPreviewResponse {
             sheets: shown,
@@ -171,14 +175,14 @@ pub fn notes_json(notes: &[Note]) -> Value {
             .iter()
             .map(|n| json!({
                 "reason": n.reason, "blocking": n.blocking, "sheet": n.sheet,
-                "row": n.row, "cell": n.cell,
+                "row": n.row, "cell": n.cell, "rows": n.rows,
             }))
             .collect::<Vec<_>>()
     )
 }
 
 /// The parse's reasons the review says; one that is missing here is stored and never shown.
-const KNOWN: [&str; 11] = [
+const KNOWN: [&str; 12] = [
     "sheet_needs_mapping",
     // The entity or workplace label above the header has nothing beside it.
     "file_company_missing",
@@ -191,6 +195,8 @@ const KNOWN: [&str; 11] = [
     // A row without a name; a home address, email or note that does not read.
     "name_missing",
     "fact_invalid",
+    // Rows of the form's own guide or example sheet that the form did not write.
+    "form_rows_unread",
     // A number cell that is not one; days and hours without a pay period.
     "number_invalid",
     "work_period_missing",
@@ -212,6 +218,7 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
                 sheet: n["sheet"].as_str()?.to_owned(),
                 row: n["row"].as_i64().and_then(|r| i32::try_from(r).ok()),
                 cell: n["cell"].as_str().map(ToOwned::to_owned),
+                rows: (n["rows"].as_u64()).map_or(1, |n| usize::try_from(n).unwrap_or(1)),
             })
         })
         .collect()

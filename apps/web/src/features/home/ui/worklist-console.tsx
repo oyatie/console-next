@@ -15,7 +15,7 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
 import { HeldNotice } from "../../../ui/live/held-notice";
 import { Worklist } from "../../../ui/patterns/worklist";
-import { WorklistMoreBar, WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
+import { WorklistMoreBar, WorklistPadded, WorklistSearchField, WorklistSegmentBar } from "../../../ui/patterns/worklist-parts";
 import { SortControl } from "../../../ui/sort-control/sort-control";
 import { inboxReadFilter, inboxRows, isAttentionFilter, SNOOZED, type AttentionInboxItem, type AttentionInboxResponse, type InboxView } from "../domain/inbox-filter";
 import { ALL_OPTIONAL_WORKLIST_COLUMNS, hasDistinctTaskLead, isStatutoryDeadline, sortWorklistItems, worklistItemHref, type OptionalWorklistColumn, type WorklistSortField } from "../domain/inline-decide";
@@ -296,7 +296,7 @@ export function WorklistConsole({
         footer: isInlineApproval && selectedItem && recordFooter
           ? recordFooter(selectedItem, titleId, () => onItemDecided(selectedItem.id))
           : undefined,
-        children: isInlineApproval && selectedItem && recordBody ? recordBody(selectedItem) : <InboxRecord item={selectedItem} action={action} extra={snooze} focusAfter={titleId} onBack={() => select(undefined)} />,
+        children: isInlineApproval && selectedItem && recordBody ? recordBody(selectedItem) : <WorklistPadded><InboxRecord item={selectedItem} action={action} extra={snooze} focusAfter={titleId} onBack={() => select(undefined)} /></WorklistPadded>,
       } : null}
       statusSegments={!loading && !meError && !inbox.error && first && !inSetup ? [
         { id: "total", content: t("home.worklist.statusTotal", { count: first.total }) },

@@ -3,42 +3,68 @@
 //! Callers supply an armed tenant transaction after the Cedar tenant-wide gate.
 #[path = "filters.rs"]
 pub(super) mod filters;
+#[path = "live.rs"]
+pub(super) mod live;
 #[path = "rules.rs"]
 mod rules;
-#[path = "search.rs"]
-mod search;
 
 use console_kernel_core::OrgId;
+use filters::Filters;
 pub(super) use rules::Rules;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use sqlx::{PgConnection, QueryBuilder, Row};
+use sqlx::{PgConnection, Postgres, QueryBuilder, Row, postgres::PgArguments, query::Query};
 use time::{Date, Month, OffsetDateTime};
 use uuid::Uuid;
 
 use super::{FLAG_CODES, SENSITIVE_READS};
 use crate::{AccessError, AccessResult};
 
-/// Prepared once at start, to be stored in the append-only review evidence.
-/// Flagged pages reuse the exact frozen keyset, including row-level attribution.
+// Every statement that reads a month of the log, or a page of it, is `persistent(false)`: planned for its own values. A kept
+// one may get a single plan after five runs on a connection. A page then sorts the whole month, and the flags compare
+// every event with every person on every day, which takes over a minute for a large month.
+
+/// One tenant's month and the rules in force when it was read.
 #[derive(Debug, Serialize, Deserialize)]
-pub struct Prepared {
+pub(super) struct LogMonth {
     org: OrgId,
     #[serde(with = "time::serde::rfc3339")]
     from: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     to: OffsetDateTime,
     rules: Rules,
+}
+
+/// Prepared once at start, to be stored in the append-only review evidence.
+/// Flagged pages reuse the exact frozen keyset, including row-level attribution.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Prepared {
+    #[serde(flatten)]
+    month: LogMonth,
     flagged: Vec<FlaggedEvent>,
     summaries: Value,
     totals: Value,
-    // Search is a live projection, never part of a frozen review's evidence.
-    #[serde(skip)]
-    matches: Option<Vec<Uuid>>,
 }
 
-impl Prepared {
+impl LogMonth {
+    pub(super) async fn load(
+        conn: &mut PgConnection,
+        org: OrgId,
+        period: &str,
+    ) -> AccessResult<Self> {
+        let day = period_day(period)?;
+        let rules = Rules::load(conn, org).await?;
+        let (from,to): (OffsetDateTime,OffsetDateTime) = sqlx::query_as(
+            "SELECT $1::date::timestamp AT TIME ZONE $2,($1::date+interval '1 month') AT TIME ZONE $2")
+            .bind(day).bind(&rules.time_zone).fetch_one(conn).await?;
+        Ok(Self {
+            org,
+            from,
+            to,
+            rules,
+        })
+    }
     pub(super) fn period(&self, period: &str) -> AccessResult<Value> {
         let from = period_day(period)?;
         let to = Date::from_calendar_date(
@@ -52,12 +78,31 @@ impl Prepared {
             "closed":self.to <= OffsetDateTime::now_utc()}),
         )
     }
+    /// Binds `$1` to `$7`, which `EVENTS` and `FLAGS` name.
+    fn bind<'q>(
+        &self,
+        sql: &'q mut QueryBuilder<Postgres>,
+        as_of: Option<OffsetDateTime>,
+    ) -> Query<'q, Postgres, PgArguments> {
+        sql.build()
+            .persistent(false)
+            .bind(*self.org.as_uuid())
+            .bind(self.from)
+            .bind(self.to)
+            .bind(json!(self.rules))
+            .bind(SENSITIVE_READS)
+            .bind(FLAG_CODES)
+            .bind(as_of)
+    }
+}
+
+impl Prepared {
     pub(super) async fn due(
         &self,
         conn: &mut PgConnection,
         period: &str,
     ) -> AccessResult<OffsetDateTime> {
-        self.rules.due(conn, period).await
+        self.month.rules.due(conn, period).await
     }
 
     pub(super) fn flag_set_sha256(&self) -> AccessResult<String> {
@@ -76,7 +121,7 @@ impl Prepared {
     }
     #[must_use]
     pub fn disabled_flags(&self) -> Vec<&'static str> {
-        self.rules.disabled_flags()
+        self.month.rules.disabled_flags()
     }
 }
 
@@ -119,7 +164,7 @@ const FLAGS: &str = r#"
     CASE WHEN e.action=ANY($5) THEN ($6::text[])[5] END,
     CASE WHEN e.denied AND d.denials>=r.denied_min THEN ($6::text[])[6] END
  ],NULL) ELSE ARRAY[]::text[] END AS flags
- FROM events e CROSS JOIN rules r
+ FROM events e CROSS JOIN rules r LEFT JOIN days d ON d.actor_key=e.actor_key AND d.day=e.day)
 "#;
 
 const AGGREGATE: &str = r#"
@@ -163,22 +208,12 @@ pub async fn prepare_in_tx(
     org: OrgId,
     period: &str,
 ) -> AccessResult<Prepared> {
-    prepare(conn, org, period, true, None).await
-}
-
-pub(super) async fn prepare(
-    conn: &mut PgConnection,
-    org: OrgId,
-    period: &str,
-    require_closed: bool,
-    as_of: Option<OffsetDateTime>,
-) -> AccessResult<Prepared> {
-    let day = period_day(period)?;
-    let rules = Rules::load(conn, org).await?;
-    let (from,to,closed): (OffsetDateTime,OffsetDateTime,bool) = sqlx::query_as(
-        "SELECT f,t,t<=now() FROM (SELECT $1::date::timestamp AT TIME ZONE $2 AS f,($1::date+interval '1 month') AT TIME ZONE $2 AS t) b")
-        .bind(day).bind(&rules.time_zone).fetch_one(&mut *conn).await?;
-    if require_closed && !closed {
+    let month = LogMonth::load(conn, org, period).await?;
+    let closed: bool = sqlx::query_scalar("SELECT $1<=now()")
+        .bind(month.to)
+        .fetch_one(&mut *conn)
+        .await?;
+    if !closed {
         return Err(AccessError::invalid(
             "period_not_closed",
             "period is still open",
@@ -186,7 +221,6 @@ pub(super) async fn prepare(
     }
     let mut sql = QueryBuilder::new(EVENTS);
     sql.push(AGGREGATE).push(FLAGS).push(r#"
-        LEFT JOIN days d ON d.actor_key=e.actor_key AND d.day=e.day)
         SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('event_id',event_id,'created_at',created_at,'flags',flags) ORDER BY created_at,event_id)
           FROM flagged WHERE cardinality(flags)>0),'[]'::jsonb) AS flagged,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('actor',NULLIF(actor_key,''),'day',day,'flag',code,'count',n) ORDER BY actor_key,day,code)
@@ -196,26 +230,12 @@ pub(super) async fn prepare(
         jsonb_build_object('events',count(*),'flagged',count(*) FILTER(WHERE cardinality(flags)>0),
           'by_flag',(SELECT jsonb_object_agg(code,n) FROM (SELECT code,count(*) FILTER(WHERE code=ANY(f.flags)) AS n
             FROM unnest($6::text[]) code LEFT JOIN flagged f ON true GROUP BY code) counts)) AS totals FROM flagged"#);
-    let row = sql
-        .build()
-        .bind(org.as_uuid())
-        .bind(from)
-        .bind(to)
-        .bind(json!(rules))
-        .bind(SENSITIVE_READS)
-        .bind(FLAG_CODES)
-        .bind(as_of)
-        .fetch_one(conn)
-        .await?;
+    let row = month.bind(&mut sql, None).fetch_one(conn).await?;
     Ok(Prepared {
-        org,
-        from,
-        to,
-        rules,
+        month,
         flagged: serde_json::from_value(row.try_get("flagged")?).map_err(AccessError::internal)?,
         summaries: row.try_get("summaries")?,
         totals: row.try_get("totals")?,
-        matches: None,
     })
 }
 
@@ -228,27 +248,6 @@ pub async fn page_in_tx(
     cursor: Option<(OffsetDateTime, Uuid)>,
     limit: i64,
     flagged: bool,
-) -> AccessResult<Vec<FlaggedEvent>> {
-    page_at(conn, prepared, cursor, limit, flagged, None).await
-}
-
-pub(super) fn validate_limit(limit: i64) -> AccessResult<()> {
-    if !(1..=super::MAX_PAGE_SIZE).contains(&limit) {
-        return Err(AccessError::invalid(
-            "limit_out_of_range",
-            format!("limit must be 1..{}", super::MAX_PAGE_SIZE),
-        ));
-    }
-    Ok(())
-}
-
-pub(super) async fn page_at(
-    conn: &mut PgConnection,
-    prepared: &Prepared,
-    cursor: Option<(OffsetDateTime, Uuid)>,
-    limit: i64,
-    flagged: bool,
-    as_of: Option<OffsetDateTime>,
 ) -> AccessResult<Vec<FlaggedEvent>> {
     validate_limit(limit)?;
     if flagged {
@@ -265,22 +264,14 @@ pub(super) async fn page_at(
             .cloned()
             .collect());
     }
-    let mut rows: Vec<FlaggedEvent> = sqlx::query_as(
-        "SELECT id AS event_id,created_at,ARRAY[]::text[] AS flags FROM ordinary_audit_events \
-         WHERE org_id=$1 AND created_at >= $2 AND created_at < $3 AND after_snap ? 'self_read' \
-         AND ($4::timestamptz IS NULL OR (created_at,id)>($4,$5)) \
-         AND ($7::timestamptz IS NULL OR created_at < $7) \
-         AND ($8::uuid[] IS NULL OR id=ANY($8)) ORDER BY created_at,id LIMIT $6",
+    let mut rows = page_at(
+        conn,
+        &prepared.month,
+        cursor,
+        limit,
+        None,
+        &Filters::default(),
     )
-    .bind(prepared.org.as_uuid())
-    .bind(prepared.from)
-    .bind(prepared.to)
-    .bind(cursor.map(|c| c.0))
-    .bind(cursor.map(|c| c.1))
-    .bind(limit)
-    .bind(as_of)
-    .bind(&prepared.matches)
-    .fetch_all(conn)
     .await?;
     for row in &mut rows {
         if let Ok(i) = prepared
@@ -293,4 +284,39 @@ pub(super) async fn page_at(
         }
     }
     Ok(rows)
+}
+
+pub(super) fn validate_limit(limit: i64) -> AccessResult<()> {
+    if !(1..=super::MAX_PAGE_SIZE).contains(&limit) {
+        return Err(AccessError::invalid(
+            "limit_out_of_range",
+            format!("limit must be 1..{}", super::MAX_PAGE_SIZE),
+        ));
+    }
+    Ok(())
+}
+
+/// One page of the month's events, their flags still empty.
+async fn page_at(
+    conn: &mut PgConnection,
+    month: &LogMonth,
+    cursor: Option<(OffsetDateTime, Uuid)>,
+    limit: i64,
+    as_of: Option<OffsetDateTime>,
+    filters: &Filters,
+) -> AccessResult<Vec<FlaggedEvent>> {
+    let sql = include_str!("page.sql").replace("{filters}", include_str!("filters.sql"));
+    Ok(QueryBuilder::<Postgres>::new(sql)
+        .build_query_as()
+        .persistent(false)
+        .bind(month.org.as_uuid())
+        .bind(month.from)
+        .bind(month.to)
+        .bind(cursor.map(|c| c.0))
+        .bind(cursor.map(|c| c.1))
+        .bind(limit)
+        .bind(as_of)
+        .bind(filters.value(&month.rules.time_zone))
+        .fetch_all(conn)
+        .await?)
 }

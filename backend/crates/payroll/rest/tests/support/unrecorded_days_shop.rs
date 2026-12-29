@@ -184,6 +184,7 @@ impl Shop {
             base_entry_id,
             hours: None,
             approves_minutes: 0,
+            clocked_at: None,
         });
         let input = SaveInput {
             cells: cells.collect(),

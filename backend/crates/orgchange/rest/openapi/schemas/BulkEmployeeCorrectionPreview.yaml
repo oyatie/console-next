@@ -10,7 +10,8 @@ properties:
     $ref: '#/components/schemas/BulkEmployeeCorrectionCounts'
   step_up_required:
     type: boolean
-    description: A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id).
+    description: A sole holder writes a high-risk field; the commit writes it with step_up (EXCEPTION_DECIDE bound to preview_id)
+      and holds it without.
   shared_fields:
     type: object
     description: Selection only. Each requested field has one normalized value and the number of employees who will write it.
@@ -69,6 +70,7 @@ properties:
         refusals:
           type: array
           description: BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the
-            whole row's (stale_record, an unknown employee, dates that disagree across two fields).
+            whole row's (stale_record, an unknown employee, dates that disagree across two fields). On a CHANGE row, a
+            field the organization lets nobody correct alone; the row's other fields are written.
           items:
             $ref: '#/components/schemas/BulkCorrectionRefusal'

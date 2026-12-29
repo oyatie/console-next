@@ -18,26 +18,32 @@ const recorded = (r: Receipt) =>
     ? t("approvals.receipt.rejected")
     : r.decision === "RETURNED"
       ? t("approvals.receipt.returned")
+      : r.decision === "TIME_CHANGE"
+        ? t("approvals.leave.timeChangeSent")
       : r.decision === "APPROVED"
         ? t(r.status === "IN_APPROVAL" ? "approvals.receipt.approvedNext" : "approvals.receipt.approvedFinal")
         : t("approvals.receipt.recorded");
 
+/** The reads a decision moves: the inbox, Home's to-dos, and for leave the team, the person's own page and attendance. */
+export const DECISION_READS = ["/api/v1/approvals", "/api/v1/me/action-inbox", "/api/v2/leave", "/api/v2/me/leave", "/api/v1/attendance"] as const;
+
 type ApprovalDecisionInput = ApprovalDecision & { stepUpRequired?: boolean };
 
-export function useApprovalDecisionCommand(documentId: string, onReceipt?: (receipt: DecisionReceipt) => void) {
+export function useApprovalDecisionCommand(documentId: string, onReceipt?: (receipt: DecisionReceipt, status: string) => void, onFailure?: (error: unknown) => void) {
   const [localReceipt, setLocalReceipt] = useState<DecisionReceipt>();
   const command = useCommand({
     run: (input: ApprovalDecisionInput, key: string) => {
       const { stepUpRequired, ...body } = input;
       return decideApproval(documentId, body, key, { stepUpRequired });
     },
-    invalidates: ["/api/v1/approvals"],
+    invalidates: DECISION_READS,
     settle: true,
     onSuccess: result => {
       const receipt = receiptOf(result);
       setLocalReceipt(receipt);
-      onReceipt?.(receipt);
+      onReceipt?.(receipt, result.status);
     },
+    onFailure,
     announce: r => receiptOf(r).message,
   });
   return { command, localReceipt };
@@ -50,7 +56,7 @@ export function useApprovalDecisionCommand(documentId: string, onReceipt?: (rece
  */
 export function useDecisionOffered(d: ApprovalDocument | undefined) {
   const [heldId, setHeldId] = useState<string>();
-  const id = d?.my_actions.kind === "approve" && (d.my_actions.reject || d.my_actions.sole_holder) ? d.id : heldId === d?.id ? heldId : undefined;
+  const id = d?.my_actions.kind === "approve" && (d.my_actions.reject || d.my_actions.time_change || d.my_actions.sole_holder) ? d.id : heldId === d?.id ? heldId : undefined;
   if (id !== heldId) setHeldId(id);
   return id !== undefined;
 }

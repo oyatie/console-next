@@ -19,19 +19,23 @@ import { withoutDepartment } from "../domain/changes";
 import { keepJob } from "../domain/job";
 
 const BUSY_WAIT_MS = 15_000;
-import { applyBlockers, deferredCount, reasonsMissing, type Picks } from "../domain/steps";
+import { applyBlockers, deferredCount, reasonsMissing, tally, type Picks } from "../domain/steps";
 import { rowOf } from "../domain/review";
 import { firstActionableRowKey, hasMappedSexColumn, triageCounts, type TriageBucket } from "../domain/triage";
 import { isValueItem, unitToCreate, valueItem } from "../domain/values";
 import { importError, outcomeLabel } from "../present";
 import { ChangedCells } from "./changed-cells";
 import { DryRows } from "./dry-rows";
+import { ExitCells } from "./exit-cells";
 import { ReviewGroups } from "./review-groups";
 import { ReviewQueue } from "./review-queue";
 import { NewDepartments } from "./new-departments";
 import { ValueTable } from "./value-table";
 import { useExpiry } from "./use-expiry";
 import s from "./import.module.css";
+
+// Its side pane loads with it: no other step draws one.
+export { ImportConsoleInspector } from "./import-console-inspector";
 
 export type DryRunConsoleParts = {
   body: ReactNode;
@@ -79,16 +83,29 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const [chosen, setChosen] = useState<string | null>(null);
   const [triage, setTriage] = useState<TriageBucket>("all");
   const [skipAck, setSkipAck] = useState<string[]>([]);
-  // The row opened in the list, for as long as the question it was opened beside is the open one.
-  const [opened, setOpened] = useState<{ key: string; item: string | null } | null>(null);
+  const [selectedRowKey, setSelectedRowKey] = useState<string | null>(() => firstActionableRowKey(dry));
+  // The dry run in which a person with nothing to answer was chosen: they stand alone until the next one, which goes on
+  // with a question that it has about them, else with one that blocks; with neither they stay, to see their answer.
+  const [alone, setAlone] = useState<ImportDryRun | null>(null);
   const asked = [...dry.review.items.filter(isValueItem), ...dry.review.items.filter((i) => !isValueItem(i))];
-  const sel = (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? asked[0])?.id ?? null;
-  const selectItem = (id: string) => (setChosen(id), setOpened(null));
-  const selectRow = (key: string) => {
+  const questionOf = (key: string | null) => {
     const row = dry.rows.find((r) => r.source_key === key);
-    const match = row ? asked.find((i) => i.sheet === row.sheet && i.row === row.row) : undefined;
-    if (match) setChosen(match.id);
-    setOpened({ key, item: match?.id ?? sel });
+    return row && asked.find((i) => i.sheet === row.sheet && i.row === row.row);
+  };
+  const theirs = alone ? questionOf(selectedRowKey)?.id : undefined;
+  const sel = alone === dry ? null : theirs ?? (chosen && (asked.some((i) => i.id === chosen) || /^(remembered|auto):/.test(chosen)) ? chosen : null) ?? (asked.find((i) => i.blocking) ?? (alone ? undefined : asked[0]))?.id ?? null;
+  const selectItem = (id: string) => {
+    setAlone(null);
+    setChosen(id);
+    const match = asked.find((i) => i.id === id);
+    const matchedRow = match ? rowOf(dry, match) : undefined;
+    if (matchedRow) setSelectedRowKey(matchedRow.source_key);
+  };
+  const selectRow = (key: string) => {
+    setSelectedRowKey(key);
+    const question = questionOf(key);
+    setChosen(question?.id ?? null);
+    setAlone(question ? null : dry);
   };
   const block = applyBlockers(dry, picks);
   const skipUnresolved = block.canSkip && skipAck.includes("skip");
@@ -141,11 +158,9 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const applyLabel = skipUnresolved
     ? t("import.apply.partial", { insert: dry.insert_candidates, update: dry.update_candidates, skipped: leftOutRows })
     : t("import.apply", { insert: dry.insert_candidates, update: dry.update_candidates });
+  const rowsBy = tally(dry.rows);
   const stats: [string, number][] = [
-    [outcomeLabel("insert"), dry.insert_candidates],
-    [outcomeLabel("update"), dry.update_candidates],
-    [outcomeLabel("unchanged"), dry.unchanged_rows],
-    [outcomeLabel("excluded"), dry.excluded_rows],
+    ...(["insert", "update", "held", "unchanged", "excluded"] as const).filter((o) => o !== "held" || rowsBy.held > 0).map((o): [string, number] => [outcomeLabel(o), rowsBy[o]]),
     [t("import.stat.review"), dry.review.count],
     [t("import.stat.blocking"), dry.review.blocking],
   ];
@@ -155,12 +170,13 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
   // ones included; else a queue item.
   const currentItem = valueItem(dry, sel) ?? asked.find((i) => i.id === sel);
-  // A question about a row the plan does not hold (no name, a total) has no person: another one is not shown beside it.
+  // One person at a time: whoever the open question is about, else the chosen one. A question about a row the plan does
+  // not hold (no name, a total) has no person: another one is not shown beside it.
   const activeRow =
-    (opened?.item === sel ? dry.rows.find((r) => r.source_key === opened.key) : undefined)
-    ?? (currentItem ? rowOf(dry, currentItem) : undefined)
+    (currentItem ? rowOf(dry, currentItem) : dry.rows.find((r) => r.source_key === selectedRowKey))
     ?? (currentItem?.row == null ? dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)) : undefined);
 
+  const exitCells = <ExitCells dry={dry} picks={picks} busy={rerun.isPending} onDryRun={onDryRun} onExpired={onExpired} person={activeRow?.source_key} onPerson={selectRow} />;
   const noDepartment = withoutDepartment(dry.rows);
   const leaveUnstored = dry.leave_unstored_rows ?? 0;
   const consequenceBlock = (
@@ -254,6 +270,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
       <>
         {summary}
         <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
+        {exitCells}
         <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
         <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
         <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={selectItem} onResolve={resolve} onSheets={onSheets} inlineResolve={false} consoleMode />
@@ -301,6 +318,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
         </div>
       </section>
       <NewDepartments dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
+      {exitCells}
       <ValueTable dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />
       <ReviewGroups dry={dry} picks={picks} busy={rerun.isPending} onResolve={resolve} />
       <ReviewQueue dry={dry} picks={picks} busy={rerun.isPending} sel={sel} onSel={setChosen} onResolve={resolve} onSheets={onSheets} />

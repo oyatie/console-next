@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Nobody changes their own record through a file they upload or apply.
 
-use super::facts::{FACT_TARGETS, STAGED_FACTS};
+use super::detect::known_target;
+use super::facts::STAGED_FACTS;
 use super::plan::{Deferred, OnFile, PlannedRow};
 use super::plan_identity::candidate;
 use super::plan_people::refused;
@@ -26,8 +27,8 @@ impl PlannedRow {
     /// Leaves every difference of this row to somebody else: each is named, none is written.
     /// `rrn`: the file brings a registration number the record does not hold yet.
     pub fn leave_to_another(&mut self, rrn: bool) {
-        let named = |field: String| {
-            (FACT_TARGETS.into_iter().chain(STAGED_FACTS)).find(|known| *known == field)
+        let named = |field: &str| {
+            known_target(field).or_else(|| STAGED_FACTS.into_iter().find(|known| *known == field))
         };
         let held = |field, from, to| Deferred {
             field,
@@ -35,21 +36,31 @@ impl PlannedRow {
             to,
             route: OWN_RECORD,
         };
-        let mut left: Vec<Deferred> = (self.diff.drain(..))
-            .map(|change| held(change.field, change.from, Some(change.to)))
+        let mut left: Vec<Deferred> = (self.deferred.drain(..))
+            .map(|other| Deferred {
+                route: OWN_RECORD,
+                ..other
+            })
             .collect();
         left.extend(
-            (self.facts.drain(..))
-                .filter_map(|fact| Some(held(named(fact.field)?, fact.from, Some(fact.to)))),
+            (self.diff.drain(..)).map(|change| held(change.field, change.from, Some(change.to))),
         );
         left.extend(
-            (self.staged_facts.drain(..)).filter_map(|fact| Some(held(named(fact)?, None, None))),
+            (self.facts.drain(..))
+                .filter_map(|fact| Some(held(named(&fact.field)?, fact.from, Some(fact.to)))),
         );
+        for field in self.staged_facts.drain(..) {
+            match field.as_str() {
+                // Named by `rrn`.
+                "rrn" => {}
+                // The review says that the number stays off the record.
+                "phone" => self.staged_kept.push(field),
+                _ => left.extend(named(&field).map(|field| held(field, None, None))),
+            }
+        }
+        // Its legal entity, workplace and department are among the differences just named.
+        self.first_place = None;
         left.extend(rrn.then(|| held("rrn", None, None)));
-        left.extend((self.deferred.drain(..)).map(|other| Deferred {
-            route: OWN_RECORD,
-            ..other
-        }));
         self.deferred = left;
         if self.outcome == "update" {
             self.outcome = "unchanged";

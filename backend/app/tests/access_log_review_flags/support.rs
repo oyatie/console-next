@@ -151,7 +151,7 @@ pub async fn performance(pool: PgPool, sparse: bool) {
     let data = serde_json::to_value(&snapshot).unwrap();
     let sql = large_all_statements
         .iter()
-        .find(|s| s.contains("SELECT id AS event_id"))
+        .find(|s| s.contains("SELECT a.id AS event_id"))
         .expect("capture the actual page statement");
     // Only the SQL just executed by the production builder is reused; all inputs remain bound.
     let mut explain = sqlx::QueryBuilder::new("EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON) ");
@@ -177,7 +177,7 @@ pub async fn performance(pool: PgPool, sparse: bool) {
         .bind(None::<Uuid>)
         .bind(50_i64)
         .bind(None::<time::OffsetDateTime>)
-        .bind(None::<Vec<Uuid>>)
+        .bind(json!({}))
         .fetch_one(tx.as_mut())
         .await
         .unwrap();

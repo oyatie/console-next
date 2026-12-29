@@ -22,13 +22,14 @@ fn column_of(form: &EmployeeImportForm, key: &str) -> String {
 }
 
 #[test]
-fn the_form_has_a_roster_instructions_and_two_hidden_sheets() {
+fn the_form_has_a_roster_a_guide_an_example_and_two_hidden_sheets() {
     for ko in [false, true] {
         let form = form_for(
             ko,
             vec!["Team Synthetic".into()],
             vec!["Synthetic Entity".into()],
             vec!["Synthetic Site".into()],
+            2000,
         );
         let book = read(&form);
         let names: Vec<_> = book
@@ -42,6 +43,7 @@ fn the_form_has_a_roster_instructions_and_two_hidden_sheets() {
             [
                 spec.sheets.roster.get(ko),
                 spec.sheets.instructions.get(ko),
+                spec.sheets.example.get(ko),
                 LISTS_SHEET,
                 MARKER_SHEET
             ]
@@ -59,13 +61,13 @@ fn the_form_has_a_roster_instructions_and_two_hidden_sheets() {
         let required = roster.style((1, 1));
         assert!(required.font().unwrap().bold());
         assert_eq!(required.font().unwrap().color().argb_str(), "FFC00000");
-        assert_eq!(roster.value((1, 2)), "", "no example people");
+        assert_eq!(roster.value((1, 2)), "", "the example has its own sheet");
     }
 }
 
 #[test]
 fn identity_phone_and_number_columns_are_text_and_dates_are_dates_with_help() {
-    let form = form_for(true, vec![], vec![], vec![]);
+    let form = general_form(true);
     let book = read(&form);
     let roster = book.sheet(0).unwrap();
     let format = |key: &str| {
@@ -118,8 +120,8 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
         "Synthetic Entity A".to_owned(),
         "Synthetic Entity B".to_owned(),
     ];
-    let form = form_for(true, units, entities.clone(), tricky.clone());
-    let mut book = read(&form);
+    let form = form_for(true, units, entities.clone(), tricky.clone(), 2000);
+    let book = read(&form);
     let roster = book.sheet(0).unwrap();
     let lists: Vec<_> = roster
         .data_validations()
@@ -189,21 +191,67 @@ fn every_fixed_value_column_and_the_tenants_places_get_a_list() {
             );
         }
     }
-    // The header stays in view while scrolling.
-    let pane = book
-        .sheet_mut(0)
-        .unwrap()
-        .sheet_views_mut()
-        .sheet_view_list_mut()[0]
-        .pane()
-        .cloned()
-        .unwrap();
-    assert!(pane.vertical_split() == 1.0 && matches!(pane.state(), PaneStateValues::Frozen));
+}
+
+#[test]
+fn the_header_and_the_name_stay_in_view_on_the_roster_and_on_the_example() {
+    let mut book = read(&general_form(true));
+    for (at, header) in [(0, 1.0), (2, 2.0)] {
+        let views = book.sheet_mut(at).unwrap().sheet_views_mut();
+        let pane = views.sheet_view_list_mut()[0].pane().cloned().unwrap();
+        assert_eq!(
+            (pane.horizontal_split(), pane.vertical_split()),
+            (1.0, header)
+        );
+        let first = format!("B{}", header + 1.0);
+        assert_eq!(pane.top_left_cell().to_string(), first);
+        assert!(matches!(pane.active_pane(), PaneValues::BottomRight));
+        assert!(matches!(pane.state(), PaneStateValues::Frozen));
+    }
+}
+
+#[test]
+fn the_example_shows_its_people_under_the_rosters_header() {
+    for ko in [false, true] {
+        let form = general_form(ko);
+        let book = read(&form);
+        let sheet = book.sheet(2).unwrap();
+        assert_eq!(sheet.value((1, 1)), form_spec().example.title.get(ko));
+        let row = |y: u32| -> Vec<String> {
+            (1..=form.columns.len())
+                .map(|x| sheet.value((u32::try_from(x).unwrap(), y)))
+                .collect()
+        };
+        let headers: Vec<_> = form.columns.iter().map(|c| c.header.clone()).collect();
+        assert_eq!(row(2), headers);
+        let people = example_rows(ko);
+        for (y, person) in (3..).zip(&people) {
+            assert_eq!(&row(y), person);
+        }
+        let below = 3 + u32::try_from(people.len()).unwrap();
+        assert!(row(below).iter().all(String::is_empty));
+    }
+}
+
+#[test]
+fn the_general_form_names_no_company_and_is_written_once() {
+    for ko in [false, true] {
+        let form = general_form(ko);
+        assert!(form.units.is_empty() && form.companies.is_empty() && form.workplaces.is_empty());
+        assert_eq!(form.people_limit, 2000, "the limit a tenant starts with");
+        let first = general_form_workbook(ko).unwrap();
+        assert!(std::ptr::eq(first, general_form_workbook(ko).unwrap()));
+        let book = reader::xlsx::read_reader(Cursor::new(first), true).unwrap();
+        assert_eq!(
+            book.sheet(0).unwrap().name(),
+            form_spec().sheets.roster.get(ko)
+        );
+    }
 }
 
 #[test]
 fn a_tenant_without_units_or_workplaces_types_them_freely() {
-    let form = form_for(false, vec![], vec![], vec![]);
+    let form = general_form(false);
     let book = read(&form);
     let lists = book
         .sheet(0)
@@ -242,62 +290,8 @@ fn a_name_shared_by_two_places_is_left_out_of_the_list() {
     assert_eq!(unique(names.into_iter()), ["Team A", "Team C"]);
 }
 
-/// The instructions sheet's lines, top to bottom.
-fn guide(form: &EmployeeImportForm) -> Vec<String> {
-    let book = read(form);
-    let name = form_spec().sheets.instructions.get(form.locale == "ko");
-    let sheet = book.sheet_by_name(name).unwrap();
-    (1..)
-        .map(|y| sheet.value((1, y)))
-        .take_while(|line| !line.is_empty())
-        .collect()
-}
-
-#[test]
-fn with_the_consoles_names_listed_the_guide_says_to_pick_them_from_the_lists() {
-    let form = form_for(
-        false,
-        vec!["Team Synthetic".into()],
-        vec!["Synthetic Entity".into()],
-        vec!["Synthetic Site".into()],
-    );
-    let lines = guide(&form);
-    let listed = "Departments, legal entities and workplaces in the lists are the ones set up";
-    assert!(lines.iter().any(|l| l.starts_with(listed)), "{lines:?}");
-    assert!(
-        !lines.iter().any(|l| l.contains("type the name")),
-        "{lines:?}"
-    );
-}
-
-#[test]
-fn with_a_name_list_empty_the_guide_says_to_type_each_name_as_the_console_registers_it() {
-    // A fresh tenant, and one with departments but no legal entity or workplace yet.
-    for units in [vec![], vec!["Team Synthetic".to_owned()]] {
-        let lines = guide(&form_for(false, units, vec![], vec![]));
-        let typed = "type the name exactly as it is registered in the console";
-        assert!(lines.iter().any(|l| l.contains(typed)), "{lines:?}");
-        assert!(
-            !lines.iter().any(|l| l.contains("in the lists are")),
-            "{lines:?}"
-        );
-        assert!(
-            !lines
-                .iter()
-                .any(|l| l.contains("department, legal entity, workplace, leave"))
-        );
-    }
-    // The Korean guide makes the same choice, line for line.
-    let ko = guide(&form_for(true, vec![], vec![], vec![]));
-    let names = |n: &str| vec![n.to_owned()];
-    let listed = guide(&form_for(true, names("a"), names("b"), names("c")));
-    assert_eq!(
-        ko.len(),
-        guide(&form_for(false, vec![], vec![], vec![])).len()
-    );
-    let differ = ko.iter().zip(&listed).filter(|(a, b)| a != b).count();
-    assert_eq!(differ, 2, "{ko:?}");
-}
-
 #[path = "form_book_tier_tests.rs"]
 mod tier;
+
+#[path = "form_book_reason_tests.rs"]
+mod reason;

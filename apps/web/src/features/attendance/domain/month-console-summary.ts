@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { components } from "@console/api/schema";
+import type { components, operations } from "@console/api/schema";
+import { todayKst } from "../../../lib/pure/today";
 import { markTone } from "./day";
 import { cellOn } from "./grid";
 
 type GridRow = components["schemas"]["AttendanceGridRow"];
 type Mark = components["schemas"]["AttendanceMark"];
+type ClockDifference = components["schemas"]["AttendanceClockDifference"];
 
-export type MonthFilter = "all" | "issues" | "overtime";
+export type ClockDifferenceFilter = NonNullable<operations["readAttendanceMonthGrid"]["parameters"]["query"]["clock_difference"]>;
+export type MonthFilter = "all" | "issues" | "overtime" | ClockDifferenceFilter;
+
+/** The filters that ask the server for the days clocked after a close, whoever is loaded. */
+export const clockDifferenceFilter = (filter: MonthFilter): ClockDifferenceFilter | undefined =>
+  filter === "owed" || filter === "as_scheduled" ? filter : undefined;
 
 export type OpenIssueRow = {
   key: string;
@@ -15,11 +22,19 @@ export type OpenIssueRow = {
   name: string;
   own: boolean;
   date: string;
-  mark: Mark;
+  /** `CLOCKED`: it has clock times and no record. */
+  mark: Mark | "CLOCK_DIFFERENCE" | "CLOCKED";
   tone: "danger" | "warn" | "info";
   recognised: number;
   unrecognised: number;
   notWorked: number;
+  short_minutes?: number;
+  entry_id?: string;
+  left_out_minutes?: number;
+  time_missing?: boolean;
+  clocked?: boolean;
+  half_leave?: string[];
+  off_work?: string;
 };
 
 const HOLIDAY_KINDS = new Set([
@@ -53,6 +68,24 @@ function primaryMark(marks: readonly Mark[], declared: boolean): { mark: Mark; t
     }
   }
   return { mark: best, tone: bestTone };
+}
+
+/** Whether a day waits for the decision that `filter` asks about. */
+const waits = (cell: GridRow["cells"][number], filter: ClockDifferenceFilter) => cell.clock_difference?.owed === (filter === "owed");
+
+/** Work on a day off that was only clocked: the server marks none until it is recorded, and it is in no hours. Today may still be worked. */
+export const onlyClocked = (c: GridRow["cells"][number]) => Boolean(c.clocked && !c.clock_difference && !c.marks?.length && c.date < todayKst());
+const isOpen = (c: GridRow["cells"][number]) => Boolean(c.clock_difference?.owed || c.marks?.length || onlyClocked(c));
+const hasIssue = (r: GridRow) => r.totals.blocking + r.totals.decision > 0 || r.cells.some(isOpen);
+
+/** Pay may change by the day, and its record can stay as it is. */
+export const toKeep = (late: ClockDifference | undefined) =>
+  late?.owed && late.entry_id ? [{ ...late, entry_id: late.entry_id }] : [];
+
+/** The records in a selection that HR can keep; nobody decides on their own. */
+export function recordsToKeep(rows: readonly GridRow[], days: readonly string[]) {
+  const shown = new Set(days);
+  return rows.filter(r => !r.own).flatMap(r => r.cells.flatMap(c => (shown.has(c.date) ? toKeep(c.clock_difference) : [])));
 }
 
 export function summarizeMonth(rows: readonly GridRow[], total: number, days: readonly string[]) {
@@ -94,7 +127,7 @@ export function summarizeMonth(rows: readonly GridRow[], total: number, days: re
     }
     blockingCount += r.totals.blocking;
     decisionCount += r.totals.decision;
-    if (r.totals.blocking + r.totals.decision > 0 || r.cells.some(c => (c.marks?.length ?? 0) > 0)) {
+    if (hasIssue(r)) {
       issuePeopleCount += 1;
     }
     if (outside > 0) overtimePeopleCount += 1;
@@ -121,23 +154,58 @@ export function summarizeMonth(rows: readonly GridRow[], total: number, days: re
   };
 }
 
+/** The month's numbers: the server's, over everybody, where it sent them, else those of the rows loaded. */
+export function monthSummary(rows: readonly GridRow[], total: number, days: readonly string[], server: components["schemas"]["AttendanceMonthGridSummary"] | undefined) {
+  const local = summarizeMonth(rows, total, days);
+  if (!server) return local;
+  return {
+    ...local,
+    scheduledDays: server.scheduled_days,
+    weekdayHolidays: server.weekday_holidays,
+    recognisedMinutes: server.recognised_minutes,
+    outsideMinutes: server.outside_minutes,
+    unapprovedMinutes: server.unapproved_minutes,
+    ...(server.scheduled_minutes !== undefined
+      ? {
+          hasPlannedVsActual: true,
+          scheduledMinutes: server.scheduled_minutes,
+          actualWorkedMinutes: server.recognised_minutes,
+          overtimeMinutes: server.overtime_minutes ?? local.overtimeMinutes,
+          nightMinutes: server.night_minutes ?? local.nightMinutes,
+          holidayMinutes: server.holiday_minutes ?? local.holidayMinutes,
+          varianceMinutes: server.variance_minutes ?? local.varianceMinutes,
+        }
+      : {}),
+    blockingCount: server.blocking_count,
+    decisionCount: server.decision_count,
+    overtimePeopleCount: server.overtime_people_count,
+    // Keep filterMonthRows(..., "issues") parity when rows include LATE/ABSENT info marks.
+    issuePeopleCount: Math.max(server.issue_people_count, local.issuePeopleCount),
+  };
+}
+
 export function filterMonthRows(rows: readonly GridRow[], filter: MonthFilter): readonly GridRow[] {
   if (filter === "issues") {
-    return rows.filter(r => r.totals.blocking + r.totals.decision > 0 || r.cells.some(c => (c.marks?.length ?? 0) > 0));
+    return rows.filter(hasIssue);
   }
   if (filter === "overtime") {
     return rows.filter(r => (r.totals.outside_scheduled ?? r.totals.approved + r.totals.unrecognised) > 0);
   }
+  if (filter !== "all") {
+    return rows.filter(r => r.cells.some(c => waits(c, filter)));
+  }
   return rows;
 }
 
-export function extractOpenIssues(rows: readonly GridRow[]): OpenIssueRow[] {
+/** The days with something open, or, under an after-close filter, the days it asks about. */
+export function extractOpenIssues(rows: readonly GridRow[], filter?: ClockDifferenceFilter): OpenIssueRow[] {
   const items: OpenIssueRow[] = [];
   for (const row of rows) {
     for (const cell of row.cells) {
-      const marks = cell.marks;
-      if (!marks || marks.length === 0) continue;
-      const { mark, tone } = primaryMark(marks, cell.entry_kind === "DECLARED");
+      if (!(filter ? waits(cell, filter) : isOpen(cell))) continue;
+      const late = filter || cell.clock_difference?.owed;
+      const { mark, tone } = late ? { mark: "CLOCK_DIFFERENCE" as const, tone: filter === "as_scheduled" ? "info" as const : "warn" as const }
+        : onlyClocked(cell) ? { mark: "CLOCKED" as const, tone: "warn" as const } : primaryMark(cell.marks ?? [], cell.entry_kind === "DECLARED");
       items.push({
         key: `${row.employee_id}|${cell.date}`,
         employeeId: row.employee_id,
@@ -145,16 +213,25 @@ export function extractOpenIssues(rows: readonly GridRow[]): OpenIssueRow[] {
         name: row.name,
         own: row.own,
         date: cell.date,
-        mark,
+        mark: cell.clocked && mark === "NO_RECORD" ? "CLOCKED" : mark,
         tone,
         recognised: cell.recognised,
         unrecognised: cell.unrecognised,
         notWorked: cell.not_worked,
+        short_minutes: cell.clock_difference?.short_minutes,
+        entry_id: cell.clock_difference?.entry_id,
+        left_out_minutes: cell.clock_difference?.left_out_minutes,
+        time_missing: cell.clock_difference?.time_missing,
+        clocked: cell.clocked,
+        half_leave: cell.half_leave,
+        off_work: cell.off_work,
       });
     }
   }
+  // Pay may change by the days clocked after the close, and nothing else asks about them. A mark from a newer server has a tone of its own.
+  const rank = (item: OpenIssueRow) => (item.mark === "CLOCK_DIFFERENCE" ? -1 : SEVERITY_RANK[item.tone] ?? SEVERITY_RANK.info);
   items.sort((a, b) => {
-    const rankDiff = SEVERITY_RANK[a.tone] - SEVERITY_RANK[b.tone];
+    const rankDiff = rank(a) - rank(b);
     if (rankDiff !== 0) return rankDiff;
     const dateDiff = a.date.localeCompare(b.date);
     if (dateDiff !== 0) return dateDiff;
@@ -179,7 +256,7 @@ export function summarizeDailyFooter(rows: readonly GridRow[], days: readonly st
       const cell = cellOn(row, date);
       if (!cell) continue;
       if (cell.recognised > 0) workedCount[c]! += 1;
-      if ((cell.marks?.length ?? 0) > 0) issueCount += 1;
+      if (isOpen(cell)) issueCount += 1;
       const isHolidayOrRest = cell.plan_kind !== "WORK" && cell.plan_kind !== "NO_SCHEDULE";
       const approved = isHolidayOrRest
         ? Math.max(0, cell.recognised - cell.unrecognised)

@@ -196,10 +196,13 @@ fn a_path_resolves_within_the_rows_legal_entity_and_without_one_is_asked_once() 
     }
     rows.extend(["x", "y"].map(|k| at(k, k, "Sales Division > Sales 1")));
     // A person on file in Entity A's team, re-imported with no entity: no department change.
-    let mut on_file = person("E-9", "Avery Stone", "ACTIVE");
+    let mut on_file = person("E-9", "Blair Reed", "ACTIVE");
     (on_file.org_unit, on_file.org_unit_id) = (Some("Sales 1".into()), Some(team_a));
+    let mut again = at("z", "E-9", "Sales Division > Sales 1");
+    again.name = on_file.name.clone();
+    again.name_key = crate::import::cells::name_key(&again.name);
+    rows.push(again);
     world.people.push(on_file);
-    rows.push(at("z", "E-9", "Sales Division > Sales 1"));
     let plan = world.plan(&rows, &confirmed);
     assert_eq!(
         (plan[4].new_person.is_none(), plan[4].refusal_code),

@@ -93,7 +93,7 @@ async fn typed(i: &Importer) -> Value {
 }
 
 /// Undoes `run` as its only operator: with a reason and their passkey once live.
-async fn undo(i: &Importer, run: Uuid) {
+pub(super) async fn undo(i: &Importer, run: Uuid) {
     let user = || i.f.principal.clone();
     let preview = i.f.hr.preview_import_rollback(user(), run).await.unwrap();
     assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
@@ -193,9 +193,9 @@ async fn a_type_filled_in_after_go_live_is_taken_back(pool: PgPool) {
     type_filled(&i).await;
 }
 
-/// Two orders change the type and change it back after a file wrote it, into a profile that had
-/// none or into a new one: the type reads the same, and the undo is held all the same.
-async fn typed_away_and_back(i: &Importer, ends: [&str; 2], [kind, other]: [&str; 2]) {
+/// Orders change the type after a file wrote it, into a profile that had none or into a new one:
+/// the undo is held, also when the type reads the same again or the day is still to come.
+async fn held_by_orders(i: &Importer, ends: [&str; 2], kind: &str, orders: &[(i64, &str)]) {
     applied(i, "S-1", None, ends).await;
     let (run, planned) = applied(i, "S-1", Some(kind), ends).await;
     assert_eq!(planned, json!([0, 1, 0]));
@@ -206,11 +206,11 @@ async fn typed_away_and_back(i: &Importer, ends: [&str; 2], [kind, other]: [&str
     assert_eq!(held().await, json!([]));
     let (person, _, _) = i.person("Synthetic One").await;
     let today = time::OffsetDateTime::now_utc().date();
-    for (days, to) in [(2, other), (1, kind)] {
+    for (days, to) in orders.iter().copied() {
         let end = (to == "CONTRACT").then_some(ENDS[0]);
         let order = json!({
             "event_type": "EMPLOYMENT_TYPE_CHANGE", "comment": "synthetic",
-            "effective_date": (today - time::Duration::days(days)).to_string(),
+            "effective_date": (today + time::Duration::days(days)).to_string(),
             "to_employment_type": to, "contract_end_date": end,
         });
         let order = serde_json::from_value(order).unwrap();
@@ -227,14 +227,27 @@ async fn typed_away_and_back(i: &Importer, ends: [&str; 2], [kind, other]: [&str
 async fn a_type_filled_in_and_changed_back_by_orders_is_not_taken_back(pool: PgPool) {
     let i = importer(pool).await;
     i.operating().await;
-    typed_away_and_back(&i, ENDS, ["CONTRACT", "REGULAR"]).await;
+    held_by_orders(&i, ENDS, "CONTRACT", &[(-2, "REGULAR"), (-1, "CONTRACT")]).await;
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_type_that_made_the_profile_and_was_changed_back_is_not_taken_back(pool: PgPool) {
     let i = importer(pool).await;
     i.operating().await;
-    typed_away_and_back(&i, ["", ""], ["REGULAR", "CONTRACT"]).await;
+    held_by_orders(
+        &i,
+        ["", ""],
+        "REGULAR",
+        &[(-2, "CONTRACT"), (-1, "REGULAR")],
+    )
+    .await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_type_filled_in_with_a_change_to_come_is_not_taken_back(pool: PgPool) {
+    let i = importer(pool).await;
+    i.operating().await;
+    held_by_orders(&i, ENDS, "CONTRACT", &[(30, "REGULAR")]).await;
 }
 
 /// Someone registered on the page without a type has a profile already: the file fills it.

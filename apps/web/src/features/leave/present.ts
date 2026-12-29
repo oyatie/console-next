@@ -28,15 +28,18 @@ export function formatTeamOverlapSummary(
   return { names, ratio };
 }
 
-/** Formats a single approval preview step strictly by `step_kind` without leaking raw English `role_label`. */
-export function formatApprovalStepLabel(step: ApprovalPreviewStep): string {
-  if (step.step_kind === "unit_lead") {
-    return [step.approver_name, step.approver_position].filter(Boolean).join(" ") || t("leave.approval.unitLead");
-  }
-  if (step.step_kind === "branch_hr") {
-    return t("leave.approval.branchHr");
-  }
-  return step.approver_name || step.role_label;
+/**
+ * The approval steps in order. People who share a step may each decide it alone; a step naming nobody keeps a neutral
+ * wording. Until leave approval is `released` nobody can be given the right to decide, so their absence is not news.
+ */
+export function formatApprovalSteps(steps: readonly ApprovalPreviewStep[], released: boolean): string[] {
+  return [...new Set(steps.map(step => step.order))].map(order => {
+    const group = steps.filter(step => step.order === order);
+    const names = group.map(step => [step.approver_name, step.approver_position].filter(Boolean).join(" ")).filter(Boolean);
+    const kind = group[0]!.step_kind;
+    if (names.length === 0) return t(kind === "unit_lead" ? "leave.approval.unitLead" : kind === "nobody" && released ? "leave.approval.nobody" : "leave.approval.branchHr");
+    return names.length <= 2 ? names.join(", ") : t("leave.teamOverlap.membersAndMore", { names: names.slice(0, 2).join(", "), count: names.length - 2 });
+  });
 }
 
 /** Builds the balance summary tiles, segmented meter props, and consequence strip for `/leave`. */

@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* In a to-do's row of actions the question takes a line of its own. */
+.answer { flex: 1 0 100%; }

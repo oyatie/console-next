@@ -30,6 +30,7 @@ fn responses(at: OffsetDateTime, optional: Option<OffsetDateTime>) -> Vec<Value>
             kind: "BLOCKED".into(),
             severity: "ERROR".into(),
             amount_delta_won: None,
+            overtime_pay_won: None,
             summary_ko: "확인 필요".into(),
             detail: json!({}),
             linked_refs: json!([]),

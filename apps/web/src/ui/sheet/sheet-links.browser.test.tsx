@@ -149,6 +149,8 @@ const closes = async (sheet: Locator) => {
 
 test("the receipt of an accepted request opens what it names at once, and Escape closes the sheet without asking", async () => {
   await page.route("**/api/v1/legal-entities/**", route => route.fulfill({ status: 202, json: { status: "PENDING", exception_id: "exception", payload_hash: "hash" } }));
+  // The receipt shows once the reads it may change are in again.
+  await page.route("**/api/v1/legal-entities", route => route.fulfill({ json: { items: [], total: 0 } }));
   await open("identifier");
   const sheet = page.getByRole("dialog");
   const send = async () => {

@@ -2,26 +2,25 @@
 //! issue rows first, and clean rows folded where there are many. Groups follow the chart's order
 //! (workplace, then its departments in their stored order), never the name.
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    future::Future,
-    pin::Pin,
-};
+use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
 use console_attendance_domain::records::{EntryKind, Mark};
-use console_attendance_domain::schedule::{DayKind, Level};
+use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+pub(crate) use super::board_access::once_per_target;
+pub use super::board_access::{BoardAccessFuture, BoardReadAccess, BoardReadTarget};
 use super::board_fold::{Folded, folds_into, names_everybody, place};
 use super::board_ledger::{Counted, classify};
+use super::clocks::{clocks, unrecorded};
 use super::day::{count, day_read};
 use super::decisions::DayRecords;
 use super::own_record::records_alone;
@@ -49,44 +48,6 @@ pub struct BoardQuery {
     pub mark: Option<Mark>,
     pub cursor: Option<Uuid>,
     pub limit: Option<usize>,
-}
-
-/// Authorization port: the REST face loads Cedar facts inside this read transaction. `Position` is
-/// about the people of a unit and workplace: a part of the staff record, which hours do not open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BoardReadTarget {
-    Scope(Level, Uuid),
-    Person { workplace: Option<Uuid> },
-    Department { unit: Uuid, workplace: Uuid },
-    Position(Option<Uuid>, Option<Uuid>),
-    PeriodLocks,
-}
-pub type BoardReadAccess =
-    Box<dyn Fn(BoardReadTarget) -> Result<bool, ScheduleStoreError> + Send + Sync>;
-pub type BoardAccessFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<BoardReadAccess, ScheduleStoreError>> + Send + 'a>>;
-
-/// Decides each distinct target once. A read asks per person and per day, and the answer (a
-/// Cedar evaluation in the REST face) is the same for every row that shares a target, so the
-/// cost follows the workplaces in reach rather than the tenant's people.
-pub(crate) fn once_per_target(access: BoardReadAccess) -> BoardReadAccess {
-    let decided = std::sync::Mutex::new(std::collections::HashMap::new());
-    Box::new(move |target| {
-        let known = decided
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&target)
-            .copied();
-        if let Some(allowed) = known {
-            return Ok(allowed);
-        }
-        let allowed = access(target)?;
-        decided
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(target, allowed);
-        Ok(allowed)
-    })
 }
 
 pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {
@@ -186,7 +147,7 @@ impl PgAttendanceStore {
                         }
                     }
                     let mine = members.iter().find(|m| own == Some(m.id));
-                    let own_alone = records_alone(tx, &caller, mine, [date]).await?;
+                    let own_alone = records_alone(tx, &caller, mine, &[date]).await?;
                     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
                     let settings = RecordSettings::load(
                         tx,
@@ -200,6 +161,7 @@ impl PgAttendanceStore {
                     let everybody = q.all_rows || names_everybody(people.len());
                     let may_lock = access(BoardReadTarget::PeriodLocks)?;
                     let closes = Closes::shown(tx, date, may_lock).await?;
+                    let clocks = clocks(tx, &ids, date, date).await?;
                     let mut ledger = Ledger::default();
                     let mut marks = MarkCounts::default();
                     let mut issues = BTreeMap::<Mark, IssueGroup>::new();
@@ -248,13 +210,18 @@ impl PgAttendanceStore {
                                 })
                                 .count += 1;
                         }
+                        let clock = clocks.get(&p.id).and_then(|days| days.get(&date));
+                        let clock = unrecorded(clock.copied(), entry.as_ref());
                         let row = BoardRow {
                             employee_id: p.id,
                             employee_number: p.number.clone(),
                             name: p.name.clone(),
                             own: own == Some(p.id) && !own_alone,
                             own_alone: own == Some(p.id) && own_alone,
-                            day: day_read(date, e, entry),
+                            day: DayRead {
+                                clock,
+                                ..day_read(date, e, entry)
+                            },
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };
                         let counted = classify(&mut ledger, &row.day);

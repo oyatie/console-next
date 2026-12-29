@@ -17,6 +17,7 @@ fn layer(level: Level, depth: u8, from: Date, to: Option<Date>, version: i32) ->
         version,
         rotation_start: None,
         start_choice: None,
+        temporary: false,
     }
 }
 

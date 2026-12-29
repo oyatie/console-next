@@ -97,6 +97,7 @@ pub async fn sync_in_tx(
         }
     }
     // A question whose open minutes are null is about nothing and counts nowhere. A hold makes it one again.
+    let mut held = Vec::with_capacity(employees.len());
     for (employee, (holds, typed)) in employees {
         let mut detail = serde_json::Map::new();
         if !holds.is_empty() {
@@ -105,11 +106,14 @@ pub async fn sync_in_tx(
         if !typed.is_empty() {
             detail.insert("declared_holds".into(), json!(typed));
         }
-        changed += sqlx::query("INSERT INTO payroll_run_exceptions AS e
+        held.push(json!({"employee_id": employee, "detail": detail}));
+    }
+    changed += sqlx::query("INSERT INTO payroll_run_exceptions AS e
         (org_id,run_id,line_id,employee_id,employee_display_name,kind,severity,summary_ko,detail,linked_refs)
-        SELECT org_id,run_id,id,employee_id,employee_display_name,'OVERTIME_ALLOWANCE','warn',$3,$4,
-          jsonb_build_array(jsonb_build_object('kind','employee','id',employee_id,'code',employee_display_name))
-        FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=$2 AND calculation_status<>'VOID'
+        SELECT l.org_id,l.run_id,l.id,l.employee_id,l.employee_display_name,'OVERTIME_ALLOWANCE','warn',$3,h.detail,
+          jsonb_build_array(jsonb_build_object('kind','employee','id',l.employee_id,'code',l.employee_display_name))
+        FROM payroll_draft_lines l JOIN jsonb_to_recordset($2) h(employee_id uuid,detail jsonb) ON h.employee_id=l.employee_id
+        WHERE l.run_id=$1 AND l.calculation_status<>'VOID'
         ON CONFLICT(org_id,run_id,line_id,kind) WHERE line_id IS NOT NULL DO UPDATE SET
         detail=(e.detail-'attendance_holds'-'declared_holds') || excluded.detail
           || CASE WHEN e.detail->'overtime_open_minutes'='null' THEN '{\"overtime_open_minutes\":0}'::jsonb ELSE '{}' END,
@@ -118,8 +122,9 @@ pub async fn sync_in_tx(
         WHERE e.detail->'attendance_holds' IS DISTINCT FROM excluded.detail->'attendance_holds'
            OR e.detail->'declared_holds' IS DISTINCT FROM excluded.detail->'declared_holds'
            OR e.detail->'overtime_open_minutes'='null'")
-          .bind(run).bind(employee).bind(REVIEW_SUMMARY_KO).bind(Value::Object(detail)).execute(tx.as_mut()).await?.rows_affected();
-    }
+        .bind(run).bind(Value::Array(held)).bind(REVIEW_SUMMARY_KO).execute(tx.as_mut()).await?.rows_affected();
+    // shortcut: a few statements for each carried hold that is confirmed already; read their coverage
+    // in one pass when a run carries hundreds.
     let previous: Vec<Uuid> = sqlx::query_scalar(
         "SELECT id FROM payroll_run_exceptions WHERE run_id=$1 AND status='CONFIRMED'
          AND carried_from_run_id IS NOT NULL AND detail ?| array['attendance_holds','declared_holds'] ORDER BY id",

@@ -33,10 +33,10 @@ import { Muted } from "../../../ui/muted/muted";
 
 type Draft = { text: string; kind: Kind | null; unitId: string; position: string; date: string; code: string | null; comment: string };
 const EMPTY: Draft = { text: "", kind: null, unitId: "", position: "", date: "", code: null, comment: "" };
-// drafts live in memory per tab, one for the paste and one per selection: Back or a stray close keeps the
+// drafts live in memory per tab, one for the paste, one per paste handed over and one per selection: Back or a stray close keeps the
 // input until it is recorded or cleared; a reload loses it.
 const drafts = new Map<string, Draft>();
-const draftKey = (source: Source) => ("paste" in source ? "paste" : [...source.picked.keys()].sort().join(","));
+const draftKey = (source: Source) => ("paste" in source ? `paste:${source.paste}` : [...source.picked.keys()].sort().join(","));
 // The documented sign-offs for a same-company transfer or promotion; the bulk endpoint lists none per batch
 // (backend flag, design §10), and refuses the batch, naming each employee, when one is missing.
 const REASON_MAX = 1000;
@@ -67,16 +67,18 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const bodyId = useId();
   const key = draftKey(source);
   const [restored, setRestored] = useState(drafts.has(key));
-  const [d, setD] = useState<Draft>(drafts.get(key) ?? EMPTY);
+  const fresh: Draft = "paste" in source ? { ...EMPTY, text: source.paste, kind: source.kind ?? null } : EMPTY;
+  const [d, setD] = useState<Draft>(drafts.get(key) ?? fresh);
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }));
   // During setup a bulk appointment applies today unless another day is picked, and asks no reason or note: the
   // server records its own.
   const setup = useQuery({ ...checklistRef, retry: false }).data?.phase === "SETUP";
   const date = d.date || (setup ? today : "");
+  const unchanged = JSON.stringify(fresh);
   useEffect(() => {
-    if (JSON.stringify(d) === JSON.stringify(EMPTY)) drafts.delete(key);
+    if (JSON.stringify(d) === unchanged) drafts.delete(key);
     else drafts.set(key, d);
-  }, [key, d]);
+  }, [key, d, unchanged]);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [dropped, setDropped] = useState<ReadonlySet<string>>(new Set());
   const [tried, setTried] = useState(false);
@@ -94,7 +96,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   const roots = useQuery({ ...orgStructureRef, retry: false }).data?.entities ?? [];
   const employers = new Set(resolved.rows.map((r) => r.employee?.legal_entity_id).filter(Boolean));
   const targets = open.filter((u) => [...employers].every((id) => withinEntity(roots, u.id, id)));
-  const cmd = useBulkCommand((rs) => {
+  const cmd = useBulkCommand(resolved.rows, (rs) => {
     drafts.delete(key);
     onDone(recordedText(d.kind!, date, rs), rs.map((r) => ({ id: r.batchId, count: r.count })));
   });
@@ -150,7 +152,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
   };
   const clearDraft = () => {
     drafts.delete(key);
-    setD(EMPTY);
+    setD(fresh);
     setRestored(false);
   };
   const refusedKeys = rows.filter((r) => r.employee && cmd.refused.has(r.employee.id)).map((r) => r.key);
@@ -211,10 +213,9 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
           {refusedKeys.length > 0 && (
             <div className={`alert ${s.notice}`} role="alert">
               <span className="grow">{cmd.left.done > 0
-                ? t(cmd.stale.size ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedKeys.length, done: cmd.left.done })
-                : t(cmd.stale.size ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
-              {cmd.stale.size > 0 && <Button onClick={() => void cmd.send(batches(rows), cmd.stale)} disabled={cmd.busy}>{t("bulk.stale.repin", { count: cmd.stale.size })}</Button>}
-              <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>
+                ? t(cmd.stale ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedKeys.length, done: cmd.left.done })
+                : t(cmd.stale ? "bulk.stale.title" : "bulk.refused.title", { count: refusedKeys.length })}</span>
+              {refusedKeys.length < count && <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>}
             </div>
           )}
           <CommandError error={cmd.error} own={bulkRefusal} />

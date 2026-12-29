@@ -3,15 +3,16 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
-import { announce, focusRefused, pressedNow, watchFocus } from "./announce";
+import { announce, watchFocus } from "./announce";
+import { focusRefused, pressedNow } from "./focus-refused";
 
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
  * apply, an expired import run, an atomic import timeout, an unavailable RRN vault, a number form waiting on an import's
- * recording lock, and a bulk setup delete the server failed whole (one transaction). Their outcome is known, so they never
- * hold the intent for a check.
+ * recording lock, a write waiting on other work on its payroll month or period, and a bulk setup delete the server failed
+ * whole (one transaction). Their outcome is known, so they never hold the intent for a check.
  */
-export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "bank_account_vault_unavailable", "recording_busy"]);
+export const REFUSED_BEFORE_WRITE: ReadonlySet<string> = new Set(["import_apply_busy", "import_run_expired", "import_apply_timed_out", "rrn_vault_unavailable", "bank_account_vault_unavailable", "recording_busy", "payroll_busy", "period_busy"]);
 
 /** Uncertain commands retain their identity until their original outcome has been checked. */
 export const outcomeUnknown = (error: unknown) => error instanceof TypeError || (error instanceof ApiError && (
@@ -67,6 +68,8 @@ export function useCommand<I, O>(opts: {
    */
   awaitFirstRead?: boolean;
   onSuccess?: (out: O, input: I) => void;
+  /** The failure, also when it arrives after the screen that sent the command is gone. */
+  onFailure?: (error: unknown) => void;
   /** The server-confirmed result, announced to assistive tech (polite live region). */
   announce?: (out: O, input: I) => string;
   /** One-time secrets: the result is dropped from memory (state and cache) once handed to onSuccess. */
@@ -95,6 +98,8 @@ export function useCommand<I, O>(opts: {
       }
     },
     gcTime: opts.forget ? 0 : undefined,
+    // The live stream tells this command's own echo from somebody else's change by it (lib/live).
+    meta: { invalidates: opts.invalidates ?? [] },
     onMutate: () => {
       sending.current = true;
       // Asking for the outcome is pressed on the notice, which goes: the refusal then returns to the form's own button.
@@ -131,6 +136,7 @@ export function useCommand<I, O>(opts: {
         key.current = renewalUnreachable(error) ? error.requestKey ?? key.current : null;
         checking.current = undefined;
       }
+      opts.onFailure?.(error);
       if (readsAreStale(error)) void invalidateWhere(qc, path => (opts.invalidates ?? []).some(prefix => underPath(prefix)([path])));
     },
   });

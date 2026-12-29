@@ -77,6 +77,8 @@ test("approvalRouteSteps provides fallback step status meta and hides current-st
     t("orgChange.chain.current"),
     t("orgChange.settle.waiting"),
   ]);
+  const step = { id: "s1", label: "Leave approver", state: "waiting" as const, decided_at: "2026-11-07T09:00:00Z" };
+  expect(approvalRouteSteps({ ...base, status: { ...base.status, key: "CANCELLED" }, route: [step] })[0]?.meta).toBe(t("requestOutcome.CANCELLED"));
 });
 
 test("relatedApprovalLinks derives genuine roster, org, and viewer links", async () => {
@@ -182,6 +184,8 @@ test("decisionRefusalText, approvalRouteSteps, and relatedApprovalLinks cover bu
   i18n.set("en");
   expect(decisionRefusalText("step_up_required")).toBe(t("approvals.bulk.stepUpRequired"));
   expect(decisionRefusalText("bulk_decision_disabled")).toBe(t("approvals.bulk.disabled"));
+  expect(decisionRefusalText("period_busy")).toBe(t("approvals.bulk.busy"));
+  expect(decisionRefusalText("payroll_busy")).toBe(t("approvals.bulk.busy"));
   expect(decisionRefusalText("approval_delegation_sod_violation")).toBe(t("approvals.viewer.delegationSod"));
 
   const doc: ApprovalDocument = {

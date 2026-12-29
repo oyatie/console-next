@@ -7,4 +7,5 @@ export const koUiApprovalCard: Record<keyof typeof enUiApprovalCard, string> = {
   "uiApprovalCard.return": "보완 요청",
   "uiApprovalCard.back": "돌아가기",
   "uiApprovalCard.reasonMissing": "사유 코드를 선택하면 누를 수 있습니다",
+  "uiApprovalCard.underPointer": "포인터가 버튼을 벗어나거나 다른 곳을 누르면 결재할 수 있습니다.",
 };

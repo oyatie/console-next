@@ -17,7 +17,7 @@ use crate::import::apply::{
 use crate::import::apply_drive_helpers::{flag_own_lines, fresh};
 use crate::import::apply_job::{ApplyJob, DriverSlot, progress_audit, read_job, write_job};
 use crate::import::apply_progress;
-use crate::import::apply_report::{final_report, with_held};
+use crate::import::apply_report::final_report;
 use crate::import::settle::{Chunk, SETTLE_CHUNK_ROWS, settle_chunk, settle_keys};
 use crate::import::setup_create::create_setup_org;
 use crate::import::types::{EmployeeImportApplyRequest, EmployeeImportReport};
@@ -98,12 +98,10 @@ impl HrService {
                 )
                 .await?
                 {
-                    Checked::Replay(report) => match job {
-                        Some(job) if job.state == "done" => {
-                            return Ok((Started::Done(job.report.unwrap_or(report)), Vec::new()));
-                        }
+                    Checked::Replay => match job.and_then(|job| job.report) {
+                        Some(report) => return Ok((Started::Done(report), Vec::new())),
                         // Applied before jobs or with settle unfinished: finish it.
-                        _ => ApplyJob {
+                        None => ApplyJob {
                             state: "settling".into(),
                             skip_unresolved,
                             ..ApplyJob::queued(run_id, &digest, principal.user_id)
@@ -221,7 +219,7 @@ impl HrService {
                 )
                 .await?
                 {
-                    Checked::Replay(_) => {
+                    Checked::Replay => {
                         if let Some(done) = read_job(tx, *org.as_uuid(), run_id).await?
                             && done.state == "done"
                             && let Some(report) = done.report {
@@ -269,6 +267,7 @@ impl HrService {
                         metrics::counter!("hr_import_apply_progress_failures_total").increment(1);
                     }
                 }
+                // Before the commit: an import that stands never answers a failure because its result could not be read.
                 let report = read_job(tx, *org.as_uuid(), run_id).await?
                     .and_then(|job| job.report)
                     .ok_or_else(|| HrError::internal("completed import has no report"))?;
@@ -300,12 +299,11 @@ impl HrService {
     ) -> Result<EmployeeImportReport, HrError> {
         let org = principal.org_id;
         let _slot = DriverSlot::take()?;
-        let report = match self.start_apply(principal, run_id, body).await? {
-            Started::Done(report) => report,
-            Started::Running(_) => return Err(in_progress()),
-            Started::Job(_) => self.drive_apply(Some(command_store), org, run_id).await?,
-        };
-        with_held(&self.pool, org, run_id, report).await
+        match self.start_apply(principal, run_id, body).await? {
+            Started::Done(report) => Ok(report),
+            Started::Running(_) => Err(in_progress()),
+            Started::Job(_) => self.drive_apply(Some(command_store), org, run_id).await,
+        }
     }
 }
 

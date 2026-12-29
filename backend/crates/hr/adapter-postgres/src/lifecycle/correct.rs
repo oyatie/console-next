@@ -14,6 +14,7 @@ use super::action_refusals::{VoidAction, authorize_target, permission, permissio
 use super::batch_undo::withdraw_scheduled;
 use super::correction_authorization::authorize_sensitive_correction;
 pub use super::correction_authorization::lifecycle_correction_binding;
+use super::lookups::Lookups;
 use super::normalize::{comment_required, normalize_unexplained_lifecycle_transition};
 use super::prepare::prepare_lifecycle_event_with_context;
 use super::record::record_lifecycle_event_tx;
@@ -268,7 +269,7 @@ impl HrService {
                 let undo = (*actor.as_uuid(), Uuid::new_v4());
                 restore_head(tx, org_uuid, employee_id, &original, undo, Some(&transition)).await?;
                 let mut prepared = prepare_lifecycle_event_with_context(
-                    tx, org_uuid, employee_id, transition, today, None, Some(original.id),
+                    tx, org_uuid, employee_id, transition, today, None, &mut Lookups::replacing(original.id),
                 ).await?;
                 prepared.voids_event_id = Some(original.id);
                 let (item, recorded) =

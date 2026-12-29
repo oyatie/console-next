@@ -479,13 +479,13 @@
       "model": "BranchScope",
       "file": "backend/crates/leave/application/src/lib.rs",
       "kind": "reference",
-      "count": 3
+      "count": 2
     },
     {
       "model": "BranchScope",
       "file": "backend/crates/leave/rest/src/lib.rs",
       "kind": "reference",
-      "count": 8
+      "count": 7
     },
     {
       "model": "BranchScope",

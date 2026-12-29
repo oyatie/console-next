@@ -24,17 +24,18 @@ mod self_service_errors;
 mod statutory_push;
 mod statutory_push_notice;
 use command_tx::map_leave_command_sqlx;
+use decisions::other_days::OTHER_DAYS_SQL;
 
 use console_inbox_application::InboxDocSink;
 use console_kernel_core::{
     BranchScope, Date, ErrorKind, KernelError, LeaveRequestId, OrgId, UserId,
 };
 use console_leave_application::{
-    CreateLeaveRequestCommand, DecideLeaveRequestCommand, ExactLeaveBalance,
-    ImportEmployeeLeaveBalanceCommand, ImportEmployeeLeaveBalanceResult, LeaveBalancePage,
-    LeaveBalanceView, LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView,
-    ListLeaveRequestsQuery, ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand,
-    ResolveLeaveChargeCommand, SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
+    CreateLeaveRequestCommand, ExactLeaveBalance, ImportEmployeeLeaveBalanceCommand,
+    ImportEmployeeLeaveBalanceResult, LeaveBalancePage, LeaveBalanceView,
+    LeaveChargeResolutionView, LeaveRequestPage, LeaveRequestView, ListLeaveRequestsQuery,
+    ListSelfLeaveRequestsQuery, ProposeAlternateDatesCommand, ResolveLeaveChargeCommand,
+    SelfLeaveBalanceView, SelfLeaveFilingState, micros_to_boundary_f64,
 };
 pub use console_leave_application::{LeaveChargeFuture, ResolveLeaveChargeQuery, WorkCalendarPort};
 use console_leave_domain::{
@@ -61,7 +62,7 @@ const REQUEST_COLUMNS: &str = "id, branch_id, requester_user_id, subject_employe
      start_date, end_date, reason, status, decided_by, decided_at, decision_comment, \
      time_change_grounds, time_change_evidence, \
      alternate_start_date, alternate_end_date, alternate_partial_day_period, alternate_proposed_at, \
-     ap_run_id, created_at";
+     ap_run_id, created_at, ";
 
 #[derive(Debug, thiserror::Error)]
 pub enum PgLeaveError {
@@ -342,88 +343,21 @@ impl PgLeaveStore {
         }
         let id = LeaveRequestId::new();
         let request = command.request;
-        let assessment = self
-            .work_calendar
-            .resolve_charge(ResolveLeaveChargeQuery {
-                org_id: org,
-                branch_id,
-                subject_employee_id,
-                leave_type: request.leave_type,
-                start_date: request.start_date,
-                end_date: request.end_date,
-                partial_day_period: request.partial_day_period,
-                as_of: command.occurred_at,
-            })
-            .await?;
-
-        let (review_reasons, date_charges, calendar_ref, policy_ref, supporting_refs) =
-            match assessment {
-                LeaveChargeAssessment::ReviewRequired { reasons } => {
-                    if reasons.is_empty() {
-                        return Err(KernelError::internal(
-                            "work-calendar adapter returned review-required without reasons",
-                        )
-                        .into());
-                    }
-                    (
-                        reasons
-                            .into_iter()
-                            .map(|reason| reason.as_str().to_owned())
-                            .collect(),
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                }
-                LeaveChargeAssessment::Resolved { evidence } => {
-                    if evidence.home_branch_id != branch_id {
-                        return Err(KernelError::conflict(
-                            "work-calendar evidence does not match the pinned home branch",
-                        )
-                        .into());
-                    }
-                    // Preserve rich domain validation at the adapter edge. The
-                    // database repeats the security-critical shape/total checks
-                    // and derives the persisted total, version, and digest.
-                    let snapshot = canonical_snapshot(
-                        branch_id,
-                        request.leave_type,
-                        request.partial_day_period,
-                        request.start_date,
-                        request.end_date,
-                        evidence.date_charges,
-                        evidence.calendar_revision_ref,
-                        evidence.policy_revision_ref,
-                        evidence.supporting_source_refs,
-                    )?;
-                    (
-                        Vec::new(),
-                        Some(
-                            serde_json::to_value(&snapshot.date_charges).map_err(|error| {
-                                PgLeaveError::Domain(KernelError::internal(error.to_string()))
-                            })?,
-                        ),
-                        Some(
-                            serde_json::to_value(&snapshot.calendar_revision_ref).map_err(
-                                |error| {
-                                    PgLeaveError::Domain(KernelError::internal(error.to_string()))
-                                },
-                            )?,
-                        ),
-                        Some(serde_json::to_value(&snapshot.policy_revision_ref).map_err(
-                            |error| PgLeaveError::Domain(KernelError::internal(error.to_string())),
-                        )?),
-                        Some(
-                            serde_json::to_value(&snapshot.supporting_source_refs).map_err(
-                                |error| {
-                                    PgLeaveError::Domain(KernelError::internal(error.to_string()))
-                                },
-                            )?,
-                        ),
-                    )
-                }
-            };
+        let query = ResolveLeaveChargeQuery {
+            org_id: org,
+            branch_id,
+            subject_employee_id,
+            leave_type: request.leave_type,
+            start_date: request.start_date,
+            end_date: request.end_date,
+            partial_day_period: request.partial_day_period,
+            as_of: command.occurred_at,
+        };
+        let assessment = self.work_calendar.resolve_charge(query.clone()).await?;
+        let (review_reasons, charge) = decisions::filed_charge(&query, assessment)?;
+        let resolved_at = charge.is_some().then_some(branch_id);
+        let [date_charges, calendar_ref, policy_ref, supporting_refs] =
+            charge.map_or_else(Default::default, |charge| charge.map(Some));
 
         let created = self
             .command_row(
@@ -439,7 +373,7 @@ impl PgLeaveStore {
                 .bind(request.end_date)
                 .bind(request.partial_day_period.map(|period| period.as_str()))
                 .bind(review_reasons)
-                .bind(date_charges.as_ref().map(|_| branch_id))
+                .bind(resolved_at)
                 .bind(date_charges)
                 .bind(calendar_ref)
                 .bind(policy_ref)
@@ -546,8 +480,9 @@ impl PgLeaveStore {
                     None
                 };
 
+                // Released clients know no withdrawn status, and a withdrawn request asks nothing.
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
-                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE "
+                    "SELECT {REQUEST_COLUMNS} {OTHER_DAYS_SQL} AS other_days FROM leave_requests WHERE status <> 'withdrawn' AND "
                 ));
                 visibility.push(&mut builder);
                 if let Some(status) = query.status {
@@ -621,8 +556,8 @@ impl PgLeaveStore {
                 };
 
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
-                    "SELECT {REQUEST_COLUMNS} FROM leave_requests \
-                     WHERE requester_user_id = "
+                    "SELECT {REQUEST_COLUMNS} {OTHER_DAYS_SQL} AS other_days FROM leave_requests \
+                     WHERE status <> 'withdrawn' AND requester_user_id = "
                 ));
                 builder.push_bind(requester);
                 builder.push(" AND subject_employee_id = ");
@@ -840,7 +775,7 @@ impl PgLeaveStore {
         let row = with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
-                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE id = "
+                    "SELECT {REQUEST_COLUMNS} {OTHER_DAYS_SQL} AS other_days FROM leave_requests WHERE id = "
                 ));
                 builder.push_bind(id_uuid);
                 builder.push(" AND requester_user_id = ");
@@ -860,7 +795,7 @@ impl PgLeaveStore {
         let row = with_org_conn::<_, _, PgLeaveError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let mut builder = QueryBuilder::<Postgres>::new(format!(
-                    "SELECT {REQUEST_COLUMNS} FROM leave_requests WHERE id = "
+                    "SELECT {REQUEST_COLUMNS} {OTHER_DAYS_SQL} AS other_days FROM leave_requests WHERE id = "
                 ));
                 builder.push_bind(*id.as_uuid());
                 Ok(builder.build().fetch_optional(tx.as_mut()).await?)
@@ -1162,6 +1097,9 @@ fn request_from_row(row: &sqlx::postgres::PgRow) -> Result<LeaveRequestView, PgL
             .map(|period| PartialDayPeriod::parse(&period))
             .transpose()?,
         alternate_proposed_at: row.try_get("alternate_proposed_at")?,
+        other_days: row
+            .try_get::<Option<sqlx::types::Json<_>>, _>("other_days")?
+            .map(|asked| asked.0),
         ap_run_id,
         created_at: row.try_get("created_at")?,
     })
@@ -1255,4 +1193,4 @@ mod exact_charge_tests {
     }
 }
 
-mod decisions;
+pub mod decisions;

@@ -70,8 +70,8 @@ macro_rules! days_not_listed {
               UNION ALL SELECT org_id, legal_entity_id, employee_id, hire_on, placed_on FROM late) a ON a.org_id = r.org_id AND a.legal_entity_id = r.legal_entity_id
          AND a.valid_from <= r.period_end AND (a.valid_to IS NULL OR a.valid_to > r.period_start)
         EXCEPT
-        SELECT l.run_id, l.employee_id FROM runs r
-        JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
+        SELECT listed.run_id, listed.employee_id FROM payroll_draft_lines listed
+        WHERE listed.run_id = ANY(ARRAY(SELECT id FROM runs)) AND listed.calculation_status <> 'VOID'
         EXCEPT (
             SELECT r.id, m.employee_id FROM runs r
             JOIN pay_groups b ON b.org_id = r.org_id AND b.legal_entity_id = r.legal_entity_id AND b.id <> r.group_id

@@ -67,10 +67,39 @@ properties:
       skipped:
         type: integer
         minimum: 0
+      held_changes:
+        type: integer
+        minimum: 0
+        description: How many changes the report names as not written (report.held_rows), in the read of one run; absent for none and in the list.
       companies:
         type: array
         items:
           $ref: '#/components/schemas/EmployeeImportCompanySummary'
+  sheets:
+    type: array
+    description: What became of each sheet of the file. Only where one run is read, and never on a restricted receipt.
+    items:
+      type: object
+      required: [name, status]
+      properties:
+        name:
+          type: string
+        status:
+          type: string
+          enum: [mapped, needs_mapping, empty, skipped]
+        left_out:
+          type: array
+          description: The columns with a heading and values that were not imported, as the preview's left_out names them.
+            Absent when there are none and on runs read before columns were counted.
+          items:
+            type: object
+            required: [column, heading]
+            properties:
+              column:
+                type: string
+                description: Column letter.
+              heading:
+                type: string
   rolled_back_at:
     type: string
     format: date-time

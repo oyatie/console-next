@@ -1,10 +1,11 @@
 //! UX-R3 IMPORT r3:hire-17: `import.apply.max_rows` counts current people;
 //! a former-employee sheet comes in the same run apart from the cap.
 
+use console_hr_adapter_postgres::import::cells_repair::ImportCellsRepairRequest;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use sqlx::PgPool;
 
-use crate::harness::{Importer, decisions, importer, table};
+use crate::harness::{Importer, decisions, importer, map, table};
 
 async fn cap(i: &Importer, max: i64) {
     sqlx::query(
@@ -108,4 +109,42 @@ async fn current_people_over_the_cap_are_still_refused(pool: PgPool) {
             .await,
         0
     );
+}
+
+/// Text in an exit column holds a person, so the cap never stops the question what it means; who
+/// is said to work here counts.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_held_person_counts_once_they_are_said_to_work_here(pool: PgPool) {
+    let i = importer(pool).await;
+    cap(&i, 100).await;
+    let head = ["employee_number", "name", "hire_date", "Last working day"];
+    let staff: Vec<Vec<String>> = (0..101)
+        .map(|n| [&format!("E-{n}"), "Synthetic", "2024-03-04", "still here"].map(str::to_owned))
+        .map(Vec::from)
+        .collect();
+    let staff = sheet(&head, &staff);
+    let staff = view(&staff);
+    let staff: Vec<&[&str]> = staff.iter().map(Vec::as_slice).collect();
+    let file = [table("Staff", 0, &staff)];
+    let ours = WorkbookMappingRequest::default();
+    let run = i.preview("a.xlsx", &file, &ours).await.unwrap().run_id;
+    let asked = i.dry_run(run, decisions()).await;
+    let answer = async |rows: std::ops::Range<usize>, text: &str| {
+        let fix = map(&[("exit_date:D", text.to_owned())]);
+        let cells = asked.rows[rows].iter();
+        let cells = cells.map(|row| (row.source_key.clone(), fix.clone()));
+        let request = ImportCellsRepairRequest {
+            cells: cells.collect(),
+        };
+        let caller = i.f.principal.clone();
+        let repair = i.f.hr.repair_import_cells(caller, run, request);
+        repair.await.unwrap();
+    };
+    answer(0..101, "not_exit").await;
+    let refused = i.try_dry_run(run, decisions()).await.unwrap_err();
+    assert_eq!(refused.code, "import_row_limit");
+    answer(0..1, "2026-02-28").await;
+    let plan = i.dry_run(run, decisions()).await;
+    let report = i.apply(run, &plan.dry_run_digest).await.unwrap();
+    assert_eq!(report.inserted, 101);
 }

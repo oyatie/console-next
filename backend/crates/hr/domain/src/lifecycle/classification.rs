@@ -3,6 +3,12 @@
 //! APPOINT and employment type change (EMPLOYMENT_TYPE_CHANGE), and what each
 //! leaves on the employee head. Title keeps BW-13's `to_job_title_id` /
 //! `to_position`; this module adds grade to PROMOTE and the rest to APPOINT.
+//! A TRANSFER may also name the recorded place of work, a free text beside the
+//! registered workplace (a client's site, for one).
+
+#[path = "classification_columns.rs"]
+mod columns;
+pub use columns::{ClassificationColumns, classification_columns};
 
 use console_kernel_core::KernelError;
 use serde::{Deserialize, Serialize};
@@ -56,10 +62,18 @@ pub struct ClassificationChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(deserialize_with = "deserialize_enum_25")]
     pub to_employment_type: Option<String>,
+    /// TRANSFER: the recorded place of work after, as text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_worksite_name: Option<String>,
+    /// TRANSFER: the address of `to_worksite_name`. A new place named without
+    /// one leaves no address: the old place's would be wrong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_worksite_address: Option<String>,
 }
 
 /// The employee's current grade, position, job and job family (title is
-/// `EmployeeForLifecycle::job_title_id`), and the work-engaged-in text.
+/// `EmployeeForLifecycle::job_title_id`), the work-engaged-in text, and the
+/// recorded place of work.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Classification {
     pub grade_id: Option<Uuid>,
@@ -67,6 +81,8 @@ pub struct Classification {
     pub job_id: Option<Uuid>,
     pub job_family_id: Option<Uuid>,
     pub job: Option<String>,
+    pub worksite_name: Option<String>,
+    pub worksite_address: Option<String>,
 }
 
 /// The employment type and fixed-term window an employment type change leaves.
@@ -95,6 +111,22 @@ pub fn normalize_classification_change(
     if change.to_job_id.is_some() {
         // By catalog id the label is projected when the event is prepared.
         change.to_job = None;
+    }
+    change.to_worksite_name =
+        normalize_optional_limited_text(change.to_worksite_name, 200, "to_worksite_name")?;
+    change.to_worksite_address =
+        normalize_optional_limited_text(change.to_worksite_address, 200, "to_worksite_address")?;
+    if change.to_worksite_name.is_some() && event_type != "TRANSFER" {
+        return Err(refuse(
+            "to_worksite_name",
+            "to_worksite_name is only allowed for TRANSFER",
+        ));
+    }
+    if change.to_worksite_address.is_some() && change.to_worksite_name.is_none() {
+        return Err(refuse(
+            "to_worksite_address",
+            "to_worksite_address needs to_worksite_name",
+        ));
     }
     change.to_employment_type = change
         .to_employment_type
@@ -154,7 +186,7 @@ pub fn keeps_status(event_type: &str) -> bool {
     )
 }
 
-/// The grade · position · job · job family the event leaves.
+/// The grade, position, job, job family and recorded place of work the event leaves.
 pub fn classification_after(
     head: &EmployeeForLifecycle,
     transition: &NormalizedEmployeeLifecycleTransition,
@@ -178,6 +210,16 @@ pub fn classification_after(
                 }
             }
             after.job_family_id = change.to_job_family_id.or(after.job_family_id);
+        }
+        "TRANSFER" if change.to_worksite_name.is_some() => {
+            if change.to_worksite_address.is_some()
+                || after.worksite_name != change.to_worksite_name
+            {
+                after
+                    .worksite_address
+                    .clone_from(&change.to_worksite_address);
+            }
+            after.worksite_name.clone_from(&change.to_worksite_name);
         }
         _ => {}
     }
@@ -252,74 +294,6 @@ pub fn classification_noop(
         _ => return None,
     };
     Some(unchanged)
-}
-
-/// The before/after columns the ledger row keeps for a PROMOTE (grade), an
-/// APPOINT or an employment type change, so a rescission restores the head.
-/// Empty otherwise. Serialized flat into the lifecycle event read (absent
-/// fields omitted).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct ClassificationColumns {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_grade_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_grade_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_position_kind_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_position_kind_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_job_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_job_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_job_family_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_job_family_id: Option<Uuid>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_job: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_job: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from_employment_type: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to_employment_type: Option<String>,
-    /// Restore-only (the read shows the event's own contract dates).
-    #[serde(skip)]
-    pub from_contract_start_date: Option<Date>,
-}
-
-pub fn classification_columns(
-    head: &EmployeeForLifecycle,
-    transition: &NormalizedEmployeeLifecycleTransition,
-) -> ClassificationColumns {
-    let before = &head.classification;
-    let after = classification_after(head, transition);
-    match transition.event_type.as_str() {
-        "PROMOTE" if transition.classify.to_grade_id.is_some() => ClassificationColumns {
-            from_grade_id: before.grade_id,
-            to_grade_id: after.grade_id,
-            ..ClassificationColumns::default()
-        },
-        "APPOINT" => ClassificationColumns {
-            from_position_kind_id: before.position_kind_id,
-            to_position_kind_id: after.position_kind_id,
-            from_job_id: before.job_id,
-            to_job_id: after.job_id,
-            from_job_family_id: before.job_family_id,
-            to_job_family_id: after.job_family_id,
-            from_job: before.job.clone(),
-            to_job: after.job,
-            ..ClassificationColumns::default()
-        },
-        "EMPLOYMENT_TYPE_CHANGE" => ClassificationColumns {
-            from_employment_type: head.employment_type.clone(),
-            to_employment_type: transition.classify.to_employment_type.clone(),
-            from_contract_start_date: head.contract_start_date,
-            ..ClassificationColumns::default()
-        },
-        _ => ClassificationColumns::default(),
-    }
 }
 
 #[cfg(test)]

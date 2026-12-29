@@ -134,14 +134,16 @@ impl PgRealtimeHub {
     /// fans it out; prunes that tenant's expired rows at most hourly. A wake
     /// that names no rows (forged, or another tenant's) sends nothing.
     async fn handle_change_wake(
-        &self,
+        self: &Arc<Self>,
         listener: &mut PgListener,
         pruned: &mut HashMap<OrgId, Instant>,
         payload: &str,
     ) -> Result<(), RealtimeError> {
         let wake: ChangeWake = serde_json::from_str(payload).map_err(NotifyPayloadError::from)?;
         let rows = changes::transaction_rows(listener, &wake).await?;
-        self.dispatch_changes(wake.org, &rows).await;
+        self.dispatch_changes(wake.org, &rows, tokio::time::Instant::now())
+            .await;
+        self.tell_of_leave(wake.org, &rows);
         if pruned
             .get(&wake.org)
             .is_none_or(|at| at.elapsed() >= PRUNE_EVERY)

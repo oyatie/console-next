@@ -116,6 +116,9 @@
     "/api/v1/employees/import/form": [
       "get"
     ],
+    "/api/v1/employees/import/form/general": [
+      "get"
+    ],
     "/api/v1/employees/import/form/workbook": [
       "get"
     ],
@@ -734,6 +737,7 @@
     "FieldError",
     "GroupTransferFacts",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",

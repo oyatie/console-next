@@ -38,6 +38,7 @@ pub(super) async fn sources(pool: &PgPool, org: OrgId, actor: UserId) -> PgActio
         privacy_can_handle: Default::default(),
         statutory_register: Default::default(),
         setup_created_at: OffsetDateTime::UNIX_EPOCH,
+        leave_approval: true,
         deadline_due_soon_days,
         policies,
         read_permits: Arc::new(tokio::sync::Semaphore::new(1)),

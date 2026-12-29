@@ -27,6 +27,7 @@ const EXTERNAL_SCHEMAS: &[&str] = &[
     "FieldError",
     "GroupTransferFacts",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",
@@ -363,6 +364,15 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "get",
             body: include_str!("../openapi/paths/api__v1__employees__import__form.get.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/import/form/general",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../openapi/paths/api__v1__employees__import__form__general.get.yaml"
+            ),
         }],
     },
     PathItem {
@@ -1460,6 +1470,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ApprovalDocumentPage",
         body: include_str!("../openapi/schemas/ApprovalDocumentPage.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalLeave",
+        body: include_str!("../openapi/schemas/ApprovalLeave.yaml"),
     },
     NamedYaml {
         name: "AttendanceImportApplyReport",

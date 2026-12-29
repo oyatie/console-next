@@ -18,11 +18,13 @@ import { Tabs } from "../../../ui/tabs/tabs";
 import { personMonthQuery, type Day, type DayWithPlannedVsActual, type Entry } from "../api";
 import { duration } from "../domain/minutes";
 import { undecided } from "../domain/grid";
+import { toKeep } from "../domain/month-console-summary";
 import { closed } from "../domain/month-state";
-import { bucketsText, clockedText, clockText, closedText, dateText, entryText, plannedVsActualSummaryText, refusalText, shiftText, useDeclaredHours, type DayDockMode } from "../present";
+import { bucketsText, clockedText, clockText, closedText, dateText, entryText, leftOutText, outsideText, plannedVsActualSummaryText, refusalText, shiftText, shortText, useDeclaredHours, type DayDockMode } from "../present";
 import { DayBar, DayBars } from "./day-bar";
 import { EntryForm } from "./entry-form";
 import { HoursForm } from "./hours-form";
+import { KeepRecords } from "./keep-records";
 import { MarkChip } from "./mark-chip";
 import { OvertimePress, OvertimeTold } from "./overtime-press";
 import { useAttendanceRights } from "./use-attendance-rights";
@@ -65,15 +67,17 @@ export function DayDock({ employeeId, date, own, alone = false, variant = "dock"
   const history = (month.data?.history ?? []).filter((h) => h.date === date);
   const entry = day?.entry ?? null;
   const sources = entry && !entry.undone && entry.kind !== "VOID" ? [entry] : [];
+  // The clock times on screen: a form's save decides about these, never about later ones.
+  const seen = { clock: day?.clock, clockedAt: (day?.clock_difference ?? day?.kept)?.clocked_at };
   const state = day?.month_state ?? month.data?.month_state;
   const locked = own ? t("attendanceRecords.grid.ownRow") : closed(state) ? closedText(date) : null;
   if (mode === "hours" && declaredHours && month.data && !locked) {
     // Keyed per person-day: a draft never carries over to another day.
-    return <HoursForm key={`${employeeId}:${date}`} entry={entry} employeeId={employeeId} name={month.data.name} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
+    return <HoursForm key={`${employeeId}:${date}`} entry={entry} {...seen} employeeId={employeeId} name={month.data.name} date={date} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
   const empty = !entry || entry.kind === "VOID";
   if (mode !== "view" && mode !== "hours" && (mode === "record" ? empty && month.data && !locked : entry)) {
-    return <EntryForm employeeId={employeeId} mode={mode} entry={entry} clock={day?.clock} name={month.data?.name ?? ""} date={date} planKind={day?.plan.kind} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
+    return <EntryForm employeeId={employeeId} mode={mode} entry={entry} {...seen} name={month.data?.name ?? ""} date={date} planKind={day?.plan.kind} variant={variant} onClose={() => setMode("view")} onDone={(m) => (setMode("view"), onDone(m))} />;
   }
   const verb = (label: string, go: () => void) =>
     writes && (locked ? <DisabledReason reason={locked} control={(p) => <Button {...p}>{label}</Button>} /> : <Button onClick={go}>{label}</Button>);
@@ -85,6 +89,9 @@ export function DayDock({ employeeId, date, own, alone = false, variant = "dock"
         {entry && entry.kind !== "VOID" && verb(t("attendanceRecords.day.void"), () => setMode("void"))}
         {month.data && empty && verb(t("attendanceRecords.day.rewrite"), onRewrite)}
         {month.data && declaredHours && verb(t("attendance.hours.open"), () => setMode("hours"))}
+        {/* A closed month still takes this: it says who read the clock times and changes no hours. */}
+        {writes && !own && <KeepRecords days={toKeep(day?.clock_difference)} />}
+        {writes && !own && entry && day?.kept && <KeepRecords undo days={[{ entry_id: entry.id, clocked_at: day.kept.clocked_at }]} />}
         <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.excess_open, locked !== null || alone)} />
         <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.post_approved, locked !== null || alone)} undo />
       </div>
@@ -137,6 +144,12 @@ export function DayDock({ employeeId, date, own, alone = false, variant = "dock"
   );
 }
 
+/** Whether the clocked times wait for a record, or came after the close and need HR or not, and what is in no hours. */
+function clockState({ clock_difference: late, kept }: Day) {
+  if (!late) return t(kept ? "attendanceClose.after.kind" : "me.attendance.desk.state.UNCOUNTED");
+  return [t(late.owed ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled"), shortText(late), outsideText(late)].filter(Boolean).join(" · ");
+}
+
 function DayPanel({ day }: { day: Day }) {
   const r = day.recognition;
   const pva = (day as DayWithPlannedVsActual).planned_vs_actual;
@@ -147,7 +160,8 @@ function DayPanel({ day }: { day: Day }) {
         items={[
           { key: "plan", label: t("attendanceRecords.day.plan"), value: day.plan.shift ? shiftText(day.plan.shift) : t(`attendance.dayKind.${day.plan.kind}`) },
           { key: "recorded", label: t("attendanceRecords.day.recorded"), value: day.entry ? entryText(day.entry.kind, day.entry.segments, day.entry.declared, day.entry.break_minutes) : t("attendanceRecords.day.none") },
-          ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: `${clockedText(day.clock)} · ${t("me.attendance.desk.state.UNCOUNTED")}` }] : []),
+          ...(day.clock ? [{ key: "clock", label: t("me.attendance.records.title"), value: [clockedText(day.clock), clockState(day)].join(" · ") }] : []),
+          ...(day.kept ? [{ key: "kept", label: t("attendanceClose.keep.label"), value: [day.kept.by_name, fmtDateTime(day.kept.at), leftOutText([day.kept])].join(" · ") }] : []),
           ...(pva ? [{ key: "pva", label: t("attendance.pva.label"), value: plannedVsActualSummaryText(pva) }] : []),
           ...(pva?.buckets && bucketsText(pva.buckets) ? [{ key: "classified", label: t("attendance.hours.classified"), value: bucketsText(pva.buckets) }] : []),
           { key: "recognised", label: t("attendanceRecords.day.recognised"), value: day.entry ? t("attendanceOverview.day.sourceBasis", { source: t(`attendanceRecords.source.${day.entry.source}`), recognised: duration(r.recognised), regular: duration(r.regular) }) : t("attendanceRecords.day.recognisedValue", { recognised: duration(r.recognised), regular: duration(r.regular) }) },

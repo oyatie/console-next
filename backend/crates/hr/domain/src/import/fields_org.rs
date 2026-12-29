@@ -64,6 +64,15 @@ pub fn aliases() -> std::collections::BTreeMap<&'static str, &'static [&'static 
         .collect()
 }
 
+/// The employee fields that several columns of a sheet may fill together.
+#[must_use]
+pub fn repeats() -> Vec<&'static str> {
+    (super::fields::EMPLOYEE_IMPORT_FIELD_DEFINITIONS.iter())
+        .map(|field| field.target)
+        .filter(|target| super::detect::repeats(target))
+        .collect()
+}
+
 #[cfg(test)]
 mod generated_aliases {
     #![allow(clippy::unwrap_used)]
@@ -73,6 +82,7 @@ mod generated_aliases {
             "_license": "SPDX-License-Identifier: LicenseRef-Proprietary",
             "_generated_by": "console-hr-domain example import_aliases; edit data/employee.json or import/fields_org.rs",
             "aliases": super::aliases(),
+            "repeats": super::repeats(),
         });
         let actual: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../../apps/web/src/reference/import/aliases.json"

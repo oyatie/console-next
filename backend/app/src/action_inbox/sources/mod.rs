@@ -11,6 +11,7 @@ pub(super) mod hr_insurance;
 pub(super) mod hr_lifecycle;
 pub(super) mod hr_register;
 pub(super) mod hr_requests;
+pub(super) mod leave;
 pub(super) mod login_code_failed;
 pub(super) mod lost_phone;
 mod ops_handover;

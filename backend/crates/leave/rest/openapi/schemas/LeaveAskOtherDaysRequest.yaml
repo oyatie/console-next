@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required: [expected_version]
+properties:
+  expected_version: {type: integer, format: int64, minimum: 1, description: The revision of the request as it was shown.}
+  start_date: {type: string, format: date, description: 'The suggested first day, together with end_date.'}
+  end_date: {type: string, format: date, description: The last day the other-days read gives for it.}
+  message: {type: string, maxLength: 500}

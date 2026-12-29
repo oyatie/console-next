@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 /* oxlint-disable react/jsx-no-literals -- Browser-only component fixture. */
+import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { loadCatalog } from "@console/i18n";
 import { queryDefaults } from "../../../lib/react/query-defaults";
 import type { ImportDryRun, ImportSheet } from "../domain/contract";
+import { answer, draftOf, type Answers } from "../domain/mapping";
 import { initialPicks } from "../domain/steps";
 import { ImportCrews } from "./import-crews";
 import { NewDepartments } from "./new-departments";
@@ -31,7 +33,10 @@ const sheet = {
   columns: [{ column: "A", label: "Name", target: "name", source: "catalog", filled: 2 }, { column: "B", label: "Hired", target: "hire_date", source: "catalog", filled: 2 }],
 } as ImportSheet;
 /** A sheet's mapping with a hire date column, so the two-digit-year approval is offered. */
-export const Sheet = () => <SheetEditor sheet={sheet} targets={["name", "hire_date"]} busy={false} onSave={() => undefined} />;
+export const Sheet = () => {
+  const [own, setOwn] = useState<Answers>({});
+  return <SheetEditor sheet={sheet} draft={draftOf(sheet, undefined, own)} targets={["name", "hire_date"]} busy={false} onAnswer={(a) => setOwn((before) => answer(before, a))} onSave={() => undefined} />;
+};
 
 const component = new URLSearchParams(location.search).has("sheet") ? Sheet : Screen;
 const router = createRouter({ routeTree: createRootRoute({ component }), history: createMemoryHistory() });

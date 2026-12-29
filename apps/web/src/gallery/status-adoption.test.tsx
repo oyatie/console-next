@@ -14,6 +14,7 @@ import type { Mark } from "../features/attendance/api";
 import type { PlanRow } from "../features/org-bulk/domain/plan";
 import type { CloseJob, ClosePlanView } from "../reference/close/api";
 
+vi.mock("@tanstack/react-query", async original => ({ ...await original<object>(), useQuery: () => ({}) }));
 vi.mock("../lib/labels", async original => {
   const actual = await original<typeof import("../lib/labels")>();
   return { ...actual, labeled: vi.fn(actual.labeled) };

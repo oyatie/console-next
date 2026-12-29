@@ -34,7 +34,6 @@ import { PensionQuestion } from "./pension-wish";
 import { PreflightFinding } from "./preflight-finding";
 import { DayLinks } from "./day-links";
 import { RunDeliveryPane } from "./run-delivery-pane";
-import { LockRunPeriod } from "./run-period-lock";
 import { UninsuredAnswer } from "./uninsured-answer";
 import s from "./payroll-console.module.css";
 
@@ -162,8 +161,7 @@ export function RunLifecyclePane({
                   label: preflightLabel(c),
                   value: (
                     <div className={s.headActions}>
-                      <PreflightFinding check={c} />
-                      {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
+                      <PreflightFinding check={c} run={detail.run} />
                     </div>
                   ),
                 }))}

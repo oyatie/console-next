@@ -85,6 +85,7 @@ pub(super) async fn read(
             apply_summary: Some(json!({
                 "input_rows": count, "inserted": count, "updated": 0, "skipped": 0, "companies": []
             })),
+            sheets: None,
             rolled_back_at: None,
             rolled_back_by: None,
             rollback_reason_code: None,

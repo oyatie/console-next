@@ -4,7 +4,7 @@ use super::*;
 use serde_json::json;
 
 fn run(status: StatusCode, json: bool, body: &str) -> (StatusCode, Value) {
-    let rewritten = rewrite(status, (json, false), body.as_bytes(), || "t-1".to_owned()).unwrap();
+    let rewritten = rewrite(status, (json, None), body.as_bytes(), || "t-1".to_owned()).unwrap();
     (rewritten.status, rewritten.body)
 }
 
@@ -71,7 +71,7 @@ fn regression_an_opaque_500_after_a_pool_timeout_is_a_503_with_retry_after() {
     let body = r#"{"error":{"code":"internal","message":"internal server error"}}"#;
     let shed = rewrite(
         StatusCode::INTERNAL_SERVER_ERROR,
-        (true, true),
+        (true, Some("unavailable")),
         body.as_bytes(),
         String::new,
     )
@@ -114,20 +114,20 @@ fn a_plain_text_rejection_becomes_the_json_envelope() {
 #[test]
 fn a_pool_timeout_alone_earns_retry_after_and_readyz_is_untouched() {
     let pool = r#"{"error":{"code":"internal","message":"internal server error"}}"#;
-    let check = |body: &str, timed_out| {
+    let check = |body: &str, waited| {
         rewrite(
             StatusCode::SERVICE_UNAVAILABLE,
-            (true, timed_out),
+            (true, waited),
             body.as_bytes(),
             String::new,
         )
     };
-    assert!(check(pool, true).unwrap().retry);
+    assert!(check(pool, Some("unavailable")).unwrap().retry);
     let unconfigured =
         r#"{"error":{"code":"service_unavailable","message":"x is not configured"}}"#;
-    assert!(!check(unconfigured, false).unwrap().retry);
+    assert!(!check(unconfigured, None).unwrap().retry);
     // /readyz reports its dependencies in its own 503 body: not an envelope.
-    assert!(check(r#"{"status":"not_ready","database":"unreachable"}"#, false).is_none());
+    assert!(check(r#"{"status":"not_ready","database":"unreachable"}"#, None).is_none());
 }
 
 #[test]

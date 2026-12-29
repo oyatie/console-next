@@ -4,8 +4,13 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import type { ImportDryRun } from "../domain/contract";
 import { changedCells, type ChangedCell } from "../domain/changes";
-import { changeLine, changeText, fieldLabel, routeLabel } from "../present";
+import { tally } from "../domain/steps";
+import { changeLine, changeText, heldName, routeLabel } from "../present";
+import { PersonName } from "./person-name";
 import s from "./import.module.css";
+
+/** The first place of someone nobody had placed: an assignment, not a correction. */
+const PLACE = new Set(["company", "workplace", "org_unit"]);
 
 /**
  * People on file this file changes (spec E7-update): one row per changed cell — who, which field, what it is now and
@@ -17,6 +22,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
   const cells = changedCells(dry.rows);
   if (cells.length === 0) return null;
   const people = new Set(cells.map((c) => c.key)).size;
+  const file = (c: ChangedCell) => (c.staged ? t("importChanges.staged") : changeText(c, "to"));
   const title = t("importChanges.title", { cells: cells.length, people });
   return (
     <Card
@@ -27,7 +33,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
       tools={
         <div className={s.filters}>
           <Chip tone="info">{t("importChanges.changed", { n: people })}</Chip>
-          <Chip>{t("importChanges.same", { n: dry.unchanged_rows })}</Chip>
+          <Chip>{t("importChanges.same", { n: tally(dry.rows).unchanged })}</Chip>
           <Chip tone={dry.review.blocking ? "warn" : "neutral"}>{t("importChanges.open", { n: dry.review.blocking })}</Chip>
         </div>
       }
@@ -37,7 +43,7 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
         density={consoleMode ? "compact" : undefined}
         mobileLayout={consoleMode ? "compact" : "cards"}
         rows={cells}
-        rowId={(c) => `${c.key}\u0000${c.field}`}
+        rowId={(c) => `${c.key}\u0000${heldName(c)}`}
         columns={[
           { header: t("importChanges.col.number"), card: consoleMode ? "omit" : undefined, cell: (c) => <span className="code">{c.number ?? "—"}</span>, fit: true },
           {
@@ -46,11 +52,11 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
             cell: (c) =>
               consoleMode ? (
                 <>
-                  {c.name}
+                  <PersonName id={c.person} name={c.name} />
                   {c.number ? <bdi className={s.phoneOnly}>{" · "}<code className="code">{c.number}</code></bdi> : null}
                 </>
               ) : (
-                c.name
+                <PersonName id={c.person} name={c.name} />
               ),
             fit: true,
           },
@@ -60,20 +66,20 @@ export function ChangedCells({ dry, consoleMode = false }: { dry: ImportDryRun; 
             cell: (c) =>
               consoleMode ? (
                 <>
-                  <b className={s.desktopOnly}>{fieldLabel(c.field)}</b>
-                  <bdi className={s.phoneOnly}>{changeLine(c)}</bdi>
+                  <b className={s.desktopOnly}>{heldName(c)}</b>
+                  <bdi className={s.phoneOnly}>{c.staged ? t("import.rows.change", { field: heldName(c), before: changeText(c, "from"), after: file(c) }) : changeLine(c)}</bdi>
                 </>
               ) : (
-                <b>{fieldLabel(c.field)}</b>
+                <b>{heldName(c)}</b>
               ),
             fit: true,
           },
           { header: t("importChanges.col.now"), card: consoleMode ? "omit" : undefined, cell: (c) => changeText(c, "from") },
-          { header: t("importChanges.col.file"), card: consoleMode ? "omit" : undefined, cell: (c) => <b>{changeText(c, "to")}</b> },
+          { header: t("importChanges.col.file"), card: consoleMode ? "omit" : undefined, cell: (c) => <b>{file(c)}</b> },
           {
             header: t("importChanges.col.record"),
             card: consoleMode ? "status" : undefined,
-            cell: (c) => (c.route ? <Chip tone="warn">{routeLabel(c.route)}</Chip> : <Chip tone="info">{t("importChanges.correction")}</Chip>),
+            cell: (c) => (c.route ? <Chip tone="warn">{routeLabel(c.route)}</Chip> : <Chip tone="info">{t(PLACE.has(c.field) ? "importChanges.placed" : "importChanges.correction")}</Chip>),
             fit: true,
           },
         ]}

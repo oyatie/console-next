@@ -144,6 +144,10 @@ mod tests {
             ("bulk_job_own", Some(user.to_string()), true),
             ("bulk_job_own", Some(UserId::new().to_string()), false),
             ("bulk_job_own", None, false),
+            // Leave reaches each account that may read the request, never by the request itself.
+            ("leave", Some(user.to_string()), true),
+            ("leave", Some(UserId::new().to_string()), false),
+            ("leave_request", Some(user.to_string()), false),
             ("console_rollout", None, true),
             ("tenant_settings", None, true),
             ("console_rollout", Some(user.to_string()), false),

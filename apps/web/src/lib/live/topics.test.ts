@@ -177,3 +177,18 @@ test("a bulk job's people are re-read by that job's own frames only", () => {
   // The caller's list of jobs still follows every batch.
   expect(matchChange("bulk_job_own", null)("/api/v1/employees/bulk-jobs", null)).toBe(true);
 });
+
+test("leave filed, decided or withdrawn re-reads the lists, counts and days it stands in, whatever account the hint names", () => {
+  const m = matchChange("leave", "my-account");
+  for (const path of ["/api/v1/approvals", "/api/v1/me/action-inbox", "/api/v2/me/leave", "/api/v1/leave/balances", "/api/v1/attendance/month", "/api/v1/attendance/closes/preflight"])
+    expect(m(path, null), path).toBe(true);
+  expect(m("/api/v1/approvals/{id}", detail("leave:request"))).toBe(true);
+  expect(m("/api/v1/employees", null)).toBe(false);
+  expect(matchRecord("leave", "my-account")).toBeNull();
+});
+
+// In setup an import registers the places its file names, and its rollback takes them back.
+test("an import run re-reads the legal entities, workplaces and departments", () => {
+  for (const read of ["/api/v1/legal-entities", "/api/v1/workplaces", "/api/v1/org-units", "/api/v1/org-structure"])
+    expect(matchChange("import_run", "r1")(read, null), read).toBe(true);
+});

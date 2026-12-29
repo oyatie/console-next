@@ -30,6 +30,9 @@
     "/api/v1/attendance/entries": [
       "post"
     ],
+    "/api/v1/attendance/entries/keep": [
+      "post"
+    ],
     "/api/v1/attendance/entries/preview": [
       "post"
     ],
@@ -133,6 +136,7 @@
     "AttendanceBoardRow",
     "AttendanceCellInput",
     "AttendanceCellPreview",
+    "AttendanceClockDifference",
     "AttendanceCloseAmendment",
     "AttendanceCloseAmendmentRequest",
     "AttendanceCloseBlockedBody",
@@ -175,6 +179,9 @@
     "AttendanceHolidayRetireInput",
     "AttendanceHolidayYear",
     "AttendanceInterval",
+    "AttendanceKeepInput",
+    "AttendanceKeepReceipt",
+    "AttendanceKeptRecord",
     "AttendanceLayerSummary",
     "AttendanceLedger",
     "AttendanceMark",

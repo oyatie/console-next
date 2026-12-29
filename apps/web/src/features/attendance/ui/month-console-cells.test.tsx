@@ -28,6 +28,13 @@ test("a day of a leave of absence stays blank, as the board draws no mark for it
   expect(consoleCellContent(cell({ off_work: "LEAVE_OF_ABSENCE" }))).toBeNull();
 });
 
+test("a day clocked after the close keeps what it shows and gets a marked corner only while pay may change", () => {
+  const recorded = { entry_kind: "TIMES", recognised: 420 } as const;
+  const shown = (owed: boolean) => renderToStaticMarkup(<>{consoleCellContent(cell({ ...recorded, clock_difference: { owed, clocked_at: "2026-10-13T12:00:00Z" } }))}</>);
+  expect(shown(true)).toMatch(/^7<span[^>]*data-corner/);
+  expect(shown(false)).toBe("7");
+});
+
 test("a day without a record says when its shift starts, or what the rotation calls it", () => {
   const plan = (over: Partial<GridRow["cells"][number]>) => renderToStaticMarkup(<>{consoleCellContent(cell({ shift: { start: 540, end: 1080 }, ...over }))}</>);
   expect(plan({})).toContain(">09<");
@@ -57,6 +64,20 @@ test("a day recorded as hours shows them as typed, and a missing schedule does n
   expect(unscheduled).toContain(">10h<");
   expect(unscheduled).not.toContain("blocking");
   expect(html({ ...declared(0, 0, ["NO_SCHEDULE"], "NO_SCHEDULE"), entry_kind: undefined, declared: undefined })).toContain("blocking");
+});
+
+test("a day with clock times and no record says so on the sheet, in the tone of what it waits for", () => {
+  const words = t("attendance.monthConsole.grid.badge.clocked");
+  const drawn = (over: Partial<Cell>) => html(cell({ clocked: true, ...over }));
+  const badge = (tone: "blocking" | "unapproved") => renderToStaticMarkup(<GridCellBadge tone={tone}>{words}</GridCellBadge>);
+  expect(drawn({ marks: ["NO_RECORD"] })).toBe(badge("blocking"));
+  expect(drawn({ marks: ["NO_RECORD"], half_leave: ["AM"] })).toBe(badge("blocking"));
+  expect(drawn({ plan_kind: "WEEKLY_HOLIDAY" })).toBe(badge("unapproved"));
+  // Still at work, or clocked as scheduled after the close: nobody has to do anything.
+  expect(drawn({ date: "2999-12-31" })).toBe(words);
+  expect(drawn({ clock_difference: { owed: false, clocked_at: "2026-10-13T12:00:00Z" } })).toBe(words);
+  // Without a schedule that comes first.
+  expect(drawn({ plan_kind: "NO_SCHEDULE", marks: ["NO_SCHEDULE"] })).not.toContain(words);
 });
 
 test("somebody at work shows when they came in, and is marked once the clock-out is missed", () => {

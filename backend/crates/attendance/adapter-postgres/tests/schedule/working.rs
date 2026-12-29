@@ -6,8 +6,10 @@ use super::support::{World, assign, future, key, office, seed, world};
 
 use std::collections::BTreeMap;
 
+use console_attendance_adapter_postgres::PgAttendanceStore;
 use console_attendance_application::schedule::{PatternInput, ShiftPeople};
 use console_attendance_domain::schedule::{DayKind, Level};
+use console_platform_test_support::runtime_role_pool;
 use serde_json::json;
 use sqlx::PgPool;
 use time::{Date, Duration};
@@ -121,4 +123,39 @@ async fn a_shop_counts_the_people_its_peoples_own_plans_have_at_work(owner: PgPo
         none.values()
             .all(|(count, shifts)| count.is_none() && shifts.is_empty())
     );
+}
+
+/// A connection keeps a query's plan from its sixth run on, for any people and any days. For the people of a company
+/// and their departments that plan is the slow one, so no connection may keep it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn no_connection_keeps_a_plan_for_the_people_of_a_month(owner: PgPool) {
+    let w = world(owner).await;
+    let pool = runtime_role_pool(&w.owner).await;
+    let store = PgAttendanceStore::new(pool.clone());
+    store
+        .schedule_calendar(&w.hr(), Level::Workplace, w.workplaces[0], month())
+        .await
+        .unwrap();
+    let mut held = Vec::new();
+    let mut read = false;
+    for _ in 0..pool.size() {
+        let mut connection = pool.acquire().await.unwrap();
+        let kept: Vec<String> = sqlx::query_scalar("SELECT statement FROM pg_prepared_statements")
+            .persistent(false)
+            .fetch_all(&mut *connection)
+            .await
+            .unwrap();
+        read |= kept
+            .iter()
+            .any(|sql| sql.starts_with("SELECT DISTINCT employee_id FROM employment_assignments"));
+        for table in [
+            "employee_department_spans",
+            "LEFT JOIN LATERAL (SELECT x.workplace_id",
+            "leave_requests",
+        ] {
+            assert!(!kept.iter().any(|sql| sql.contains(table)), "{table}");
+        }
+        held.push(connection);
+    }
+    assert!(read, "one of these connections counted the people");
 }

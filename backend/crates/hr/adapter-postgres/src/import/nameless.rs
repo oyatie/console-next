@@ -64,6 +64,7 @@ pub(crate) async fn nameless_rows(
                     .and_then(employee_number),
                 outcome: "refused".into(),
                 reason_code: Some("name_missing".into()),
+                refusal_field: None,
             })
         })
         .collect())

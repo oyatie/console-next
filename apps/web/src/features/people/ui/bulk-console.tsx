@@ -36,6 +36,7 @@ export function BulkConsole({
   busy,
   cmdError,
   refusedCount,
+  stale,
   action,
   retryCount,
   onRetryWithout,
@@ -61,6 +62,8 @@ export function BulkConsole({
   busy: boolean;
   cmdError: unknown;
   refusedCount: number;
+  /** Refused because their records changed since they were shown. */
+  stale: boolean;
   action: { kind: "TRANSFER" | "PROMOTE" | "demotion" | "appointment"; mode: "apply" | "schedule"; count: number };
   retryCount: number;
   onRetryWithout: () => void;
@@ -97,11 +100,13 @@ export function BulkConsole({
             <Banner
               tone="danger"
               live="assertive"
-              title={left.done > 0 ? t("bulk.refused.titleAfter", { count: refusedCount, done: left.done }) : t("bulk.refused.title", { count: refusedCount })}
+              title={left.done > 0 ? t(stale ? "bulk.stale.titleAfter" : "bulk.refused.titleAfter", { count: refusedCount, done: left.done }) : t(stale ? "bulk.stale.title" : "bulk.refused.title", { count: refusedCount })}
               actions={
-                <Button onClick={onRetryWithout} disabled={busy}>
-                  {commitLabel({ ...action, count: retryCount })}
-                </Button>
+                retryCount > 0 && (
+                  <Button onClick={onRetryWithout} disabled={busy}>
+                    {t("bulk.retryWithout", { count: refusedCount })}
+                  </Button>
+                )
               }
             />
           )}

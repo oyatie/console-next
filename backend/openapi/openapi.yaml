@@ -3234,6 +3234,12 @@ paths:
         in: query
         schema:
           type: string
+      - name: rows_only
+        in: query
+        description: For a further page, answers with the rows alone, without totals and filter_options, which the first page brought. An actor, action or target type nobody has then finds no rows instead of returning filter_invalid.
+        schema:
+          type: boolean
+          default: false
       - name: limit
         in: query
         schema:
@@ -5081,7 +5087,8 @@ paths:
         under one snapshot. Assigned upcoming and reference relationships are not stored by this source.
         A document is in one box per viewer: a person who decided a step keeps it under completed while later steps
         are pending, and its requester under requested until it is finished.
-        Search and source apply to counts before descending created-at/UUID keyset paging.
+        Search and source apply to counts before descending created-at/UUID keyset paging; under pending, leave requests
+        come first, the one that starts soonest at the top.
       parameters:
       - {name: box, in: query, required: true, schema: {type: string, enum: [pending, upcoming, requested, reference, completed]}}
       - {name: q, in: query, schema: {type: string}}
@@ -5173,7 +5180,9 @@ paths:
         nothing. Where the read offers none the answer is 409 approval_decision_unavailable. When APPROVE requires passkey
         step-up (step-up-enabled org changes), missing step_up returns 428 passkey_step_up_required and a failed ceremony
         returns 401 passkey_step_up_failed. REJECT and RETURN require a reason_code from their respective catalog domain,
-        with a note where required; note and opinion are kept in the step memo. A repeated Idempotency-Key answers 409
+        with a note where required; note and opinion are kept in the step memo. On leave both are taken only while
+        my_actions.send_back offers them, and without a reason_code. TIME_CHANGE is taken for leave only; without a
+        message in opinion it answers 422 leave_time_change_message_required. A repeated Idempotency-Key answers 409
         command_applied.
       parameters:
       - {name: id, in: path, required: true, schema: {type: string}, description: Canonical source-prefixed document ID from the inbox.}
@@ -5217,15 +5226,17 @@ paths:
       security: [{bearerAuth: []}]
       description: >-
         For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder
-        approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed
-        (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant
+        approved (sole_holder_review:<exception uuid>), a salary account its only Bank holder confirmed
+        (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), or leave its only approver
+        approved for themselves (leave_sole_holder:<exception uuid>, from its leave_sole_holder link). Only a holder of the grant
         the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant
         over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or
-        had one decided for them; for a salary account Bank edit at the person's place. A caller without that grant, that
+        had one decided for them; for a salary account Bank edit at the person's place; for leave the grant that decides it. A caller without that grant, that
         submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of
-        their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or
-        approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403
-        payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step,
+        their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll),
+        approvals.refuse.bank_sole_holder_review_own (salary account) or approvals.refuse.leave_sole_holder_review_own
+        (leave), and an account not linked to its person 403
+        payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account, leave). For a payroll step,
         any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round
         or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in
         their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception,
@@ -5233,7 +5244,7 @@ paths:
         or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a
         step-up.
       parameters:
-      - {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>.'}
+      - {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id), bank_account_confirm:<exception uuid> or leave_sole_holder:<exception uuid>.'}
       requestBody:
         required: true
         content:
@@ -5465,6 +5476,21 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: 'entry_conflict (error.details.conflicts), entry_month_closed or approval_changed', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceEntryConflictBody' } } } }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /api/v1/attendance/entries/keep:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags: [attendance]
+      operationId: keepAttendanceRecords
+      summary: Keep the records of days clocked after the close as they are, or take that back; no hours and no record change, so a closed month takes it
+      security: [{ bearerAuth: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceKeepInput' } } } }
+      responses:
+        '200': { description: 'Decided. Days already as asked are left alone, so a repeated request changes nothing.', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceKeepReceipt' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationError' }
   /api/v1/attendance/entries/preview:
     post:
@@ -5703,6 +5729,7 @@ paths:
         - { name: legal_entity_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: workplace_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
         - { name: unit_id, in: query, required: false, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: clock_difference, in: query, required: false, description: 'Only people with a day clocked after a close that waits for a decision: owed, pay may change; as_scheduled, clocked as scheduled. The summary still counts everyone.', schema: { type: string, enum: [owed, as_scheduled] } }
         - { name: cursor, in: query, required: false, schema: { type: string } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
       responses:
@@ -10703,7 +10730,9 @@ paths:
         written. Otherwise CHANGE and PENDING rows are written through the correction ledger
         (employee_corrections.batch_id = the job), a high-risk field filed as one PROFILE_CORRECTION request per
         employee (payload.bulk_correction_id) or applied by the step-up-verified sole holder with
-        review_required; REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per
+        review_required. A commit without step_up writes every other field and names the ones it held
+        (rows[].held); with nothing else to write it is 401 step_up_required.
+        REFUSED and UNCHANGED rows are reported, not written. One employee.correct audit per
         written employee and one employee.correct.bulk for the job.
       security:
       - bearerAuth: []
@@ -11322,6 +11351,25 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/v1/employees/import/form/general:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - employees
+      operationId: downloadGeneralEmployeeImportForm
+      summary: The employee import form as an .xlsx workbook that names no company, without a sign-in
+      description: 'The workbook of downloadEmployeeImportForm, in the requester''s language (Accept-Language), written by the
+        running release with no department, legal entity or workplace lists, so a client can prepare the file before anyone
+        there has an account. It states the number of people one file takes by default.'
+      security: []
+      responses:
+        '200':
+          description: The workbook; Content-Disposition names it in the requester's language.
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema:
+                type: string
+                format: binary
   /api/v1/employees/import/form/workbook:
     get:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -11331,13 +11379,24 @@ paths:
       operationId: downloadEmployeeImportForm
       summary: The standardized employee import form as an .xlsx workbook
       description: 'The form in the requester''s language: a roster sheet with one header row (required columns marked *,
-        header frozen, registration number, phone and employee number formatted as text, dates as dates with input help,
-        a list for every fixed-value column and, when the tenant has any, for departments and workplaces), an
-        instructions sheet, and hidden list and marker sheets. An upload that still carries the marker and the header row as
+        header and name column frozen, registration number, phone and employee number formatted as text, dates as dates, input
+        help where a cell needs it, a list for every fixed-value column and, when the tenant has any, for departments, legal
+        entities and workplaces), a guide sheet (the rules of the file, then a table of every column), an example sheet of
+        made-up people, and hidden list and marker sheets. An upload that still carries the marker and the header row as
         written maps every column by field key (source form), confirmed once by a person; a changed header row is detected
-        like any other sheet. No people are written into it. 403 without org-wide employee_directory_manage.'
+        like any other sheet. The guide and the example are never read as people, whatever their sheets are called. None of
+        the tenant''s people are written into it. 403 without org-wide employee_directory_manage.'
       security:
       - bearerAuth: []
+      parameters:
+      - name: reason
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        description: 'true: the roster opens with a column for why a row was left out, before the form''s own columns, for the
+          rows an apply left out. An upload maps every other column as usual and ignores that one.'
       responses:
         '200':
           description: The workbook; Content-Disposition names it in the requester's language.
@@ -11346,6 +11405,8 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/ValidationError'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -11377,7 +11438,7 @@ paths:
         totals word or a count, and no hire date) is kept PRESERVED, never a person (non-blocking summary_row_skipped).
         The phone column (휴대폰, 휴대전화, 핸드폰, 연락처, 전화번호, phone, mobile → target phone) is read as E.164 and
         staged apart, never in a raw row or a preview; apply stores it on the employment profile (a cell that is not
-        a phone number: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status
+        a phone number, or a 010 number without its eight digits: non-blocking phone_invalid). A sheet skipped once is skipped again by name (sheets[].status
         skipped, source remembered) until mapping.sheets[name].skip is false.
       security:
       - bearerAuth: []
@@ -11408,13 +11469,18 @@ paths:
                 mapping:
                   type: string
                   description: 'IMPORT-2, optional JSON: {"sheets": {"<sheet name>": {"header_row": 1-based, "columns":
-                    {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null}}}.
+                    {"<column letter>": "<target>" | null}, "skip": bool | null, "two_digit_year_base": "YYYY-MM-DD" | null,
+                    "exit_day": {"<column letter>": "last_day" | "day_after" | "not_exit"}}}}.
                     skip true is remembered for the sheet name; false, or mapping the sheet (header_row or columns),
                     imports a remembered skip. two_digit_year_base (no later than today, else mapping_invalid) is the
                     base date the operator approves for the sheet''s YY.MM.DD, YY-MM-DD and YY/MM/DD hire and exit dates:
                     each reads as the one day in the hundred years up to it, unless the same two digits could also be a
                     day in the ten years after it; without it, or for such a value, the dry run asks for four digits
                     (two_digit_year).
+                    Several columns may be exit_date (the report''s exit_columns). exit_day says what each holds: the last
+                    working day, the day after it, or no exit; without it a column with anything in it leaves the sheet
+                    needs_mapping, unless its heading is our own form''s. An answer is for its column of this file only.
+                    Dates that mean different last working days hold their row in the dry run (exit_dates_differ).
                     Columns need header_row; the sheet needs
                     a name column. 422 mapping_invalid, mapping_unknown_sheet, mapping_unknown_target,
                     mapping_bad_column, mapping_header_row_required, mapping_header_row_out_of_range,
@@ -11755,7 +11821,9 @@ paths:
         Identity is the employee number (or an alias of an earlier employee number), then the resident or alien
         registration number keyed hash: one person on file with that number is that person (matched_by rrn, so a re-import updates
         rather than asks; a different name is identity_mismatch, field name, with that person as the candidate). Namesakes are
-        candidates only when their stored number does not differ; an employee number and an RRN naming two people is
+        candidates only when neither their stored number nor their birth date differs, also when the row''s employee number is
+        nobody''s; such a row is not asked about somebody whom another row names by a number and who only shares the name (basis
+        name_only). An employee number and an RRN naming two people is
         identity_conflict, an RRN differing from the stored one identity_mismatch (field rrn). A new person needs a name and a
         registration number (identity_number_required, field rrn; recorded in place through rows/{source_key}/identifier); a
         declared NOT_ISSUED pending hire is the exception. One registration number on two rows of the file is duplicate_in_file
@@ -21923,7 +21991,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The request is not pending and cannot be decided again.
+          description: The request is not pending and cannot be decided again, or an approval covers a closed period (`leave_period_closed`).
           content:
             application/json:
               schema:
@@ -24331,7 +24399,7 @@ paths:
         through the caller's own sources, the same read as the list, so another person's item, an
         unknown id and a malformed id answer the same 404 inbox_item_not_found; 503 when the item
         was not found while a source was unavailable. Rows are the audit events on the item's own
-        record (the request, change, lock, grant, case or to-do request its first link names; for an org change,
+        record (the request, change, lock, grant, case, leave or to-do request its first link names; for an org change,
         also its approval steps), newest first, at most 50: what happened (a verb from a closed set,
         other for anything else), who did it (absent for system events) and when. Events on the
         person or account behind an item are not served, and audit snapshots never are.
@@ -24362,7 +24430,7 @@ paths:
                       properties:
                         verb:
                           type: string
-                          x-extensible-enum: [create, submit, approve, reject, decide, apply, withdraw, cancel, update, confirm, return, other]
+                          x-extensible-enum: [create, submit, approve, reject, decide, apply, withdraw, cancel, update, confirm, return, ask_other_days, keep_days, other]
                         actor_name:
                           type: string
                           description: The acting account's display name; absent for system events.
@@ -40274,7 +40342,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorBody'
         '422':
-          description: '`date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person).'
+          description: '`date_in_past` / `invalid_date` on `closed_on`; `close_plan_incomplete` (error.refusals names each person or department with no line, `line_missing`); `close_plan_refused` (error.refusals names each refused line: `workplace_not_open` with `open_workplace_ids`, `transfer_cross_entity` (offer the group transfer line), `group_transfer_same_entity`, `org_unit_at_other_workplace`, `to_workplace_id_required`, `org_unit_not_found`, `to_org_unit_id_required`, `to_parent_id_required`, `exit_reason_not_for_close`, `line_not_in_plan`, `line_duplicate`, or a lifecycle refusal of that person; a locked payroll or accounting period on `closed_on`, or on the day before it for an exit the plan opens, is named once, as `period_locked` with `day`, `domain`, `lock_id`, `period_start` and `period_end`, without a person; an exit from before the plan keeps its own date and is named as `exit_day_locked`, with `exit_case_id` and the same fields).'
           content:
             application/json:
               schema:
@@ -41341,7 +41409,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: Not pending, stale expected request_version (`leave_concurrent_modification`), or unresolved calendar/policy evidence.
+          description: Not pending, stale expected request_version (`leave_concurrent_modification`), days inside a closed period (`leave_period_closed`), or unresolved calendar/policy evidence.
           content:
             application/json:
               schema:
@@ -41351,6 +41419,265 @@ paths:
             Missing mandatory comment, unknown decision, or `time_change`
             without automatic coverage-shortfall eligibility
             (`leave_decide.time_change_ineligible`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/keep-days:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: keepLeaveDays
+      summary: Answer that the days of one's own request stay
+      description: >-
+        Self-service only, while an approver's question is open. The request keeps waiting and nobody asks again.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: The days stay.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Nothing is asked of this request any more (`leave_other_days_ended`): it was decided, withdrawn, moved or
+            already kept.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/move:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: moveLeaveRequest
+      summary: Move one's own request to other days
+      description: >-
+        Self-service only, while an approver's question is open. The request is withdrawn and the new days are filed as
+        a request that waits for a decision, both or neither. A repeat with the same idempotency key returns that request.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveMoveRequest'
+      responses:
+        '201':
+          description: The request filed for the new days.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LeaveRequestV2View'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            Nothing is asked of this request any more (`leave_other_days_ended`), its workdays changed since the last day
+            was shown (`leave_concurrent_modification`), or the days cannot be filed: `leave_overlapping_request`,
+            `leave_period_closed`, `leave_other_days_same`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: >-
+            The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+            (`leave_balance_insufficient`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/other-days:
+    get:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: getLeaveOtherDays
+      summary: The last day of the leave if it began on another day
+      description: >-
+        For the applicant and whoever may decide the request. Longer leave keeps its number of workdays, half a day
+        stays the half it is; the days are checked as filing them would be. Reading them asks and changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      - name: start_date
+        in: query
+        required: true
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The last day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [end_date]
+                properties:
+                  end_date: {type: string, format: date}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The days cannot be filed: `leave_overlapping_request`, `leave_period_closed`, or
+            `leave_other_days_same` when they are those of the request itself.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: >-
+            The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+            (`leave_balance_insufficient`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: askLeaveOtherDays
+      summary: Ask the applicant whether another day would do
+      description: >-
+        For whoever may decide the request, once, while it waits and its first day has not passed. It decides nothing
+        and refuses nothing; the applicant answers with keep-days or move. Suggested days are checked as filing them
+        would be.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LeaveAskOtherDaysRequest'
+      responses:
+        '204':
+          description: The applicant is asked.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: >-
+            The request changed since it was shown (`leave_concurrent_modification`), was asked about before
+            (`leave_other_days_already_asked`), has begun (`leave_other_days_first_day_passed`), or its applicant has no
+            account that could answer (`leave_other_days_nobody_to_answer`). The suggested days are over
+            (`leave_other_days_past`) or cannot be filed: `leave_overlapping_request`, `leave_period_closed`,
+            `leave_other_days_same`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '422':
+          description: >-
+            The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+            (`leave_balance_insufficient`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+        '503':
+          description: The separately credentialed leave command database is not configured or unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorBody'
+  /api/v2/leave/requests/{id}/withdraw:
+    post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      tags:
+        - leave
+      operationId: withdrawLeaveRequestV2
+      summary: Take back one's own undecided leave request
+      description: >-
+        Self-service only: the caller must be the requester. The request leaves every list and its dates can be
+        requested again. Withdrawing it twice changes nothing.
+      security:
+        - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Uuid'
+      responses:
+        '204':
+          description: The request is withdrawn.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The request is already decided (`leave_withdraw_already_decided`).
           content:
             application/json:
               schema:
@@ -42656,7 +42983,7 @@ components:
     AccessLogPage:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
-      required: [period, totals, items, next_cursor, filter_options]
+      required: [period, items, next_cursor]
       properties:
         period:
           type: object
@@ -42674,6 +43001,7 @@ components:
               type: boolean
         totals:
           type: object
+          description: Left out only where the caller asked for rows only.
           required: [events, flagged, by_flag]
           properties:
             events:
@@ -42696,7 +43024,7 @@ components:
           type: [string, 'null']
         filter_options:
           type: object
-          description: Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs.
+          description: Left out only where the caller asked for rows only. Choices from the authorized month at the cursor snapshot, independent of selected filters and page. Actor names prefer the latest stored display; duplicate names include the actor ID. Accounts of an erased customer are one choice with the all-zero ID and an empty label. Action and target label keys resolve through the ko/en catalogs.
           required: [actors, actions, target_types]
           properties:
             actors:
@@ -43422,10 +43750,15 @@ components:
           - ops_handover
           - former_job_roles
           - account_binding_review
+          - leave_request
+          - leave_other_days
+          - leave_waiting
+          - leave_answer_waiting
           - lost_phone
           - login_code_failed
           - payroll_sole_holder_review
           - bank_account_sole_holder_review
+          - leave_sole_holder_review
           - setup_entity
           - setup_workplace
           - setup_org
@@ -43590,6 +43923,22 @@ components:
                   type: string
                 effective_date:
                   type: string
+            leave:
+              type: object
+              required: [leave_type, start_date, end_date]
+              properties:
+                leave_type:
+                  type: string
+                partial_day_period:
+                  type: [string, 'null']
+                start_date:
+                  type: string
+                end_date:
+                  type: string
+                other_days:
+                  description: What an approver asks about these days, until the applicant answers. On the applicant's leave_other_days, and on the request for whoever decides it.
+                  allOf:
+                    - $ref: '#/components/schemas/LeaveOtherDays'
             request:
               type: object
               required: [kind, reason_code]
@@ -44285,6 +44634,12 @@ components:
               decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
               reason_code: {type: string, nullable: true}
               comment: {type: string, nullable: true}
+              charge_units:
+                type: string
+                nullable: true
+                description: >-
+                  On leave, the charge_units the list showed. A request that costs something else by now is refused as
+                  approval_document_changed.
     ApprovalBulkDecisionResponse:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -44311,7 +44666,7 @@ components:
       type: object
       required: [decision, status]
       properties:
-        decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED]}
+        decision: {type: string, x-extensible-enum: [APPROVED, REJECTED, RETURNED, TIME_CHANGE]}
         status: {type: string, description: The source document's status key after the decision.}
         effective_date: {type: string, format: date, description: The day an organization change applies; with its last approval.}
         preflight:
@@ -44323,10 +44678,10 @@ components:
       additionalProperties: false
       required: [decision, seen_fingerprint]
       properties:
-        decision: {type: string, enum: [APPROVE, REJECT, RETURN]}
+        decision: {type: string, enum: [APPROVE, REJECT, RETURN, TIME_CHANGE]}
         seen_fingerprint: {type: string, description: The fingerprint of the document the decision was made on.}
-        opinion: {type: string, description: Optional; at most the document's opinion_max characters.}
-        reason_code: {type: string, description: Required to reject or return; a code of the action's reason_domain.}
+        opinion: {type: string, description: "Optional, except with TIME_CHANGE, whose message to the applicant it is; at most the document's opinion_max characters."}
+        reason_code: {type: string, description: "Required to reject or return, except on leave; a code of the action's reason_domain."}
         note: {type: string, description: The reason's note; required where the code requires one.}
         step_up:
           $ref: '#/components/schemas/PasskeyStepUpAssertion'
@@ -44450,7 +44805,7 @@ components:
           type: object
           required: [key]
           properties:
-            key: {$ref: '#/components/schemas/OrgChangeStatus'}
+            key: {$ref: '#/components/schemas/OrgChangeStatus', description: TIME_CHANGE is a leave request whose applicant was asked for another time.}
         requester:
           type: object
           required: [id, name]
@@ -44501,11 +44856,12 @@ components:
                 properties:
                   id: {type: string, format: uuid}
                   name: {type: string}
+        leave: {$ref: '#/components/schemas/ApprovalLeave'}
         viewer:
           type: object
           required: [kind, id]
           properties:
-            kind: {type: string, x-extensible-enum: [org_change, payroll_run]}
+            kind: {type: string, x-extensible-enum: [org_change, payroll_run, employee]}
             id: {type: string, format: uuid}
     ApprovalDocumentDetail:
       # SPDX-License-Identifier: LicenseRef-Proprietary
@@ -44574,6 +44930,30 @@ components:
                 properties:
                   consequence: {type: string, x-extensible-enum: [back_to_drafter]}
                   reason_domain: {type: string}
+              time_change:
+                type: object
+                description: >-
+                  Leave only. The caller may ask the applicant for another time (TIME_CHANGE, with the message to them in
+                  opinion) when nobody would be left on duty at the workplace; on_duty is how many would be.
+                required: [available, on_duty]
+                properties:
+                  available: {type: boolean}
+                  on_duty: {type: integer, minimum: 0}
+              ask_other_days:
+                type: boolean
+                description: >-
+                  Leave only: the caller may ask the applicant, once, whether another day would do. It decides nothing.
+              send_back:
+                type: object
+                description: >-
+                  Leave only, while the request cannot be approved and would otherwise stay open: the caller may RETURN it,
+                  and with reject also REJECT it. That is for more days than are left and for days that cost nothing any
+                  more. One that meets a closed attendance month or payroll period, on days without a work schedule or of a
+                  person whose balance nobody entered, is only returned. Neither decision takes a reason code; a message to
+                  the applicant goes in opinion.
+                required: [reject]
+                properties:
+                  reject: {type: boolean}
               sole_holder:
                 type: object
                 description: >-
@@ -44748,6 +45128,73 @@ components:
         total:
           type: integer
           format: int64
+    ApprovalLeave:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: >-
+        A leave request as its approver reads it; present on documents of the leave source. Day amounts are exact decimals.
+        days and others come with one document and never in the list. The balance, the department and who else is away are
+        null for a reader who once decided the request and no longer decides for its applicant.
+      required: [leave_type, start_date, end_date]
+      properties:
+        leave_type: {type: string, x-extensible-enum: [annual, half_day]}
+        partial_day_period: {type: string, nullable: true, x-extensible-enum: [am, pm]}
+        start_date: {type: string, format: date}
+        end_date: {type: string, format: date}
+        workplace: {type: string, nullable: true}
+        unit: {type: string, nullable: true}
+        charge_units: {type: string, nullable: true, description: Null while the work schedule of the days is unknown.}
+        remaining_units: {type: string, nullable: true}
+        remaining_after_units: {type: string, nullable: true, description: The balance if this request is approved; null once it is decided.}
+        unit_headcount: {type: integer, nullable: true, description: People working in the applicant's department.}
+        others_away: {type: integer, nullable: true, description: How many of the others there have leave requested or approved on any of these days.}
+        other_days:
+          description: Null until an approver asks for another day.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/LeaveOtherDays'
+        moved_from:
+          type: object
+          nullable: true
+          description: The request these days replace, and who had asked for another day.
+          required: [start_date, end_date]
+          properties:
+            start_date: {type: string, format: date}
+            end_date: {type: string, format: date}
+            asked_by: {type: string, nullable: true}
+        moved_to:
+          type: object
+          nullable: true
+          description: The request that replaced this one.
+          required: [id, start_date, end_date]
+          properties:
+            id: {type: string, description: Its approval id.}
+            start_date: {type: string, format: date}
+            end_date: {type: string, format: date}
+        days:
+          type: array
+          items:
+            type: object
+            required: [date, others_away]
+            properties:
+              date: {type: string, format: date}
+              scheduled_minutes: {type: integer, nullable: true}
+              day_off: {type: string, nullable: true, x-extensible-enum: [rest_day, public_holiday, substitute_holiday, contractual_day_off, other]}
+              charge_units: {type: string, nullable: true}
+              others_away: {type: integer, nullable: true}
+        others:
+          type: array
+          description: Those of the others whose leave the caller may also decide.
+          items:
+            type: object
+            required: [name, leave_type, start_date, end_date, status]
+            properties:
+              name: {type: string}
+              leave_type: {type: string}
+              partial_day_period: {type: string, nullable: true}
+              start_date: {type: string, format: date}
+              end_date: {type: string, format: date}
+              status: {type: string, x-extensible-enum: [pending, approved]}
     ApprovalLineOverrideStep:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -45381,11 +45828,23 @@ components:
     AttendanceCellInput:
       type: object
       required: [employee_id, work_date, value]
-      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
+      properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, value: { type: string, maxLength: 40, description: 'the entry grammar: 9-18 · 22-6+ · 9-12,13-18 · 7:52- · = · x · o · 출장 (business trip)' }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this cell value over the effective threshold }, base_entry_id: { $ref: '#/components/schemas/Uuid', nullable: true, description: the entry the typist saw (If-Match); null = the day was empty }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this cell; the save is refused with 409 approval_changed if it would approve another amount in the caller''s name.' }, clocked_at: { type: string, format: date-time, description: 'Optional. clock_difference.clocked_at, or kept.clocked_at, of the day as the caller read it: the save then also keeps the record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.' } }
     AttendanceCellPreview:
       type: object
       required: [employee_id, work_date, status]
       properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, work_date: { type: string, format: date }, status: { type: string, enum: [OK, UNCHANGED, REFUSED, CONFLICT] }, code: { type: string }, long_span_minutes: { type: integer, minimum: 1, description: Effective employer confirmation threshold in minutes }, after: { $ref: '#/components/schemas/AttendanceDay' }, approves_minutes: { type: integer, minimum: 1, description: 'Overtime typed as hours that this save would approve in the caller''s name, as the save decides it: the caller is an employee other than the person and may decide overtime for them. Absent when none.' } }
+    AttendanceClockDifference:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: 'What was clocked on the day and what its record says differ. Given for a day clocked after a close that no record has taken in: it has none, or one that leaves minutes out.'
+      required: [owed, clocked_at]
+      properties:
+        owed: { type: boolean, description: 'Pay may change: the record leaves out more minutes than the company took notice of when the month was closed, or there is no record and the day is not one that fixed monthly pay already covers. That takes monthly or annual pay on file for the day, no whole day of leave on it, and the day clocked as scheduled, beside half a day of leave the other half: neither outside the schedule nor short of it by more than those minutes, with no night or holiday minutes, a clock-in and a clock-out, in a week whose recorded and planned hours stay within 40 and within a part-time contract. An early arrival, minutes before the planned start that run into the shift, is due only where it was approved; work that ended before the start is due like any other. False: clocked as scheduled or as recorded, and nothing is owed.' }
+        clocked_at: { type: string, format: date-time, description: When the last of its clock events was stored. }
+        entry_id: { $ref: '#/components/schemas/Uuid' }
+        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record entry_id, planned breaks left out, so not counted while that stays as it is; where the record holds hours without clock times, the minutes beyond them. Without entry_id no record can stay, there being none or only a clock-in: all that was clocked, less what fixed monthly pay holds of the day: its schedule, half of it beside half a day of leave, none on a day of leave. Where the last clock-in or clock-out is missing, only the stretches before it; absent when there are none, and where fixed monthly pay holds a day that has no schedule.' }
+        time_missing: { type: boolean, description: 'The last clock-in or clock-out is missing, and the record does not answer for it, so nobody knows what comes on top of left_out_minutes. Absent when false.' }
+        short_minutes: { type: integer, minimum: 1, description: 'Planned and not clocked, away in between included and approved leave left out, where no record can stay. Absent within the minutes the company takes notice of.' }
     AttendanceCloseAmendment:
       type: object
       required: [id, reason, actor, created_at]
@@ -45411,7 +45870,41 @@ components:
     AttendanceClosePreflight:
       type: object
       required: [month, branch_scope, checks, can_close]
-      properties: { month: { type: string }, branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }, checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }, can_close: { type: boolean }, before_start: { type: array, description: 'The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers.', items: { type: object, required: [from, to, days, people, named], properties: { from: { type: string, format: date }, to: { type: string, format: date }, days: { type: integer, description: 'How many of the days from the first to the last each of them is short of' }, people: { type: integer }, named: { type: array, description: 'The first three of them; nobody after the fifth group, where people are only counted', items: { type: object, required: [employee_id, name], properties: { employee_id: { $ref: '#/components/schemas/Uuid' }, name: { type: string } } } } } } } }
+      properties:
+        month: { type: string }
+        branch_scope: { type: string, description: 'org denotes organization-wide scope; otherwise the branch UUID.' }
+        checks: { type: array, items: { $ref: '#/components/schemas/AttendanceCloseCheck' } }
+        can_close: { type: boolean }
+        undecided_leave:
+          type: array
+          description: Whose leave in the month still waits for a decision, the first fifty by day. The pending_leave check carries the full count.
+          items:
+            type: object
+            required: [name, start_date, end_date]
+            properties:
+              name: { type: string }
+              start_date: { type: string, format: date }
+              end_date: { type: string, format: date }
+        before_start:
+          type: array
+          description: The people with neither a record nor a schedule on days before the company started, by the days they share. Absent from older servers.
+          items:
+            type: object
+            required: [from, to, days, people, named]
+            properties:
+              from: { type: string, format: date }
+              to: { type: string, format: date }
+              days: { type: integer, description: 'How many of the days from the first to the last each of them is short of' }
+              people: { type: integer }
+              named:
+                type: array
+                description: The first three of them; nobody after the fifth group, where people are only counted
+                items:
+                  type: object
+                  required: [employee_id, name]
+                  properties:
+                    employee_id: { $ref: '#/components/schemas/Uuid' }
+                    name: { type: string }
     AttendanceCloseRequest:
       type: object
       additionalProperties: false
@@ -45428,7 +45921,7 @@ components:
     AttendanceCorrectInput:
       type: object
       required: [value, reason, evidence]
-      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller''s name.' } }
+      properties: { value: { type: string, maxLength: 40 }, long_span_confirmed: { type: boolean, description: Optional (false when omitted). Explicit acknowledgement of this corrected value over the effective threshold }, reason: { type: string, minLength: 1, maxLength: 500 }, evidence: { $ref: '#/components/schemas/AttendanceEvidence' }, hours: { $ref: '#/components/schemas/AttendanceDeclaredHours', description: 'Hours without clock times, in place of value (send value empty); taken only while hours entry is released.' }, approves_minutes: { type: integer, minimum: 0, description: 'Optional (0 when omitted). The approves_minutes the preview showed for this correction; it is refused with 409 approval_changed if it would approve another amount in the caller''s name.' }, clocked_at: { type: string, format: date-time, description: 'Optional. clock_difference.clocked_at, or kept.clocked_at, of the day as the caller read it: the correction then also keeps the corrected record beside the clock times it leaves out. Without it, or once the person has clocked again, the day still waits for a decision.' } }
     AttendanceCrew:
       type: object
       required: [id, workplace_id, workplace_name, name, status, members]
@@ -45453,7 +45946,7 @@ components:
       type: object
       # Additive for N-1 fixtures; the server always returns intervals.
       required: [date, plan, recognition, marks]
-      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'On a person''s month: whether the day takes writes, by the workplace the person has on it. Absent otherwise.' }, week_elsewhere_minutes: { type: integer, description: 'On a person''s month: the minutes worked in the week of the day on days this reader may not see, as one sum. Absent when there are none.' }, clock: { type: object, description: 'On a person''s month: clock events no record of the day has taken in. Absent otherwise.', properties: { in_minutes: { type: integer, description: 'The first clock-in, in minutes of the date.' }, out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }, clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included.' } } } }
+      properties: { date: { type: string, format: date }, plan: { $ref: '#/components/schemas/AttendancePlan' }, entry: { $ref: '#/components/schemas/AttendanceEntry', nullable: true }, recognition: { $ref: '#/components/schemas/AttendanceRecognition' }, intervals: { type: array, items: { $ref: '#/components/schemas/AttendanceInterval' } }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, planned_vs_actual: { $ref: '#/components/schemas/AttendancePlannedVsActual', nullable: true }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'On a person''s month: whether the day takes writes, by the workplace the person has on it. Absent otherwise.' }, week_elsewhere_minutes: { type: integer, description: 'On a person''s month: the minutes worked in the week of the day on days this reader may not see, as one sum. Absent when there are none.' }, clock: { type: object, description: 'On a person''s month: clock events no record of the day has taken in, or that the record was kept beside. On the day board: those of a day without a record. Absent otherwise.', properties: { in_minutes: { type: integer, description: 'The first clock-in, in minutes of the date.' }, out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight.' }, clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included.' } } }, clock_difference: { $ref: '#/components/schemas/AttendanceClockDifference' }, kept: { $ref: '#/components/schemas/AttendanceKeptRecord' } }
     AttendanceDayBoard:
       type: object
       required: [date, judged, ledger, marks, groups]
@@ -45554,7 +46047,7 @@ components:
     AttendanceGridCell:
       type: object
       required: [date, plan_kind, recognised, unrecognised, not_worked]
-      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, shift: { $ref: '#/components/schemas/AttendanceWindow' }, slot_code: { type: string, description: The name the day's rotation gives its shift. Absent on a day with no shift or outside a rotation. }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'Whether the day takes writes, by the workplace of that day. Set only where it differs from the row''s, after a move in mid-month.' } }
+      properties: { date: { type: string, format: date }, plan_kind: { $ref: '#/components/schemas/AttendanceDayKind' }, shift: { $ref: '#/components/schemas/AttendanceWindow' }, slot_code: { type: string, description: The name the day's rotation gives its shift. Absent on a day with no shift or outside a rotation. }, entry_id: { $ref: '#/components/schemas/Uuid' }, entry_kind: { $ref: '#/components/schemas/AttendanceEntryKind' }, segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }, declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }, break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break a save added to the clock times of a day with no work schedule. The times stay as entered and this break comes out of them while the day has no schedule; once a schedule is assigned to the day, its breaks apply and the day''s reads leave this out.' }, source: { type: string }, recognised: { type: integer }, unrecognised: { type: integer }, not_worked: { type: integer }, marks: { type: array, items: { $ref: '#/components/schemas/AttendanceMark' } }, off_work: { type: string, x-extensible-enum: [ANNUAL_LEAVE, LEAVE_OF_ABSENCE], description: 'Why the person owed no record on the day: a whole day of approved annual leave, or a day within an applied leave of absence. Absent when a record was owed.' }, half_leave: { type: array, items: { type: string, x-extensible-enum: [AM, PM] }, description: 'The halves of the day taken as approved leave: no late arrival or early leave is counted for them. Absent when none.' }, month_state: { $ref: '#/components/schemas/AttendanceMonthState', description: 'Whether the day takes writes, by the workplace of that day. Set only where it differs from the row''s, after a move in mid-month.' }, clock_difference: { $ref: '#/components/schemas/AttendanceClockDifference' }, clocked: { type: boolean, description: 'The person clocked on the day and no record holds the times, so nothing may record the day as scheduled unseen. Absent when not.' } }
     AttendanceGridRow:
       type: object
       required: [employee_id, name, own, cells, totals, month_state]
@@ -45908,6 +46401,41 @@ components:
         recognised: { type: boolean }
         reason_code: { type: string, enum: [SCHEDULED_WORK, SCHEDULED_BREAK, PRIOR_APPROVED_OVERTIME, POST_APPROVED_OVERTIME, OPEN_OVERTIME, HOLIDAY_WORK, CONFIRMED_NOT_WORK, SCHEDULE_MISSING] }
         rule_version: { type: string, minLength: 1 }
+    AttendanceKeepInput:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [days, keep]
+      properties:
+        keep: { type: boolean, description: 'True keeps the records; false takes that back, and the days are asked about again.' }
+        days:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items:
+            type: object
+            additionalProperties: false
+            required: [entry_id, clocked_at]
+            properties:
+              entry_id: { $ref: '#/components/schemas/Uuid' }
+              clocked_at: { type: string, format: date-time, description: 'As read with the day. Refused with late_clock_changed once the person has clocked again or the record has changed.' }
+    AttendanceKeepReceipt:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      required: [days]
+      properties:
+        days: { type: integer, minimum: 0, description: The days this request decided. }
+    AttendanceKeptRecord:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: The record stays as it is beside what was clocked after the close.
+      required: [by_name, at, clocked_at]
+      properties:
+        by_name: { type: string, description: Who decided it. Empty when the reader may not see operators. }
+        at: { type: string, format: date-time }
+        clocked_at: { type: string, format: date-time, description: The clock event it was decided on. }
+        left_out_minutes: { type: integer, minimum: 0, description: 'Clocked outside the record. Absent where nothing but a stretch without its clock-in or clock-out was.' }
+        time_missing: { type: boolean, description: 'As on AttendanceClockDifference.' }
     AttendanceLayerSummary:
       type: object
       required: [layer_id, pattern_id, pattern_name, effective_from, version]
@@ -46018,6 +46546,32 @@ components:
         overtime_people_count:
           type: integer
           format: int64
+        clock_difference_people:
+          type: integer
+          format: int64
+          description: Everyone the filters reach, not this page alone, clocked after a close with pay that may change.
+        clock_difference_days:
+          type: integer
+          format: int64
+          description: The days of clock_difference_people.
+        clock_difference_as_scheduled_days:
+          type: integer
+          format: int64
+          description: The other days clocked after a close, as scheduled or as recorded.
+        clock_difference_unpaid_minutes:
+          type: integer
+          format: int64
+          description: Clocked after a close and in nobody's pay, left_out_minutes of the days together. All days, those that need a decision and those whose record HR kept too. Minutes that nobody knows are not in it, for want of a clock-in or a clock-out, or of a schedule that says what fixed monthly pay holds of the day.
+        clock_difference_payroll_lock:
+          type: object
+          description: Payroll locks in force alone leave some of these days out, their attendance month having no close.
+          required: [whole_month, pay_groups]
+          properties:
+            whole_month: { type: boolean, description: They lock the whole month for the whole company. }
+            pay_groups:
+              type: array
+              description: The names of the pay groups they are for. Empty where that is the whole company, or a group that is not named to everybody.
+              items: { type: string }
     AttendanceMonthState:
       type: object
       description: Whether a person's attendance month takes writes. CLOSED refuses them (lock_id is the payroll period lock to request an unlock of, null for a workplace's close without a lock of the whole organization); REOPENED takes them while an approved period unlock is open, until relock_at (null only for an unlock without a time box).
@@ -47027,7 +47581,8 @@ components:
           $ref: '#/components/schemas/BulkEmployeeCorrectionCounts'
         step_up_required:
           type: boolean
-          description: A sole holder writes a high-risk field; the commit needs step_up (EXCEPTION_DECIDE bound to preview_id).
+          description: A sole holder writes a high-risk field; the commit writes it with step_up (EXCEPTION_DECIDE bound to preview_id)
+            and holds it without.
         shared_fields:
           type: object
           description: Selection only. Each requested field has one normalized value and the number of employees who will write it.
@@ -47086,7 +47641,8 @@ components:
               refusals:
                 type: array
                 description: BE-EMP-UI (EMP-UI 13). REFUSED - every refusal, each naming its field; field null is the
-                  whole row's (stale_record, an unknown employee, dates that disagree across two fields).
+                  whole row's (stale_record, an unknown employee, dates that disagree across two fields). On a CHANGE row, a
+                  field the organization lets nobody correct alone; the row's other fields are written.
                 items:
                   $ref: '#/components/schemas/BulkCorrectionRefusal'
     BulkEmployeeCorrectionRequest:
@@ -47188,6 +47744,12 @@ components:
                 enum: [CHANGE, PENDING, UNCHANGED, REFUSED]
               applied:
                 type: array
+                items:
+                  type: string
+              held:
+                type: array
+                description: The fields not written because the commit carried no step_up. A row with nothing else to write is
+                  REFUSED step_up_required.
                 items:
                   type: string
               pending_request_id:
@@ -49926,6 +50488,15 @@ components:
           oneOf:
           - $ref: '#/components/schemas/EmploymentType'
           - type: 'null'
+        to_worksite_name:
+          type: [string, 'null']
+          maxLength: 200
+          description: TRANSFER only. The recorded place of work after, as text (a client's site, for one); the registered
+            workplace is to_workplace_id. On its own it is a TRANSFER; the same place and address is 422 lifecycle_noop.
+        to_worksite_address:
+          type: [string, 'null']
+          maxLength: 200
+          description: TRANSFER only, with to_worksite_name. A new place named without an address leaves none.
         to_job_title_id:
           description: PROMOTE only (BW-13). An active catalog title; its label becomes the position (wins over
             to_position) and the employee's job_title_id is set. Unknown or inactive is 422 job_title_unknown. A PROMOTE
@@ -52706,6 +53277,9 @@ components:
           - LINKED
         duplicate:
           type: boolean
+        waits_for_hr:
+          type: boolean
+          description: HR takes the day over. It was already closed and no closed record holds this time, so HR sees the day as clocked after the close until a record does. On the answer to a clock event alone; absent otherwise.
     EmployeeAttendanceRecordPage:
       type: object
       required:
@@ -53951,8 +54525,9 @@ components:
         reason:
           type: string
           description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
-            characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another
-            person who uploaded, planned or applied the file); somebody else puts these two in a crew.
+            characters), schedule_month_closed (attendance of this or a later month is closed at the workplace), crew_unplaced
+            (not placed at a workplace today), own_record (the caller) or makers_record (another person who uploaded, planned
+            or applied the file); somebody else puts these two in a crew.
     EmployeeImportCrews:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -54215,8 +54790,9 @@ components:
         phone_unstored_rows:
           type: integer
           minimum: 0
-          description: 'W12: rows whose mobile phone is not stored: a person on file (their phone is changed on the personnel
-            card). A new person''s phone is kept, on the employment profile or, with no employment type, as their phone fact.'
+          description: 'W12: rows whose mobile phone is not stored: the uploader''s own, which an import never changes. A new
+            person''s phone is kept, and a person on file takes one that differs (facts phone), on the employment profile or,
+            with no employment type, as their phone fact.'
         leave_unstored_rows:
           type: integer
           minimum: 0
@@ -54360,14 +54936,17 @@ components:
           description: update/unchanged — the person's updated_at the plan saw.
         diff:
           type: array
-          description: update — the fields this row changes.
+          description: update — the fields this row changes. company, workplace and org_unit are the first place of a person
+            on file nobody had placed (first_place).
           items:
             type: object
             required: [field, to]
             properties:
               field:
                 type: string
-                enum: [job, position, worksite_name, worksite_address, birth_date, employment_type]
+                description: Known fields; a client must tolerate fields it does not know.
+                x-extensible-enum: [job, position, worksite_name, worksite_address, birth_date, employment_type, company, workplace,
+                  org_unit]
               from:
                 type: [string, 'null']
               to:
@@ -54375,7 +54954,7 @@ components:
         facts:
           type: array
           description: insert or update — the roster facts this row records (a new person's first values, or an existing
-            person's changed ones), each written with a correction ledger row and undone by the import's rollback.
+            person's changed ones), and a contract or probation end written for a person on file, each written with a correction ledger row and undone by the import's rollback.
           items:
             type: object
             required: [field, to]
@@ -54383,9 +54962,11 @@ components:
               field:
                 type: string
                 x-extensible-enum: [nationality, residence_status, first_hire_date, leave_base_date, leave_settlement_basis,
-                  work_arrangement, qualifications, severance_interim_date, register_note]
+                  work_arrangement, qualifications, severance_interim_date, contract_end_date, probation_end_date,
+                  register_note, phone]
                 description: register_note - the note a row changes, its current and new text, in the dry-run answer alone
-                  and only to a caller who reads the note on the record; never stored with the run.
+                  and only to a caller who reads the note on the record; never stored with the run. phone - the recorded and
+                  the new number as their masks, in the dry-run answer alone.
               from:
                 type: [string, 'null']
                 description: The recorded value.
@@ -54394,20 +54975,21 @@ components:
                 description: The stored form; qualifications is a JSON list of names.
         staged_facts:
           type: array
-          description: insert or update — the home address, personal email and note this row records, by name alone, each
-            written with a correction ledger row and undone by the import's rollback. A person on file takes them at the
-            uploader's read level - the note only when it differs from the record; an address or email only while the
-            record has none.
+          description: insert or update — the home address, personal email and note this row records, and the mobile phone of
+            a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A
+            person on file takes the note and the phone only when they differ from the record; an address, email or emergency
+            contact only while the record has none, and one that differs is in deferred by its field, without its values. rrn names the first registration number recorded for a person on file.
           items:
             type: string
-            x-extensible-enum: [address, personal_email, register_note, emergency_contacts]
+            x-extensible-enum: [address, personal_email, register_note, emergency_contacts, phone, rrn]
         staged_kept:
           type: array
-          description: The home address or personal email the person's record already holds, which the uploader cannot read
-            - kept as it is and never compared with the file (review reason staged_fact_kept).
+          description: phone - the uploader's own differs, and an import never changes their own record (review reason
+            phone_unstored). A dry run of an earlier version may name a home address, personal email or emergency contact the
+            record already held.
           items:
             type: string
-            x-extensible-enum: [address, personal_email, emergency_contacts]
+            x-extensible-enum: [address, personal_email, emergency_contacts, phone]
         facts_unread:
           type: array
           description: Roster fact targets whose cell could not be read or that the person's record contradicts (a residence
@@ -54417,19 +54999,23 @@ components:
             type: string
         deferred:
           type: array
-          description: Differences this import does not write for an existing person, with the flow that does them. On the
-            own record of whoever uploaded the file, planned it or applies it that is every difference, routed own_record or
-            makers_record.
+          description: Values the import does not write, with the flow that does them. For a person on file every difference
+            it leaves as it is - a position and a recorded worksite wait for an order, and a recorded contract or probation
+            end for its own flow, once the company is live; before that they are written (diff, facts). Leave dates always go
+            through a leave order. For a new person the cells that need another one (leave dates and type without the status
+            on leave). On the own record of whoever uploaded the file, planned it or applies it that is every difference,
+            routed own_record or makers_record.
           items:
             type: object
             required: [field, route]
             properties:
               field:
                 type: string
-                x-extensible-enum: [org_unit, exit_date, employment_status, employment_type, employee_number, company, hire_date,
-                  job, position, worksite_name, worksite_address, birth_date, nationality, residence_status, first_hire_date,
-                  leave_base_date, leave_settlement_basis, work_arrangement, qualifications, severance_interim_date, address,
-                  personal_email, register_note, emergency_contacts, rrn]
+                x-extensible-enum: [org_unit, workplace, exit_date, employment_status, employment_type, employee_number, company, hire_date,
+                  id_type, job, position, worksite_name, worksite_address, contract_end_date, probation_end_date, leave_start_date,
+                  leave_type, leave_return_date, birth_date, nationality, residence_status, first_hire_date, leave_base_date,
+                  leave_settlement_basis, work_arrangement, qualifications, severance_interim_date, address, personal_email,
+                  register_note, emergency_contacts, rrn]
                 description: 'company (r3:worst-case-22): the file names a legal entity other than the person''s; routed entity_transfer.'
               from:
                 type: [string, 'null']
@@ -54438,9 +55024,85 @@ components:
               route:
                 type: string
                 x-extensible-enum: [lifecycle_transfer, exit_case, rehire, correction, value_map, leave, lifecycle,
-                  employee_number_change, entity_transfer, own_record, makers_record]
-                description: 'own_record: nobody changes their own record, so somebody else does it; makers_record: the same on the record of another person who uploaded, planned or applies the file. entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
-                  personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.'
+                  employee_number_change, entity_transfer, placement, former, own_record, makers_record, employment_type,
+                  started, pre_hire, not_exit]
+                description: 'entity_transfer (r3:worst-case-22): a legal entity change is a group transfer (or a mistake in the file), never a
+                  personnel order; the department change of the same row takes this route too. Import never moves anyone between legal entities.
+                  On a row that names no other entity, a workplace or department of one takes it too, `from` and `to` each reading
+                  `legal entity > place`.
+                  placement — the person has no workplace or no department yet, and what the file names does not read to one; done in the queue of unplaced people, and not named again while the same text waits there. former — the record of someone who
+                  left stays as it is. own_record — nobody changes their own record, so somebody else does it; makers_record — the same
+                  on the record of another person who uploaded, planned or applies the file. Of either, a value that is never sent here is named without it. employment_type — only in a run checked by an earlier release, where a contract or
+                  probation end needed the employment type first. started — the file has a pending hire who has already started: no order undoes a start.
+                  pre_hire — a pending hire becomes active on the hire date. not_exit — a cell of an exit column that is not the
+                  exit date taken: its column, or a person for this one cell, says that it is no exit. It is not kept; `from` is the
+                  heading it stands under in the file, with its column letter if another has the same, and `to` its text.'
+        first_place:
+          type: object
+          description: update — where a person on file whom nobody had placed is placed, as a new person is; undone by the
+            import's rollback. A legal entity, workplace or department already recorded is never replaced.
+          required: [workplace_id, first_entity]
+          properties:
+            workplace_id:
+              $ref: '#/components/schemas/Uuid'
+            hire_date:
+              type: [string, 'null']
+              format: date
+              description: 'The day the place starts; null: the day of the apply.'
+            org_unit_id:
+              description: 'The department they join; null: the file names none that is known, or they are in one already.'
+              oneOf:
+              - $ref: '#/components/schemas/Uuid'
+              - type: 'null'
+            org_unit:
+              type: [string, 'null']
+            org_unit_path:
+              type: array
+              items:
+                type: string
+            unresolved_org_unit:
+              type: string
+              description: The file's department that bound none, kept on the person for the unplaced list.
+            unplaced_reason:
+              type: string
+              enum: [unit_unknown, unit_ambiguous, unit_left_unplaced]
+            first_entity:
+              type: boolean
+              description: Nobody had decided their legal entity; it becomes the workplace's.
+            org_unit_id_before:
+              $ref: '#/components/schemas/Uuid'
+            unresolved_before:
+              type: string
+              description: The department text an earlier file left for the unplaced list, which the rollback puts back.
+        exit_cells:
+          type: array
+          description: The filled exit cells of a row that is not excluded, for a person to answer each through the run's cell
+            repairs.
+          items:
+            type: object
+            required: [column, label, text, day, last]
+            properties:
+              column:
+                type: string
+                description: Column letter; empty for a last working day given for the person beside the file.
+              label:
+                type: string
+                description: The heading, with the letter if another exit column has the same; the letter without one.
+              text:
+                type: string
+                description: The cell's text as the file has it.
+              day:
+                type: string
+                enum: [last_day, day_after, not_exit]
+                description: What its column holds.
+              answer:
+                type: string
+                description: What a person put in the cell's place, a date or `not_exit`; absent while the file's text stands.
+              last:
+                type: [string, 'null']
+                format: date
+                description: The last working day it means. null — no exit, or text that is no date, which a day more than 50
+                  years ahead is too (9999-12-31).
         new_person:
           type: object
           required: [status, hire_date, migrated_former]
@@ -54539,13 +55201,17 @@ components:
           description: 'same_person_on_file: the line would register whoever uploaded, planned or applies the file a second time.'
           x-extensible-enum: [duplicate_in_file, invalid_date, two_digit_year, identity_mismatch, hire_date_required, former_load_closed,
             workplace_conflict, identity_conflict, employee_number_taken, status_unmapped, status_conflict,
-            exit_date_required, leave_start_required, leave_type_unmapped, leave_return_required,
+            exit_date_required, exit_dates_differ, end_before_contract_start, leave_start_required, leave_type_unmapped, leave_return_required,
             not_issued_requires_pre_hire, not_issued_with_rrn, not_issued_secondary_key_required,
             id_type_invalid, id_type_rrn_mismatch, rrn_mod11_invalid, identity_number_required, same_person_on_file]
         refusal_field:
           type: string
           x-extensible-enum: [employee_number, name, hire_date, exit_date, birth_date, worksite_name, rrn, id_type, employment_status,
             leave_start_date, leave_type, leave_return_date, contract_end_date, probation_end_date]
+        refusal_recorded:
+          type: string
+          format: date
+          description: '`end_before_contract_start`: the contract start on record.'
         matched_by:
           type: string
           enum: [employee_number, alias, rrn, pick]
@@ -54859,6 +55525,9 @@ components:
                 type: string
               reason_code:
                 type: [string, 'null']
+              refusal_field:
+                type: [string, 'null']
+                description: The field whose cell the refusal is about.
         held_rows:
           type: array
           description: Differences of applied rows that the import did not write, with the flow that does them; read with the
@@ -54875,6 +55544,9 @@ components:
                 type: string
               name:
                 type: string
+              employee_id:
+                $ref: '#/components/schemas/Uuid'
+                description: The person on file.
               employee_number:
                 type: string
               outcome:
@@ -54912,13 +55584,15 @@ components:
             (blocking, W02), employee_number_missing (no employee number assigned), deferred_change, summary_row_skipped and
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
-            phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            phone_unstored (non-blocking) names the uploader's own row whose phone differs; an import never changes it.
             birth_date_mismatch (non-blocking) names a row whose birth date is not the one its registration number says; the
             file's is kept.
-            fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
-            left out. name_missing (non-blocking) names the empty name cell of a row that holds something, which is left out
-            because no person can be planned from it. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
-            record already holds, kept as it is.
+            fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read, or the
+            field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the
+            form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
+            is the first). name_missing (non-blocking) names the empty name cell of a row that holds something, which is left out
+            because no person can be planned from it. staged_fact_kept (non-blocking, a dry run of an earlier version) names a home address, personal email or
+            emergency contact the person's record already held.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),
@@ -55105,12 +55779,19 @@ components:
               employee_number:
                 type: string
                 nullable: true
+              employee_name:
+                type: string
+                nullable: true
+                description: Who it is about; null for somebody no read finds any more.
               kind:
                 type: string
                 enum: [work_record, changed_since, later_run, account_linked]
               field:
                 type: string
                 nullable: true
+                description: >-
+                  changed_since — the field that changed, where one is known. work_record — the kind of record that came
+                  later: order, exit, attendance, payroll or leave.
               record:
                 type: string
               since:
@@ -55119,7 +55800,7 @@ components:
           type: object
           description: >-
             During setup, the legal entities, workplaces and departments the run created that the
-            rollback removes with its people. One somebody who stays is placed in stays and is not named.
+            rollback removes with its people. One somebody who stays is placed in stays: `stays` names it.
           required: [legal_entities, workplaces, departments]
           properties:
             legal_entities:
@@ -55134,6 +55815,33 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+        stays:
+          type: array
+          description: >-
+            During setup, what the run created and the rollback leaves, one entry per kind: people whom
+            it leaves are placed there. Absent when nothing stays.
+          items:
+            type: object
+            required: [kind, records, people, held_by]
+            properties:
+              kind:
+                type: string
+                enum: [legal_entity, workplace, department]
+              records:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EmployeeImportRollbackRemoval'
+              people:
+                type: integer
+                format: int64
+                description: >-
+                  How many people are placed there. 0 for departments that changed after the import or have
+                  departments added under them.
+              held_by:
+                type: array
+                description: The first three of them by name.
+                items:
+                  type: string
     EmployeeImportRollbackRemoval:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -55264,10 +55972,39 @@ components:
             skipped:
               type: integer
               minimum: 0
+            held_changes:
+              type: integer
+              minimum: 0
+              description: How many changes the report names as not written (report.held_rows), in the read of one run; absent for none and in the list.
             companies:
               type: array
               items:
                 $ref: '#/components/schemas/EmployeeImportCompanySummary'
+        sheets:
+          type: array
+          description: What became of each sheet of the file. Only where one run is read, and never on a restricted receipt.
+          items:
+            type: object
+            required: [name, status]
+            properties:
+              name:
+                type: string
+              status:
+                type: string
+                enum: [mapped, needs_mapping, empty, skipped]
+              left_out:
+                type: array
+                description: The columns with a heading and values that were not imported, as the preview's left_out names them.
+                  Absent when there are none and on runs read before columns were counted.
+                items:
+                  type: object
+                  required: [column, heading]
+                  properties:
+                    column:
+                      type: string
+                      description: Column letter.
+                    heading:
+                      type: string
         rolled_back_at:
           type: string
           format: date-time
@@ -55389,9 +56126,85 @@ components:
           minimum: 0
         source:
           type: string
-          enum: [remembered]
-          description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name; send
-            `skip: false` for it to read it this time.'
+          x-extensible-enum: [remembered, form]
+          description: 'W12 (r3:hire-18): remembered — skipped because an earlier import skipped a sheet of this name. form —
+            the import form''s own guide or example sheet, skipped, with rows on it that the form did not write (`rows` counts
+            them; one with none is not listed). Send `skip: false` for the sheet to read it this time. A client must
+            tolerate values it does not know.'
+        place:
+          type: object
+          description: In the response only (never stored) — the legal entity and workplace the sheet names once above its
+            header, which every row without its own takes.
+          properties:
+            company:
+              type: [string, 'null']
+            workplace:
+              type: [string, 'null']
+        exit_columns:
+          type: array
+          description: The columns read as the exit date, as they stand. A person left where the cells of theirs that hold
+            one mean the same last working day; where they do not, the row is held (exit_dates_differ) and none goes before
+            another. Absent when the sheet has none.
+          items:
+            type: object
+            required: [column, label, day]
+            properties:
+              column:
+                type: string
+                description: Column letter.
+              label:
+                type: string
+                description: The column's heading, empty for a column without one.
+              day:
+                type: [string, 'null']
+                enum: [last_day, day_after, not_exit, null]
+                description: What the column holds. last_day — the last working day, as under the heading our own form gives
+                  it; day_after — the day after it, so each date is read as the day before; not_exit — another date, such as
+                  the end of an insurance, which makes nobody a former employee and is named under the row's `deferred`.
+                  null — nobody said yet.
+              asked:
+                type: object
+                description: In the response only (never stored) — somebody has to say what the column holds. Send the answer
+                  in the mapping's `exit_day` under the column's letter; until then the sheet is needs_mapping and no values
+                  are staged. The answer is for this column of this sheet in this file, never remembered. Absent for a column
+                  of our form's own heading and for one with nothing under it.
+                required: [name, date, day_before, alone]
+                properties:
+                  name:
+                    type: [string, 'null']
+                    description: The first person with a date in the column, shown as the column's samples are. null, as the
+                      dates then are, when no cell of it is a date.
+                  date:
+                    type: [string, 'null']
+                    format: date
+                  day_before:
+                    type: [string, 'null']
+                    format: date
+                  alone:
+                    type: integer
+                    minimum: 0
+                    description: How many people have a date here and nothing in the sheet's other exit columns, so that no other date
+                      contradicts a wrong answer; 0 with no other column.
+        left_out:
+          type: array
+          description: In the response only (never stored) — the columns with a heading and values that are not imported, in
+            the file's order. Absent when there are none.
+          items:
+            type: object
+            required: [column, heading]
+            properties:
+              column:
+                type: string
+                description: Column letter.
+              heading:
+                type: string
+                description: The column's heading by the samples rule with no header, "••••" where that rule hides it - a row read
+                  as the header by mistake holds a person's data.
+              catalogue_target:
+                type: string
+                description: The field the catalogue maps the heading to, whatever the memory or a person said of the column.
+                  Absent when it knows none, for a column of registration numbers under another field's heading, and for
+                  days and hours when the upload has no pay period.
         header_row:
           type: integer
           minimum: 1
@@ -55770,6 +56583,18 @@ components:
         to_employment_type:
           $ref: '#/components/schemas/EmploymentType'
           description: EMPLOYMENT_TYPE_CHANGE only, the employment type after.
+        from_worksite_name:
+          type: string
+          description: A TRANSFER that names the recorded place of work, the place before.
+        to_worksite_name:
+          type: string
+          description: A TRANSFER that names the recorded place of work, the place after.
+        from_worksite_address:
+          type: string
+          description: The address of from_worksite_name.
+        to_worksite_address:
+          type: string
+          description: The address of to_worksite_name.
         effective_date:
           type: string
           description: The day the event takes effect. The opening ONBOARD or REHIRE of the current employment shows the
@@ -60090,6 +60915,9 @@ components:
         cells:
           type: object
           description: Per-row map of canonical target field names (excluding restricted columns) to repaired string values.
+            A blank value takes a repair back. exit_date with a colon and a column letter (exit_date:C) answers that one exit
+            cell of the row (its `exit_cells`) — a date is read as the same text in the file would be, not_exit says that the
+            person did not leave on it; exit_date alone gives their last working day beside the file.
           maxProperties: 5000
           additionalProperties:
             type: object
@@ -61302,6 +62130,7 @@ components:
           format: int32
         step_kind:
           type: string
+          description: approver names one who can decide; nobody, that no account can; any other kind names no one.
         role_label:
           type: string
         approver_name:
@@ -61312,6 +62141,16 @@ components:
           type:
           - string
           - 'null'
+    LeaveAskOtherDaysRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [expected_version]
+      properties:
+        expected_version: {type: integer, format: int64, minimum: 1, description: The revision of the request as it was shown.}
+        start_date: {type: string, format: date, description: 'The suggested first day, together with end_date.'}
+        end_date: {type: string, format: date, description: The last day the other-days read gives for it.}
+        message: {type: string, maxLength: 500}
     LeaveBalanceAmount:
       type: string
       pattern: '^-?(0|[1-9][0-9]{0,9})\.[0-9]{6}$'
@@ -61545,6 +62384,28 @@ components:
         comment:
           type: string
           description: Mandatory for time_change; optional for approve.
+    LeaveMoveRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      additionalProperties: false
+      required: [idempotency_key, start_date, end_date]
+      properties:
+        idempotency_key: {type: string, format: uuid}
+        start_date: {type: string, format: date}
+        end_date: {type: string, format: date, description: The last day the other-days read gives for it.}
+    LeaveOtherDays:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
+      type: object
+      description: >-
+        Whether another day would do, as an approver asked it of a request that waits. It decides nothing: the
+        request keeps waiting until it is decided, withdrawn or moved.
+      required: [kept]
+      properties:
+        asked_by: {type: string, nullable: true}
+        start_date: {type: string, format: date, nullable: true, description: The first day the approver suggested; null when they named none.}
+        end_date: {type: string, format: date, nullable: true}
+        message: {type: string, nullable: true}
+        kept: {type: boolean, description: The applicant answered that their days stay.}
     LeavePromotion:
       # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
@@ -61817,6 +62678,8 @@ components:
           type: string
           format: date-time
           description: When the requester proposed alternate dates; omitted until then.
+        other_days:
+          $ref: '#/components/schemas/LeaveOtherDays'
         ap_run_id:
           type: string
           format: uuid
@@ -67246,12 +68109,19 @@ components:
               entry: { $ref: '#/components/schemas/OwnAttendanceEntry' }
               clock:
                 type: object
-                description: The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events.
+                description: The day's clock-ins and clock-outs while no record holds them, or the record leaves minutes of them out; what is left out is in no sum. Empty for other clock events.
                 properties:
                   in_minutes: { type: integer, description: The first clock-in, in minutes of the date. }
                   out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight. Absent while the person is clocked in.' }
                   clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
               missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
+              waits_for_hr: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may change: HR takes it over. Absent otherwise.' }
+              kept:
+                type: object
+                description: HR kept the record of the day beside these clock times. Absent otherwise.
+                properties:
+                  left_out_minutes: { type: integer, description: 'Clocked and left out of the record. Absent while a clock-in or a clock-out is missing.' }
+              left_out_minutes: { type: integer, description: 'Clocked after a close outside the record of the day, which stands without a decision: the minutes are few, or came before the planned start; 0 where only a clock-in or a clock-out is missing beside it. Absent otherwise.' }
               worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
               expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
               approved_minutes: { type: integer, description: Worked outside the schedule and approved. }
@@ -68203,6 +69073,11 @@ components:
           - 'null'
           format: int64
           description: Whole KRW won. null when the delta is not derivable from a verified source.
+        overtime_pay_won:
+          type: [integer, 'null']
+          format: int64
+          description: On OVERTIME_ALLOWANCE for a calculated line, the whole KRW won that the last calculation has for overtime.
+            null when the pay names no overtime, which is not the same as 0. Absent otherwise, and from older servers.
         summary_ko:
           type: string
         detail:
@@ -69453,6 +70328,15 @@ components:
         exceptions_total:
           type: integer
           format: int64
+        overtime_without_pay:
+          type: [object, 'null']
+          description: Overtime that was confirmed (OVERTIME_ALLOWANCE) and that the last calculation pays nothing for, because
+            the pay names no overtime or 0 won. null when there is none, and when scope_limited is true. Always sent; optional
+            for older servers.
+          required: [people, minutes]
+          properties:
+            people: { type: integer, format: int64 }
+            minutes: { type: integer, format: int64 }
         calculation:
           anyOf:
           - $ref: '#/components/schemas/PayrollRunCalcSummary'
@@ -82570,7 +83454,7 @@ components:
           - FAILED
           - CANCELLED
         failure:
-          description: A FAILED apply's refusal (`code`, `message`, `refusals`).
+          description: A FAILED apply's refusal (`code`, `message`, `refusals`, as a refused plan names them).
           type:
           - object
           - 'null'

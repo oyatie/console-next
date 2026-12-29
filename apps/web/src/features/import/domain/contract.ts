@@ -14,6 +14,9 @@ export type ImportDecisions = S["EmployeeImportDecisions"] & { company_map?: Rec
 export type ImportDeferred = NonNullable<ImportRow["deferred"]>[number];
 export type ImportCandidate = NonNullable<ImportRow["candidates"]>[number];
 export type ImportReport = S["EmployeeImportReport"];
+/** A difference of an applied row that the import did not write, and the flow that makes it. */
+type HeldRow = NonNullable<ImportReport["held_rows"]>[number];
+export type HeldChange = Pick<HeldRow, "source_key" | "name" | "employee_id"> & { employee_number?: string | null } & HeldRow["deferred"][number];
 export type ImportCrews = S["EmployeeImportCrews"];
 /** The apply job of a run (W11): queued → applying → settling → done, or failed with its refusal. */
 export type ApplyJob = S["EmployeeImportApplyJob"];

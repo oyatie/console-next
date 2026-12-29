@@ -60,7 +60,8 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
   const resolvedDetail = detail || (!primary ? item.who?.trim() || item.title?.trim() || "" : "");
   const dueMd = shortMonthDay(item.due);
   const fullTitle = [primary, resolvedDetail].filter(Boolean).join(" · ");
-  const phoneDue = dueMd && !fullTitle.includes(dueMd) ? dueMd : undefined;
+  // Leave is due on its first day, which the line of its days says.
+  const phoneDue = dueMd && !item.context?.leave && !fullTitle.includes(dueMd) ? dueMd : undefined;
   if (!primary && !resolvedDetail) return null;
 
   return (
@@ -76,8 +77,8 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
         )}
         {phoneDue ? <bdi className={s.phoneDue}> · {phoneDue}</bdi> : null}
       </WorklistSubject>
-      {/* A phone has no reason column, and what kept a change from applying is why it is here. */}
-      {item.context?.refused && <bdi className={s.phoneWhy}>{reasonLines(item).join(" · ")}</bdi>}
+      {/* A phone has no reason column: what kept a change from applying is why it is here, and its days tell one leave request from the next. */}
+      {(item.context?.refused || item.context?.leave) && <bdi className={s.phoneWhy}>{reasonLines(item).join(" · ")}</bdi>}
     </>
   );
 }

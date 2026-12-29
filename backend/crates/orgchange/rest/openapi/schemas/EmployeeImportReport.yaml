@@ -70,6 +70,9 @@ properties:
           type: string
         reason_code:
           type: [string, 'null']
+        refusal_field:
+          type: [string, 'null']
+          description: The field whose cell the refusal is about.
   held_rows:
     type: array
     description: Differences of applied rows that the import did not write, with the flow that does them; read with the
@@ -86,6 +89,9 @@ properties:
           type: string
         name:
           type: string
+        employee_id:
+          $ref: '#/components/schemas/Uuid'
+          description: The person on file.
         employee_number:
           type: string
         outcome:

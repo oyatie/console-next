@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { Link } from "@tanstack/react-router";
 import { Check, CircleAlert, TriangleAlert } from "lucide-react";
 import { t } from "@console/i18n";
+import { leavePeriodText } from "../../../lib/leave-text";
 import { CommandError } from "../../../lib/react/command-error";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -99,11 +100,13 @@ export function CloseConsoleActions({
                 const detail = early ? <BeforeStart groups={early} month={month} />
                   : c.key === "undecided" ? <><Link to="/attendance" search={{ tab: "month", month, wp: workplace }}>{t("attendance.tab.month")}</Link> · {closeCheckDetail(c)}</>
                   : closeCheckDetail(c);
+                const undecided = c.key === "pending_leave" ? activePreflight.undecided_leave ?? [] : [];
                 return {
                   key: `${c.key}-${c.mark ?? i}`,
                   tone,
                   mark: tone === "ok" ? <Check size={14} aria-hidden /> : tone === "warn" ? <TriangleAlert size={14} aria-hidden /> : <CircleAlert size={14} aria-hidden />,
-                  text: <><strong>{closeCheckLabel(c)}</strong>{detail && <><br /><span className="muted">{detail}</span></>}</>,
+                  text: <><strong>{closeCheckLabel(c)}</strong>{detail && <><br /><span className="muted">{detail}</span></>}
+                    {undecided.map((leave, n) => <div key={`${n}-${leave.start_date}`} className="num"><bdi>{leave.name}</bdi> · {leavePeriodText(leave)}</div>)}</>,
                   end: (
                     <Chip tone={tone}>
                       {t(tone === "warn" ? "attendance.close.warningChip" : tone === "ok" ? "attendance.close.readyChip" : "attendance.close.blockerChip")}

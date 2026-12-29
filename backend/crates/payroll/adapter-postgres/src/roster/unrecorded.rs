@@ -45,23 +45,9 @@ macro_rules! unplaced_days {
 macro_rules! calculated_on {
     ($run:literal) => {
         concat!(
-            "COALESCE((SELECT (max(k.created_at) AT TIME ZONE 'Asia/Seoul')::date FROM payroll_line_calculations k \
-               WHERE k.org_id = ", $run, ".org_id AND k.run_id = ", $run, ".id), entity_today())"
+            "COALESCE((SELECT (max(calculated.created_at) AT TIME ZONE 'Asia/Seoul')::date FROM payroll_line_calculations calculated \
+               WHERE calculated.org_id = ", $run, ".org_id AND calculated.run_id = ", $run, ".id), entity_today())"
         )
-    };
-}
-
-/// What `d`'s person is paid by on the day: payroll's own wage record in force, else the
-/// contract, else the employment profile. None where nothing says, which stops nothing.
-macro_rules! paid_by {
-    () => {
-        "COALESCE((SELECT w.wage_kind FROM employee_contract_wages w WHERE w.org_id = d.org_id AND w.employee_id = d.employee_id \
-             AND w.effective_from <= d.work_date ORDER BY w.effective_from DESC LIMIT 1), \
-           (SELECT k.pay_unit FROM employee_contracts k WHERE k.org_id = d.org_id AND k.employee_id = d.employee_id \
-             AND d.work_date BETWEEN k.start_date AND COALESCE(k.end_date, 'infinity') \
-             AND NOT EXISTS (SELECT 1 FROM employee_contracts n WHERE n.org_id = k.org_id AND n.supersedes_id = k.id) \
-             ORDER BY k.start_date DESC, k.created_at DESC LIMIT 1), \
-           (SELECT f.pay_unit FROM employee_employment_profiles f WHERE f.org_id = d.org_id AND f.employee_id = d.employee_id))"
     };
 }
 
@@ -100,9 +86,11 @@ macro_rules! uncounted_days {
     "answered AS MATERIALIZED (", answered_days!(), "
     ), latest AS MATERIALIZED (
         SELECT DISTINCT ON (r.id = c.id) r.id, r.org_id, g.legal_entity_id, r.period_start, r.period_end, r.attribution_month,
-               COALESCE(r.variable_period_start, r.period_start) AS first, COALESCE(r.variable_period_end, r.period_end) AS last, ",
-    calculated_on!("c"),
-    " AS calculated_on
+               COALESCE(r.variable_period_start, r.period_start) AS first, COALESCE(r.variable_period_end, r.period_end) AS last,
+               (SELECT ",
+    // Asked once and for run $1 alone: beside the runs it was asked again for each the group ever had.
+    calculated_on!("own"),
+    " FROM payroll_draft_runs own WHERE own.id = $1) AS calculated_on
         FROM payroll_draft_runs c JOIN payroll_draft_runs r ON ",
     asked_runs!(),
     " JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
@@ -140,7 +128,7 @@ macro_rules! uncounted_days {
                 WHERE n.org_id = d.org_id AND n.snapshot_id = ANY(l.attendance_snapshot_ids) AND n.employee_id = d.employee_id
                   AND n.work_date = d.work_date AND o.taken_at > t.taken_at)
               AND "#,
-    paid_by!(),
+    console_platform_db::wage_unit_on!("d.org_id", "d.employee_id", "d.work_date"),
     " NOT IN ('MONTHLY', 'ANNUAL') AND NOT ",
     final_pay_settled!(
         "r.org_id",
@@ -225,7 +213,7 @@ pub(crate) async fn unrecorded_days_in_tx(
              UNION ALL SELECT e.org_id, e.id, u.work_date FROM employees e \
              CROSS JOIN LATERAL (", unplaced_days!("r.first", "LEAST(r.last, e.exit_on)", "r.kept"), ") u \
              WHERE e.org_id = r.org_id AND e.id = who.id AND e.id = ANY($4)) d \
-           CROSS JOIN LATERAL (SELECT ", paid_by!(), " AS unit OFFSET 0) paid) \
+           CROSS JOIN LATERAL (SELECT ", console_platform_db::wage_unit_on!("d.org_id", "d.employee_id", "d.work_date"), " AS unit OFFSET 0) paid) \
          SELECT code, count(DISTINCT employee_id) AS people, count(DISTINCT work_date) AS days, \
                 min(work_date) AS first, max(work_date) AS last, \
                 CASE WHEN code = 'wage_unit_missing' THEN (array_agg(DISTINCT employee_id))[:50] ELSE '{}' END AS unsaid \

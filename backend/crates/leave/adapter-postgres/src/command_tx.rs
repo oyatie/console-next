@@ -52,6 +52,8 @@ impl PgLeaveStore {
         let row = query
             .fetch_one(tx.as_mut())
             .await
+            // Such a command waits for a person, or for a request whose decision waits for a period.
+            .inspect_err(console_platform_db::mark_person_busy)
             .map_err(map_leave_command_sqlx)?;
         tx.commit().await?;
         Ok(row)
@@ -134,6 +136,13 @@ impl PgLeaveStore {
     }
 }
 
+/// Why another day cannot be asked for or taken now.
+fn other_days_refusal(code: &'static str) -> PgLeaveError {
+    KernelError::conflict("another day cannot be asked for or taken now")
+        .with_code(code)
+        .into()
+}
+
 pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
     let message = error
         .as_database_error()
@@ -150,13 +159,14 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         ),
         "leave_create.home_branch_required" => PgLeaveError::MissingHomeBranch,
         "leave_create.overlapping_request" => PgLeaveError::OverlappingRequest,
-        "leave_create.period_closed" => PgLeaveError::PeriodClosed,
+        "leave_create.period_closed" | "leave_decide.period_closed" => PgLeaveError::PeriodClosed,
         "leave_resolve.concurrent_modification"
         | "leave_decide.concurrent_modification"
         | "leave_home_branch.concurrent_modification"
         | "leave_balance_import.concurrent_modification" => PgLeaveError::ConcurrentModification,
         "leave_resolve.not_found"
         | "leave_decide.not_found"
+        | "leave_withdraw.not_found"
         | "leave_home_branch.employee_not_found"
         | "leave_balance_import.employee_not_found"
         | "employee_import_batch.run_not_found"
@@ -164,8 +174,26 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         | "employee_create.active_branch_required" => {
             PgLeaveError::Domain(KernelError::not_found(message.to_owned()))
         }
+        "leave_withdraw.already_decided" => PgLeaveError::Domain(
+            KernelError::conflict("a decided leave request cannot be withdrawn")
+                .with_code("leave_withdraw_already_decided"),
+        ),
+        "leave_other_days.already_asked" => other_days_refusal("leave_other_days_already_asked"),
+        "leave_other_days.ended" => other_days_refusal("leave_other_days_ended"),
+        "leave_other_days.first_day_passed" => {
+            other_days_refusal("leave_other_days_first_day_passed")
+        }
+        "leave_other_days.nobody_to_answer" => {
+            other_days_refusal("leave_other_days_nobody_to_answer")
+        }
+        "leave_other_days.same" => other_days_refusal("leave_other_days_same"),
+        "leave_other_days.past" => other_days_refusal("leave_other_days_past"),
         "leave_create.idempotency_conflict" => PgLeaveError::Domain(
             KernelError::conflict(message.to_owned()).with_code("leave_create.idempotency_conflict"),
+        ),
+        "leave_decide.resolver_forbidden" => PgLeaveError::Domain(
+            KernelError::forbidden(message.to_owned())
+                .with_code("leave_decide_resolver_forbidden"),
         ),
         "leave_resolve.not_pending"
         | "leave_decide.not_pending"
@@ -185,16 +213,23 @@ pub(super) fn map_leave_command_sqlx(error: sqlx::Error) -> PgLeaveError {
         | "employee_create.home_branch_create_required"
         | "leave_create.self_employee_required"
         | "leave_resolve.requester_forbidden"
-        | "leave_decide.requester_forbidden"
-        | "leave_decide.resolver_forbidden" => {
+        | "leave_decide.requester_forbidden" => {
             PgLeaveError::Domain(KernelError::forbidden(message.to_owned()))
         }
-        "leave_decide.insufficient_balance" => PgLeaveError::Domain(KernelError::validation(
-            "insufficient exact leave balance for approval",
-        )),
-        "leave_decide.time_change_ineligible" => PgLeaveError::Domain(KernelError::validation(
-            "time_change is ineligible: branch coverage evidence does not meet §60⑤ 요건",
-        )),
+        "leave_decide.insufficient_balance" => PgLeaveError::Domain(
+            KernelError::validation("insufficient exact leave balance for approval")
+                .with_code("leave_balance_insufficient"),
+        ),
+        "leave_decide.balance_unknown" => PgLeaveError::Domain(
+            KernelError::validation("nobody has entered this person's leave balance")
+                .with_code("leave_balance_unknown"),
+        ),
+        "leave_decide.time_change_ineligible" => PgLeaveError::Domain(
+            KernelError::validation(
+                "time_change is ineligible: somebody would still be on duty on these days",
+            )
+            .with_code("leave_decide.time_change_ineligible"),
+        ),
         "leave_alternate.not_found" => {
             PgLeaveError::Domain(KernelError::not_found("leave request not found"))
         }

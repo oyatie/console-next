@@ -2,13 +2,20 @@
 
 use crate::config::AppConfig;
 use crate::config::SERVING_IDLE_IN_TRANSACTION_SESSION_TIMEOUT;
+use crate::config::SERVING_LOCK_TIMEOUT;
 use crate::config::SERVING_STATEMENT_TIMEOUT;
 use crate::config::SERVING_TRANSACTION_TIMEOUT;
 use crate::config::db_pool::COMMAND_POOL_CONNECTIONS;
 use crate::error::AppError;
 use crate::state::db::RoleAttributes;
-use sqlx::postgres::PgPoolOptions;
+use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use sqlx::{PgConnection, PgPool, Row};
+
+/// How a serving pool connects to `url`. The limit is part of the connection, so `RESET ALL` returns to it.
+pub(crate) fn serving_connect_options(url: &str) -> Result<PgConnectOptions, AppError> {
+    let options: PgConnectOptions = url.parse().map_err(AppError::Database)?;
+    Ok(options.options([("lock_timeout", SERVING_LOCK_TIMEOUT)]))
+}
 
 /// Open a deliberately small command pool and prove the URL resolves to the
 /// expected PostgreSQL login. URL string inequality alone cannot establish
@@ -42,7 +49,7 @@ pub(crate) async fn connect_command_pool(
                 reset_serving_database_connection(conn, &env_name, &expected_role).await
             })
         })
-        .connect(url)
+        .connect_with(serving_connect_options(url)?)
         .await
         .map_err(AppError::Database)?;
     validate_database_pool_identity(&pool, env_name, expected_role).await?;
@@ -75,11 +82,12 @@ pub(crate) async fn reset_database_connection_state(
             "pooled connection released inside an open transaction".to_owned(),
         ));
     }
-    sqlx::query("RESET SESSION AUTHORIZATION")
+    // The row rules read the company from the session, so a plan suits the company it was made for.
+    // One made for a company of three reads one of thousands for seconds: none outlives its request.
+    // One round trip: an error in any part stops the rest and closes the connection.
+    sqlx::raw_sql("RESET SESSION AUTHORIZATION; RESET ROLE; RESET ALL; DISCARD PLANS")
         .execute(&mut *conn)
         .await?;
-    sqlx::query("RESET ROLE").execute(&mut *conn).await?;
-    sqlx::query("RESET ALL").execute(&mut *conn).await?;
     Ok(())
 }
 

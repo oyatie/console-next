@@ -85,7 +85,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
   // The picked records and lists arrive before a kind opens, so their context cannot move its controls.
   const kindsReady = listsReady && resolvedRows.ready && structure.isSuccess;
   const resolved = { ...resolvedRows, rows: resolvedRows.rows.map((r) => (kind === "PROMOTE" && perRow[r.key] ? { ...r, target: perRow[r.key]! } : r)) };
-  const cmd = useBulkCommand((rs) => (setRecorded(rs.map((r) => ({ id: r.batchId, count: r.count }))), setDone(t("bulk.page.done", { n: rs.reduce((n, r) => n + r.count, 0), kind: label(LIFECYCLE_EVENT, kind!), state: t(rs.some((r) => r.scheduled) ? "bulk.page.doneFuture" : "bulk.page.doneNow"), date: fmtDate(date) }))));
+  const cmd = useBulkCommand(resolved.rows, (rs) => (setRecorded(rs.map((r) => ({ id: r.batchId, count: r.count }))), setDone(t("bulk.page.done", { n: rs.reduce((n, r) => n + r.count, 0), kind: label(LIFECYCLE_EVENT, kind!), state: t(rs.some((r) => r.scheduled) ? "bulk.page.doneFuture" : "bulk.page.doneNow"), date: fmtDate(date) }))));
   useQuery({ ...reasonCodesQuery("lifecycle_cancel"), enabled: recorded.length > 0 || cmd.recorded.length > 0 });
   const rows = resolved.rows.filter((r) => !(r.employee && cmd.recordedIds.has(r.employee.id)));
   const ok = rows.filter((r) => !r.problem);
@@ -191,6 +191,7 @@ function BulkWorkspace({ embedded }: { embedded: boolean }) {
         busy={cmd.busy || reading}
         cmdError={cmd.error}
         refusedCount={refusedIds.length}
+        stale={cmd.stale}
         action={action}
         retryCount={ok.length - refusedIds.length}
         onRetryWithout={retryWithout}

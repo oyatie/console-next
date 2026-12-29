@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use std::sync::Arc;
 use uuid::Uuid;
 
-use crate::harness::{decisions, importer, table};
+use crate::harness::{as_new, decisions, importer, table};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(pool: PgPool) {
@@ -228,9 +228,11 @@ async fn prehire_nbsp_name_uniqueness_caught_in_dry_run_and_never_500_on_apply(p
     let applied = i.apply(ascii_run, &ascii_plan.dry_run_digest).await;
     if nbsp_matches_space {
         assert_eq!(ascii_plan.review.blocking, 1);
-        assert_eq!(ascii_plan.rows[0].refusal_code, Some("duplicate_in_file"));
+        assert_eq!(ascii_plan.rows[0].outcome, "unresolved_identity");
         let err = applied.unwrap_err();
         assert_eq!((err.status.as_u16(), err.code), (422, "import_unresolved"));
+        let new = (i.dry_run(ascii_run, as_new(&ascii_plan.rows[0].source_key))).await;
+        assert_eq!(new.rows[0].refusal_code, Some("duplicate_in_file"));
     } else {
         assert_eq!(ascii_plan.review.blocking, 0);
         assert_eq!(applied.unwrap().inserted, 1);

@@ -34,6 +34,8 @@ pub enum ActionInboxSource {
     SupportAccess,
     PrivacyRequests,
     AccountBindingReview,
+    /// A leave request waiting for the caller's decision.
+    Leave,
     /// A decision taken alone on a sole-holder exception, until someone else reviews it.
     SoleHolderReview,
     /// Access on a closing department, for whoever manages access there.
@@ -51,7 +53,7 @@ pub enum ActionInboxSource {
 }
 
 impl ActionInboxSource {
-    pub const ALL: [Self; 32] = [
+    pub const ALL: [Self; 33] = [
         Self::Workflow,
         Self::Dispatch,
         Self::Support,
@@ -77,6 +79,7 @@ impl ActionInboxSource {
         Self::SupportAccess,
         Self::PrivacyRequests,
         Self::AccountBindingReview,
+        Self::Leave,
         Self::SoleHolderReview,
         Self::AccessMoves,
         Self::PlannedSettings,

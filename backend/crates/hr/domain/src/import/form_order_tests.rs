@@ -58,7 +58,7 @@ fn the_org_columns_follow_the_identity_columns_in_tree_order() {
         assert_eq!(keys[..4], identity);
         assert_eq!(keys[4..7], ["company", "workplace", "org_unit"]);
     }
-    assert_eq!(form_spec().version, 4);
+    assert_eq!(form_spec().version, 5);
 }
 
 /// The roster facts follow the third form's columns, in this order: what a third form

@@ -3,18 +3,21 @@
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
-    CellInput, Evidence, MAX_CELLS, PreviewInput, SaveInput,
+    CellInput, Evidence, KeepDay, MAX_CELLS, PreviewInput, SaveInput,
 };
 use console_attendance_application::records_read::{SavePreview, SaveReceipt};
 use console_attendance_domain::schedule::Window;
 use console_kernel_core::{AuditEvent, OrgId};
-use console_platform_db::{with_audits, with_org_snapshot};
+use console_platform_db::{
+    AttendanceQueue, queue_attendance_change, with_audits, with_org_snapshot,
+};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
 use super::cells::{Judged, Judging, Outcome, judge};
+use super::late_clocks::keep_written;
 use super::next_month::retire_next_month;
 use super::own_record::recorded_alone;
 use super::save_rules::{approve_as_shown, deltas, refusal_of, show_approvals};
@@ -101,6 +104,7 @@ pub(crate) async fn write_batch(
     .bind(print)
     .execute(tx.as_mut())
     .await?;
+    let mut seen = Vec::new();
     for (j, kind, segments, declared, break_minutes) in &writes {
         let segments =
             serde_json::to_value(segments).map_err(|_| ScheduleStoreError::Corrupt("segments"))?;
@@ -108,9 +112,9 @@ pub(crate) async fn write_batch(
             .map(serde_json::to_value)
             .transpose()
             .map_err(|_| ScheduleStoreError::Corrupt("declared"))?;
-        sqlx::query(
+        let entry_id = sqlx::query_scalar(
             "INSERT INTO attendance_entries (org_id, batch_id, employee_id, work_date, kind, segments, supersedes_id, reason, created_by, declared, break_minutes) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id",
         )
         .bind(caller.org_id)
         .bind(batch)
@@ -123,9 +127,14 @@ pub(crate) async fn write_batch(
         .bind(caller.user_id)
         .bind(declared)
         .bind(break_minutes.map(i16::try_from).transpose().map_err(|_| ScheduleStoreError::Corrupt("break_minutes"))?)
-        .execute(tx.as_mut())
+        .fetch_one(tx.as_mut())
         .await
         .map_err(month_closed)?;
+        let clocked_at = j.cell.clocked_at;
+        seen.extend(clocked_at.map(|clocked_at| KeepDay {
+            entry_id,
+            clocked_at,
+        }));
     }
     let days: Vec<_> = writes
         .iter()
@@ -161,8 +170,10 @@ pub(crate) async fn write_batch(
         id,
         json!({"batch_id": batch, "cells": writes.len(), "long_span_confirmations": confirmed_long_spans}),
     )?;
-    let own = recorded_alone(tx, caller, batch, &days).await?;
-    Ok((batch, [event].into_iter().chain(own).collect()))
+    let mut events = vec![event];
+    events.extend(recorded_alone(tx, caller, Some(batch), &days).await?);
+    events.extend(keep_written(tx, caller, seen).await?);
+    Ok((batch, events))
 }
 
 fn is_confirmed_long_span(j: &Judged, segments: &[Window]) -> bool {
@@ -289,7 +300,7 @@ impl PgAttendanceStore {
                 // one tenant-wide lock serialises saves so the If-Match
                 // check and the insert see the same state; per person-month
                 // advisory locks if two HR workers ever queue behind each other.
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
+                queue_attendance_change(tx, caller.org_id, AttendanceQueue::Records).await?;
                 let judged = judge(tx, &caller, input.cells, Judging::Save, hours).await?;
                 if let Some(refusal) = refusal_of(&judged) {
                     return Err(refusal);

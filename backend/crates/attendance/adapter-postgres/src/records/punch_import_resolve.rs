@@ -70,6 +70,7 @@ fn cell(employee_id: Uuid, work_date: Date, value: String) -> CellInput {
         long_span_confirmed: false,
         hours: None,
         approves_minutes: 0,
+        clocked_at: None,
     }
 }
 

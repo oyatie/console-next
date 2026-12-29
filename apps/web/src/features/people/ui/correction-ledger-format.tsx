@@ -105,6 +105,7 @@ export function correctionValueText(
   ) {
     return fmtDate(raw);
   }
+  if (field === "exit_reason") return reasonLabel("exit_reason", raw);
   if (field === "pay_unit") return label(PAY_UNIT, raw);
   if (field === "id_type") return label(ID_TYPE, raw);
   if (field === "photo") return t("empCard.photo.on");

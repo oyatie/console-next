@@ -5,8 +5,9 @@ import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { saveFile } from "../../../lib/download";
 import { todayKst } from "../../../lib/pure/today";
-import { useCommand } from "../../../lib/react/command";
+import { announce } from "../../../lib/react/announce";
 import { CommandError } from "../../../lib/react/command-error";
+import { useExport } from "../../../lib/react/download";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { xlsxBlob } from "../../../lib/sheet-write";
 import { EXPORT_PURPOSES, keepPurpose, lastPurpose, type ExportPurpose } from "../../../reference/directory/domain/export";
@@ -51,27 +52,22 @@ export function RosterExportDialog({ manage, query, total, sel, shown, exited, c
   const tooMany = (sel.kind === "ids" ? sel.ids : sel.excluded).size > MOST_NAMED;
   const [whom, setWhom] = useState(ticked && !tooMany ? "ticked" : "list");
   const [waiting, setWaiting] = useState(false);
-  const run = useCommand({
-    run: async () => {
-      const file = rosterFile(offered.filter((c) => picked.includes(c)), own.filter((f) => picked.includes(f.id)));
-      const name = t("roster.export.file", { date: todayKst() });
-      setWaiting(false);
-      const rows = file.rows(await exportRoster(takenQuery(query, whom === "ticked" ? sel : ALL_MATCHING), purpose!, { ...file, name }, () => setWaiting(true)));
-      return { count: rows.length - 1, name, blob: await xlsxBlob(t("roster.export.directory"), rows) };
-    },
-    forget: true,
-    onSuccess: ({ blob, name }) => {
-      keepPurpose(signedInAccount(), purpose!);
-      saveFile(blob, name);
-      close();
-    },
-    announce: ({ count }) => t("roster.export.done", { count }),
+  const run = useExport<void>(async () => {
+    const file = rosterFile(offered.filter((c) => picked.includes(c)), own.filter((f) => picked.includes(f.id)));
+    const name = t("roster.export.file", { date: todayKst() });
+    setWaiting(false);
+    const rows = file.rows(await exportRoster(takenQuery(query, whom === "ticked" ? sel : ALL_MATCHING), purpose!, { ...file, name }, () => setWaiting(true)));
+    const blob = await xlsxBlob(t("roster.export.directory"), rows);
+    keepPurpose(signedInAccount(), purpose!);
+    saveFile(blob, name);
+    announce(t("roster.export.done", { count: rows.length - 1 }));
+    close();
   });
   const submit = () => {
     if (layout === "register") {
       close();
       void navigate({ to: "/statutory", search: { tab: "register", site: query.workplace_id } });
-    } else if (purpose) run.mutate(undefined);
+    } else if (purpose) run.start();
   };
   return (
     <Dialog open title={t("roster.export.title")} onClose={close} dismissable={!run.isPending}>
@@ -100,7 +96,7 @@ export function RosterExportDialog({ manage, query, total, sel, shown, exited, c
           </details>
           <p id="export-logged" role="status" className="muted">{t(run.isPending && waiting ? "roster.export.waiting" : "roster.export.logged")}</p>
         </>}
-        <CommandError error={run.error} />
+        <CommandError error={run.error} read />
         <div className="row">
           <Button disabled={run.isPending} onClick={close}>{t("common.back")}</Button>
           <Button type="submit" variant="primary" disabled={run.isPending} aria-describedby={layout === "directory" ? "export-logged" : undefined}>{layout === "directory" ? t(whom === "ticked" ? "roster.export.ticked" : "roster.export.commit", { count: whom === "ticked" ? ticked : total }) : t("roster.export.continue")}</Button>

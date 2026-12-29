@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { beforeAll, expect, test } from "vitest";
+import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { loadCatalog, t } from "@console/i18n";
@@ -7,7 +7,14 @@ import type { ImportDryRun, ReviewItem } from "../domain/contract";
 import { initialPicks } from "../domain/steps";
 import { valueGroups } from "../domain/values";
 import { DryRunStep } from "./dryrun-step";
+import { candidateBasisLabel } from "../present";
 import { ValuePick } from "./resolve-controls";
+
+const read = vi.hoisted(() => ({ entities: undefined as object | undefined }));
+vi.mock("@tanstack/react-query", async (original) => ({
+  ...(await original<typeof import("@tanstack/react-query")>()),
+  useQuery: () => ({ data: read.entities }),
+}));
 
 // A legal entity name asked on two rows is one question: the open answer covers both rows and says so.
 
@@ -47,4 +54,18 @@ test("the confirm button names how many rows one click confirms", () => {
     </QueryClientProvider>,
   );
   expect(html).toContain(t("importReview.company.confirm", { count: 2 }));
+});
+
+test("two places of one name are told apart by the legal entity", () => {
+  const entity = (name: string, id: string) => ({ id: name, closed_on: null, current: { name }, workplaces: [{ id, closed_on: null, current: { name: "Head Office" } }] });
+  read.entities = { items: [entity("Acme", "w1"), entity("Borealis", "w2"), entity("Borealis", "w3")] };
+  const candidates = [["w1", "Head Office"], ["w2", "Head Office"], ["w3", "Head Office 2"]].map(([id, name]) => ({ id, name, basis: "same_name" })) as ReviewItem["candidates"];
+  const item: ReviewItem = { ...ask("S1:2#workplace", 2), reason: "workplace_unmapped", field: "workplace", value: "Head Office", candidates };
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={client()}>
+      <ValuePick kind="workplace" text="Head Office" picks={initialPicks()} busy={false} onResolve={noop} item={item} />
+    </QueryClientProvider>,
+  );
+  const near = html.split("<button").filter((button) => button.includes(candidateBasisLabel("same_name"))).map((button) => button.replace(/^[^>]*>/, "").split(" <span")[0]);
+  expect(near).toEqual(["Head Office (Acme)", "Head Office (Borealis)", "Head Office 2"]);
 });

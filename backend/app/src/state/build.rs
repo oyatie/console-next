@@ -72,7 +72,7 @@ impl AppState {
                 .map(|state| state.with_email_sender(Arc::clone(&email_sender)));
         let audit_attestation_signer =
             audit_chain_signer::build_attestation_signer(config.audit_chain_external.as_ref())?;
-        let realtime_hub = realtime_hub_from_database(&database, config.realtime.clone());
+        let realtime_hub = realtime_hub_from_database(&database, &config);
         let juso = Arc::new(console_entity_adapter_juso::JusoClient::new(
             config.juso.clone(),
         ));

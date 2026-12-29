@@ -77,6 +77,14 @@ fn every_dependency_blocks_and_a_runs_own_work_does_not() {
         .kinds(run, false)
         .is_empty()
     );
+    // Where the run placed someone on file, work that came later stands on that place.
+    let placed = Dependencies {
+        account_linked: true,
+        work_record_runs: vec![None],
+        placed: true,
+        ..Default::default()
+    };
+    assert_eq!(placed.kinds(run, false), vec![BlockerKind::WorkRecord]);
     // The setup leave of absence, ONBOARD and employment are all tagged with this run.
     let mut own = Dependencies {
         work_record_runs: vec![Some(run); 3],
@@ -131,6 +139,7 @@ fn digest_binds_inverse_values_effects_and_blockers_independently_of_order() {
     let blocker = Blocker {
         employee_id: a.employee_id,
         employee_number: a.employee_number.clone(),
+        employee_name: None,
         kind: BlockerKind::ChangedSince,
         field: Some("position".into()),
         record: a.employee_id.to_string(),
@@ -171,6 +180,7 @@ fn field_blockers_replace_only_the_same_persons_general_change_blocker() {
     let general = Blocker {
         employee_id: person,
         employee_number: None,
+        employee_name: None,
         kind: BlockerKind::ChangedSince,
         field: None,
         record: format!("/people/{person}"),

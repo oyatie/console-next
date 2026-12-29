@@ -49,6 +49,10 @@ async fn every_record_command_refuses_an_unknown_field_and_writes_nothing(pool: 
             json!({"reason":"unknown field test"}),
         ),
         (
+            "/api/v1/attendance/entries/keep".to_owned(),
+            json!({"days":[{"entry_id":entry, "clocked_at":"2026-10-06T12:00:00Z"}], "keep":true}),
+        ),
+        (
             format!("/api/v1/attendance/entries/{entry}/correct"),
             json!({"value":"9-17", "reason":"unknown field test", "evidence":evidence}),
         ),

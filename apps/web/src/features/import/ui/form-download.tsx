@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
-import { saveFile } from "../../../lib/download";
-import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useDownload } from "../../../lib/react/download";
 import { Button } from "../../../ui/button/button";
 import { formWorkbook } from "../api";
 
@@ -11,9 +10,9 @@ import { formWorkbook } from "../api";
  * value and for this company's departments and workplaces. An upload that keeps its header row maps every column.
  */
 export function FormDownload() {
-  const download = useCommand({ run: formWorkbook, forget: true, onSuccess: (blob) => saveFile(blob, t("import.form.file")) });
+  const download = useDownload(formWorkbook, t("import.form.file"));
   return <>
-    <Button disabled={download.isPending} onClick={() => download.mutate(undefined)}>{t("import.form.download")}</Button>
+    <Button pending={download.isPending} onClick={download.start}>{t("import.form.download")}</Button>
     {download.error && <CommandError error={download.error} read />}
   </>;
 }

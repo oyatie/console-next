@@ -53,6 +53,41 @@ fn an_edited_marker_hides_no_sheet_but_the_forms_own() {
     assert!(!marker.is_form_sheet("Payroll"));
 }
 
+#[test]
+fn the_reason_column_fills_no_field_and_the_columns_after_it_map_by_key() {
+    for ko in [false, true] {
+        let rows = marker_rows_with_reason(ko);
+        let header: Vec<String> = (rows.iter().filter(|r| r[0] == "column"))
+            .map(|r| r[2].clone())
+            .collect();
+        assert_eq!(header[1..], headers(ko));
+        let sheets = vec![
+            sheet(&rows[1][1], std::slice::from_ref(&header)),
+            sheet(MARKER_SHEET, &rows),
+        ];
+        let found = read_marker(&sheets).unwrap().detect(&sheets[0]);
+        let Some(SheetDetection::Mapped { columns, .. }) = found else {
+            panic!("the header was not read");
+        };
+        assert_eq!(
+            (columns[0].label.as_str(), columns[0].target),
+            (header[0].as_str(), None)
+        );
+        let targets: Vec<_> = columns[1..].iter().filter_map(|c| c.target).collect();
+        let keys: Vec<_> = form_columns(ko).into_iter().map(|c| c.key).collect();
+        assert_eq!(targets, keys);
+        // Any other word there is somebody's own column: the sheet is read like any other.
+        let mut other = header;
+        other[0] = "Remarks of ours".into();
+        assert!(
+            read_marker(&sheets)
+                .unwrap()
+                .detect(&sheet(&rows[1][1], &[other]))
+                .is_none()
+        );
+    }
+}
+
 /// The order the second form wrote its columns in, by key; the first had no legal entity.
 const V2: [&str; 19] = [
     "name",

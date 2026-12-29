@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtKrw, fmtMonth, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { accessStateText, accessSummary } from "../../reference/org/domain/access-moves";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
@@ -9,6 +9,7 @@ import { read } from "../../lib/query";
 import { decisionReason, isOwnReason, reasonLabel, type ReasonDomain } from "../../lib/reason-codes";
 import { todayKst } from "../../lib/pure/today";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
+import { leavePeriodText, leavePlaceText, leaveText, leaveUnitsText, suggestedDaysText } from "../../lib/leave-text";
 import type { components } from "@console/api/schema";
 import type {
   ApprovalDecision,
@@ -58,15 +59,17 @@ export type ApprovalPage = Omit<BaseApprovalPage, "items" | "focused"> & {
 export type BulkApprovalDecisionItem = {
   id: string;
   revision: number;
-  decision: ApprovalDecision["decision"];
+  decision: Exclude<ApprovalDecision["decision"], "TIME_CHANGE">;
   reason_code?: string;
   comment?: string;
+  /** What the list said a leave request costs; it is approved at no other charge. */
+  charge_units?: string | null;
 };
 
 export type BulkApprovalDecisionResult = {
   id: string;
   status: "DECIDED" | "REFUSED";
-  decision?: "APPROVED" | "REJECTED" | "RETURNED";
+  decision?: "APPROVED" | "REJECTED" | "RETURNED" | "TIME_CHANGE";
   document_status?: string;
   effective_date?: string;
   preflight?: components["schemas"]["OrgChangePreflightReport"];
@@ -96,6 +99,7 @@ const PAYROLL_FACT_LABELS: Record<string, MessageId> = {
   net_total: "approvals.payrollFact.net_total",
   payroll_status: "approvals.payrollFact.payroll_status",
   provisional_lines: "approvals.payrollFact.provisional_lines",
+  overtime_without_pay: "approvals.payrollFact.overtime_without_pay",
 };
 
 const sourceLabel = (source: { key: string; label?: string }) =>
@@ -105,6 +109,11 @@ const presentFact = (fact: { key: string; label: string; value: string }) => {
   if (!Object.hasOwn(PAYROLL_FACT_LABELS, fact.key)) return fact;
   const localizedLabel = t(PAYROLL_FACT_LABELS[fact.key]!);
   if (fact.key === "pay_date") return { ...fact, label: localizedLabel, value: fmtDate(fact.value) };
+  // "3 people, 300m", in the reader's words.
+  if (fact.key === "overtime_without_pay") {
+    const [people, minutes] = fact.value.match(/\d+/g) ?? [];
+    return { ...fact, label: localizedLabel, value: t("payrollRun.overtime.summary", { count: Number(people), hours: fmtMinutes(Number(minutes)) }) };
+  }
   // The run's own status code, named as the payroll screens name it.
   if (fact.key === "payroll_status") return { ...fact, label: localizedLabel, value: codeText(`payroll.run.${fact.value}`, fact.value) };
   // Totals are whole won as the server stored them: shown exactly, in won. Anything else is shown as sent.
@@ -148,13 +157,33 @@ const summaryOf = ({ source, status, summary }: WireApprovalDocument, entries?: 
   if (!code || (!isOwnReason(code) && reasonLabel(domain, code) === code)) return summary;
   return decisionReason(domain, code, note, entries?.find(entry => entry.code === code));
 };
-const presentStatus = (key: string): ApprovalItem["status"] => {
+
+export const presentStatus = (key: string, leave: boolean): ApprovalItem["status"] => {
+  // Approved leave is approved, not an organization change scheduled for its date.
+  if (key === "APPROVED" && leave) return { key, label: t("leave.status.approved"), tone: "ok" };
   if (key === "RETURNED") {
     return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
   }
+  if (key === "TIME_CHANGE") return { key, label: t("leave.status.consult"), tone: "warn" };
   const status = labeled(ORG_CHANGE_STATUS, key);
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
+
+/** What was asked of the applicant, and what came of it. */
+const movedFacts = ({ other_days, moved_from, moved_to }: components["schemas"]["ApprovalLeave"]) => [
+  ...(other_days ? [{ key: "leave_other_days", label: t("home.part.otherDays"), value: [other_days.asked_by, suggestedDaysText(other_days), other_days.message].filter(Boolean).join(" · ") }] : []),
+  ...(moved_from ? [{ key: "leave_moved_from", label: t("approvals.leave.movedFrom"), value: t(moved_from.asked_by ? "approvals.leave.movedFromAsked" : "approvals.leave.movedFromDays", { days: leavePeriodText(moved_from), name: moved_from.asked_by ?? "" }) }] : []),
+  ...(moved_to ? [{ key: "leave_moved_to", label: t("approvals.leave.movedTo"), value: leavePeriodText(moved_to) }] : []),
+];
+
+/** What the approver weighs, in the order the balance moves. */
+const leaveFacts = (leave: components["schemas"]["ApprovalLeave"]) => [
+  ...movedFacts(leave),
+  { key: "leave_place", label: t("approvals.leave.place"), value: leavePlaceText(leave) },
+  { key: "leave_remaining", label: t("leave.balance.remaining"), value: leaveUnitsText(leave.remaining_units) },
+  { key: "leave_charge", label: t("approvals.leave.charge"), value: leaveUnitsText(leave.charge_units) },
+  ...(leave.remaining_after_units ? [{ key: "leave_after", label: t("approvals.leave.after"), value: leaveUnitsText(leave.remaining_after_units) }] : []),
+];
 
 /** An org change approved after its date takes effect on the day of its last approval. */
 const effective = ({ source, status }: WireApprovalDocument, day: string) =>
@@ -166,21 +195,23 @@ const present = (raw: WireApprovalDocument, entries?: ReasonEntries): ApprovalIt
   const hasPayDate = baseFacts.some(f => f.key === "pay_date");
   return {
     ...raw,
-    title: titleOf(raw),
+    title: raw.leave ? `${raw.title} · ${leaveText(raw.leave)}` : titleOf(raw),
     summary: summaryOf(raw, entries),
     source: { ...raw.source, label: sourceLabel(raw.source) },
     facts: [
+      ...(raw.leave ? leaveFacts(raw.leave) : []),
       ...baseFacts,
       ...(raw.effective_date && !hasPayDate
         ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: effective(raw, raw.effective_date) }]
         : []),
     ],
-    status: presentStatus(raw.status.key),
+    status: presentStatus(raw.status.key, raw.source.key === "leave"),
     route: raw.route.map(step => ({
       ...step,
-      label: label(APPROVAL_ROLE, step.role_key),
+      label: step.role_key === "leave_approve" ? t("leave.approval.branchHr") : label(APPROVAL_ROLE, step.role_key),
     })),
-    viewer: raw.viewer ?? null,
+    // Deciding leave does not grant the personnel record, so no link leads there.
+    viewer: raw.leave ? null : raw.viewer ?? null,
   };
 };
 
@@ -296,6 +327,13 @@ export const decideApproval = async (
     throw error;
   }
 };
+
+/** Asks the applicant of a waiting leave request, once, whether another day would do; it decides nothing. */
+export const askOtherDays = (d: ApprovalDocument, body: Omit<components["schemas"]["LeaveAskOtherDaysRequest"], "expected_version">) =>
+  unwrap(api.POST("/api/v2/leave/requests/{id}/other-days", {
+    params: { path: { id: d.id.slice(d.id.indexOf(":") + 1) } },
+    body: { ...body, expected_version: d.revision },
+  }));
 
 export const bulkDecideApprovals = (
   items: BulkApprovalDecisionItem[],

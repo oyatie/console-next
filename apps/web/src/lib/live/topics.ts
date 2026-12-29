@@ -60,6 +60,9 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   period_lock: { paths: ["/api/v1/period-locks", "/api/v1/me/action-inbox", ...ATTENDANCE_DAY_READS] },
   // work schedule (patterns, layers, crew, company holiday): one coalesced topic; every attendance read may show a schedule.
   attendance_schedule: { paths: ["/api/v1/attendance"] },
+  // Leave filed, decided or withdrawn, keyed by the account it is told to: the applicant and whoever may decide it. Each
+  // attendance read may show the days, and the month's close names the requests that still wait.
+  leave: { paths: ["/api/v1/approvals", "/api/v1/me/action-inbox", "/api/v2/leave", "/api/v2/me/leave", "/api/v1/leave", "/api/v1/attendance"] },
   // A save, batch undo, correction or void of a person-day: the grid, the day board and the person cards re-read.
   attendance_day: { paths: ATTENDANCE_DAY_READS },
 };
@@ -82,6 +85,24 @@ export function matchChange(type: string, id: string | null): Match {
     if (id === null || !topic.detail || !path.startsWith(topic.detail + "/{")) return true;
     return pathValues(params).includes(id);
   };
+}
+
+const INBOX = "/api/v1/me/action-inbox";
+/**
+ * A second person's review of a decision taken alone, as the stream tells it: a change to a lock and to a number
+ * correction, whatever the decision was about.
+ */
+export const REVIEW_READS = [INBOX, "/api/v1/period-locks", "/api/v1/entity-identifier-corrections"] as const;
+
+/**
+ * Whether a command that changes `reads` may have made a change of this topic. Nearly every command and topic names the
+ * inbox, so sharing only that says nothing, but for the topic that has nothing else. Without `reads` or topic: it may.
+ */
+export function touches(type: string, reads: readonly string[] | undefined) {
+  const paths = TOPICS[type]?.paths;
+  if (!paths || !reads) return true;
+  const says = (p: string) => type === "inbox" || !under(INBOX, p);
+  return reads.some((r) => says(r) && paths.some((p) => says(p) && (under(p, r) || under(r, p))));
 }
 
 /** The record-detail reads of one `change` frame (a screen showing that record), or none for a list-only topic. */

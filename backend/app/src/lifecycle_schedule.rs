@@ -90,6 +90,7 @@ pub fn spawn(
         let mut case_clock_day: Option<Date> = None;
         let mut staged_ttl_day: Option<Date> = None;
         let mut erasure: Option<tokio::task::JoinHandle<()>> = None;
+        let mut imports: Option<tokio::task::JoinHandle<()>> = None;
         let mut ticker = tokio::time::interval(period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -124,29 +125,10 @@ pub fn spawn(
                         Ok(relocked) => tracing::info!(relocked, "expired period unlocks re-locked"),
                         Err(error) => tracing::warn!(%error, "period re-lock run failed"),
                     }
-                    // W11: an import apply job whose driver died (both roles; the
-                    // claim is SKIP LOCKED, so replicas never drive one twice).
-                    match console_hr_adapter_postgres::HrService::new(pool.clone())
-                        .with_rrn_vault(rrn_vault.clone())
-                        .with_org_units(crate::entity_wiring::org_unit_port())
-                        .resume_stale_applies()
-                        .await
-                    {
-                        Ok(0) => {},
-                        Ok(resumed) => tracing::info!(resumed, "stale import apply jobs resumed"),
-                        Err(error) => tracing::warn!(%error, "stale import apply resume failed"),
-                    }
-                    let rollbacks = console_hr_adapter_postgres::HrService::new(pool.clone())
-                        .with_org_units(crate::entity_wiring::org_unit_port());
-                    match rollbacks.resume_import_rollbacks().await {
-                        Ok(0) => {},
-                        Ok(resumed) => tracing::info!(resumed, "import rollback jobs resumed"),
-                        Err(error) => tracing::warn!(code=error.code, "import rollback resume failed"),
-                    }
-                    match rollbacks.resume_setup_resets().await {
-                        Ok(0) => {},
-                        Ok(resumed) => tracing::info!(resumed, "start-over jobs resumed"),
-                        Err(error) => tracing::warn!(code=error.code, "start-over resume failed"),
+                    // One tenant's job can run for minutes: beside the loop, so that nobody's due work waits for it.
+                    if imports.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                        let (pool, vault) = (pool.clone(), rrn_vault.clone());
+                        imports = Some(tokio::spawn(crate::import_resume_schedule::tick(pool, vault)));
                     }
                     // CAP-04: a bulk job of appointments whose driver died is finished
                     // from what committed.
@@ -167,16 +149,6 @@ pub fn spawn(
                         Ok(0) => {},
                         Ok(filled) => tracing::info!(filled, "birth dates filled from the registration numbers on file"),
                         Err(error) => tracing::warn!(error = %error.message, "birth date pass failed"),
-                    }
-                    // A large company takes minutes, and the other customers' steps do not wait for it.
-                    if should_erase(worker, dev_single_process, force_pool.is_some())
-                        && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
-                        // A server on a test date has no nightly release to keep clear of.
-                        let any_hour = today_file.is_some();
-                        let (pool, force_pool) = (pool.clone(), force_pool.clone());
-                        erasure = Some(tokio::spawn(async move {
-                            run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
-                        }));
                     }
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
@@ -276,6 +248,17 @@ pub fn spawn(
                             mail_cipher.clone(),
                         )
                         .await;
+                    }
+                    // A large company takes minutes, and the other customers' steps do not wait for it. It starts after this
+                    // round's steps: one that writes for the same company at that moment puts the erasure off by an hour.
+                    if should_erase(worker, dev_single_process, force_pool.is_some())
+                        && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                        // A server on a test date has no nightly release to keep clear of.
+                        let any_hour = today_file.is_some();
+                        let (pool, force_pool) = (pool.clone(), force_pool.clone());
+                        erasure = Some(tokio::spawn(async move {
+                            run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
+                        }));
                     }
                 }
             }

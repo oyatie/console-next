@@ -22,21 +22,27 @@ pub(super) fn into_kernel(value: PgLeaveError) -> KernelError {
         PgLeaveError::Db(err) => KernelError::internal(format!("{err:?}")),
         PgLeaveError::MissingHomeBranch => {
             KernelError::conflict("active employee has no explicit home branch")
+                .with_code("leave_home_branch_review_required")
         }
         PgLeaveError::OverlappingRequest => KernelError::conflict(
             "leave request overlaps an existing pending or approved leave request",
-        ),
+        )
+        .with_code("leave_overlapping_request"),
         PgLeaveError::PeriodClosed => {
             KernelError::conflict("leave request covers a closed attendance or payroll period")
+                .with_code("leave_period_closed")
         }
         PgLeaveError::ChargeReviewRequired(_) => {
             KernelError::conflict("leave charge requires review before approval")
+                .with_code("leave_calendar_review_required")
         }
         PgLeaveError::ConcurrentModification => {
             KernelError::conflict("leave request version changed concurrently")
+                .with_code("leave_concurrent_modification")
         }
         PgLeaveError::CommandUnavailable => {
             KernelError::internal("leave command database capability is unavailable")
+                .with_code("leave_command_unavailable")
         }
     }
 }

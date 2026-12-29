@@ -68,7 +68,7 @@ type NumberFieldProps = {
   ref?: Ref<HTMLInputElement>;
 };
 
-type MoneyFieldProps = Omit<NumberFieldProps, "variant" | "currency"> & {
+type MoneyFieldProps = Omit<NumberFieldProps, "variant" | "currency" | "step"> & {
   currency?: "KRW";
 };
 
@@ -79,8 +79,8 @@ function assignRef<T>(ref: Ref<T> | undefined, node: T | null) {
 
 /**
  * Enterprise numeric and KRW money input replacing native numeric inputs.
- * Renders `type="text"` with `role="spinbutton"`, `inputMode="numeric" | "decimal"`,
- * tabular numerals, zero mouse-wheel drift, keyboard stepping, and locale-safe grouping on blur.
+ * Renders `type="text"` with `inputMode="numeric" | "decimal"`, tabular numerals, zero mouse-wheel drift
+ * and locale-safe grouping on blur. Integers and decimals are a `spinbutton` with keyboard stepping; money is neither.
  */
 export function NumberField({
   variant = "integer",
@@ -182,6 +182,15 @@ export function NumberField({
     onChange?.(nextText, nextNum);
   };
 
+  // A stray arrow key would change somebody's pay by one won, so money keeps what was typed and is a plain text box.
+  const spin = variant === "money" ? undefined : {
+    role: "spinbutton",
+    "aria-valuenow": parsed.numeric ?? undefined,
+    "aria-valuemin": min,
+    "aria-valuemax": max,
+    "aria-valuetext": displayAtRest || undefined,
+  };
+
   return (
     <div className={className ? `${s.wrap} ${className}` : s.wrap} data-disabled={disabled || undefined}>
       {shownPrefix != null && <bdi className={s.affix} aria-hidden="true">{shownPrefix}</bdi>}
@@ -192,7 +201,7 @@ export function NumberField({
         }}
         id={id}
         type="text"
-        role="spinbutton"
+        {...spin}
         inputMode={variant === "decimal" ? "decimal" : "numeric"}
         autoComplete={autoComplete}
         required={required}
@@ -205,10 +214,6 @@ export function NumberField({
         aria-labelledby={ariaLabelledBy}
         aria-describedby={ariaDescribedBy}
         aria-invalid={ariaInvalid || undefined}
-        aria-valuenow={parsed.numeric ?? undefined}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuetext={displayAtRest || undefined}
         value={shown}
         {...arrival}
         onFocus={(event) => {
@@ -226,6 +231,7 @@ export function NumberField({
           emit(rawText);
         }}
         onKeyDown={(event) => {
+          if (!spin) return onKeyDown?.(event);
           if (event.key === "ArrowUp") {
             event.preventDefault();
             applyStep(event.shiftKey ? 10 : 1);
@@ -249,6 +255,6 @@ export function NumberField({
 }
 
 /** Integer KRW money input wrapper over `NumberField` with thousand grouping and zero float drift. */
-export function MoneyField({ min = 0, useGrouping = true, step = 1, currency = "KRW", ...rest }: MoneyFieldProps) {
-  return <NumberField {...rest} variant="money" currency={currency} min={min} useGrouping={useGrouping} step={step} />;
+export function MoneyField({ min = 0, useGrouping = true, currency = "KRW", ...rest }: MoneyFieldProps) {
+  return <NumberField {...rest} variant="money" currency={currency} min={min} useGrouping={useGrouping} />;
 }

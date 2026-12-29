@@ -2,7 +2,9 @@
 .filters { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .detail { display: flex; flex-direction: column; gap: var(--space-2); min-width: 16rem; margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border-soft); }
 .detail p { margin: 0; color: var(--danger-tx); font-size: var(--text-sm); }
-.lines { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
+/* What an import, a row or a sheet brings in, changes or leaves out: one short line each. */
+.lines, .saved { display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+.lines { font-size: var(--text-sm); }
 .held { color: var(--warn-tx); }
 .issue { color: var(--danger-tx); }
 .consequence { margin: 0; font-size: var(--text-sm); color: var(--ink); }
@@ -48,3 +50,10 @@
   .desktopOnly { display: none; }
 }
 .periodRow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3); }
+/* In place of the words of the button that was pressed, which hold its size. */
+button:has(> .reading) { position: relative; }
+.reading { position: absolute; inset: 0; display: grid; place-content: center; }
+.words { visibility: hidden; }
+/* What a file's sheets bring in and leave out: beside the click that confirms them where there is room, else above it. */
+.saved { min-width: 0; overflow-wrap: anywhere; }
+.bar > fieldset { flex: 1 1 calc(var(--panel-w) * 0.8); }

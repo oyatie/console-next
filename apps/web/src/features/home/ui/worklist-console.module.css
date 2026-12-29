@@ -5,6 +5,12 @@
   min-width: 0;
 }
 
+/* The state, the facts and the actions stand as far apart as two facts. */
+.recordFacts {
+  display: grid;
+  gap: var(--space-2);
+}
+
 .taskCell {
   display: flex;
   align-items: center;

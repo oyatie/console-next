@@ -18,6 +18,7 @@ mod number_conflict;
 pub mod patch;
 mod profile;
 pub mod read;
+mod read_access;
 mod write;
 
 use console_hr_domain::corrections::{
@@ -37,7 +38,8 @@ pub use apply::apply_requested_correction_in_tx;
 pub(crate) use fields::normalize_value;
 pub(crate) use head::{LockedEmployee, lock_employee, read_employee};
 pub(crate) use ledger::{ledger_other_records, ledger_value};
-pub(crate) use read::only_in_register;
+pub(crate) use profile::{PROFILE_FIELDS, update_in_tx as update_profile_in_tx};
+pub(crate) use read_access::only_in_register;
 pub(crate) use write::{FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record};
 
 /// Whether the tenant is in SETUP, where an admin's correction applies as entered: every

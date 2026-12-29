@@ -107,6 +107,7 @@ pub struct ClosePreflightRead {
     /// The company still sets itself up and the month holds nothing: it is not offered for closing. One in operation
     /// is, as its first pay run may need the month before its start.
     pub nothing_recorded: bool,
+    pub undecided_leave: Vec<UndecidedLeaveRead>,
 }
 
 /// Days before the company started that some people have neither a record nor a schedule for.
@@ -126,6 +127,18 @@ pub struct DaysBeforeStart {
 pub struct NamedPerson {
     pub employee_id: Uuid,
     pub name: String,
+}
+
+/// Leave a month would close over. Read live and never stored with the close.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UndecidedLeaveRead {
+    #[serde(skip)]
+    pub employee_id: Uuid,
+    pub name: String,
+    #[serde(with = "iso_date")]
+    pub start_date: Date,
+    #[serde(with = "iso_date")]
+    pub end_date: Date,
 }
 
 #[cfg(test)]

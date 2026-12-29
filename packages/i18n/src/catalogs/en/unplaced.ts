@@ -69,6 +69,8 @@ export const enUnplaced = {
   "unplaced.why.setup.effective_date_before_hire": "Their hire date has not arrived · check it on their record. If it is right, book them from that day with “A set date”, or during setup place them once it has come",
   "unplaced.why.transfer_cross_entity": "That department belongs to another legal entity · pick one of their own entity's, or move them by an inter-entity transfer",
   "unplaced.why.employee_unassigned": "An earlier placement is on record · check the history on their record",
+  "unplaced.why.assignment_starts_on_move_date": "Their placement starts that day · choose a later date, or correct the placement on their record",
+  "unplaced.why.assignment_after_move": "A later placement is already recorded · resolve it on their record first",
   "unplaced.why.effective_date_before_placement": "A placement that starts later is already recorded · check its date on their record",
   "unplaced.why.lifecycle_noop": "Already there · check on their record when the placement starts",
   "unplaced.why.org_unit_at_other_workplace": "The department sits at another workplace",
@@ -76,6 +78,9 @@ export const enUnplaced = {
   "unplaced.why.stale_record": "Someone changed this person just now · pick again",
   "unplaced.why.lifecycle_schedule_conflict": "Clashes with a scheduled action · check it on their record",
   "unplaced.why.scheduled_conflict": "Clashes with a scheduled action · check it on their record",
+  "unplaced.why.lifecycle_scheduled_state": "A scheduled action changes their status before that day · check it on their record",
+  "unplaced.why.workplace_of_other_entity": "The department's legal entity has just changed · pick again",
+  "unplaced.why.other": "Cannot be placed there on that day · check their record",
   "unplaced.disabled.pick": "Select at least one person in the list first",
   "unplaced.disabled.date": "Enter a valid effective date first",
 } as const;

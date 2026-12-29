@@ -29,6 +29,19 @@
     "/api/v2/leave/requests/{id}/decide": [
       "post"
     ],
+    "/api/v2/leave/requests/{id}/keep-days": [
+      "post"
+    ],
+    "/api/v2/leave/requests/{id}/move": [
+      "post"
+    ],
+    "/api/v2/leave/requests/{id}/other-days": [
+      "get",
+      "post"
+    ],
+    "/api/v2/leave/requests/{id}/withdraw": [
+      "post"
+    ],
     "/api/v2/me/leave": [
       "get"
     ],
@@ -41,6 +54,7 @@
   },
   "schemas": [
     "LeaveApprovalPreviewStep",
+    "LeaveAskOtherDaysRequest",
     "LeaveBalanceAmount",
     "LeaveChargeResolutionRequest",
     "LeaveChargeResolutionView",
@@ -49,6 +63,8 @@
     "LeaveDateCharge",
     "LeaveDecideRequest",
     "LeaveDecideV2Request",
+    "LeaveMoveRequest",
+    "LeaveOtherDays",
     "LeavePromotionRequest",
     "LeaveProposeAlternateDatesRequest",
     "LeaveRefusalRequest",

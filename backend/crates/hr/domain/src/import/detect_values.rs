@@ -8,10 +8,12 @@
 //! Dates are not suggested: a date column could be a hire, exit, birth or
 //! contract date, and the values cannot tell which.
 
+use std::collections::BTreeMap;
+
 use super::classification::{
     allowed_restricted_target, is_dropped_employee_import_header, normalize_header_label,
 };
-use super::detect::{ColumnPlan, MappingSource};
+use super::detect::{ColumnPlan, MappingSource, target_of};
 use super::grid::GridSheet;
 use super::roster_cells::import_phone;
 use super::rrn::is_rrn_value;
@@ -87,6 +89,26 @@ pub fn withhold_id_columns(sheet: &GridSheet, header_row: u32, columns: &mut [Co
             MappingSource::Catalog
         };
     }
+}
+
+/// The field the catalogue maps a column's heading to, whatever the memory or a person said of the
+/// column; `None` too for a column of registration numbers under another field's heading.
+#[must_use]
+pub fn catalogue_target(
+    sheet: &GridSheet,
+    header_row: u32,
+    column: &ColumnPlan,
+) -> Option<&'static str> {
+    let (target, source) = target_of(&normalize_header_label(&column.label), &BTreeMap::new());
+    let mut alone = [ColumnPlan {
+        target,
+        source,
+        ..column.clone()
+    }];
+    withhold_id_columns(sheet, header_row, &mut alone);
+    alone[0]
+        .target
+        .filter(|_| alone[0].source == MappingSource::Catalog)
 }
 
 /// Fills the unmapped columns of a detected header from their values. A

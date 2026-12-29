@@ -3,6 +3,7 @@
 //! Errors share `ScheduleStoreError` and its codes.
 
 mod board;
+mod board_access;
 mod board_fold;
 mod board_issues;
 mod board_ledger;
@@ -16,8 +17,12 @@ pub(crate) mod decisions;
 mod edits;
 pub(crate) mod entries;
 mod grid;
+mod grid_query;
 mod grid_summary;
 mod half_leave;
+mod judged;
+mod late_clocks;
+pub use late_clocks::waits_for_hr;
 pub(crate) mod next_month;
 pub(crate) mod off_work;
 pub(crate) mod overtime;
@@ -32,7 +37,7 @@ pub use overtime_holds::{
     payroll_overtime_holds_for_employees,
 };
 mod overtime_source;
-pub use overtime_source::{verify_overtime_component, verify_overtime_source};
+pub use overtime_source::{verify_overtime_components, verify_overtime_source};
 pub(crate) mod own_days;
 mod own_decisions;
 pub(crate) mod own_month;
@@ -55,7 +60,7 @@ mod write_reach;
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
 pub use board_fold::Folded;
-pub use grid::GridQuery;
+pub use grid_query::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
 

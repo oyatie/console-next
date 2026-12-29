@@ -14,16 +14,19 @@
 //! caller can render an actionable "period closed" error.
 
 use console_kernel_core::KernelError;
+use sqlx::postgres::PgRow;
 use sqlx::{Acquire, Postgres, Row, Transaction};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::error::DbError;
+use crate::error::{DbError, mark_busy};
 
+mod by_day;
 mod request;
 mod unlock;
 
+pub use by_day::{DayLock, payroll_locks_by_day};
 pub use request::{
     NewUnlockRequest, UnlockRequest, UnlockRequestRecord, approve_unlock_request_in_tx,
     latest_unlock_requests_in_tx, load_open_unlock_request_for_update, open_unlock_request_in_tx,
@@ -107,29 +110,43 @@ pub async fn assert_employee_payroll_period_open(
     share_period_lock_key(tx, domain, org)
         .await
         .map_err(sqlx_internal)?;
-    let groups: Vec<Uuid> = sqlx::query_scalar(
-        r"SELECT g.id FROM pay_groups g
-          JOIN employment_assignments a ON a.org_id = g.org_id AND a.legal_entity_id = g.legal_entity_id
-          WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL
-            AND a.valid_from <= $3 AND (a.valid_to IS NULL OR a.valid_to > $3)
-            AND (NOT EXISTS (SELECT 1 FROM pay_groups other WHERE other.org_id = g.org_id
-                              AND other.legal_entity_id = g.legal_entity_id AND other.id <> g.id)
-                 OR EXISTS (SELECT 1 FROM employee_pay_group_assignments p
-                            WHERE p.org_id = g.org_id AND p.employee_id = a.employee_id AND p.pay_group_id = g.id
-                              AND p.superseded_at IS NULL AND p.effective_from <= $3
-                              AND (p.effective_to_exclusive IS NULL OR p.effective_to_exclusive > $3)))"
-    ).bind(org).bind(employee).bind(date).fetch_all(tx.as_mut()).await.map_err(sqlx_internal)?;
+    let groups: Vec<Uuid> = sqlx::query_scalar("SELECT employee_pay_groups_on($1, $2, $3)")
+        .bind(org)
+        .bind(employee)
+        .bind(date)
+        .fetch_all(tx.as_mut())
+        .await
+        .map_err(sqlx_internal)?;
     check_open(tx, domain, date, date, &groups).await
 }
 
-async fn check_open(
+/// The locked period of `domain` that holds `date`: its lock, first and last day. For a refusal that
+/// names the period once instead of repeating the sentence of [`assert_period_open`].
+pub async fn locked_period(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    date: Date,
+) -> Result<Option<(Uuid, Date, Date)>, sqlx::Error> {
+    lock_over(tx, domain, date, date, &[])
+        .await?
+        .map(|lock| {
+            Ok((
+                lock.try_get("id")?,
+                lock.try_get("period_start")?,
+                lock.try_get("period_end")?,
+            ))
+        })
+        .transpose()
+}
+
+async fn lock_over(
     tx: &mut Transaction<'_, Postgres>,
     domain: PeriodLockDomain,
     start: Date,
     end: Date,
     groups: &[Uuid],
-) -> Result<(), KernelError> {
-    let lock = sqlx::query(
+) -> Result<Option<PgRow>, sqlx::Error> {
+    sqlx::query(
         "SELECT id, locked_by, locked_at, period_start, period_end FROM period_locks \
          WHERE domain = $1 AND (pay_group_id IS NULL OR pay_group_id = ANY($4)) AND period_lock_effective(period_locks) \
            AND period_start <= $3 AND period_end >= $2 \
@@ -141,7 +158,18 @@ async fn check_open(
     .bind(groups)
     .fetch_optional(tx.as_mut())
     .await
-    .map_err(|e| kernel_internal(DbError::Sqlx(e)))?;
+}
+
+async fn check_open(
+    tx: &mut Transaction<'_, Postgres>,
+    domain: PeriodLockDomain,
+    start: Date,
+    end: Date,
+    groups: &[Uuid],
+) -> Result<(), KernelError> {
+    let lock = lock_over(tx, domain, start, end, groups)
+        .await
+        .map_err(|e| kernel_internal(DbError::Sqlx(e)))?;
 
     if let Some(row) = lock {
         let lock_id: Uuid = row.try_get("id").map_err(sqlx_internal)?;
@@ -196,24 +224,52 @@ pub async fn period_lock_overlaps(
 /// closes the gap where a lock commits between a phase-1 read and the write's
 /// snapshot. It does NOT close the smaller gap where a lock commits after the
 /// write statement's snapshot but before the write commits: under READ
-/// COMMITTED the two inserts touch unrelated rows and both can commit. Both the
-/// lock creator and the gated writer must therefore take this same key first, so
+/// COMMITTED the two inserts touch unrelated rows and both can commit. The gated
+/// writer must therefore take this key before it reads the locks, and the lock
+/// creator at the latest before it commits, so
 /// the two are ordered strictly before-or-after each other and the writer either
 /// sees the committed lock (refused) or commits before the lock exists (a draft
 /// that predates the freeze). Transaction-scoped: released on commit/rollback.
 ///
 /// Returns the raw driver error so both callers (`StageDraftError::Db`,
 /// `AttendanceStoreError::Sql`) can convert it with their existing `From` impls.
+///
+/// The order of the locks around a payroll period, the same for every request: attendance months, the
+/// earliest first; the key of a close; this key. A change waits for a close at the close's own key: in
+/// line for this one, it would hold up every clock-in that comes after it.
 pub async fn lock_period_lock_key(
     tx: &mut Transaction<'_, Postgres>,
     domain: PeriodLockDomain,
     org_id: Uuid,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(period_lock_key(domain, org_id))
-        .execute(tx.as_mut())
-        .await?;
-    Ok(())
+    if domain == PeriodLockDomain::Payroll {
+        lock_key("pg_advisory_xact_lock_shared", tx, close_key(org_id)).await?;
+    }
+    lock_key("pg_advisory_xact_lock", tx, period_lock_key(domain, org_id)).await
+}
+
+/// Lets one close of the company at a time judge its month, and none of the changes that take
+/// [`lock_period_lock_key`] meanwhile. Clock-ins go on: what is judged and stored has none of their times.
+pub async fn lock_close_key(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    lock_key("pg_advisory_xact_lock", tx, close_key(org_id)).await
+}
+
+async fn lock_key(
+    lock: &'static str,
+    tx: &mut Transaction<'_, Postgres>,
+    key: String,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "SELECT {lock}(hashtextextended($1, 0))"
+    )))
+    .bind(key)
+    .execute(tx.as_mut())
+    .await
+    .map(drop)
+    .inspect_err(|error| mark_busy(error, PERIOD_BUSY))
 }
 
 /// Waits until every write that has the key now, or asked for it before, has ended, and keeps
@@ -234,11 +290,59 @@ async fn share_period_lock_key(
     domain: PeriodLockDomain,
     org_id: Uuid,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))")
-        .bind(period_lock_key(domain, org_id))
+    lock_key(
+        "pg_advisory_xact_lock_shared",
+        tx,
+        period_lock_key(domain, org_id),
+    )
+    .await
+}
+
+/// A period of either domain, whoever has it: a lock, a close, an HR change.
+const PERIOD_BUSY: &str = "period_busy";
+/// An attendance month that a calculation, a close or another save works on.
+const MONTH_BUSY: &str = "payroll_busy";
+
+/// Names the wait for a person's row that ended with `error`: whoever has it for long closes their workplace
+/// or changes their record, and works on a period like the others.
+pub fn mark_person_busy(error: &sqlx::Error) {
+    mark_busy(error, PERIOD_BUSY);
+}
+
+/// Names the wait for a company's recording lock that ended with `error`: an import or its undo has it.
+pub fn mark_recording_busy(error: &sqlx::Error) {
+    mark_busy(error, "recording_busy");
+}
+
+/// The changes of a company's attendance that go one at a time, each kind with the seed of its key.
+#[derive(Clone, Copy)]
+pub enum AttendanceQueue {
+    Schedules = 7319,
+    Records = 7320,
+}
+
+/// Waits for the change before this one. It may itself be waiting for a close or for a month, and whoever gives up
+/// behind it has waited for the same.
+pub async fn queue_attendance_change(
+    tx: &mut Transaction<'_, Postgres>,
+    org_id: Uuid,
+    queue: AttendanceQueue,
+) -> Result<(), sqlx::Error> {
+    let busy = match queue {
+        AttendanceQueue::Schedules => PERIOD_BUSY,
+        AttendanceQueue::Records => MONTH_BUSY,
+    };
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, $2))")
+        .bind(org_id)
+        .bind(queue as i64)
         .execute(tx.as_mut())
         .await
         .map(drop)
+        .inspect_err(|error| mark_busy(error, busy))
+}
+
+fn close_key(org: Uuid) -> String {
+    format!("console.attendance-close|{org}")
 }
 
 fn period_lock_key(domain: PeriodLockDomain, org: Uuid) -> String {
@@ -263,6 +367,7 @@ pub async fn lock_attendance_month(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(material)
         .execute(tx.as_mut())
-        .await?;
-    Ok(())
+        .await
+        .map(drop)
+        .inspect_err(|error| mark_busy(error, MONTH_BUSY))
 }

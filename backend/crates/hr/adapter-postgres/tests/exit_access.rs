@@ -111,26 +111,26 @@ impl World {
         .await
         .unwrap();
         let ops = *self.ops.user_id.as_uuid();
-        for until in ["2027-04-06", "2027-10-06"] {
+        for days in [100, 280] {
             let role: Uuid = sqlx::query_scalar(
                 "INSERT INTO access_roles (org_id, name_ko, status, version, created_by) \
                  VALUES ($1, $3, 'ACTIVE', 1, $2) RETURNING id",
             )
             .bind(self.org)
             .bind(ops)
-            .bind(format!("역할 {until} {account}"))
+            .bind(format!("역할 {days} {account}"))
             .fetch_one(&self.owner)
             .await
             .unwrap();
             sqlx::query(
                 "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, \
                  valid_to, change_mode, reason_code, granted_by) \
-                 VALUES ($1, $2, $3, 'TENANT', now() - interval '1 day', $4::date, 'OPERATING', 'NEW_HIRE', $5)",
+                 VALUES ($1, $2, $3, 'TENANT', now() - interval '1 day', entity_today() + $4, 'OPERATING', 'NEW_HIRE', $5)",
             )
             .bind(self.org)
             .bind(account)
             .bind(role)
-            .bind(until)
+            .bind(days)
             .bind(ops)
             .execute(&self.owner)
             .await
@@ -169,6 +169,19 @@ impl World {
             .await
             .map(|_| ())
             .map_err(|e| format!("{e:?}"))
+    }
+
+    /// The exit stamps a grant's end from this host's clock, which the database's may trail.
+    async fn open_grants(&self, account: Uuid) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE' \
+             AND (valid_to IS NULL OR valid_to > $2)",
+        )
+        .bind(account)
+        .bind(OffsetDateTime::now_utc())
+        .fetch_one(&self.owner)
+        .await
+        .unwrap()
     }
 
     async fn scalar<T>(&self, sql: &'static str, account: Uuid) -> T
@@ -216,17 +229,7 @@ async fn a_past_exit_suspends_the_account_and_ends_grants_and_sessions(pool: PgP
         .scalar("SELECT is_active FROM users WHERE id = $1", account)
         .await;
     assert!(!active, "the account is suspended");
-    // The exit stamps the grant from this host's clock, which the database's may trail.
-    let open: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE' \
-         AND (valid_to IS NULL OR valid_to > $2)",
-    )
-    .bind(account)
-    .bind(OffsetDateTime::now_utc())
-    .fetch_one(&w.owner)
-    .await
-    .unwrap();
-    assert_eq!(open, 0, "no grant counts any more");
+    assert_eq!(w.open_grants(account).await, 0, "no grant counts any more");
     let live: i64 = w
         .scalar(
             "SELECT count(*) FROM auth_refresh_token_families WHERE user_id = $1 AND revoked_at IS NULL",

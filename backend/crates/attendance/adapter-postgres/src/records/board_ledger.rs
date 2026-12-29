@@ -120,6 +120,8 @@ mod tests {
             off_work,
             half_leave: Vec::new(),
             clock: None,
+            clock_difference: None,
+            kept: None,
             month_state: None,
             week_elsewhere_minutes: None,
         }

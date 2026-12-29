@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { configure, session } from "@console/api";
-import type { BulkRequest } from "./api";
-import { appointInChunks, CHANGE_SET_MAX, commitInChunks, LIFECYCLE_BULK_MAX, previewInChunks, remainingOf, rescindBatches } from "./api/bulk-chunks";
+import { failureOf, type BulkRequest } from "./api";
+import { appointInChunks, CHANGE_SET_MAX, commitInChunks, LIFECYCLE_BULK_MAX, previewInChunks, remainingOf, rescindBatches, type CommitKeys } from "./api/bulk-chunks";
 
 type Sent = { path: string; key: string | null; body: Record<string, unknown> };
 let sent: Sent[] = [];
@@ -109,15 +109,18 @@ describe("bulk transfer through change sets over the server's per-set cap", () =
   const changeSets = (s: Sent) => {
     if (s.path === "/api/v1/change-sets") return json({ id: `set-${++sets}`, intent: "TRANSFER", lines: [] });
     if (s.path.endsWith("/lines")) return json({});
+    if (s.path === "/api/v1/employees") return json({ items: lines.map((l) => ({ id: l.employee_id, org_unit: "Sales" })) });
     const set = s.path.split("/")[4];
     return json({ batch_id: `batch-of-${set}`, items: [{ employee_id: "x", state: "APPLIED" }] });
   };
   const commits = () => sent.filter((s) => s.path.endsWith("/commit"));
+  const order = (these: Parameters<typeof commitInChunks>[0], keys: CommitKeys = new Map(), hasMoved: Parameters<typeof commitInChunks>[4] = () => false) => commitInChunks(these, "TRANSFER", signoffs, keys, hasMoved);
+  const refusal = (code: string, status = 409) => json({ error: { code, message: "" } }, status);
 
   test("two caps and 29 people are drafted and committed as three sets, one after another", async () => {
     sets = 0;
     answer = changeSets;
-    const run = await commitInChunks(lines, "TRANSFER", signoffs, new Map());
+    const run = await order(lines);
     expect(commits().map((c) => c.path)).toEqual(["/api/v1/change-sets/set-1/commit", "/api/v1/change-sets/set-2/commit", "/api/v1/change-sets/set-3/commit"]);
     expect(sent.filter((s) => s.path.endsWith("/lines")).map((s) => s.path.split("/")[4])).toEqual([...Array(N).fill("set-1"), ...Array(N).fill("set-2"), ...Array(29).fill("set-3")]);
     // Every set is committed before the next one is opened.
@@ -131,7 +134,7 @@ describe("bulk transfer through change sets over the server's per-set cap", () =
     sets = 0;
     answer = (s) => (s.path === "/api/v1/change-sets/set-2/commit" ? json({ error: { code: "internal", message: "" } }, 502) : changeSets(s));
     const keys = new Map();
-    const first = await commitInChunks(lines, "TRANSFER", signoffs, keys);
+    const first = await order(lines, keys);
     expect(commits()).toHaveLength(2);
     expect(first.answers).toHaveLength(1);
     expect(first.failed?.items).toEqual(lines.slice(N, 2 * N));
@@ -140,21 +143,75 @@ describe("bulk transfer through change sets over the server's per-set cap", () =
 
     const before = sent.length;
     answer = changeSets;
-    const again = await commitInChunks([...first.failed!.items, ...first.unsent], "TRANSFER", signoffs, keys);
+    const again = await order([...first.failed!.items, ...first.unsent], keys);
     expect(sent[before]).toMatchObject({ path: lost.path, key: lost.key });
     expect(commits().slice(2).map((c) => c.path)).toEqual(["/api/v1/change-sets/set-2/commit", "/api/v1/change-sets/set-3/commit"]);
     expect(again.failed).toBeNull();
   });
 
-  test("a refused commit leaves nothing to replay: sending again drafts the open set afresh", async () => {
+  test("a refused commit ends its key: the same people ordered again are a new order of the open set", async () => {
     sets = 0;
-    answer = (s) => (s.path === "/api/v1/change-sets/set-1/commit" && commits().length === 1 ? json({ error: { code: "stale_record", message: "changed", refusals: [{ employee_id: lines[0]!.employee_id, code: "stale_record", message: "" }] } }, 409) : changeSets(s));
-    const keys = new Map();
-    const first = await commitInChunks(lines.slice(0, 2), "TRANSFER", signoffs, keys);
+    answer = (s) => (commits().length === 1 && s.path.endsWith("/commit") ? json({ error: { code: "stale_record", message: "changed", refusals: [{ employee_id: lines[0]!.employee_id }] } }, 409) : changeSets(s));
+    const keys: CommitKeys = new Map();
+    const first = await order(lines.slice(0, 2), keys);
     expect(first.failed).not.toBeNull();
     const before = sent.length;
-    await commitInChunks(lines.slice(0, 2), "TRANSFER", signoffs, keys, new Set([lines[0]!.employee_id]));
+    const again = await order(lines.slice(0, 2), keys);
+    expect(again.failed).toBeNull();
     expect(sent[before]!.path).toBe("/api/v1/change-sets");
+    expect(new Set(commits().map((c) => c.key)).size).toBe(2);
+  });
+
+  // The server holds the order until its first sending ended; whatever else it answers meanwhile says nothing about that one.
+  test.each([
+    ["still under way", "command_processing", 409], ["recorded, its record not shown", "command_applied", 409],
+    ["an expired sign-in", "unauthorized", 401], ["a right taken away", "forbidden", 403], ["too many requests", "rate_limited", 429], ["the month busy", "payroll_busy", 503],
+  ])("a commit with no answer keeps its set and key when the check meets %s", async (_name, code, status) => {
+    sets = 0;
+    const replies = [() => refusal("internal", 502), () => refusal(code, status)];
+    answer = (s) => (s.path.endsWith("/commit") ? (replies.shift()?.() ?? changeSets(s)) : changeSets(s));
+    const keys: CommitKeys = new Map();
+    const two = lines.slice(0, 2);
+    await order(two, keys);
+    const check = await order(two, keys);
+    // Still a lost answer, so the form stays locked: other people or another day would go out under a new key.
+    expect(failureOf(check.failed!.error)).toEqual({ kind: "lost" });
+    expect((await order(two, keys)).failed).toBeNull();
+    expect(commits().map((c) => [c.path, c.key])).toEqual(Array(3).fill([commits()[0]!.path, commits()[0]!.key]));
+    expect(sets).toBe(1);
+  });
+
+  test("once the server says that commit ended unrecorded, the same people go out as a new order", async () => {
+    sets = 0;
+    const replies = [() => refusal("internal", 502), () => refusal("command_settled")];
+    answer = (s) => (s.path.endsWith("/commit") ? (replies.shift()?.() ?? changeSets(s)) : changeSets(s));
+    const keys: CommitKeys = new Map();
+    const two = lines.slice(0, 2);
+    await order(two, keys);
+    expect(failureOf((await order(two, keys)).failed!.error)).toEqual({ kind: "answered" });
+    expect((await order(two, keys)).failed).toBeNull();
+    expect(commits().map((c) => c.key === commits()[0]!.key)).toEqual([true, true, false]);
+  });
+
+  test("a line is drafted against the record now, whatever an order given up earlier left in the open set", async () => {
+    answer = (s) => (s.path === "/api/v1/change-sets" ? json({ id: "set-1", intent: "TRANSFER", lines: [{ id: "old", employee_id: lines[0]!.employee_id, expected_head_version: 0 }] }) : changeSets(s));
+    await order(lines.slice(0, 1));
+    expect(sent.find((s) => s.path.endsWith("/lines"))!.body).toEqual(lines[0]);
+  });
+
+  test("the people are looked at again once drafted, and nothing goes out when one reads otherwise than shown", async () => {
+    answer = changeSets;
+    const second = lines[1]!.employee_id;
+    const run = await order(lines.slice(0, 2), new Map(), (id, now) => id === second && now?.org_unit === "Sales");
+    expect(sent.map((s) => s.path.split("/").at(-1))).toEqual(["change-sets", "lines", "lines", "employees"]);
+    expect(failureOf(run.failed!.error)).toMatchObject({ kind: "refused", code: "stale_record", refusals: [{ employee_id: second }] });
+  });
+
+  test("when the people cannot be read again nothing goes out, and nobody is said to have changed", async () => {
+    answer = (s) => (s.path === "/api/v1/employees" ? refusal("forbidden", 403) : changeSets(s));
+    const run = await order(lines.slice(0, 2), new Map(), (_id, now) => !now);
+    expect(run.failed!.error).toMatchObject({ code: "forbidden" });
+    expect(commits()).toEqual([]);
   });
 });
 

@@ -15,14 +15,16 @@ beforeAll(async () => {
       import { createRoot } from 'react-dom/client';
       import { loadCatalog } from '@console/i18n';
       import { SheetsPanel } from '/apps/web/src/features/import/ui/sheets-panel.tsx';
+      import { useSheetAnswers } from '/apps/web/src/features/import/ui/use-sheet-answers.ts';
       import '/apps/web/src/app.css';
       await loadCatalog('ko');
       document.documentElement.dataset.experience = 'console';
       const sheet = { name: 'Synthetic sheet', status: 'needs_mapping', needs_confirmation: false, rows: 1, header_candidates: [] };
       const preview = { sheets: [sheet], available_targets: ['name'] };
+      const Panel = () => React.createElement(SheetsPanel, { preview, mapping: {}, busy: false, answers: useSheetAnswers(preview, {}, () => Promise.resolve(preview)), onAnswer: () => {} });
       createRoot(document.getElementById('root')).render(
         React.createElement('main', { style: { overflowX: 'auto' } },
-          React.createElement(SheetsPanel, { preview, mapping: {}, busy: false, onRemap: () => {} })));
+          React.createElement(Panel)));
     `,
   });
 }, 60_000);

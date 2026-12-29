@@ -57,7 +57,8 @@ pub struct ClosePreflight {
 }
 
 mod dto;
-pub use dto::{CalculationOutcome, RunCalcSummary};
+use dto::exception_from_row;
+pub use dto::{CalculationOutcome, PayrollException, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
@@ -65,6 +66,7 @@ pub mod not_insured;
 pub(crate) mod open_time;
 pub mod overtime;
 pub mod overtime_holds;
+pub mod overtime_pay;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
@@ -76,30 +78,6 @@ pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_paysli
 use issuance::{invalid_state, run_head};
 pub use recipients::{UnlinkedPayslipRecipient, unpaid_payslip_recipients_in_tx};
 use release_gate::parse_release_gate;
-
-#[derive(Debug, Clone, Serialize)]
-pub struct PayrollException {
-    pub id: Uuid,
-    pub run_id: Uuid,
-    pub line_id: Option<Uuid>,
-    pub employee_id: Option<Uuid>,
-    pub employee_display_name: String,
-    pub kind: String,
-    pub severity: String,
-    pub amount_delta_won: Option<i64>,
-    pub summary_ko: String,
-    pub detail: Value,
-    pub linked_refs: Value,
-    pub status: String,
-    pub resolved_by: Option<Uuid>,
-    pub resolved_by_name: Option<String>,
-    #[serde(with = "console_kernel_core::timestamp::option")]
-    pub resolved_at: Option<OffsetDateTime>,
-    pub resolved_reason: Option<String>,
-    pub carried_from_run_id: Option<Uuid>,
-    #[serde(with = "console_kernel_core::timestamp")]
-    pub created_at: OffsetDateTime,
-}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ExceptionPage {
@@ -192,29 +170,6 @@ pub use run_calculation::{
 // Exceptions
 // ---------------------------------------------------------------------------
 
-fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, LifecycleError> {
-    Ok(PayrollException {
-        id: row.try_get("id")?,
-        run_id: row.try_get("run_id")?,
-        line_id: row.try_get("line_id")?,
-        employee_id: row.try_get("employee_id")?,
-        employee_display_name: row.try_get("employee_display_name")?,
-        kind: row.try_get("kind")?,
-        severity: row.try_get("severity")?,
-        amount_delta_won: row.try_get("amount_delta_won")?,
-        summary_ko: row.try_get("summary_ko")?,
-        detail: row.try_get("detail")?,
-        linked_refs: row.try_get("linked_refs")?,
-        status: row.try_get("status")?,
-        resolved_by: row.try_get("resolved_by")?,
-        resolved_by_name: row.try_get("resolved_by_name")?,
-        resolved_at: row.try_get("resolved_at")?,
-        resolved_reason: row.try_get("resolved_reason")?,
-        carried_from_run_id: row.try_get("carried_from_run_id")?,
-        created_at: row.try_get("created_at")?,
-    })
-}
-
 /// An exception row that still counts: nobody can resolve one whose line left the run, and it
 /// counts again if the line returns, nor one of days that a run has come to list, of a pension
 /// base that was corrected or of time that was approved since. One carried from another run names no line and stays.
@@ -262,10 +217,11 @@ pub async fn list_exceptions_in_tx(
     .bind(offset)
     .fetch_all(tx.as_mut())
     .await?;
-    let items = rows
+    let mut items = rows
         .iter()
         .map(exception_from_row)
         .collect::<Result<Vec<_>, _>>()?;
+    overtime_pay::attach_in_tx(tx, run_id, &mut items).await?;
     Ok(Some(ExceptionPage {
         decision_version,
         items,
@@ -330,7 +286,7 @@ pub async fn resolve_exceptions_in_tx(
     }
     overtime_holds::verify_resolutions(tx, run_id, &asked, action).await?;
     not_insured::verify_answers(tx, run_id, &asked, action, reason).await?;
-    sqlx::query(
+    let mut answered = sqlx::query(
         "WITH resolved AS (UPDATE payroll_run_exceptions \
              SET status = $3, resolved_by = $4, resolved_at = now(), \
                  resolved_reason = COALESCE($5, detail->>'last_reason'), \
@@ -347,7 +303,9 @@ pub async fn resolve_exceptions_in_tx(
     .await?
     .iter()
     .map(exception_from_row)
-    .collect()
+    .collect::<Result<Vec<_>, _>>()?;
+    overtime_pay::attach_in_tx(tx, run_id, &mut answered).await?;
+    Ok(answered)
 }
 
 pub async fn exception_counts_in_tx(

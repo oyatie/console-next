@@ -51,6 +51,8 @@ export function IdentifierSheet({ e: opened, field, registrationId, operating, o
       return field === "brn" ? correctRegistrationNumber(key, reg!.id, body) : correctIdentifier(key, e.id, { field: "crn", ...body });
     },
     invalidates: ENTITY_READS,
+    // The passkey may outlast the stream's echo window: until the reads land, this command still counts as writing (lib/live).
+    settle: true,
     announce: (out) => "status" in out && out.status === "PENDING" ? t("entityRecord.id.pending", { field: t(`entityRecord.id.field.${field}`) }) : t("entityRecord.id.saved", { field: t(`entityRecord.id.field.${field}`) }),
     onSuccess: (out) => {
       if ("status" in out && out.status === "PENDING") setPendingException(out.exception_id);
