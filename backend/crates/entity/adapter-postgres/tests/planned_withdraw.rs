@@ -153,7 +153,11 @@ fn told(history: &[console_entity_application::RevisionEntry]) -> Vec<Value> {
             r.withdrawn_at.is_some()
         ])
     };
-    history.iter().rev().skip(1).map(line).collect()
+    let changes = history
+        .iter()
+        .rev()
+        .filter(|r| r.reason_code.as_deref() != Some("CREATE"));
+    changes.map(line).collect()
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -335,9 +339,26 @@ async fn a_certificate_change_is_taken_back_with_the_vat_unit_it_gave_the_compan
         ..certificate("000-81-00009")
     };
     w.change_registration(DAY, united).await;
-    assert_eq!(w.company().await["scheduled"].as_array().unwrap().len(), 1);
-    let certificate = w.company().await["registrations"][0].clone();
-    w.withdraw(Record::Registration, &certificate, DAY)
+    let given = w.company().await;
+    assert_eq!(given["scheduled"].as_array().unwrap().len(), 1);
+    let certificate = &given["registrations"][0];
+    assert_eq!(
+        w.withdraw(Record::Entity, &given, DAY).await,
+        Err("planned_change_certificate")
+    );
+    // The company's own change of that day stands on the unit, and goes without it.
+    w.change_company(DAY, "+8225550177").await;
+    assert_eq!(
+        w.withdraw(Record::Registration, certificate, DAY).await,
+        Err("planned_change_followed")
+    );
+    w.withdraw(Record::Entity, &w.company().await, DAY)
+        .await
+        .unwrap();
+    let unit = |read: &Value| read["scheduled"][0]["vat_unit_mode"].clone();
+    assert_eq!(unit(&w.company().await), unit(&given));
+
+    w.withdraw(Record::Registration, certificate, DAY)
         .await
         .unwrap();
     let read = w.company().await;

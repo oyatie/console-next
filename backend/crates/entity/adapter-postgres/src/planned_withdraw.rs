@@ -15,12 +15,21 @@ use crate::history::{Record, seal_changed_fields};
 use crate::{Admitted, PgEntityError, PgEntityStore, Tx, admit, audit, ensure_version, today_kst};
 
 mod tables;
+mod vat;
 use tables::{Tables, tables};
 
 const REASON: &str = SystemReason::PlannedWithdrawn.as_str();
 
-/// A revision as the checks read it: its id, day and version, when it was written, and whether it closes the record.
-type Written = (Uuid, time::Date, i32, time::OffsetDateTime, bool);
+/// A revision as the checks read it.
+#[derive(sqlx::FromRow)]
+struct Written {
+    id: Uuid,
+    effective_from: time::Date,
+    version: i32,
+    created_at: time::OffsetDateTime,
+    reason_code: String,
+    closes: bool,
+}
 
 impl PgEntityStore {
     /// Take back everything planned for one day of a record.
@@ -28,7 +37,8 @@ impl PgEntityStore {
     /// # Errors
     /// 404 for an unknown record; 409 `stale_revision`, `planned_change_gone` (nothing planned for that day any more),
     /// `planned_change_followed` (a later planned change stands on it), `planned_change_closes`,
-    /// `planned_change_first`; field refusals, or database faults.
+    /// `planned_change_certificate` (a certificate's change gave the company its VAT unit), `planned_change_first`;
+    /// field refusals, or database faults.
     pub async fn withdraw_planned(
         &self,
         actor: &Actor,
@@ -90,13 +100,13 @@ async fn withdraw(
     .ok_or_else(|| Refusal::not_found(t.missing))?;
     ensure_version(expected, newest(tx, &t, id).await?)?;
     let from_day = from(tx, record, id, day).await?;
-    if day <= today_kst(tx).await? || !from_day.iter().any(|w| w.1 == day) {
+    if day <= today_kst(tx).await? || !from_day.iter().any(|w| w.effective_from == day) {
         return Err(refused("planned_change_gone"));
     }
-    if from_day.iter().any(|w| w.1 > day) {
+    if from_day.iter().any(|w| w.effective_from > day) {
         return Err(refused("planned_change_followed"));
     }
-    if from_day.iter().any(|w| w.4) {
+    if from_day.iter().any(|w| w.closes) {
         return Err(refused("planned_change_closes"));
     }
     let earlier: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -110,12 +120,15 @@ async fn withdraw(
     if !earlier {
         return Err(refused("planned_change_first"));
     }
-    let ids: Vec<Uuid> = from_day.iter().map(|w| w.0).collect();
+    let ids = match record {
+        Record::Entity => vat::companys_own(&from_day)?,
+        _ => from_day.iter().map(|w| w.id).collect(),
+    };
     let version = take_back(tx, actor, admitted, (&t, id), &ids).await?;
     if matches!(record, Record::Registration) {
         // What the certificate's plan changed of the company's VAT unit goes with it.
-        let at: Vec<_> = from_day.iter().map(|w| w.3).collect();
-        take_back_vat_unit(tx, actor, admitted, entity, (day, &at)).await?;
+        let at: Vec<_> = from_day.iter().map(|w| w.created_at).collect();
+        vat::take_back_unit(tx, actor, admitted, entity, (day, &at)).await?;
         let policy = crate::CheckSchedulePolicy::in_tx(tx, actor.org).await?;
         crate::registration_check::reconcile(tx, id, policy.reflection_lag_days).await?;
     }
@@ -157,7 +170,7 @@ async fn from(
         _ => "status = 'CLOSED'",
     };
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT id, effective_from, version, created_at, {closes} FROM {} WHERE {} = $1 AND effective_from >= $2",
+        "SELECT id, effective_from, version, created_at, reason_code, {closes} AS closes FROM {} WHERE {} = $1 AND effective_from >= $2",
         t.revisions, t.key
     )))
     .bind(id)
@@ -227,51 +240,6 @@ async fn take_back(
         .await?;
     }
     Ok(version)
-}
-
-/// The VAT unit the company takes from `day` because of a certificate's change written at one of the times `at`.
-async fn take_back_vat_unit(
-    tx: &mut Tx<'_>,
-    actor: &Actor,
-    admitted: Admitted,
-    entity: Uuid,
-    (day, at): (time::Date, &[time::OffsetDateTime]),
-) -> Result<(), PgEntityError> {
-    crate::workplace::lock_entity(tx, entity).await?;
-    let derived: Vec<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM legal_entity_revisions WHERE legal_entity_id = $1 AND effective_from = $2 \
-           AND reason_code = $3 AND created_at = ANY($4)",
-    )
-    .bind(entity)
-    .bind(day)
-    .bind(SystemReason::VatUnitDerived.as_str())
-    .bind(at)
-    .fetch_all(tx.as_mut())
-    .await?;
-    if derived.is_empty() {
-        return Ok(());
-    }
-    let written = from(tx, Record::Entity, entity, day).await?;
-    let first = written
-        .iter()
-        .filter(|w| derived.contains(&w.0))
-        .map(|w| w.2)
-        .min();
-    if written
-        .iter()
-        .any(|w| Some(w.2) > first && !derived.contains(&w.0))
-    {
-        return Err(refused("planned_change_followed"));
-    }
-    take_back(
-        tx,
-        actor,
-        admitted,
-        (&tables(Record::Entity), entity),
-        &derived,
-    )
-    .await?;
-    Ok(())
 }
 
 /// Open the reads of the rest of the transaction to what was taken back, or close them again.
