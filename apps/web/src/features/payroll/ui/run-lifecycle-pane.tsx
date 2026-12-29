@@ -31,7 +31,7 @@ import { isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource } 
 import { daysByMonth } from "../domain/days-by-month";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
-import { ExceptionAbout, ExceptionSummary } from "./exception-about";
+import { CarriedPay, ExceptionAbout, ExceptionSummary } from "./exception-about";
 import { PensionQuestion } from "./pension-wish";
 import { PreflightFinding } from "./preflight-finding";
 import { RunDeliveryPane } from "./run-delivery-pane";
@@ -204,6 +204,7 @@ export function RunLifecyclePane({
                   <div className={s.sectionStack}>
                     <ExceptionAbout exc={exc} />
                     {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
+                    <CarriedPay exc={exc} />
                     <div className={s.headActions}>
                       {exc.status === "HELD" && <Chip tone="info">{t("payroll.run.heldPaid")}</Chip>}
                       {exc.carried_from_run_id && <Chip tone="info">{t("payrollRun.exceptions.carried")}</Chip>}

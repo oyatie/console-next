@@ -81,3 +81,27 @@ test("a question the pay source has to answer first says how, and takes no answe
   expect(asked(true)).toEqual({ says: true, buttons: [[confirm, true], [hold, true]] });
   expect(asked(false)).toMatchObject({ says: false, buttons: [[confirm, expect.any(Boolean)], [hold, false]] });
 });
+
+test("a question about typed hours of an earlier run says what its answer confirms, before and after it", () => {
+  const card = (over: object) => {
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "OVERTIME_ALLOWANCE", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "", detail: { declared_holds: [["2026-10-02", 120], ["2026-10-07", 90]].map(([work_date, minutes]) => ({ entry_id: work_date, work_date, minutes })) },
+        carried_from_run_id: "r0", ...over,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>);
+  };
+  const confirms = t("payrollRun.exceptions.carriedPay", { month: fmtMonth("2026-10"), hours: fmtMinutes(210) });
+  const open = card({});
+  expect(open.indexOf(confirms)).toBeGreaterThan(0);
+  expect(open.indexOf(confirms)).toBeLessThan(open.indexOf(`>${t("payrollRun.exceptions.confirm")}<`));
+  expect(card({ status: "CONFIRMED" })).toContain(confirms);
+  // Held again or new on this run, its pay isn't in this run.
+  for (const over of [{ status: "HELD" }, { carried_from_run_id: null }]) expect(card(over)).not.toContain(confirms);
+  // The server compares recorded hours with their settlement itself.
+  expect(card({ detail: { attendance_holds: [{ entry_id: "h1", work_date: "2026-10-02", from_minutes: 1080, to_minutes: 1200 }] } })).not.toContain(fmtMonth("2026-10"));
+});
