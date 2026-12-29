@@ -3,9 +3,10 @@
 //! recognised time is another one than it was entered for.
 
 /// Asks about each such line of run `$1`, by what changed, and once for the same time. The pay is compared with the
-/// calculations before, without back pay: the first of those that share it is the one it was entered for, and the closes
-/// in force then still hold that time: a run stores pay only with its calculation, in one request. So neither a first calculation asks nor one after another pay was entered, while a
-/// file that states the same pay again does not answer.
+/// calculations before, without back pay: the first of those that share it is the one it was entered for, and the
+/// closes in force then still hold that time: a run stores pay only with its calculation, in one request. So neither a
+/// first calculation asks nor one after another pay was entered, while a file that states the same pay again does not
+/// answer.
 ///
 /// Whoever is paid by the month is asked about for a day less or more, worked or on annual leave, and for overtime,
 /// night and holiday work, but not for hours within a day. Where nothing says what somebody is paid by, hours count.
