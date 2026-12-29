@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+use super::own_record::records_alone;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
@@ -86,7 +87,7 @@ pub(crate) async fn judge(
         first
     };
     let u = Universe::load(tx, org, (from.year(), last.year())).await?;
-    let own = own_employee(tx, caller.user_id).await?;
+    let mut own = own_employee(tx, caller.user_id).await?;
     let ids: Vec<Uuid> = cells
         .iter()
         .map(|c| c.employee_id)
@@ -98,6 +99,12 @@ pub(crate) async fn judge(
         .into_iter()
         .map(|m| (m.id, m))
         .collect();
+    if let Some(member) = own.and_then(|id| members.get(&id)) {
+        let days = cells.iter().filter(|c| c.employee_id == member.id);
+        if records_alone(tx, caller, member, days.map(|c| c.work_date)).await? {
+            own = None;
+        }
+    }
     let records = DayRecords::load(tx, caller.org_id, from, last, &ids).await?;
     // A person-day sent twice has no one value to save: every cell for it is refused.
     let twice = super::save_rules::sent_twice(&cells);

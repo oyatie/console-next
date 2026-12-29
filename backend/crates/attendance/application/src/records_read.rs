@@ -152,7 +152,11 @@ pub struct BoardRow {
     pub employee_id: Uuid,
     pub employee_number: Option<String>,
     pub name: String,
+    /// The reader's own row, which somebody else records.
     pub own: bool,
+    /// The reader's own row, which nobody else may record, so the reader does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_alone: bool,
     pub day: DayRead,
     /// Whether this person's day takes writes (see [`GridRow::month_state`]).
     pub month_state: MonthState,
@@ -295,7 +299,11 @@ pub struct GridRow {
     pub unit_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub position: Option<String>,
+    /// The reader's own row, which somebody else records.
     pub own: bool,
+    /// The reader's own row, which nobody else may record, so the reader does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_alone: bool,
     pub cells: Vec<GridCell>,
     pub totals: GridTotals,
     /// Whether this person's month takes writes: closed, or reopened by an

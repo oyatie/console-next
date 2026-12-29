@@ -24,6 +24,7 @@ use super::board_fold::{Folded, folds_into, names_everybody, place};
 use super::board_ledger::{Counted, classify};
 use super::day::{count, day_read};
 use super::decisions::DayRecords;
+use super::own_record::records_alone;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -184,6 +185,10 @@ impl PgAttendanceStore {
                             people.push(p);
                         }
                     }
+                    let own_alone = match members.iter().find(|m| own == Some(m.id)) {
+                        Some(m) => records_alone(tx, &caller, m, [date]).await?,
+                        None => false,
+                    };
                     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
                     let settings = RecordSettings::load(
                         tx,
@@ -249,7 +254,8 @@ impl PgAttendanceStore {
                             employee_id: p.id,
                             employee_number: p.number.clone(),
                             name: p.name.clone(),
-                            own: own == Some(p.id),
+                            own: own == Some(p.id) && !own_alone,
+                            own_alone: own == Some(p.id) && own_alone,
                             day: day_read(date, e, entry),
                             month_state: closes.state(date, &[branch_of(&u, p)]),
                         };

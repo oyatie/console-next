@@ -22,7 +22,7 @@ use uuid::Uuid;
 #[path = "data.rs"]
 mod data;
 #[allow(unused_imports)] // each test program uses some of them
-pub use data::{add_people, name_everybody, rows};
+pub use data::{add_people, name_everybody, rows, second_holder};
 
 pub struct World {
     pub owner: PgPool,
