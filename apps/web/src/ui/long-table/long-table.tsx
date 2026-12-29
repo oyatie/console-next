@@ -111,20 +111,21 @@ export function LongTable<R>(p: {
     const table = grid.current;
     if (!cardLayout || !table) return;
     const targetClass = mobileLayout === "compact" ? cards.compactRow : cards.content;
-    const resize = new ResizeObserver(([entry]) => {
-      const height = entry?.target.scrollHeight;
-      if (height) setCardHeight(height);
-    });
+    // One card gives the guess, until the width changes. Following the drawn cards, two heights would swap places without end.
     const measure = () => {
-      const card = table.querySelector<HTMLElement>(`.${targetClass}`);
-      if (!card) return;
+      const height = table.querySelector<HTMLElement>(`.${targetClass}`)?.scrollHeight;
+      if (!height) return;
       rows.disconnect();
-      resize.observe(card);
-      const height = card.scrollHeight;
-      if (height) setCardHeight(height);
+      setCardHeight(height);
     };
-    // One card gives the estimate. Following the first drawn card, cards of two heights would swap places without end.
+    let width = table.offsetWidth;
+    const resize = new ResizeObserver(() => {
+      if (table.offsetWidth === width) return;
+      width = table.offsetWidth;
+      measure();
+    });
     const rows = new MutationObserver(measure);
+    resize.observe(table);
     rows.observe(table, { childList: true, subtree: true });
     measure();
     return () => { resize.disconnect(); rows.disconnect(); };
