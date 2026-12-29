@@ -11,7 +11,7 @@ const page = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 vi.mock("./use-run-console", () => ({ useRunConsole: () => page.current }));
 vi.mock("@tanstack/react-router", async (original) => ({
   ...(await original<typeof import("@tanstack/react-router")>()),
-  Link: ({ children }: { children: unknown }) => <a>{children as never}</a>, useNavigate: () => () => {}, useRouter: () => undefined,
+  Link: ({ children }: { children: unknown }) => <b>{children as never}</b>, useNavigate: () => () => {}, useRouter: () => undefined,
 }));
 
 const run = { id: "run-1", status: "REJECTED", attribution_month: "2026-12" };
@@ -32,8 +32,7 @@ test.each(["ko", "en"] as const)("a run sent back says who did it, when and why,
   await loadCatalog(locale);
   const text = show({ rejection });
   expect(text).toContain(`|${t("payroll.run.REJECTED")}|`);
-  expect(text).toContain("|Kwon Approver|");
-  expect(text).toContain(`|${fmtDateTime(rejection.decided_at)} · ${t("reason.org_change_reject.INSUFFICIENT_BASIS")} · Settle the overtime first|`);
+  expect(text).toContain(`|Kwon Approver · ${fmtDateTime(rejection.decided_at)} · ${t("reason.org_change_reject.INSUFFICIENT_BASIS")} · Settle the overtime first|`);
   expect(text).not.toContain("INSUFFICIENT_BASIS");
 });
 
@@ -43,12 +42,13 @@ test("a run returned for more says so, and one taken back to calculation still s
   expect(text).toContain(`${fmtDateTime(rejection.decided_at)} · ${t("reason.approval_return.ADD_EVIDENCE")}|`);
 });
 
-test("a reason of the company's own reads by its label once the list is there, and never by its code", () => {
+test("a reason of the company's own reads by its label once the list is there, and never by its code", async () => {
   const code = "T_0123456789ABCDEF0123456789ABCDEF";
   const own = { ...rejection, reason_code: code };
   expect(show({ rejection: own })).toContain(`${fmtDateTime(rejection.decided_at)} · Settle the overtime first|`);
   const client = new QueryClient();
-  client.setQueryData(reasonCodesQuery("org_change_reject").queryKey, { domain: "org_change_reject", items: [{ code, system: false, active: true, label_ko: "Site not closed", requires_note: false }] } as never);
+  vi.stubGlobal("fetch", async () => Response.json({ domain: "org_change_reject", items: [{ code, system: false, active: true, label_ko: "Site not closed", requires_note: false }] }));
+  await client.fetchQuery(reasonCodesQuery("org_change_reject"));
   expect(show({ rejection: own }, client)).toContain("Site not closed · Settle the overtime first|");
 });
 
