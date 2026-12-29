@@ -52,7 +52,7 @@ const dialogOutside = (el: HTMLElement | null) =>
  * With no dialog this is two frames, as before. A target not in the page yet is waited for, up to MAX_FRAMES.
  * The user's next key or pointer action cancels a pending restore: it must not steal their new focus.
  */
-const focusWhen = (allowed: () => boolean, ownsRestore: boolean, find: readonly string[] | (() => HTMLElement | null), { top = false, ...options }: FocusOptions & { top?: boolean } = {}) => {
+export const focusWhen = (allowed: () => boolean, ownsRestore: boolean, find: readonly string[] | (() => HTMLElement | null), { top = false, ...options }: FocusOptions & { top?: boolean } = {}) => {
   let quiet = 0;
   let frames = 0;
   let cancelled = false;
@@ -118,19 +118,6 @@ export const unfocused = () => document.activeElement?.matches(TAKES_NO_KEYS) ??
 
 /** `focusSoon` for a move that comes later than the answer (a list read again, the next step drawn): only where nothing has the focus by then. */
 export const focusIfLost = (...ids: string[]) => focusWhen(unfocused, true, ids);
-
-/** What was pressed or typed in as a save is sent, if anything was. */
-export const pressedNow = () => (typeof document === "undefined" || unfocused() ? null : (document.activeElement as HTMLElement));
-
-const MARKED = ["input", "select", "textarea", "button"].flatMap((control) => [`${control}[aria-invalid="true"]`, `[data-invalid] ${control}`]).join(", ");
-
-/**
- * A form takes no keys while it is sent, so a refusal finds the focus on nothing. It goes to the field the refusal marked,
- * else back to what was pressed, once the form takes keys again. A notice that takes the focus itself keeps it. A refusal
- * can also come before the browser has let go of the pressed button.
- */
-export const focusRefused = (pressed: HTMLElement) => focusWhen(() => unfocused() || document.activeElement === pressed, false, () =>
-  (pressed.closest('[role="dialog"], [role="alertdialog"]') ?? (pressed as HTMLButtonElement).form)?.querySelector<HTMLElement>(MARKED) ?? pressed);
 
 /** The control that somebody went on to while a save was sent, for as long as that save's answer is handled. */
 let wentOnTo: Element | null = null;

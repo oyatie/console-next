@@ -3,7 +3,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
-import { announce, focusRefused, pressedNow, watchFocus } from "./announce";
+import { announce, watchFocus } from "./announce";
+import { focusRefused, pressedNow } from "./focus-refused";
 
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
