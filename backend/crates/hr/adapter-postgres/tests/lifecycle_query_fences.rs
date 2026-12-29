@@ -4,13 +4,14 @@
 #[test]
 fn case_queries_keep_their_point_lookup_fences() {
     for (name, query, fences) in [
-        ("open", include_str!("../src/cases/open.rs"), 2),
-        ("dates", include_str!("../src/cases/dates.rs"), 4),
+        ("open", include_str!("../src/cases/open.rs"), 3),
+        ("dates", include_str!("../src/cases/dates.rs"), 6),
         (
             "applicability",
             include_str!("../src/cases/applicability.rs"),
-            3,
+            5,
         ),
+        ("hire_facts", include_str!("../src/cases/hire_facts.rs"), 2),
     ] {
         assert_eq!(
             query.matches("OFFSET 0").count(),
