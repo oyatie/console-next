@@ -3,6 +3,8 @@
 import type { enImportReview } from "../en/import-review";
 export const koImportReview: Record<keyof typeof enImportReview, string> = {
   "importReview.reason.workplace_not_open_on_date": "입사일이 사업장 또는 법인의 개설일보다 이릅니다",
+  "importReview.workedNotPaid": "파일의 근무일수와 근무시간은 급여 계산에 반영되지 않습니다. 근태에서 입력하십시오.",
+  "importReview.leaveUnstored": "이미 등록된 {count, number}명의 연차 발생·사용·잔여는 변경하지 않습니다 (신규만 반영)",
   "importReview.leftOutFirst": "반영하지 않은 행 {count, number}건 중 처음 {shown, number}건(전체는 CSV): 파일에서 정정한 뒤 다시 가져오십시오",
   "importReview.info.workplace_not_open_on_date": "사업장 배치는 {date}부터 반영합니다. 입사일은 원본대로 유지합니다.",
   "importReview.reason.workplace_not_open_on_date_undated": "사업장 또는 법인이 아직 개설되지 않았습니다",

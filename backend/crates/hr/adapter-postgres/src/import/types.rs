@@ -266,6 +266,8 @@ pub struct EmployeeImportDryRunSummary {
     /// W12: rows whose mobile phone is not stored: a person on file, whose
     /// phone is changed on the personnel card (a new person's phone is kept).
     pub phone_unstored_rows: usize,
+    /// Rows of people on file with leave numbers: the apply writes a balance for a new person only.
+    pub leave_unstored_rows: usize,
 }
 
 /// A decision entry the dry run took from the tenant's mapping memory.

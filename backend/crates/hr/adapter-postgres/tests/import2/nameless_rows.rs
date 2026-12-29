@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A row of the file without a name, and a personal email that does not read, are said on the
-//! check, in the result and in the import list. People and numbers are synthetic.
+//! check, in the result and in the import list. The check also counts the leave numbers of people
+//! on file, which the apply leaves out. People and numbers are synthetic.
 
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use sqlx::PgPool;
@@ -84,4 +85,36 @@ async fn a_row_without_a_name_stands_in_the_check_the_result_and_the_import_list
             (&2.into(), &1.into(), &1.into()),
         )
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn leave_numbers_of_people_on_file_are_counted_because_only_new_people_get_them(
+    pool: PgPool,
+) {
+    let mut i = importer(pool).await;
+    i.add_identity = false;
+    let rrns = ["Kept One", "New One"].map(synthetic_rrn);
+    let head = [
+        "name",
+        "rrn",
+        "employee_number",
+        "hire_date",
+        "employment_type",
+        "leave_remaining",
+    ];
+    let kept = ["Kept One", &rrns[0], "S-1", "2024-03-04", "REGULAR", "5"];
+    let new = ["New One", &rrns[1], "S-2", "2024-03-04", "REGULAR", "7"];
+    let mut counted = Vec::new();
+    for rows in [&[&head[..], &kept][..], &[&head[..], &kept, &new][..]] {
+        let sheet = table("People", 0, rows);
+        let run = i
+            .preview("staff.xlsx", &[sheet], &WorkbookMappingRequest::default())
+            .await
+            .unwrap()
+            .run_id;
+        let plan = i.dry_run(run, decisions()).await;
+        counted.push((plan.insert_candidates, plan.leave_unstored_rows));
+        i.apply(run, &plan.dry_run_digest).await.unwrap();
+    }
+    assert_eq!(counted, [(1, 0), (1, 1)]);
 }
