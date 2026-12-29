@@ -4,7 +4,7 @@ import { expect as element, type Browser, type Page } from "@playwright/test";
 import type { ViteDevServer } from "vite";
 import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { e2eBrowser } from "../../../../../e2e/browser";
-import { browserEngine, openBrowserTestPage } from "../../lib/browser-test";
+import { browserEngine, openBrowserTestPage, pressEscapeIn } from "../../lib/browser-test";
 import { pickerTestServer } from "../server-picker/browser-test";
 
 let server: ViteDevServer;
@@ -15,20 +15,23 @@ beforeAll(async () => {
   server = await pickerTestServer("person-day-grid-press", `
     import { createElement as h, useState } from 'react';
     import { createRoot } from 'react-dom/client';
+    import { loadCatalog } from '@console/i18n';
     import { PersonDayGrid } from '/apps/web/src/ui/person-day-grid/person-day-grid.tsx';
+    import { Sheet } from '/apps/web/src/ui/sheet/sheet.tsx';
     import '/apps/web/src/app.css';
+    await loadCatalog('en');
     const rows = Array.from({ length: 60 }, (_, i) => 'Person ' + (i + 1));
     function App() {
-      const [range, setRange] = useState(null), [opened, setOpened] = useState('');
+      const [range, setRange] = useState(null), [opened, setOpened] = useState(''), [plan, setPlan] = useState('');
       return h('main', { style: { display: 'flex', flexDirection: 'column', height: 320 } },
         h(PersonDayGrid, { label: 'October', total: rows.length, rows, rowKey: r => r,
           lead: [
             { key: 'name', header: 'Name', width: 'name', cell: r => h('a', { href: '#', onClick: () => setOpened('Name of ' + r) }, r) },
-            { key: 'plan', header: 'Plan', width: 'name', cell: r => h('button', { onPointerDown: e => e.stopPropagation(), onClick: () => setOpened('Plan of ' + r) }, 'Plan ' + r) },
+            { key: 'plan', header: 'Plan', width: 'name', cell: r => h('button', { onPointerDown: e => e.stopPropagation(), onClick: () => setPlan('Plan of ' + r) }, 'Plan ' + r) },
           ],
           days: [{ key: '1', label: 1, sub: 'Thu' }], tail: [{ key: 'total', header: 'Total', width: 'total', cell: r => 'Total ' + r }],
           cell: () => '8', look: () => undefined, describe: r => r + ' day 1', range, onRange: setRange }),
-        h('output', null, opened));
+        h('output', null, opened), h(Sheet, { open: plan !== '', title: plan, onClose: () => setPlan(''), consequence: null, actions: null }, 'One field'));
     }
     createRoot(document.getElementById('root')).render(h(App));
   `);
@@ -41,19 +44,38 @@ const grid = () => page.getByRole("grid", { name: "October" });
 const chosen = () => grid().locator('td[aria-selected="true"]');
 beforeEach(() => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}person-day-grid-press`, grid().getByRole("link", { name: "Person 1", exact: true })));
 
-test.each([
-  ["a name opens it and chooses its row", () => grid().getByRole("link", { name: "Person 60" }), "Name of Person 60", 1],
-  ["a button in the row is the button's", () => grid().getByRole("button", { name: "Plan Person 60" }), "Plan of Person 60", 0],
-  ["a total chooses nothing", () => grid().getByText("Total Person 60"), "", 0],
-] as const)("the first press on %s, and the rows stay where they are", async (_, target, opened, count) => {
+/** The table's box, scrolled to its last row, and how far that is. Read two frames on: the rows move a moment after the choice that moves them. */
+async function farDown() {
   const box = grid().locator("..");
   await box.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await element(target()).toBeVisible();
-  const top = await box.evaluate(el => el.scrollTop);
+  await element(grid().getByText("Total Person 60")).toBeVisible();
+  const scrolled = () => box.evaluate(el => new Promise<number>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(el.scrollTop)))));
+  return { scrolled, top: await scrolled() };
+}
+
+test.each([
+  ["a name opens it and chooses its row", () => grid().getByRole("link", { name: "Person 60" }), "Name of Person 60", 1],
+  ["a total chooses nothing", () => grid().getByText("Total Person 60"), "", 0],
+] as const)("the first press on %s, and the rows stay where they are", async (_, target, opened, count) => {
+  const { scrolled, top } = await farDown();
   await target().click();
   await element(page.locator("output")).toHaveText(opened);
-  expect(await box.evaluate(el => el.scrollTop)).toBe(top);
+  expect(await scrolled()).toBe(top);
+  // Another program and back: the browser gives the focus back to where it was.
+  await page.evaluate(() => { const at = document.activeElement as HTMLElement; at.blur(); at.focus({ preventScroll: true }); });
+  expect(await scrolled()).toBe(top);
   await element(chosen()).toHaveCount(count);
+});
+
+test("the first press on a button opens its sheet, and the rows are where they were when it closes", async () => {
+  const { scrolled, top } = await farDown();
+  await grid().getByRole("button", { name: "Plan Person 60" }).click();
+  await element(page.getByRole("dialog", { name: "Plan of Person 60" })).toBeVisible();
+  await pressEscapeIn(page, page.getByRole("dialog"));
+  await element(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+  expect(await scrolled()).toBe(top);
+  await element(chosen()).toHaveCount(0);
 });
 
 test("Tab lands on the first cell, the arrows go on from there, and coming back lands on the cell that was left", async () => {
