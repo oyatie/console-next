@@ -42,6 +42,26 @@ pub fn number_text(text: &str) -> String {
         .collect()
 }
 
+/// The birth date in a number's first seven digits, which [`Rrn::masked`] keeps too: the seventh says the century, in a
+/// foreigner's number as well. None for a day that does not exist.
+#[must_use]
+pub fn birth_date_of(number: &str) -> Option<Date> {
+    let digits: Vec<u8> = number.bytes().filter(|b| *b != b'-').take(7).collect();
+    let [y1, y2, m1, m2, d1, d2, seventh] = digits[..] else {
+        return None;
+    };
+    let two = |tens: u8, ones: u8| {
+        (tens.is_ascii_digit() && ones.is_ascii_digit()).then(|| (tens - b'0') * 10 + ones - b'0')
+    };
+    let century = match seventh {
+        b'1' | b'2' | b'5' | b'6' => 1900,
+        b'3' | b'4' | b'7' | b'8' => 2000,
+        _ => return None,
+    };
+    let month = Month::try_from(two(m1, m2)?).ok()?;
+    Date::from_calendar_date(century + i32::from(two(y1, y2)?), month, two(d1, d2)?).ok()
+}
+
 impl Rrn {
     /// `900101-1234567`, `9001011234567`, or a whole number Excel stripped
     /// the leading zero from (a 2000s birth year).
@@ -65,18 +85,7 @@ impl Rrn {
         if b.len() != 13 || !b.iter().all(u8::is_ascii_digit) {
             return Err(RrnInvalid);
         }
-        let century = match b[6] {
-            b'1' | b'2' | b'5' | b'6' => 1900,
-            b'3' | b'4' | b'7' | b'8' => 2000,
-            _ => return Err(RrnInvalid),
-        };
-        let two = |at: usize| i32::from(b[at] - b'0') * 10 + i32::from(b[at + 1] - b'0');
-        let month = u8::try_from(two(2))
-            .ok()
-            .and_then(|m| Month::try_from(m).ok())
-            .ok_or(RrnInvalid)?;
-        let day = u8::try_from(two(4)).map_err(|_| RrnInvalid)?;
-        Date::from_calendar_date(century + two(0), month, day).map_err(|_| RrnInvalid)?;
+        birth_date_of(&digits).ok_or(RrnInvalid)?;
         Ok(Self(digits))
     }
 
@@ -374,6 +383,26 @@ mod tests {
         assert_eq!(b.digits(), "0501013234567");
         assert_eq!(Rrn::parse("501013234567.0").unwrap(), b);
         assert!(!format!("{a:?}").contains("234567"));
+    }
+
+    /// The mask a stored number keeps says the date as the number itself does.
+    #[test]
+    fn the_first_seven_digits_say_the_birth_date() {
+        for (number, born) in [
+            ("620304-1234567", Some("1962-03-04")),
+            ("050101-4234567", Some("2005-01-01")),
+            ("900101-5000014", Some("1990-01-01")),
+            ("050101-8234567", Some("2005-01-01")),
+            ("620304-1******", Some("1962-03-04")),
+            ("000229-3******", Some("2000-02-29")),
+            ("000229-1******", None),
+            ("901301-1******", None),
+            ("620304-9******", None),
+            ("620304", None),
+        ] {
+            let read = birth_date_of(number).map(|day| day.to_string());
+            assert_eq!(read.as_deref(), born, "{number}");
+        }
     }
 
     #[test]

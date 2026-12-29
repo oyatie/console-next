@@ -134,7 +134,8 @@ export function useSheetDismiss<E extends HTMLElement>({ onClose, pending, dirty
     requestClose();
   };
 
-  useEffect(() => {
+  // With the draw that gives the close button back, not after it: an Escape in between would be one of the sending.
+  useLayoutEffect(() => {
     const layer = ref.current;
     if (!layer) return;
     const onKeyDown = (event: KeyboardEvent) => {

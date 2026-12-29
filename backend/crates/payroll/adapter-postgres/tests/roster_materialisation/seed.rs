@@ -41,8 +41,8 @@ pub(crate) async fn seed_org_and_run(pool: &PgPool) -> Fixture {
 
 pub(crate) async fn seed_employee(pool: &PgPool, org: Uuid, source_key: &str, name: &str) -> Uuid {
     sqlx::query_scalar(
-        "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'SAE', $2, 'book.xlsx', 's', 1, $3) RETURNING id",
+        "INSERT INTO employees (birth_date, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ('1990-01-01', $1, 'SAE', $2, 'book.xlsx', 's', 1, $3) RETURNING id",
     )
     .bind(org)
     .bind(name)

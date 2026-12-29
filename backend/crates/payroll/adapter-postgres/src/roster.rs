@@ -15,15 +15,20 @@ mod sql;
 mod projection;
 #[macro_use]
 mod unrecorded;
+mod pay_kept;
 mod unlisted;
+pub(crate) use closed_sql::held_from;
 use closed_sql::{
-    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
-    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
+    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, REFRESH_CLOSED_TIME_SQL,
+    RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
 };
+use pay_kept::ASK_ABOUT_KEPT_PAY_SQL;
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
+pub(crate) use unlisted::question_detail;
 use unlisted::{ASK_ABOUT_UNLISTED_DAYS_SQL, UNLISTED_DAYS_CAME_UP_SQL};
+use unrecorded::NO_ATTENDANCE_DAYS_SQL;
 pub(crate) use unrecorded::unrecorded_days_in_tx;
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since, or
@@ -205,6 +210,16 @@ pub(crate) async fn ask_about_unlisted_days_in_tx(
     Ok(added.execute(tx.as_mut()).await?.rows_affected())
 }
 
+/// Shows on the run whose recognised time changed while their entered pay stayed.
+/// Returns how many people it adds or asks about again.
+pub(crate) async fn ask_about_kept_pay_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(ASK_ABOUT_KEPT_PAY_SQL).bind(run_id);
+    Ok(added.execute(tx.as_mut()).await?.rows_affected())
+}
+
 /// The refusal while a run reads closed attendance that changed: calculate again once the
 /// month is closed again.
 pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
@@ -241,6 +256,7 @@ pub(crate) async fn outdated_in_tx(
     run_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
     Ok(attendance_changed_in_tx(tx, run_id).await?
+        || crate::lifecycle::open_time::unasked_in_tx(tx, run_id).await?
         || sqlx::query_scalar(UNLISTED_DAYS_CAME_UP_SQL)
             .bind(run_id)
             .fetch_one(tx.as_mut())

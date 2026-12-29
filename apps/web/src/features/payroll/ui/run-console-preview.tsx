@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense } from "react";
 import { chunk } from "../../../lib/chunk-guard";
+import { placeTime } from "../../../lib/worked-time";
 import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows, pensionReason } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -51,24 +52,19 @@ export function RunPayslipPreview({
   const extraLine = line as PayrollLineSummary & { retro_adjustment_won?: number | null; wage_source_kind?: string | null; provisional?: boolean };
   const retroWon = extraLine.retro_adjustment_won;
   const isProvisional = Boolean(extraLine.provisional);
-  // Why the line has no amounts, when the calculation stored a reason.
-  const lineBlockers = line.blockers.map(entry => blockerCode(entry)).filter(Boolean);
+  // Why the line has no amounts, when the calculation stored a reason: a code, never the sentences of a line not yet calculated.
+  const lineBlockers = line.blockers.map(blockerCode).filter(code => /^[A-Z][A-Z0-9_]*(:|$)/.test(code));
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
   // Source cells the roster could not read: noted on the line, never holding it.
   const notices = [...new Set((line.notices ?? []).map(blockerText))];
-  // Overtime as stated in minutes; a line written by an older release keeps its hours.
-  const overtimeDetail =
-    line.overtime_minutes != null && line.overtime_minutes > 0
-      ? t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(line.overtime_minutes), month: monthText })
-      : line.overtime_hours != null && line.overtime_hours > 0
-        ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
-        : undefined;
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
   const otherWon = otherPayWon(line);
-  const itemRows = earningItemRows(line.earning_items, overtimeDetail);
-  // Approved overtime that no item pays keeps its own row.
-  const overtimeUnpaid = overtimeDetail && !line.earning_items?.some(item => item.bucket === "PREMIUM");
+  // Time that no premium names has rows of its own, as the payslip will have.
+  const { beside, rows: timeRows } = placeTime(line.earning_items?.length
+    ? line.earning_items.map(item => (item.bucket === "PREMIUM" && item.amount_won > 0 ? item.codes : []))
+    : [line.overtime_pay_won ? ["overtime"] : []], line, monthText);
+  const itemRows = earningItemRows(line.earning_items, beside);
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
@@ -84,12 +80,12 @@ export function RunPayslipPreview({
               },
             ]
           : []),
-        ...(line.overtime_pay_won != null && (!itemRows.length || overtimeUnpaid)
+        ...(line.overtime_pay_won != null && (line.overtime_pay_won || !timeRows.length) && !itemRows.length
           ? [
               {
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
-                detail: overtimeDetail,
+                detail: beside[0]!.join(" · ") || undefined,
                 amount: fmtNumber(line.overtime_pay_won),
                 numericValue: line.overtime_pay_won,
               },
@@ -125,12 +121,12 @@ export function RunPayslipPreview({
           {
             key: "gross-line",
             label: t("payroll.employee.gross"),
-            detail: overtimeDetail,
             amount: fmtNumber(line.gross_won),
             numericValue: line.gross_won,
           },
         ]
       : [];
+  if (earningsRows.length) earningsRows.push(...timeRows);
   const earningsTotalsList: LedgerTotalRow[] = [];
   if (line.gross_won != null) {
     earningsTotalsList.push({

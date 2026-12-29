@@ -253,6 +253,7 @@ export function DayConsoleBody({
                       employeeId={open.id}
                       date={date}
                       own={open.own || !!openRow?.own}
+                      alone={openRow?.own_alone}
                       mode={mode}
                       onModeChange={mode => onSetOpen(o => o && { ...o, mode })}
                       onClose={() => onSetOpen(null)}

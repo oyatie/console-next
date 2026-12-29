@@ -11,6 +11,7 @@ mod employment;
 mod go_live;
 #[path = "../support/lifecycle_grant.rs"]
 mod lifecycle_grant;
+mod taken_back;
 use std::collections::BTreeSet;
 
 use console_hr_adapter_postgres::HrService;

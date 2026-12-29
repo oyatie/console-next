@@ -31,7 +31,8 @@ properties:
   to_org_unit_id:
     description: TRANSFER with employee_ids or selection, required. An ACTIVE Site/Department/Team of this tenant;
       unknown or foreign is 404, dissolved is 422. An employee of a legal entity other than the unit's is refused
-      (transfer_cross_entity, field to_org_unit_id).
+      (transfer_cross_entity, field to_org_unit_id). An employee who never had a legal entity gets the unit's
+      with it, also when they already have the unit.
     $ref: '#/components/schemas/Uuid'
   to_position:
     type: string
@@ -90,6 +91,11 @@ properties:
     type: string
     format: date
     description: YYYY-MM-DD, today or earlier (KST).
+  place_from_hire:
+    type: boolean
+    description: TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the
+      day the workplace opened when that is later, instead of effective_date; during setup that is always so.
+      Refused for a person with period_locked while a payroll month since that day is closed.
   comment:
     type: string
     description: Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as

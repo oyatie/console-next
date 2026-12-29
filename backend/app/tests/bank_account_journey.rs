@@ -415,9 +415,9 @@ async fn a_malformed_number_is_refused_with_its_field_and_never_echoed(pool: PgP
 async fn placed_employee(h: &Harness, owner: UserId, name: &str) -> (Uuid, Uuid) {
     let (department, _) = org_scope::department(&h.pool, *h.org.as_uuid(), owner).await;
     let employee: Uuid = sqlx::query_scalar(
-        "INSERT INTO employees (org_id, company, name, employee_number, employment_status, org_unit_id, \
+        "INSERT INTO employees (birth_date, org_id, company, name, employee_number, employment_status, org_unit_id, \
          source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'Synthetic Co.', $2, 'E-' || substr(gen_random_uuid()::text, 1, 8), 'ACTIVE', $3, \
+         VALUES ('1990-01-01', $1, 'Synthetic Co.', $2, 'E-' || substr(gen_random_uuid()::text, 1, 8), 'ACTIVE', $3, \
                  'seed.xlsx', 'S1', 1, gen_random_uuid()::text) RETURNING id",
     )
     .bind(h.org.as_uuid())

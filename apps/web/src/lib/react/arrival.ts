@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { opening } from "../opening";
 import { freshOnOpen, isInvalidated, readIdentity } from "../query";
 
 /**
@@ -25,4 +26,15 @@ export function useFreshOnArrival<R extends { isFetchedAfterMount: boolean; isEr
     return shown;
   }
   return drawn === undefined ? shown : { ...shown, data: drawn, isPending: false, isPlaceholderData: true };
+}
+
+/**
+ * A read that a screen waits for and draws only as answered since it opened. Where the console opens at this screen, its
+ * route asked for it while the code still loaded, and that answer counts; on a later visit the cache holds an older one.
+ */
+export function useReadOnOpen<T>(read: Parameters<typeof isInvalidated>[1] & { queryFn: (context?: { signal?: AbortSignal }) => Promise<T>; enabled?: boolean; retry?: false }) {
+  const [first] = useState(opening.first);
+  const q = useQuery({ ...read, refetchOnMount: first || "always" });
+  const arrived = useFreshOnArrival(q, read);
+  return first ? arrived : freshOnOpen(q);
 }

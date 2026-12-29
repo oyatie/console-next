@@ -181,7 +181,7 @@ async fn later_exists(
     .map_err(internal)
 }
 
-fn later_refusal() -> KernelError {
+pub(crate) fn later_refusal() -> KernelError {
     KernelError::conflict(
         "the employee has a later 법인 · 사업장 assignment; end it before this change",
     )

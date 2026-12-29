@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, expect, test, vi } from "vitest";
+import { loadCatalog, t } from "@console/i18n";
+import { useSettingScopes } from "./use-setting-scopes";
+
+const reads = vi.hoisted(() => [] as unknown[]);
+vi.mock("@tanstack/react-query", async (original) => ({ ...await original<object>(), useQuery: () => ({ data: { items: reads.shift() } }) }));
+beforeAll(() => loadCatalog("ko"));
+
+test("a workplace is offered once as a place for a setting, and what is not offered keeps its name", () => {
+  const unit = (id: string, kind: string, name: string, status = "ACTIVE") => ({ id, kind, name, status });
+  const workplace = (id: string, name: string, closed_on: string | null) => ({ id, current: { name }, closed_on });
+  // The hook reads the legal entities first, then the units.
+  reads.push([{ id: "entity", current: { name: "Hanbit" }, registrations: [],
+    workplaces: [workplace("site", "Plant", null), workplace("shut", "Depot", "2026-12-01")] }], [unit("root", "COMPANY", "Hanbit Group"), unit("own", "SITE", "Plant"),
+    unit("assembly", "DEPARTMENT", "Assembly"), unit("line", "TEAM", "Line 1"), unit("gone", "DEPARTMENT", "Paint", "DISSOLVED")]);
+  let scopes!: ReturnType<typeof useSettingScopes>;
+  const Read = () => { scopes = useSettingScopes(); return null; };
+  renderToStaticMarkup(<Read />);
+  expect(scopes.options.map(({ label }) => label)).toEqual([
+    t("settingsHub.workplace.tenantScope"), `Hanbit (${t("enum.orgChangeTarget.ENTITY")})`, "Hanbit › Plant", "Assembly", "Line 1",
+  ]);
+  expect(["shut", "own", "gone"].map((id) => scopes.nameOf(id))).toEqual(["Hanbit › Depot", "Plant", "Paint"]);
+});

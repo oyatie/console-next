@@ -111,7 +111,7 @@ describe("payslip domain", () => {
     expect(isKnownDeductionCode(parsed!.deductions[1]!.code)).toBe(false);
     expect(buildEarningLines(parsed!)).toEqual([
       { kind: "base", amountWon: 3_100_000 },
-      { kind: "overtime", amountWon: 267_000, overtimeHours: 12 },
+      { kind: "overtime", amountWon: 267_000 },
       { kind: "meal", amountWon: 200_000 },
     ]);
     expect(buildWorkSummary(parsed!.workDays, parsed!.paidHolidayDays)).toEqual({

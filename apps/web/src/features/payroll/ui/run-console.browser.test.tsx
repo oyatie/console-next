@@ -176,7 +176,7 @@ test("RunPayslipPreview renders line metadata, itemized earnings breakdown, holi
   expect(markup).toContain(t("payroll.run.taxablePay"));
   expect(markup).toContain(t("payroll.run.taxableDetail"));
   expect(markup).toContain(t("payroll.run.attendanceHolidaySplit", { worked: 18, holiday: 4 }));
-  expect(markup).toContain(t("payroll.run.rateNote.taxable", { rate: "4.5" }));
+  expect(markup).toContain(t("payroll.run.rateNote.rate", { rate: "4.5" }));
   expect(markup).toContain(t("payroll.run.rateNote.simplifiedTax"));
   expect(markup).toContain(t("payroll.run.rateNote.localIncomeTax", { rate: "10" }));
 });

@@ -68,6 +68,9 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
     }
   };
   const name = (k: string) => tx(`empRec.${section}.${k}`);
+  const said = tried
+    ? lacks.length > 0 && t("empRec.lacks", { fields: lacks.map((k) => (k === "why" ? t("empFix.why") : name(k))).join(" · ") })
+    : saved > 0 && t("empRec.saved", { count: saved });
   return (
     <EditRow
       ref={box}
@@ -110,8 +113,7 @@ export function RowEditor({ section, spec, reads, onSave, onClose, initial, path
       </div>
       <div className={s.rowFoot}>
         <span className={s.keys}><Kbd k="Enter" /> {t("empRec.enter")} <Kbd k="Esc" /> {t("empRec.esc")}</span>
-        {tried && lacks.length > 0 && <span className={s.warn} role="status">{t("empRec.lacks", { fields: lacks.map((k) => (k === "why" ? t("empFix.why") : name(k))).join(" · ") })}</span>}
-        {saved > 0 && !tried && <span className={s.s12} role="status">{t("empRec.saved", { count: saved })}</span>}
+        {said && <span className={tried ? s.warn : s.s12} role="status">{said}</span>}
         {path && <PathNote path={path} />}
         <span className="grow" />
         <Button variant="ghost" onClick={onClose}>{t("empRec.close")}</Button>

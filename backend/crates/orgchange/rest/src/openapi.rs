@@ -163,6 +163,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/change-requests/{id}/values",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__change-requests__id__values.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/change-sets",
         operations: &[
             Operation {
@@ -1649,6 +1656,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ChangeRequestCountsResponse",
         body: include_str!("../openapi/schemas/ChangeRequestCountsResponse.yaml"),
+    },
+    NamedYaml {
+        name: "ChangeRequestValues",
+        body: include_str!("../openapi/schemas/ChangeRequestValues.yaml"),
     },
     NamedYaml {
         name: "ChangeSetDetail",

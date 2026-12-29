@@ -19,8 +19,8 @@ export type VatUnit = "PER_WORKPLACE" | "CONSOLIDATED_PAYMENT";
 /**
  * The workplace add sheet's state and save (S5-create). Nothing is preselected: kind, withholding and social insurance are answered
  * (D7); business registration may stay unanswered (linked later). During setup any of them, the address and the opening date may
- * stay unanswered and are saved as not entered, with everything that was answered; after go-live they are asked, the opening date
- * starting from today shown in the field.
+ * stay unanswered and are saved as not entered, with everything that was answered; after go-live they are asked. A further
+ * workplace's opening date starts from today shown in the field; the first one stood there before today, so its date is asked.
  */
 export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup?: boolean; onSaved: (id: string, another: boolean) => void }) {
   const corp = e.biz_kind === "CORPORATION";
@@ -31,7 +31,7 @@ export function useWorkplaceCreate(e: LegalEntity, opts: { kinds: boolean; setup
   const first = (): WorkplaceDraft => {
     const draft = fresh();
     const { address, openedOn } = entityPlace(e);
-    return { ...draft, address: draft.address ?? address, openedOn: openedOn || draft.openedOn };
+    return { ...draft, address: draft.address ?? address, openedOn };
   };
   const [w, setW] = useState<WorkplaceDraft>(() => (e.workplaces.length ? fresh() : first()));
   const [kind, setKind] = useState<string | null>(null);

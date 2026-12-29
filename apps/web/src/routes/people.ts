@@ -2,8 +2,9 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createElement } from "react";
 import { ReadSkeleton } from "../ui/skeleton/skeleton";
 import { peopleReadAccess, readRequirement } from "./route-reads";
-import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent, notFound } from "@tanstack/react-router";
 import { chunk } from "../lib/chunk-guard";
+import { released, releaseTogglesRead } from "../lib/release-toggles";
 import type { PeopleSearch } from "../features/people/People";
 import type { ExitFilter } from "../features/people/api";
 import { accountsSearch, type AccountsSearch } from "../features/people/domain/accounts";
@@ -53,7 +54,7 @@ const employee = createRoute({
     const { queryClient } = context as { queryClient: QueryClient };
     // The page owns read failures; warming its cache must not replace its refusal or retry UI.
     const record = await loadEmployeeRecord();
-    if (!abortController.signal.aborted) void Promise.allSettled(record.cardReads(id).map(query => queryClient.ensureQueryData<unknown>(query)));
+    if (!abortController.signal.aborted) void record.openCard(queryClient, id).catch(() => undefined);
   },
   // `act` opens an HR action's sheet (a queue on Home links straight to it); the server's allowed events still decide.
   // `back` is the sheet a detour started from (a refusal's "cancel that reservation"): its receipt offers the way back.
@@ -75,7 +76,8 @@ const changeRequests = createRoute({
   }),
   component: lazyRouteComponent(screen(() => import("../features/people/ui/requests-page")), "RequestsPage"),
 });
-const rosterFields = createRoute({ getParentRoute: () => app, path: "/people/roster-fields", staticData: { access: readRequirement("/people/roster-fields"), floorplan: "P-05", pattern: "settings" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/roster-fields-page")), "RosterFieldsPage") });
+// The card, the roster and its export show an added field only once this is released: until then nobody can add one.
+const rosterFields = createRoute({ getParentRoute: () => app, path: "/people/roster-fields", staticData: { access: readRequirement("/people/roster-fields"), floorplan: "P-05", pattern: "settings" }, beforeLoad: async () => { await releaseTogglesRead; if (!released("hr-custom-fields")) throw notFound(); }, component: lazyRouteComponent(screen(() => import("../features/people/ui/roster-fields-page")), "RosterFieldsPage") });
 const jobTitles = createRoute({ getParentRoute: () => app, path: "/people/job-titles", staticData: { access: readRequirement("/people/job-titles"), floorplan: "P-05", pattern: "settings" }, component: lazyRouteComponent(screen(() => import("../features/people/ui/job-titles-page")), "JobTitlesPage") });
 const exitCases = createRoute({
   getParentRoute: () => app,

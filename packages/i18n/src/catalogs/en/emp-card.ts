@@ -225,7 +225,7 @@ export const enEmpCard = {
   "empCard.spine.batch": "Bulk",
   "empCard.spine.cancel": "Cancel reservation ›",
   "empCard.spine.empty": "No actions recorded yet",
-  "empCard.spine.fixesUnserved": "Field corrections cannot be read from the server yet · each one is still kept in history",
+  "empCard.spine.fixesUnserved": "Corrections cannot be shown here yet · each one is kept on record",
   "empCard.spine.foot": "{acts} actions · {planned} planned",
   "empCard.spine.keyH": "section history",
   "empCard.spine.ledger": "All changes",

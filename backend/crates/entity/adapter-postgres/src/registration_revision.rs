@@ -176,6 +176,16 @@ pub(crate) async fn revise_registration_in_tx(
         new_certificate(tx, doc, entity, id).await?;
     }
     let today = today_kst(tx).await?;
+    let latest: Option<time::Date> = sqlx::query_scalar(
+        "SELECT max(effective_from) FROM business_registration_revisions WHERE registration_id = $1",
+    )
+    .bind(id)
+    .fetch_one(tx.as_mut())
+    .await?;
+    if latest.is_some_and(|d| d > today && effective_from < d) {
+        let code = console_entity_domain::reissue::REGISTRATION_CHANGE_SCHEDULED;
+        return Err(Refusal::field("effective_from", code).into());
+    }
     let head_trade_name: Option<String> = head.try_get("trade_name")?;
     let ctx = EntityContext {
         biz_kind: facts.biz_kind,

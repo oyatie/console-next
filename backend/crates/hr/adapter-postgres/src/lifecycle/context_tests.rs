@@ -66,6 +66,7 @@ async fn batched_contract_end_facts_accept_the_current_pin_and_refuse_a_stale_pi
             transition,
             on,
             Some((Some(&head.current), &[])),
+            None,
         )
         .await
         .unwrap();
@@ -122,6 +123,7 @@ async fn batched_schedules_preserve_exit_ownership_instead_of_replacing_the_exit
         transition,
         today_kst(),
         Some((Some(&head.current), &rows)),
+        None,
     )
     .await
     .err()
@@ -158,6 +160,7 @@ async fn batched_heads_do_not_admit_another_tenants_employee(pool: PgPool) {
         transition,
         today_kst(),
         Some((heads.get(&foreign).map(|head| &head.current), &[])),
+        None,
     )
     .await
     .err()

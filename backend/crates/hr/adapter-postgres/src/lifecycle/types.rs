@@ -78,6 +78,9 @@ pub struct EmployeeLifecycleEventResponse {
     /// BW-11: the event this row corrects (same type) or rescinds (RESCIND).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voids_event_id: Option<Uuid>,
+    /// The answer to a transfer recorded for a day before one in effect: what stays on the record.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<super::late::KeptValue>,
     /// BW-11: the correction or RESCIND row that voided this event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voided_by: Option<Uuid>,

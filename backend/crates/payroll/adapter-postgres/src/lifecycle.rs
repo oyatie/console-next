@@ -62,11 +62,13 @@ mod delivery;
 mod employer_source;
 pub mod issuance;
 pub mod not_insured;
+pub(crate) mod open_time;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
+mod under_sixty;
 pub mod wage_sources;
 pub use delivery::{payslip_delivery_in_tx, record_payslip_deliveries_in_tx};
 pub(crate) use issuance::register_calc_summary_in_tx;
@@ -90,6 +92,7 @@ pub struct PayrollException {
     pub linked_refs: Value,
     pub status: String,
     pub resolved_by: Option<Uuid>,
+    pub resolved_by_name: Option<String>,
     #[serde(with = "console_kernel_core::timestamp::option")]
     pub resolved_at: Option<OffsetDateTime>,
     pub resolved_reason: Option<String>,
@@ -204,6 +207,7 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
         linked_refs: row.try_get("linked_refs")?,
         status: row.try_get("status")?,
         resolved_by: row.try_get("resolved_by")?,
+        resolved_by_name: row.try_get("resolved_by_name")?,
         resolved_at: row.try_get("resolved_at")?,
         resolved_reason: row.try_get("resolved_reason")?,
         carried_from_run_id: row.try_get("carried_from_run_id")?,
@@ -212,13 +216,14 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
 }
 
 /// An exception row that still counts: nobody can resolve one whose line left the run, and it
-/// counts again if the line returns, nor one of days that a run has come to list or of a pension
-/// base that was corrected. One carried from another run names no line and stays.
+/// counts again if the line returns, nor one of days that a run has come to list, of a pension
+/// base that was corrected or of time that was approved since. One carried from another run names no line and stays.
 macro_rules! of_a_line_on_the_run {
     () => {
         "NOT EXISTS (SELECT 1 FROM payroll_draft_lines off \
            WHERE off.id = line_id AND off.calculation_status = 'VOID') AND detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb \
-           AND detail->'pension_not_insured' IS DISTINCT FROM 'false'::jsonb"
+           AND detail->'pension_not_insured' IS DISTINCT FROM 'false'::jsonb \
+           AND detail->'overtime_open_minutes' IS DISTINCT FROM 'null'::jsonb"
     };
 }
 pub(crate) use of_a_line_on_the_run;
@@ -241,9 +246,11 @@ pub async fn list_exceptions_in_tx(
     let (open, total) = exception_counts_in_tx(tx, run_id).await?;
     let rows = sqlx::query(concat!(
         "SELECT id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
-                resolved_at, resolved_reason, carried_from_run_id, created_at \
-         FROM payroll_run_exceptions WHERE run_id = $1 AND ",
+                amount_delta_won, summary_ko, ",
+        crate::roster::question_detail!(),
+        " AS detail, linked_refs, status, resolved_by, \
+                (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name, resolved_at, resolved_reason, carried_from_run_id, created_at \
+         FROM payroll_run_exceptions x WHERE run_id = $1 AND ",
         of_a_line_on_the_run!(),
         " ORDER BY (status <> 'OPEN'), \
                   CASE severity WHEN 'danger' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, \
@@ -329,7 +336,7 @@ pub async fn resolve_exceptions_in_tx(
                  resolved_reason = COALESCE($5, detail->>'last_reason'), \
                  updated_at = now() \
              WHERE run_id = $1 AND id = ANY($2) RETURNING *) \
-         SELECT * FROM resolved ORDER BY id",
+         SELECT *, (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name FROM resolved ORDER BY id",
     )
     .bind(run_id)
     .bind(&asked)

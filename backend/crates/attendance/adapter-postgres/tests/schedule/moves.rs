@@ -141,3 +141,30 @@ async fn a_department_dissolved_after_the_move_still_decides_the_days_before_it(
         .await;
     assert_eq!(super::support::code(refused), "scope_not_found");
 }
+
+/// Placed today from the hire date on, or by that act's correction, a person was at the department on the days
+/// before the act too: their schedule is the department's, not the company's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_first_placement_from_the_hire_date_has_the_departments_schedule_from_that_day(
+    owner: PgPool,
+) {
+    let (w, new) = moved(owner).await;
+    let (org, admin, placed) = (w.org, w.admin, w.people[1]);
+    let act = Uuid::new_v4();
+    let mut corrected = "NULL".to_owned();
+    for id in [act, Uuid::new_v4()] {
+        seed(&w.owner, format!(
+            "UPDATE employees SET org_unit_id = '{new}' WHERE id = '{placed}'; \
+             UPDATE employment_assignments SET cause = 'HIRE', command_id = '{act}' WHERE employee_id = '{placed}'; \
+             INSERT INTO employee_lifecycle_events \
+               (org_id, id, employee_id, event_type, to_status, to_org_unit_id, effective_date, comment, created_by, voids_event_id) \
+             VALUES ('{org}', '{id}', '{placed}', 'TRANSFER', 'ACTIVE', '{new}', '{MOVED_ON}', 'placed', '{admin}', {corrected})"
+        )).await;
+        corrected = format!("'{id}'");
+        let days = starts(&w, placed).await;
+        assert!(
+            days.len() == 21 && days.iter().all(|(_, start)| *start == 420),
+            "{days:?}"
+        );
+    }
+}

@@ -26,17 +26,29 @@ async fn rejected_work_requires_a_hold_while_undisputed_salary_proceeds(pool: Pg
     let root = format!("/api/v1/payroll/runs/{run}");
     let payroll = json!({"monthly_gross_pay_won":3000000,"base_pay_won":3000000,"overtime_pay_won":0,
       "nts_tax_row":{"table_version":"verified","monthly_income_tax_won":74350,"local_income_tax_won":7430}});
-    let (status, detail) = send(
-        &rt,
-        &keys,
-        "POST",
-        &format!("{root}/wage-sources"),
-        &token,
-        Some(json!({"wage_sources":[{
-      "employee_id":employee,"source_ref":"JUNE-UNDISPUTED","expected_revision":0,"payroll":payroll,
-      "reconciliation":{"imported_gross_won":3000000,"items":[]}}]})),
-    )
-    .await;
+    let sources = format!("{root}/wage-sources");
+    let undisputed = |revision: i32| {
+        json!({"employee_id":employee,"source_ref":"JUNE-UNDISPUTED",
+            "expected_revision":revision,"payroll":payroll})
+    };
+    // Without the gross pay it was taken from, the source leaves open whether the overtime is in it.
+    let unverified = Some(json!({"wage_sources":[undisputed(0)]}));
+    let (status, detail) = send(&rt, &keys, "POST", &sources, &token, unverified).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    let list = format!("{root}/exceptions");
+    let (status, asked) = send(&rt, &keys, "GET", &list, &token, None).await;
+    assert_eq!(status, StatusCode::OK, "{asked}");
+    let id = asked["items"][0]["id"].as_str().unwrap();
+    let hold = Some(json!({"action":"HOLD","reason":"Pay base salary first",
+        "expected_version":asked["decision_version"]}));
+    let answer = format!("{list}/{id}/resolve");
+    let (status, refused) = send(&rt, &keys, "POST", &answer, &token, hold).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(refused["error"]["code"], "payroll_held_overtime_unverified");
+    let mut verified = undisputed(1);
+    verified["reconciliation"] = json!({"imported_gross_won":3000000,"items":[]});
+    let verified = Some(json!({"wage_sources":[verified]}));
+    let (status, detail) = send(&rt, &keys, "POST", &sources, &token, verified).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     let (status, exceptions) = send(
         &rt,

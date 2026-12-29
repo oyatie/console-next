@@ -31,6 +31,7 @@ import { isInboxRow, useInboxRead } from "./use-inbox-read";
 import { useWorklistDecisionFocus } from "./use-worklist-decision-focus";
 import { WorklistColumnsDialog } from "./worklist-columns-dialog";
 import s from "./worklist-console.module.css";
+import { useOwnPagesHold } from "./use-own-pages-hold";
 import { useLowerPaneItems, useWorklistLowerReads } from "./use-worklist-lower";
 import { WorklistLower } from "./worklist-lower";
 import { WorklistSchedule } from "./worklist-schedule";
@@ -92,7 +93,8 @@ export function WorklistConsole({
   if (!rereading && !inbox.isPending && !caughtUp) setCaughtUp(true);
   const mePending = mode === "inbox" && Boolean(meRead?.isPending);
   const meError = mode === "inbox" && meRead?.error ? meRead : undefined;
-  const initialLoading = setupPending || rereading || mePending;
+  const linking = useOwnPagesHold(inbox.data?.pages[0] as AttentionInboxResponse | undefined);
+  const initialLoading = setupPending || rereading || mePending || linking;
   const loading = initialLoading || applying;
 
   const pages = (inbox.data?.pages ?? []) as AttentionInboxResponse[];

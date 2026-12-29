@@ -167,7 +167,9 @@ async fn transfer(
         "comment": cause.note,
     }))
     .map_err(|_| KernelError::internal("org-change transfer body did not build"))?;
-    let transition = normalize_lifecycle_transition(body).map_err(refusal)?;
+    let mut transition = normalize_lifecycle_transition(body).map_err(refusal)?;
+    // Whoever has no legal entity goes along: they must not stop an approved change on its date.
+    transition.unplaced = true;
     // The change applies on its effective date (the worker's date may run ahead of the
     // wall clock in a debug E2E): the event is applied now, never scheduled.
     let today = today_kst().max(cause.on);

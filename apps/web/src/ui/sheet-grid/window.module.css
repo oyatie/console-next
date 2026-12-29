@@ -29,13 +29,3 @@
   --field-h: var(--row-h-compact); --field-h-toolbar: var(--row-h-compact);
 }
 .grid [role="columnheader"] { height: var(--row-h); }
-
-/* Keep the active cell's explanation in the viewport, including virtual rows. */
-.grid > [role="status"] {
-  position: sticky;
-  grid-column: 1 / -1;
-  justify-self: end;
-  left: var(--space-2);
-  max-inline-size: calc(100cqi - 2 * var(--space-2));
-  overflow-wrap: anywhere;
-}

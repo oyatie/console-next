@@ -18,5 +18,6 @@ describe("entity history entries", () => {
     expect(revisionKind({ version: 1, reason_code: "CREATE" })).toBe("created");
     expect(revisionKind({ version: 4, reason_code: "CORRECTION" })).toBe("corrected");
     expect(revisionKind({ version: 5, reason_code: "CHANGE" })).toBe("changed");
+    expect(revisionKind({ version: 6, reason_code: "PLANNED_WITHDRAWN" })).toBe("unplanned");
   });
 });

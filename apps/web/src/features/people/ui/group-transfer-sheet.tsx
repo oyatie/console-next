@@ -39,7 +39,7 @@ import s from "./lifecycle.module.css";
 type Detail = components["schemas"]["EmployeeDetail"];
 type Unit = components["schemas"]["OrgUnitHead"];
 /** The group transfer refusals with their own remedy; any other goes to the shared lifecycle refusal. */
-const GROUP_CODES = ["group_transfer_same_entity", "out_of_scope", "employee_unassigned", "workplace_not_open", "org_unit_at_other_workplace"] as const;
+const GROUP_CODES = ["group_transfer_same_entity", "out_of_scope", "workplace_not_open", "org_unit_at_other_workplace"] as const;
 const groupCode = (code: string | undefined): code is (typeof GROUP_CODES)[number] => (GROUP_CODES as readonly (string | undefined)[]).includes(code);
 
 /**
@@ -127,7 +127,6 @@ export function GroupTransferSheet({ d, events, head, units, act, offer, seed, c
         actions={
           code === "group_transfer_same_entity" ? <Button onClick={() => onOpen("TRANSFER")}>{t("groupTransfer.sameEntity")}</Button>
           : code === "out_of_scope" ? <Link to="/account" className={buttonClass()}>{t("groupTransfer.blocked.scoped.do")}</Link>
-          : code === "employee_unassigned" ? <Link to="/people/unplaced" className={buttonClass()}>{t("groupTransfer.blocked.unplaced.do")}</Link>
           : <Button onClick={() => what.current?.querySelector<HTMLElement>("input")?.focus()}>{t("groupTransfer.refused.pickAgain")}</Button>
         }
       >

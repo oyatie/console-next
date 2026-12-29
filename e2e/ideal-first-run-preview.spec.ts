@@ -74,8 +74,8 @@ test("BL-014: setup people have departments, stale preview re-arms, and post-liv
   await admin.unroute("**/api/v1/onboarding/go-live");
   await admin.getByRole("button", { name: "운영 시작", exact: true }).click();
   await expect(admin).toHaveURL(/\/$/);
-  // After go-live a department the console lacks is offered to add; applied without it, the person comes in unplaced (a
-  // row naming no department is placed under the one workplace).
+  // After go-live a department the console lacks is offered to add; applied without it, the person comes in under the one
+  // workplace and without a department, which Home counts.
   await go(admin, "/people/import");
   await chooseWorkbook(admin, "운영추가.xlsx", await workbook([plain("미리보기정밀", [{ name: "운영미배치", number: "UP-LATE", unit: "미정팀", hired: kstDate() }])]));
   await admin.getByRole("button", { name: "명부 미리보기" }).click();
@@ -85,7 +85,7 @@ test("BL-014: setup people have departments, stale preview re-arms, and post-liv
   await admin.getByRole("button", { name: "명부 반영: 신규 1명 · 갱신 0명" }).click();
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible();
   await go(admin, "/");
-  await expect(admin.getByRole("main")).toContainText("미배치");
+  await expect(admin.getByRole("table", { name: ko["home.worklist.peopleCheck"] }).getByRole("row", { name: ko["roster.review.department"] })).toContainText(/\D1명/);
   await expect(admin.locator('[data-phase-band="started"]').getByText(ko["setup.receipt.started.detail"], { exact: true })).toBeVisible();
   await admin.screenshot({ path: info.outputPath("operating-home-unplaced.png"), fullPage: true });
 });

@@ -14,9 +14,10 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judged, Judging, Outcome, judge, refusal_of};
+use super::cells::{Judged, Judging, Outcome, judge};
 use super::next_month::retire_next_month;
-use super::save_rules::{approve_as_shown, deltas, show_approvals};
+use super::own_record::recorded_alone;
+use super::save_rules::{approve_as_shown, deltas, refusal_of, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 
@@ -160,7 +161,8 @@ pub(crate) async fn write_batch(
         id,
         json!({"batch_id": batch, "cells": writes.len(), "long_span_confirmations": confirmed_long_spans}),
     )?;
-    Ok((batch, vec![event]))
+    let own = recorded_alone(tx, caller, batch, &days).await?;
+    Ok((batch, [event].into_iter().chain(own).collect()))
 }
 
 fn is_confirmed_long_span(j: &Judged, segments: &[Window]) -> bool {

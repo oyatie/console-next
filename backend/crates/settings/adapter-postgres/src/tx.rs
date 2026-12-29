@@ -61,13 +61,15 @@ pub(crate) async fn require_live_scope(
     entity: Option<Uuid>,
 ) -> Result<(), KernelError> {
     if let Some(entity) = entity {
-        let live: bool =
-            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM setting_scope_chain($1, $2))")
-                .bind(org.as_uuid())
-                .bind(entity)
-                .fetch_one(conn)
-                .await
-                .map_err(db_error)?;
+        // The unit that stands for a workplace has the workplace's chain and is not in it: nothing reads what is set there.
+        let live: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM setting_scope_chain($1, $2) WHERE scope_id = $2)",
+        )
+        .bind(org.as_uuid())
+        .bind(entity)
+        .fetch_one(conn)
+        .await
+        .map_err(db_error)?;
         if !live {
             tracing::warn!(code = "setting_scope_unknown", "settings scope refused");
             return Err(KernelError::validation("unknown or inactive setting scope")

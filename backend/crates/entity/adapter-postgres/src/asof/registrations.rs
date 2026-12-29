@@ -23,14 +23,15 @@ pub(crate) async fn registrations(
                 r.trade_name, r.classification_reason, r.opened_on, r.business_address_id, r.unit_taxation, r.tax_type, r.tax_office_code, \
                 r.tax_office_label, r.issue_reason_kind, r.issue_reason_sub, r.issue_reason_as_printed, \
                 r.cert_issued_on, r.e_invoice_email, r.liquor_license_no, r.production_factor, r.status, \
-                r.status_since, r.status_until, r.change_mode, r.effective_from > $2 AS before_first \
+                r.status_since, r.status_until, r.change_mode, r.newest_version, r.pick, r.pick AND r.effective_from > $2 AS before_first \
          FROM (SELECT (jsonb_populate_record(NULL::business_registrations, entity_known_row(to_jsonb(b), $3))).* FROM business_registrations b) h \
-         LEFT JOIN LATERAL (SELECT * FROM business_registration_revisions x WHERE x.registration_id = h.id \
-                            AND ($3::timestamptz IS NULL OR x.created_at <= $3) \
-                            ORDER BY x.effective_from > $2, abs(x.effective_from - $2), x.version DESC LIMIT 1) r ON true \
+         LEFT JOIN LATERAL (SELECT x.*, max(x.version) OVER () AS newest_version, \
+                              row_number() OVER (ORDER BY x.effective_from > $2, abs(x.effective_from - $2), x.version DESC) = 1 AS pick \
+                            FROM business_registration_revisions x WHERE x.registration_id = h.id \
+                            AND ($3::timestamptz IS NULL OR x.created_at <= $3)) r ON r.pick OR r.effective_from > $2 \
          LEFT JOIN LATERAL (SELECT id FROM business_registration_checks c WHERE c.registration_id=h.id AND c.brn_checked=h.brn AND ($3::timestamptz IS NULL OR c.checked_at<=$3) ORDER BY c.checked_at DESC,c.id DESC LIMIT 1) c ON true \
          WHERE h.legal_entity_id = ANY($1) AND (h.voided_at IS NULL OR h.voided_at > $3) \
-           AND ($3::timestamptz IS NULL OR h.created_at <= $3) ORDER BY h.created_at, h.id",
+           AND ($3::timestamptz IS NULL OR h.created_at <= $3) ORDER BY h.created_at, h.id, r.pick DESC, r.effective_from, r.version",
     )
     .bind(entity_ids)
     .bind(point.as_of)
@@ -113,6 +114,14 @@ pub(crate) async fn registrations(
                 })
             }
         };
+        let entity: Uuid = r.try_get("legal_entity_id")?;
+        // The revision in force (or, before the first, that first) builds the view; later ones follow it, oldest first.
+        if r.try_get::<Option<bool>, _>("pick")? == Some(false) {
+            if let Some(view) = out.get_mut(&entity).and_then(|v| v.last_mut()) {
+                view.scheduled.extend(current);
+            }
+            continue;
+        }
         let mut nts_check = r
             .try_get::<Option<Uuid>, _>("check_id")?
             .and_then(|id| checks.remove(&id));
@@ -141,7 +150,6 @@ pub(crate) async fn registrations(
         } else {
             Some(UnverifiedReason::NotChecked)
         };
-        let entity: Uuid = r.try_get("legal_entity_id")?;
         out.entry(entity).or_default().push(RegistrationView {
             id: r.try_get("id")?,
             legal_entity_id: entity,
@@ -163,6 +171,10 @@ pub(crate) async fn registrations(
                 .try_get::<Option<time::Date>, _>("closed_on")?
                 .filter(|d| *d <= point.as_of),
             current,
+            scheduled: Vec::new(),
+            newest_version: r
+                .try_get::<Option<i32>, _>("newest_version")?
+                .unwrap_or_default(),
         });
     }
     Ok(out)

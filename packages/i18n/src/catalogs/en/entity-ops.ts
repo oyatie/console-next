@@ -41,7 +41,6 @@ export const enEntityOps = {
   "entityOps.info.mail": "Mailing address",
   "entityOps.info.none": "—",
   "entityOps.info.openedHint": "First recorded {date}",
-  "entityOps.info.openedIsCorrection": "The opening date is when the place opened and does not change. If it was typed wrong, select the reason “Entry correction”.",
   "entityOps.insurance.from": "{insurer} from {date}",
   "entityOps.insurance.until": "From {date} the values already recorded apply. To change those too, choose that day",
   "entityOps.withholding.headSelf": "Head office · files the entity's withholding here",
@@ -128,4 +127,5 @@ export const enEntityOps = {
   "entityOps.reason.CERT_CHANGE_REPORT": "certificate change (amendment report)",
   "entityOps.reason.CERT_REISSUE": "certificate reissue",
   "entityOps.reason.CERT_ERROR_CORRECTION": "certificate correction",
+  "entityOps.reason.PLANNED_WITHDRAWN": "scheduled change canceled",
 } as const;

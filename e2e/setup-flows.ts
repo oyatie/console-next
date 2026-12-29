@@ -60,6 +60,9 @@ async function pressUntil(c: C, target: Locator, done: Locator) {
   }).toPass({ timeout: 15_000 });
 }
 
+/** An address typed by hand names its district: without one the form is held. */
+export const HEAD_OFFICE = { road: "서울특별시 강남구 테헤란로 152", zip: "06236" };
+
 /** A manually typed address (road-name search is a server proxy that may be unavailable). */
 export async function typeAddress(page: Page, group: string, road: string, zip: string, c: C = plain) {
   const g = page.getByRole("group", { name: group, exact: true });
@@ -141,7 +144,7 @@ export async function fillEntity(page: Page, name: string, c: C = plain, ids: Re
   await box("entityCreate.field.crn").fill(ids.crn);
   await box("entityCreate.field.representative").fill("홍길동");
   await box("entityCreate.field.openedOn").fill("2020-03-02");
-  await typeAddress(page, "사업장 소재지", "서울특별시 강남구 테헤란로 152", "06236", c);
+  await typeAddress(page, t("entityCreate.field.businessAddress"), HEAD_OFFICE.road, HEAD_OFFICE.zip, c);
   const sameAddress = (checked?: true) => form.getByRole("checkbox", { name: t("entityCreate.field.headOfficeSame"), checked });
   await pressUntil(c, sameAddress(), sameAddress(true));
   await box("entityCreate.business.sectorOf", { n: 1 }).fill("정보통신업");

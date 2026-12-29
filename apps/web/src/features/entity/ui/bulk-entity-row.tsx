@@ -5,10 +5,11 @@ import { changeLine } from "../present";
 import { entityName } from "../../../reference/entity/domain/names";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { REPRESENTATION, label } from "../../../lib/labels";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Field, TextInput } from "../../../ui/field/field";
-import { BULK_OPERATIONS, bulkGaps, type BulkOp, type EntityRow } from "../domain/bulk";
+import { BULK_OPERATIONS, bulkGaps, plannedFrom, type BulkOp, type EntityRow } from "../domain/bulk";
 import type { Draft } from "../domain/draft";
 import { KindAndName } from "./create-kind-and-name";
 import { AddressEdit } from "./record-address-edit";
@@ -69,6 +70,7 @@ export function BulkEntityRow({
       <EntityError error={refusal} />
       {changes && <output>{changes.map(changeLine).join(" · ")}</output>}
       {gaps.includes("record") && <output>{t("setup.entityBulk.recordNeeded")}</output>}
+      {gaps.includes("planned") && <output>{t("setup.entityBulk.planned", { date: fmtDate(plannedFrom(row, records)!) })}</output>}
       {op === "CREATE_WORKPLACE" && <Link to="/org/paste">{t("setup.entityBulk.workplaceFlow")}</Link>}
       <fieldset className="form__group form" disabled={busy || op === "CREATE_WORKPLACE"}>
         {setRow && (

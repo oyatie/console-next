@@ -2,7 +2,8 @@
 //! Days that a closed month holds without a record, at zero minutes: work days planned, and days without a
 //! schedule. Once the company has started, a first close refuses one that has passed. So the day was still to come at
 //! the close, the month was reopened and locked again without it, or it was before the company started: nobody has
-//! said yet whether the person worked.
+//! said yet whether the person worked. So it is for the days from a hire to a first placement, which
+//! no close holds.
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
@@ -21,6 +22,20 @@ macro_rules! unrecorded {
             "(",
             planned_minutes!(),
             " > 0 OR d.day_kind = 'NO_SCHEDULE') AND d.entry_kind IS NULL AND d.off_work IS NULL"
+        )
+    };
+}
+
+/// The days from `$from` to `$to` that employee `e` was hired for but not placed yet, as `work_date`,
+/// with the first placement as `placed_from`. A day the snapshots `$kept` hold is paid from them.
+macro_rules! unplaced_days {
+    ($from:literal, $to:literal, $kept:literal) => {
+        concat!(
+            "SELECT work_date, own.placed AS placed_from FROM (SELECT GREATEST(", $from, ", e.hire_on) AS first, ",
+            held_from!($from), " AS placed OFFSET 0) own \
+             CROSS JOIN LATERAL (SELECT own.first + n AS work_date FROM generate_series(0, LEAST(own.placed, ", $to, " + 1) - own.first - 1) n) d \
+             WHERE NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days h WHERE h.org_id = e.org_id \
+               AND h.employee_id = e.id AND h.work_date = d.work_date AND h.snapshot_id = ANY(", $kept, "))"
         )
     };
 }
@@ -75,7 +90,8 @@ macro_rules! answered_days {
 }
 
 /// The CTE `uncounted`: the unrecorded days of run `$1`'s lines and of its group's last approved
-/// ones, as spans of a person with the minutes planned. Each day is asked about by the run it had
+/// ones, as spans of a person with the minutes planned, and the days before a first placement where
+/// no imported attendance pays them, with the day it started. Each day is asked about by the run it had
 /// passed for when that run was calculated, else by the next, for which `counted_in` is the month
 /// that counted it as zero. Only pay by the hour or day depends on them. `answer` is the answered
 /// question that already has them: it keeps its days for as long as they have no record.
@@ -92,24 +108,27 @@ macro_rules! uncounted_days {
     " JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
         WHERE c.id = $1 AND c.kind = 'REGULAR' ORDER BY r.id = c.id, r.period_end DESC
     ), uncounted AS (
-        SELECT org_id, employee_id, counted_in, answer, sum(minutes) AS minutes, daterange(min(day), max(day), '[]') AS days
-        FROM (SELECT org_id, employee_id, counted_in, answer, minutes, day,
-                     day - row_number() OVER (PARTITION BY org_id, employee_id, counted_in, answer ORDER BY day)::int AS run
+        SELECT org_id, employee_id, counted_in, answer, placed_from, sum(minutes) AS minutes, daterange(min(day), max(day), '[]') AS days
+        FROM (SELECT org_id, employee_id, counted_in, answer, placed_from, minutes, day,
+                     day - row_number() OVER (PARTITION BY org_id, employee_id, counted_in, answer, placed_from ORDER BY day)::int AS run
               FROM (
-            SELECT DISTINCT ON (l.org_id, l.employee_id, d.work_date) l.org_id, l.employee_id, d.work_date AS day, d.minutes,
+            SELECT DISTINCT ON (l.org_id, l.employee_id, d.work_date) l.org_id, l.employee_id, d.work_date AS day, d.minutes, d.placed_from,
                    CASE WHEN r.id <> $1 THEN to_char(r.attribution_month, 'YYYY-MM') END AS counted_in, told.id AS answer
             FROM latest r
             JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
             CROSS JOIN LATERAL (
-                SELECT e.hire_on, e.exit_on FROM employees e
+                SELECT e.org_id, e.id, e.hire_on, e.exit_on FROM employees e
                 WHERE e.org_id = r.org_id AND e.id = l.employee_id AND e.merged_into_employee_id IS NULL OFFSET 0) e
             CROSS JOIN LATERAL (
-                SELECT d.*, ",
+                SELECT d.org_id, d.employee_id, d.work_date, d.snapshot_id, ",
     planned_minutes!(),
-    " AS minutes FROM attendance_close_snapshot_days d
+    " AS minutes, NULL::date AS placed_from FROM attendance_close_snapshot_days d
                 WHERE d.org_id = l.org_id AND d.snapshot_id = ANY(l.attendance_snapshot_ids) AND d.employee_id = l.employee_id
                   AND d.work_date BETWEEN GREATEST(r.first, e.hire_on) AND LEAST(r.last, e.exit_on, r.calculated_on - 1) AND ",
     unrecorded!(),
+    " UNION ALL SELECT l.org_id, l.employee_id, u.work_date, NULL, 0, u.placed_from FROM (",
+    unplaced_days!("r.first", "LEAST(r.last, e.exit_on, r.calculated_on - 1)", "l.attendance_snapshot_ids"),
+    ") u WHERE l.time_source = 'CLOSED_ATTENDANCE' OR l.attendance_source_row_count + l.attendance_event_count = 0",
     // Without the fences the planner may start from everybody's days, or go over them again for each employee.
     r#" OFFSET 0) d
             LEFT JOIN answered told ON told.employee_id = l.employee_id AND told.legal_entity_id = r.legal_entity_id
@@ -132,10 +151,35 @@ macro_rules! uncounted_days {
     ),
     "
             ORDER BY l.org_id, l.employee_id, d.work_date, r.id = $1 DESC) one) u
-        GROUP BY org_id, employee_id, counted_in, answer, run
+        GROUP BY org_id, employee_id, counted_in, answer, placed_from, run
     )"
     ) };
 }
+
+/// A changed line of someone on the roster who is not employed or not placed yet on any day of the attendance
+/// period, which the new close so holds for no day: their attendance time is none, read from
+/// the same closes, now current, so the line stays tracked. `$1` is the run.
+pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
+    "UPDATE payroll_draft_lines x SET work_days = 0, work_days_exact = 0, regular_hours = 0, \
+       regular_minutes = 0, overtime_hours = 0, overtime_minutes = 0, night_hours = 0, night_minutes = 0, \
+       holiday_hours = 0, holiday_minutes = 0, holiday_overtime_minutes = 0, updated_at = now(), blockers = '[]'::jsonb, \
+       attendance_snapshot_ids = ARRAY(SELECT DISTINCT n.id FROM unnest(x.attendance_snapshot_ids) sid \
+         JOIN attendance_close_snapshots s ON s.org_id = x.org_id AND s.id = sid \
+         JOIN attendance_close_snapshots n ON n.org_id = s.org_id AND n.close_id = s.close_id \
+         WHERE NOT ",
+    snapshot_changed!("n"),
+    " ORDER BY n.id) \
+     FROM payroll_draft_runs r, employees e \
+     WHERE r.org_id = x.org_id AND r.id = x.run_id AND e.org_id = x.org_id AND e.id = x.employee_id \
+       AND x.id IN (",
+    changed_lines!(),
+    ") AND ",
+    held_from!(
+        "COALESCE(r.variable_period_start, r.period_start)",
+        "x.attendance_source_row_count + x.attendance_event_count = 0"
+    ),
+    " > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
+);
 
 /// What a run does about unrecorded days, the people they are of and the days they share.
 #[derive(Debug, Clone, sqlx::FromRow)]
@@ -151,12 +195,14 @@ pub(crate) struct Unrecorded {
 
 /// The attendance period's unrecorded days of `people` on a pay group's regular run, by what the
 /// run does about them: the wage unit decides, then whether the day was still to come. `retired`
-/// are the snapshots a close would replace. The days are read person by person: joined to the closes
+/// are the snapshots a close would replace, `bare` the people without imported attendance, whose days
+/// before a first placement count too. The days are read person by person: joined to the closes
 /// as one set, everyone's were read again for each close there has ever been.
 pub(crate) async fn unrecorded_days_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run: Uuid,
     people: &[Option<Uuid>],
+    bare: &[Option<Uuid>],
     retired: &[Uuid],
 ) -> Result<Vec<Unrecorded>, sqlx::Error> {
     sqlx::query_as(concat!(
@@ -171,12 +217,15 @@ pub(crate) async fn unrecorded_days_in_tx(
              WHEN unit IS NULL THEN 'wage_unit_missing' WHEN unit IN ('MONTHLY', 'ANNUAL') THEN 'days_in_monthly_pay' \
              WHEN d.work_date >= r.calculated_on THEN 'days_to_come' ELSE 'days_asked' END AS code \
            FROM r CROSS JOIN unnest($2) AS who(id) \
-           CROSS JOIN LATERAL (SELECT DISTINCT ON (s.work_date) s.* FROM attendance_close_snapshot_days s \
+           CROSS JOIN LATERAL (SELECT d.org_id, d.employee_id, d.work_date FROM ( \
+             SELECT DISTINCT ON (s.work_date) s.* FROM attendance_close_snapshot_days s \
              WHERE s.org_id = r.org_id AND s.employee_id = who.id \
                AND s.work_date BETWEEN r.first AND r.last AND s.snapshot_id = ANY(r.kept) \
-             ORDER BY s.work_date, array_position(r.kept, s.snapshot_id)) d \
-           CROSS JOIN LATERAL (SELECT ", paid_by!(), " AS unit OFFSET 0) paid \
-           WHERE ", unrecorded!(), ") \
+             ORDER BY s.work_date, array_position(r.kept, s.snapshot_id)) d WHERE ", unrecorded!(), " \
+             UNION ALL SELECT e.org_id, e.id, u.work_date FROM employees e \
+             CROSS JOIN LATERAL (", unplaced_days!("r.first", "LEAST(r.last, e.exit_on)", "r.kept"), ") u \
+             WHERE e.org_id = r.org_id AND e.id = who.id AND e.id = ANY($4)) d \
+           CROSS JOIN LATERAL (SELECT ", paid_by!(), " AS unit OFFSET 0) paid) \
          SELECT code, count(DISTINCT employee_id) AS people, count(DISTINCT work_date) AS days, \
                 min(work_date) AS first, max(work_date) AS last, \
                 CASE WHEN code = 'wage_unit_missing' THEN (array_agg(DISTINCT employee_id))[:50] ELSE '{}' END AS unsaid \
@@ -186,6 +235,7 @@ pub(crate) async fn unrecorded_days_in_tx(
     .bind(run)
     .bind(people)
     .bind(retired)
+    .bind(bare)
     .fetch_all(tx.as_mut())
     .await
 }

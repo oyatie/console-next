@@ -8,7 +8,7 @@ use sqlx::{Postgres, QueryBuilder};
 pub(super) fn candidates(
     q: &mut QueryBuilder<Postgres>,
     query: &FilingQuery,
-    register: &StatutoryRegister,
+    register: Option<&StatutoryRegister>,
 ) -> Result<(), HrError> {
     if query.kind.as_deref().is_some_and(|kind| kind != "AGE60")
         || (query.inbox_scan_limit.is_some() && query.kind.as_deref() != Some("AGE60"))
@@ -16,6 +16,8 @@ pub(super) fn candidates(
         q.push("), candidates AS (SELECT filtered.*,source_created_at AS created_at FROM filtered");
         return Ok(());
     }
+    let register =
+        register.ok_or_else(|| HrError::internal("birthday tasks need the statutory register"))?;
     // Batch source placement: resolving it per candidate would move the N+1 before LIMIT.
     q.push("), age_rules AS MATERIALIZED (SELECT * FROM jsonb_to_recordset(")
         .push_bind(serde_json::to_value(register.filing_rules()).map_err(|e| HrError::internal(e.to_string()))?)

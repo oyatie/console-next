@@ -146,6 +146,18 @@ fn summarize(
             _ => entry.skipped += 1,
         }
     }
+    let on_file = stored
+        .iter()
+        .zip(&rows)
+        .filter(|(_, plan)| matches!(plan.outcome, "update" | "unchanged"));
+    let leave_unstored_rows = on_file
+        .map(|(row, _)| &row.canonical)
+        .filter(|c| {
+            [&c.leave_accrued, &c.leave_used, &c.leave_remaining]
+                .iter()
+                .any(|v| v.is_some())
+        })
+        .count();
     let inserts = || rows.iter().filter_map(|row| row.new_person.as_ref());
     let bound = inserts().filter(|p| p.org_unit_id.is_some()).count();
     let mut unresolved: Vec<String> = rows
@@ -172,11 +184,13 @@ fn summarize(
         employment_type_empty_rows: employment_type_empty_rows(&rows),
         unplaced: unplaced(not_offered(import_rows, &rows, &review)),
         phone_unstored_rows: phone_unstored_rows(import_rows, &rows),
+        leave_unstored_rows,
         dry_run_digest,
         decisions,
         rows,
         review,
         remembered: Vec::new(),
+        nameless_rows: Vec::new(),
         setup_creates: None,
     }
 }
@@ -264,6 +278,8 @@ impl HrService {
                 .bind(principal.user_id.as_uuid())
                 .execute(tx.as_mut())
                 .await?;
+                summary.nameless_rows =
+                    crate::import::nameless::nameless_rows(tx, org_uuid, run_id).await?;
                 // After the store, for this reader: whose held line it is, and the changed note for a
                 // caller who reads it on the record.
                 crate::import::own_lines::say_whose(tx, org, principal.user_id, &mut summary.rows)

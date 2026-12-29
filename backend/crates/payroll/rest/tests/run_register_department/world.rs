@@ -102,6 +102,22 @@ impl World {
         tx.commit().await.unwrap();
     }
 
+    /// A department at the same site as `unit`.
+    pub async fn beside(&self, unit: Uuid) -> Uuid {
+        let id = Uuid::new_v4();
+        self.seed(format!(
+            "INSERT INTO org_units (org_id,id) SELECT org_id,'{id}' FROM org_units WHERE id='{unit}'; \
+             INSERT INTO org_unit_revisions (org_id,org_unit_id,version,command_id,actor_id,payload_digest,attributes,receipt) \
+             SELECT org_id,'{id}',version,gen_random_uuid(),actor_id,payload_digest,attributes,receipt FROM org_unit_revisions \
+             WHERE org_unit_id='{unit}'; \
+             INSERT INTO org_unit_placements (org_id,org_unit_id,legal_entity_id,workplace_id,represents_workplace, \
+             valid_from,change_mode,command_id) SELECT org_id,'{id}',legal_entity_id,workplace_id,false,valid_from, \
+             change_mode,gen_random_uuid() FROM org_unit_placements WHERE org_unit_id='{unit}'"
+        ))
+        .await;
+        id
+    }
+
     /// Someone hired into the first department at the first site.
     pub async fn hire(&self, name: &str) -> Uuid {
         let (id, org, entity) = (Uuid::new_v4(), self.h.org.as_uuid(), self.entity);
@@ -215,12 +231,16 @@ impl World {
     /// A payroll reader of one department and nothing else.
     pub async fn reader(&self, unit: Uuid) -> UserId {
         let user = self.h.user("department-reader").await;
+        self.may_read(user, unit).await;
+        user
+    }
+
+    pub async fn may_read(&self, user: UserId, unit: Uuid) {
         let grant = pay_view::grant_view(&self.h.pool, self.h.org, user, None).await;
         self.seed(format!(
             "UPDATE access_grants SET scope_kind='DEPARTMENT', org_unit_id='{unit}' WHERE id='{grant}'"
         ))
         .await;
-        user
     }
 
     /// The run as `user` reads it, or `None` when they may not see it.

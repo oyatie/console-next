@@ -48,7 +48,7 @@ export function BirthField({ d, set, shown, bare }: FieldProps & { bare?: boolea
 }
 
 /** Assigned by rule or typed; `next`: what the rule gives this person, where a rule says. Pressing "typed" leads to its input. */
-export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & { look?: "chips"; next?: string | null }) {
+export function EmployeeNumberField({ d, set, shown, next }: FieldProps & { next?: string | null }) {
   const id = useId();
   // Only a press moves on to the input: an arrow key also chooses what it passes over, and must stay there (WCAG 3.2.2).
   const pressed = useRef(false);
@@ -58,7 +58,6 @@ export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & 
       <ChoiceField
         label={t("register.number")}
         required={false}
-        look={look}
         options={[{ value: "auto", label: t("register.number.auto") }, { value: "manual", label: t("register.number.manual") }]}
         value={d.numberMode}
         onChange={(v) => {
@@ -82,15 +81,15 @@ export function EmployeeNumberField({ d, set, shown, look, next }: FieldProps & 
  * draft, and its label follows the kind its 7th digit names; without `onIdNumber` (someone who cannot record a number) the
  * field is left out. Errors show only after a commit attempt (`shown`).
  */
-export function RegisterPerson({ d, set, shown, consoleMode, idNumber = "", onIdNumber }: {
-  d: Draft; set: Set; shown: ReadonlySet<Gap>; consoleMode?: boolean; idNumber?: string; onIdNumber?: (digits: string) => void;
+export function RegisterPerson({ d, set, shown, idNumber = "", onIdNumber }: {
+  d: Draft; set: Set; shown: ReadonlySet<Gap>; idNumber?: string; onIdNumber?: (digits: string) => void;
 }) {
   return (
     <div className={s.personRow}>
       <NameField d={d} set={set} shown={shown} />
       {onIdNumber && <NumberField shown={shown} value={idNumber} onChange={onIdNumber} />}
       <BirthField d={d} set={set} shown={shown} />
-      <EmployeeNumberField d={d} set={set} shown={shown} look={consoleMode ? undefined : "chips"} />
+      <EmployeeNumberField d={d} set={set} shown={shown} />
     </div>
   );
 }

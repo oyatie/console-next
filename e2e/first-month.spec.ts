@@ -156,12 +156,12 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   const runPath = `/api/v1/payroll/runs/${run}`;
   const status = async () => (await (await api(runPath)).json()).run.status as string;
   /** One step of the run: its button on the page, what the window asks, its commit, and the server's yes. */
-  const step = async (cta: Parameters<typeof t>[0], mode: string, path: string, fill?: () => Promise<void>) => {
+  const step = async (cta: Parameters<typeof t>[0], mode: string, path: string, fill?: () => Promise<void>, kind = "payrollRun") => {
     await go(admin, `/payroll/runs/${run}`);
     await admin.getByRole("button", { name: t(cta), exact: true }).first().click();
     await fill?.();
     const done = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname === `${runPath}/${path}`);
-    await admin.getByRole("dialog").getByRole("button", { name: commitLabel({ kind: "payrollRun", mode } as Parameters<typeof commitLabel>[0]), exact: true }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: commitLabel({ kind, mode } as Parameters<typeof commitLabel>[0]), exact: true }).click();
     const response = await done;
     expect(response.status(), await response.text()).toBeLessThan(300);
   };
@@ -179,13 +179,15 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   await expect.poll(status).toBe("CALCULATED");
   // Nobody approved Bora's four hours, so they stand unpaid: 0 won in the list below. Once a run holds such hours this press is gone: approve them before the month closes and expect their pay.
   await admin.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
-  await expect(admin.getByText(t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: "4" }), { exact: true })).toBeVisible();
+  const asked = [t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: "4" }), t("payrollRun.exceptions.overtimeOpen", { hours: fmtMinutes(240) })];
+  await expect(admin.getByText(asked.join(" · "), { exact: true })).toBeVisible();
   const settled = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith(`${runPath}/exceptions/`));
   await admin.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
   expect((await settled).ok()).toBe(true);
   await step("payroll.run.requestApproval", "request", "submit");
   await go(admin, `/approvals/${encodeURIComponent(`payroll_run:${run}`)}`);
   await admin.getByRole("button", { name: t("people.linkMine.title"), exact: true }).click();
+  await admin.getByRole("textbox", { name: t("people.linkMine.name") }).fill("Hajun Yun");
   await admin.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") }), exact: true }).click();
   await admin.getByRole("button", { name: t("approvals.sole.open"), exact: true }).click();
   const alone = admin.getByRole("dialog", { name: t("approvals.sole.open"), exact: true });
@@ -240,7 +242,7 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
     await admin.getByLabel(words(t("payrollRun.disbursement.time"))).fill("10:00");
   });
   for (const state of ["SUBMITTED_TO_BANK", "PAID"] as const)
-    await step("payrollRun.cta.attestDisbursement", "complete", "disbursement/attest", () => admin.getByRole("radio", { name: t(`payrollRun.disbursement.status.${state}`) }).press("Space"));
+    await step("payrollRun.cta.attestDisbursement", "record", "disbursement/attest", () => admin.getByRole("radio", { name: t(`payrollRun.disbursement.status.${state}`) }).press("Space"), "payment");
   // Paid is Ara alone: what the other two have not received stays written on the run.
   expect((await (await api(runPath)).json()).disbursement.outstanding_won).toBe(PAY[1]!.net + PAY[2]!.net);
   await unpaid(PAY.slice(1));

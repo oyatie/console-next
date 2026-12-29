@@ -149,3 +149,97 @@ async fn only_a_department_change_ends_the_department(pool: PgPool) {
     assert_eq!(second_register["calculation"]["total_net_won"], 8_100_000);
     assert!(w.register(w.reader(w.units[2]).await).await.is_none());
 }
+
+/// Two moves in November, the one of the earlier day recorded last: the run follows the days, for
+/// whoever may read a line and for the department on it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_move_recorded_late_counts_from_its_day(pool: PgPool) {
+    let w = world(pool).await;
+    let [first, second, between] = [w.units[0], w.units[1], w.beside(w.units[1]).await];
+    let who = w.hire("Moved twice").await;
+    for (on, unit) in [("2026-12-10", second), ("2026-11-20", between)] {
+        w.record(who, "TRANSFER", on, json!({"to_org_unit_id": unit}))
+            .await;
+    }
+    let present: Option<Uuid> =
+        sqlx::query_scalar("SELECT org_unit_id FROM employees WHERE id = $1")
+            .bind(who)
+            .fetch_one(&w.h.pool)
+            .await
+            .unwrap();
+    assert_eq!(present, Some(second));
+    let (to_between, to_second) = (date!(2026 - 11 - 20), date!(2026 - 12 - 10));
+    assert_eq!(
+        spans(&w, who).await,
+        [
+            (Some(first), HIRED, Some(to_between)),
+            (Some(between), to_between, Some(to_second)),
+            (Some(second), to_second, None)
+        ]
+    );
+    w.pay_november().await;
+    let line: Option<Uuid> =
+        sqlx::query_scalar("SELECT org_unit_id FROM payroll_draft_lines WHERE employee_id = $1")
+            .bind(who)
+            .fetch_one(&w.h.pool)
+            .await
+            .unwrap();
+    assert_eq!(line, Some(between), "the department at the end of November");
+    // A line is read by whoever may read its department and the person's present one.
+    let reader = w.reader(second).await;
+    assert!(w.register(reader).await.is_none());
+    w.may_read(reader, first).await;
+    assert!(w.register(reader).await.is_none());
+    w.may_read(reader, between).await;
+    let register = w.register(reader).await.unwrap();
+    assert_eq!(names(&register), ["Moved twice"]);
+}
+
+/// Typed on 10 December, the act that gave a first place of work, or the hire, counts from the hire
+/// date: whoever moved on 5 December was in that department in November. One that replaced a
+/// department of a day on record counts from the day it was typed.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_first_placement_counts_from_the_hire_date(pool: PgPool) {
+    let w = world(pool).await;
+    let [first, second, between] = [w.units[0], w.units[1], w.beside(w.units[1]).await];
+    let [placed, hired, replaced] = [
+        w.hire("Placed").await,
+        w.hire("Hired").await,
+        w.hire("Replaced").await,
+    ];
+    w.seed(format!(
+        "UPDATE employee_lifecycle_events SET effective_date='2026-12-10' WHERE employee_id='{hired}'; \
+         UPDATE employee_lifecycle_events SET effective_date='2026-12-10', event_type='TRANSFER' \
+           WHERE employee_id IN ('{placed}','{replaced}'); \
+         UPDATE employment_assignments a SET command_id=l.id FROM employee_lifecycle_events l \
+           WHERE l.employee_id=a.employee_id AND a.employee_id IN ('{placed}','{replaced}'); \
+         INSERT INTO employee_lifecycle_events (org_id,employee_id,event_type,to_status,to_org_unit_id,effective_date, \
+           comment,created_by,created_at) SELECT org_id,employee_id,'TRANSFER',to_status,'{second}','2026-11-20', \
+           'synthetic',created_by,created_at-interval '1 hour' FROM employee_lifecycle_events WHERE employee_id='{replaced}'; \
+         UPDATE employee_lifecycle_events SET from_org_unit_id='{second}' WHERE employee_id='{replaced}' AND to_org_unit_id='{first}'"
+    ))
+    .await;
+    for who in [placed, hired] {
+        let to_between = json!({"to_org_unit_id": between});
+        w.record(who, "TRANSFER", "2026-12-05", to_between).await;
+    }
+    w.pay_november().await;
+    // The department on the line, then the present one.
+    let lines: Vec<(String, Option<Uuid>, Option<Uuid>)> = sqlx::query_as(
+        "SELECT e.name, l.org_unit_id, e.org_unit_id FROM payroll_draft_lines l JOIN employees e ON e.id = l.employee_id \
+         WHERE e.id = ANY($1) ORDER BY e.name",
+    )
+    .bind(vec![placed, hired, replaced])
+    .fetch_all(&w.h.pool)
+    .await
+    .unwrap();
+    let expected = [
+        ("Hired", first, between),
+        ("Placed", first, between),
+        ("Replaced", second, first),
+    ];
+    assert_eq!(
+        lines,
+        expected.map(|(name, line, now)| (name.to_owned(), Some(line), Some(now)))
+    );
+}

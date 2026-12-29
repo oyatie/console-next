@@ -18,6 +18,7 @@ import { changes, EMPTY, secondPersonFields, type Current, type Draft, type Fiel
 import { Composer } from "../../../ui/composer/composer";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { wholeProblem } from "../../../ui/number-field/whole-amount";
+import { useFarAbove } from "../../../ui/number-field/use-far-above";
 import { WholeInput } from "../../../ui/number-field/whole-input";
 import { ClashChoice } from "./clash-choice";
 import { useClash } from "./use-clash";
@@ -79,6 +80,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
   };
   const typed = Object.entries(diff) as [Key, string][];
   const clash = useClash(run, typed.map(([k, x]) => ({ key: k, label: t(`profile.field.${k}`), mine: k === "phone" ? shown.phone : said(k, x), now: was(k) })));
+  const farAbove = useFarAbove(v.base_pay, current.base_pay);
   const hint = (k: Key) => t("profile.current", { value: was(k) });
   const consequence =
     mode === "request" ? t("profile.request.consequence", { name: e.name })
@@ -142,7 +144,7 @@ export function ProfileSheet({ d, mode, onClose, onDone }: { d: Detail; mode: "c
             footer={v.employment_type && <Button variant="ghost" onClick={() => set({ employment_type: "" })}>{t("profile.clear")}</Button>}
           />
           {payShown && (
-          <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={hint("base_pay")} error={tried ? pay : undefined}>
+          <Field label={t("profile.field.base_pay")} required={false} unit={t("profile.won")} hint={farAbove ? undefined : hint("base_pay")} error={tried ? pay : undefined} warning={farAbove}>
             {(p) => <WholeInput {...p} value={v.base_pay} onValue={(base_pay) => set({ base_pay })} />}
           </Field>
           )}

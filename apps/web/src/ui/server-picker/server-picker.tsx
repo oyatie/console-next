@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Button, ComboBox, FieldError, Input, Label, ListBox, ListBoxItem, Popover, Text, TextField } from "react-aria-components";
+import { Button, ComboBox, FieldError, Label, ListBox, ListBoxItem, Popover, Text } from "react-aria-components";
 import { Plus, Search, Send } from "lucide-react";
 import { t } from "@console/i18n";
-import { leaveImeKey } from "../../lib/pure/ime";
-import { homonymOf, suffixMatches, SUFFIX } from "./homonym";
+import { homonymOf } from "./homonym";
+import { HomonymField } from "./homonym-field";
 import { useNonModalSurroundings } from "../use-non-modal-surroundings";
 import { PickerInput } from "./picker-input";
 import css from "./server-picker.module.css";
@@ -34,6 +34,8 @@ export function ServerPicker(p: {
   options: PickerOption[];
   value: string | null;
   onChange: (id: string | null) => void;
+  /** For a caller that picks several: it asks for the digits itself (`HomonymField`) where its list keeps the pick, so the next name typed cannot lose it. */
+  onHomonym?: (option: PickerOption, count: number) => void;
   /** The kind of result, shown over the list with its count (people, units). */
   group: string;
   loading?: boolean;
@@ -59,7 +61,6 @@ export function ServerPicker(p: {
   reserveError?: boolean;
 }) {
   const [pending, setPending] = useState<PickerOption>();
-  const [suffix, setSuffix] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const popover = useRef<HTMLDivElement>(null);
   const onOpenChange = useNonModalSurroundings(input, popover);
@@ -67,6 +68,10 @@ export function ServerPicker(p: {
   const [alerted, setAlerted] = useState(false);
   const homonyms = homonymOf(p.options, pending);
   const picked = useRef<string | null>(null);
+  // A caller that picks several empties the search after each choice and keeps `value` empty, which would leave the list open
+  // over what was just added. The next letter or the arrow key opens it; emptied by hand, the search keeps its list.
+  const [chose, setChose] = useState(false);
+  const done = chose && p.value === null && p.query === "";
   const pick = (key: string | null) => {
     if (p.readOnly || p.disabledReason) return;
     // React Aria re-reports the current key (e.g. on blur); a confirmed namesake must not be asked again.
@@ -79,9 +84,11 @@ export function ServerPicker(p: {
       picked.current = key;
       setTimeout(() => { picked.current = null; });
     }
+    setChose(key !== null);
     const o = p.options.find((x) => x.id === key);
-    setSuffix("");
-    if (o?.code?.trim() && homonymOf(p.options, o).length > 1) {
+    const same = homonymOf(p.options, o).length;
+    if (o?.code?.trim() && same > 1) {
+      if (p.onHomonym) return p.onHomonym(o, same);
       setPending(o);
       p.onChange(null);
       return;
@@ -89,15 +96,11 @@ export function ServerPicker(p: {
     setPending(undefined);
     p.onChange(o ? o.id : null);
   };
-  const confirm = (text: string) => {
-    if (p.readOnly || p.disabledReason) return;
-    setSuffix(text);
-    if (pending && suffixMatches(pending, text)) {
-      p.onChange(pending.id);
-      setPending(undefined);
-      // The confirm field unmounts; keep focus on the picker instead of dropping it to the page.
-      input.current?.focus();
-    }
+  const confirm = (id: string) => {
+    p.onChange(id);
+    setPending(undefined);
+    // The confirm field unmounts; keep focus on the picker instead of dropping it to the page.
+    input.current?.focus();
   };
   // Only while nothing is chosen: a selection writes its name back into the query, which may itself find nothing.
   const none = p.value === null && !pending && p.query.trim() !== "" && !p.loading && p.readError == null && p.options.length === 0;
@@ -113,14 +116,14 @@ export function ServerPicker(p: {
     <div className={css.picker} data-readonly={p.readOnly || undefined}>
       <ComboBox
         className="field"
-        items={p.options}
+        items={done ? [] : p.options}
         inputValue={p.query}
-        onInputChange={p.onQueryChange}
-        onOpenChange={(next) => { setOpen(next); onOpenChange(next); }}
+        onInputChange={(query) => { setChose(false); p.onQueryChange(query); }}
+        onOpenChange={(next, by) => { if (by === "manual") setChose(false); setOpen(next); onOpenChange(next); }}
         selectedKey={pending ? pending.id : (p.value ?? null)}
         onSelectionChange={(k) => pick(k === null ? null : String(k))}
         menuTrigger={p.readOnly ? "manual" : "input"}
-        allowsEmptyCollection={p.readError == null}
+        allowsEmptyCollection={p.readError == null && !done}
         isRequired={p.isRequired}
         isDisabled={Boolean(p.disabledReason)}
         isReadOnly={p.readOnly}
@@ -154,11 +157,7 @@ export function ServerPicker(p: {
         </Popover>
       </ComboBox>
       {pending && homonyms.length > 1 && (
-        <TextField className={`field ${css.homonym}`} value={suffix} onChange={confirm} isRequired isReadOnly={p.readOnly} isDisabled={Boolean(p.disabledReason)}>
-          <Label className="field__label">{t("uiServerPicker.homonym", { count: homonyms.length, digits: SUFFIX })}</Label>
-          <Input className={`field__input ${css.suffix}`} inputMode="numeric" maxLength={SUFFIX} autoComplete="off" onKeyDownCapture={leaveImeKey} />
-          <Text slot="description" className={css.sub}>{t("uiServerPicker.homonym.echo", { name: pending.name, code: pending.code ?? "" })}</Text>
-        </TextField>
+        <HomonymField key={pending.id} option={pending} count={homonyms.length} onMatch={() => confirm(pending.id)} isReadOnly={p.readOnly} isDisabled={Boolean(p.disabledReason)} />
       )}
       {none && (
         <div className={css.escape}>

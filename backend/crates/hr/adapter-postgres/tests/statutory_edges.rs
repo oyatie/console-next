@@ -1,4 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "statutory/queue_order.rs"]
+mod queue_order;
 mod support;
 #[path = "statutory/world.rs"]
 mod world;

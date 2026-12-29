@@ -56,7 +56,6 @@ pub(crate) async fn page(
     let items = page.items
         .into_iter()
         .map(|task| {
-            let metadata = serde_json::to_value(&task).map_err(|_| KernelError::internal("failed to project filing identity"))?;
             let due = task
                 .due_date
                 .as_deref()
@@ -65,10 +64,10 @@ pub(crate) async fn page(
                     PrimitiveDateTime::new(d, Time::MAX - time::Duration::nanoseconds(999))
                         .assume_offset(UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC))
                 });
-            Ok(ActionInboxSourceItem {
+            ActionInboxSourceItem {
             context: Some(serde_json::json!({ "insurance": {
                 "insurer": task.insurer, "kind": task.kind, "effective_date": task.effective_date,
-                "employee_id": task.employee_id, "case_id": task.lifecycle_case_id.unwrap_or(task.event_id), "group_id": metadata.get("group_id")
+                "employee_id": task.employee_id, "case_id": task.lifecycle_case_id.unwrap_or(task.event_id), "group_id": null
             }})),
             id: format!(
                 "insurance_filing_{}_{}:{}",
@@ -88,9 +87,9 @@ pub(crate) async fn page(
                 id: task.event_id.to_string(),
                 label: None,
             }],
+        }
         })
-        })
-        .collect::<Result<Vec<_>, KernelError>>()?;
+        .collect();
     Ok(ActionInboxSourcePage {
         items,
         total,

@@ -152,3 +152,35 @@ fn an_emergency_contact_in_three_columns_is_staged_as_one_contact() {
         assert_eq!(staged, [("emergency_contacts", want.clone())]);
     }
 }
+
+/// A person's row whose name cell is empty was left out without a word. A row that holds only
+/// what no column takes (a running number) and a totals row stay unsaid.
+#[test]
+fn a_row_without_a_name_is_said_with_its_cell() {
+    let sheet = grid(
+        "Roster",
+        &[
+            (0, 0, t("employee_number")),
+            (0, 1, t("name")),
+            (0, 2, t("hire_date")),
+            (0, 3, t("Running no.")),
+            (1, 0, t("E-1")),
+            (1, 1, t("Named One")),
+            (2, 0, t("E-2")),
+            (2, 2, t("2024-03-04")),
+            (3, 3, t("3")),
+            (4, 0, t("Total")),
+        ],
+    );
+    let parsed = parse(&[sheet], None, &WorkbookMappingRequest::default());
+    let notes: Vec<_> = (parsed.notes.iter())
+        .map(|n| (n.reason, n.blocking, n.row, n.cell.as_deref()))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            ("name_missing", false, Some(3), Some("B3")),
+            ("summary_row_skipped", false, Some(5), None),
+        ]
+    );
+}
