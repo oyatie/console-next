@@ -337,6 +337,40 @@ describe("check-bundle budgets (JRN-FIRSTPAINT / J-HP-4)", () => {
     } finally { mock.cleanup(); }
   });
 
+  // One chunk as sixty others are named in it, a third of them alike but for the hash; every build draws all hashes anew.
+  const weighNamed = (mock, build) => {
+    const source = "src/shell/console/shell.tsx";
+    for (const file of ["index-main.js", "vendor-boot.js"]) mock.writeChunk(file, "boot");
+    const names = Array.from({ length: 60 }, (_, nth) => {
+      const hash = createHash("shake256", { outputLength: 6 }).update(`${build} ${nth}`).digest("base64url");
+      return `assets/${nth % 3 ? `screen-${nth}` : "api"}-${hash}.js`;
+    });
+    mock.writeChunk("shell.js", `const deps = ${JSON.stringify(names)};`);
+    mock.dynamic(source, "shell.js");
+    return {
+      measured: checkRouteBudgets(mock.dist, { pack: { budget_kb: 10, routes: [source] } }).measured.pack.maxKb,
+      built: gzipSync(readFileSync(path.join(mock.assets, "shell.js"))).length / 1024,
+    };
+  };
+
+  it("a route weighs the same after a change elsewhere that only renames the files it loads", () => {
+    const mock = createMockDist();
+    try {
+      const builds = Array.from({ length: 10 }, (_, build) => weighNamed(mock, build));
+      assert.ok(new Set(builds.map(({ built }) => built)).size > 1, "the builds themselves differ by chance");
+      assert.deepStrictEqual([...new Set(builds.map(({ measured }) => measured))], [builds[0].measured]);
+    } finally { mock.cleanup(); }
+  });
+
+  it("a route weighs what its builds weigh on average, not less", () => {
+    const mock = createMockDist();
+    try {
+      const builds = Array.from({ length: 50 }, (_, build) => weighNamed(mock, build));
+      const mean = builds.reduce((sum, { built }) => sum + built, 0) / builds.length;
+      assert.ok(Math.abs(builds[0].measured - mean) < 0.04, `measured ${builds[0].measured}, built ${mean} on average`);
+    } finally { mock.cleanup(); }
+  });
+
   it("normalised fixture size equals raw gzip size minus only the hash overhead", () => {
     const mock = createMockDist();
     try {
