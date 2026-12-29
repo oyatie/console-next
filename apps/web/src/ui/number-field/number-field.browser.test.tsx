@@ -10,19 +10,21 @@ beforeAll(async () => {
   harness = await startHarness("number-field", `
     import { createElement as h, useState } from "react"; import { createRoot } from "react-dom/client";
     import { loadCatalog } from "@console/i18n";
-    import { MoneyField } from "/apps/web/src/ui/number-field/number-field.tsx";
+    import { MoneyField, NumberField } from "/apps/web/src/ui/number-field/number-field.tsx";
     import { FigureInput, WholeInput } from "/apps/web/src/ui/number-field/whole-input.tsx";
     import "/apps/web/src/app.css";
     await loadCatalog("ko");
     const App = () => {
-      const [value, onChange] = useState("3000000");
+      const asked = new URLSearchParams(location.search);
+      const [value, onChange] = useState(asked.get("value") ?? "3000000");
       window.server = onChange;
       const at = { id: "amount", value, style: { textAlign: "right" } };
       const box = {
         "the payroll forms' box": () => h(MoneyField, { id: "amount", value, onChange }),
         "a form's box for a whole amount": () => h(WholeInput, { ...at, onValue: onChange }),
         "a plain box for a figure": () => h(FigureInput, { ...at, onChange: (e) => onChange(e.target.value) }),
-      }[new URLSearchParams(location.search).get("box")];
+        "a count": () => h(NumberField, { id: "amount", min: 1, max: 30, value, onChange }),
+      }[asked.get("box")];
       return h("div", null, h("input", { "aria-label": "before" }), h("label", { htmlFor: "amount" }, "Amount"), box(), h("input", { "aria-label": "after" }));
     };
     createRoot(document.getElementById("root")).render(h(App));
@@ -32,6 +34,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => { await touch?.close(); await harness?.close(); });
 const amount = (page: Page) => page.getByLabel("Amount", { exact: true });
+const stepKeys = ["ArrowUp", "ArrowDown", "Shift+ArrowUp", "Shift+ArrowDown", "PageUp", "PageDown"];
 const selected = (page: Page) => amount(page).evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!));
 /** A press inside the field, `fromEnd` pixels left of where its digits end. */
 async function at(page: Page, fromEnd: number) {
@@ -156,10 +159,38 @@ describe.each(["the payroll forms' box", "a form's box for a whole amount", "a p
     expect(await selected(page)).toBe("3000000");
   });
 
+  test("arrow and page keys leave the amount as it was typed", async () => {
+    const { page } = harness;
+    await amount(page).focus();
+    for (const key of stepKeys) {
+      await page.keyboard.press(key);
+      expect(await amount(page).inputValue(), key).toBe("3000000");
+    }
+    // A spin button would tell a screen reader's user that these keys change it.
+    expect(await page.getByRole("textbox", { name: "Amount", exact: true }).count()).toBe(1);
+  });
+
   test("a tap marks nothing, so no menu opens over the field", async () => {
     await phone.goto(address());
     await amount(phone).tap();
     expect(await amount(phone).evaluate((input) => input === document.activeElement)).toBe(true);
     expect(await selected(phone)).toBe("");
   });
+});
+
+test("arrow and page keys step a count, and it says so", async () => {
+  const { page } = harness;
+  await page.goto(`${harness.url}?box=a+count&value=15`);
+  const count = page.getByRole("spinbutton", { name: "Amount", exact: true });
+  await count.focus();
+  const steps = [];
+  for (const key of stepKeys) {
+    await page.keyboard.press(key);
+    steps.push([await count.inputValue(), await count.getAttribute("aria-valuenow")]);
+  }
+  expect(steps).toEqual(["16", "15", "25", "15", "25", "15"].map((value) => [value, value]));
+  await page.keyboard.press("PageUp");
+  await page.keyboard.press("PageUp");
+  expect(await count.inputValue()).toBe("30");
+  expect([await count.getAttribute("aria-valuemin"), await count.getAttribute("aria-valuemax")]).toEqual(["1", "30"]);
 });
