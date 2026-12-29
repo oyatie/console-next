@@ -35,7 +35,6 @@ export const koAttendanceMonth: Record<keyof typeof enAttendanceMonth, string> =
   "attendance.monthConsole.bottom.infoShort": "참고",
   "attendance.monthConsole.bottom.checkAction": "확인",
   "attendance.monthConsole.bottom.basisTitle": "집계 기준",
-  "attendance.monthConsole.bottom.more": "{count, number}건 더 보기",
   "attendance.monthConsole.bottom.toggleSummary": "{title} {count, number}건 · 집계 기준",
   "attendance.monthConsole.bottom.expand": "펼치기",
   "attendance.monthConsole.bottom.collapse": "접기",

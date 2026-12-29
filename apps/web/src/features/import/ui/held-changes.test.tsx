@@ -71,7 +71,8 @@ test("each date that was answered to be no exit is listed apart from the tasks, 
 
 test("a held value that is never sent here is a dash, not a blank", async () => {
   const out = await drawn([{ ...change("a", "address", "", "own_record"), from: null, to: null }], false);
-  expect(out).toContain("— → —");
+  expect(out).toContain("—");
+  expect(out).not.toContain("→");
   expect(out).toContain(routeLabel("own_record"));
   expect(out).not.toContain(t("import.rows.blank"));
 });

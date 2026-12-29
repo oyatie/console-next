@@ -14,7 +14,10 @@ use super::close_snapshot::{day, record_october};
 use super::save::scheduled;
 
 /// The records of a month's days, and the clock times of whom they are about.
-const READ: [&str; 2] = ["FROM attendance_entries e", "employee_attendance_records"];
+const READ: [&str; 2] = [
+    "AS created_by_name FROM attendance_entries e",
+    "employee_attendance_records",
+];
 
 /// How often each of [`READ`] was read.
 #[derive(Clone, Default)]

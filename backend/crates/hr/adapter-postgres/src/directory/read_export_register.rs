@@ -274,14 +274,14 @@ mod tests {
         assert!(ExportLayout::parse(Some("payroll")).is_err());
     }
 
-    /// The register heads the last working day with the form's own words, so that column is read
-    /// without a question. Every other exit column of our exports is asked about, as any system's.
+    /// Both of our exports head the last working day with the form's own words, so that column is read
+    /// without a question. Every other exit column of theirs is asked about, as any system's.
     #[test]
     fn an_export_imported_again_takes_the_last_working_day() {
         let register = vec![(12, Some(ExitDay::LastDay)), (13, None)];
         for (header, exits) in [
             (REGISTER_HEADER, register),
-            (CSV_HEADER.as_str(), vec![(8, None)]),
+            (CSV_HEADER.as_str(), vec![(10, Some(ExitDay::LastDay))]),
         ] {
             let cells = (0..).zip(header.trim_end().split(','));
             let row = GridRow {

@@ -34,7 +34,6 @@ export const enAttendanceMonth = {
   "attendance.monthConsole.bottom.infoShort": "Note",
   "attendance.monthConsole.bottom.checkAction": "Inspect",
   "attendance.monthConsole.bottom.basisTitle": "Recognition basis",
-  "attendance.monthConsole.bottom.more": "Show {count, number} more",
   "attendance.monthConsole.bottom.toggleSummary": "{title}: {count, number} · recognition basis",
   "attendance.monthConsole.bottom.expand": "Show",
   "attendance.monthConsole.bottom.collapse": "Hide",

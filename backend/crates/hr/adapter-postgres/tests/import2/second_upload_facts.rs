@@ -3,8 +3,8 @@
 
 use super::*;
 
-/// The uploader's own row: what the import does not write on it is held for someone else, never
-/// called unreadable. The first registration number is recorded as for anyone.
+/// The uploader's own row: the import writes nothing on it, their first registration number neither. Every difference is
+/// held for someone else, never called unreadable.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
     let i = importer(pool).await;
@@ -43,16 +43,21 @@ async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
         held,
         [
             ("nationality", Some("JP"), "own_record"),
-            ("address", None, "own_record")
+            ("address", None, "own_record"),
+            ("rrn", None, "own_record")
         ]
     );
     assert_eq!(
         (row.outcome, row.staged_facts.as_slice()),
-        ("update", &["rrn".to_owned()][..])
+        ("unchanged", &[][..])
     );
     assert_eq!(
         said(&plan),
-        ["2 deferred_change:address", "2 deferred_change:nationality",]
+        [
+            "2 deferred_change:address",
+            "2 deferred_change:nationality",
+            "2 deferred_change:rrn"
+        ]
     );
     i.apply(run, &plan.dry_run_digest).await.unwrap();
 }

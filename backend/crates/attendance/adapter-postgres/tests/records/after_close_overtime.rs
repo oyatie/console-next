@@ -210,8 +210,8 @@ async fn a_reader_of_one_workplace_is_asked_about_the_same_days(owner: PgPool) {
         let summary = seen.summary.unwrap();
         assert_eq!(
             summary.clock_difference_days + summary.clock_difference_as_scheduled_days,
-            1,
-            "the day at the other workplace is not counted"
+            2,
+            "one day of each person who moved: the one worked at this workplace"
         );
     }
 }

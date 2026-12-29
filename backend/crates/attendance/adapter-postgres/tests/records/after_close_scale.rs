@@ -134,8 +134,9 @@ pub(super) async fn october_closed_on_the_20th(w: &World) {
             late.interval_lists, open.interval_lists,
             "the days are judged without a list of their intervals"
         );
+        // A closed month is also asked once whether payroll could still lock it.
         assert!(
-            late.statements < open.statements + 10,
+            late.statements <= open.statements + 10,
             "{} statements while open, {} for the late days",
             open.statements,
             late.statements

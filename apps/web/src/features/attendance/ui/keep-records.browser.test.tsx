@@ -75,10 +75,8 @@ test("the counts of an open month under a payroll lock lead to their days, over 
   await browserExpect(payroll).toContainText(t("attendanceClose.after.unpaid", { time: fmtMinutes(23) }));
   const list = (key: "owed" | "scheduled") => page.getByRole("grid", { name: t(`attendanceClose.after.${key}`), exact: true }).getByRole("row", { name: /Choi/ });
   await page.getByRole("button", { name: t("attendanceClose.after.count", { people: 1, days: 14 }), exact: true }).click();
-  await browserExpect(list("owed")).toHaveCount(12);
-  await browserExpect(list("owed").first()).toContainText(t("attendanceClose.after.short", { time: fmtMinutes(300) }));
-  await page.getByRole("button", { name: t("attendance.monthConsole.bottom.more", { count: 2 }), exact: true }).click();
   await browserExpect(list("owed")).toHaveCount(14);
+  await browserExpect(list("owed").first()).toContainText(t("attendanceClose.after.short", { time: fmtMinutes(300) }));
   await browserExpect(page.getByRole("gridcell", { name: /^Kim 2026-12-01/ })).toHaveCount(0);
   await page.getByRole("button", { name: t("attendanceClose.after.countScheduled", { days: 1 }), exact: true }).click();
   await browserExpect(list("scheduled")).toHaveCount(1);
