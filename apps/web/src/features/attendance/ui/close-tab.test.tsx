@@ -19,8 +19,8 @@ const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: []
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => "entry",
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
-  Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> }) => (
-    <span data-href={search ? `${to}?${new URLSearchParams(search)}` : to}>{children}</span>
+  Link: ({ children, to, search }: { children: ReactNode; to: string; search?: Record<string, string> | ((prev: object) => Record<string, string>) }) => (
+    <span data-href={search ? `${to}?${new URLSearchParams(typeof search === "function" ? search({ wp: state.wp }) : search)}` : to}>{children}</span>
   ),
 }));
 vi.mock("@tanstack/react-query", async original => ({
@@ -191,6 +191,29 @@ test("a month that ended before the company started has nothing to close", () =>
   const html = render();
   expect(html).toContain(t("attendance.close.empty"));
   expect(html).not.toContain(t("attendance.close.confirmButton"));
+});
+
+test("hours that wait for a decision pass with a warning, lead to the month's timesheet, and stay named once the month is closed", () => {
+  state.wp = "workplace";
+  const undecided = { key: "undecided", ok: true, warn: true, note: "3" };
+  const none = () => {};
+  const html = renderToStaticMarkup(
+    <CloseConsoleActions row={state.items[0]!} preflightError={null} preflightPending={false} onRunPreflight={none} onOpenConfirm={none}
+      activePreflight={{ month: "2026-12-01", branch_scope: "branch", can_close: true, checks: [{ key: "open_exceptions", ok: true, note: "0" }, undecided] }} />,
+  );
+  expect(html).toContain(t("attendanceClose.check.undecided", { count: 3 }));
+  expect(html).toContain(t("attendanceClose.detail.undecided"));
+  expect(html).toContain('data-href="/attendance?tab=month&amp;month=2026-12&amp;wp=workplace"');
+  expect(html).toContain(t("attendance.close.warningChip"));
+  expect(html).not.toContain(t("attendance.close.blockerChip"));
+
+  state.desktop = true;
+  state.items = [{ branch_scope: "branch", closed: true, open_exceptions: 0, pending_leave: 0, close: { id: "close", month: "2026-12", branch_scope: "branch", checks: [undecided],
+    attested_by: "actor", attested_at: "2027-01-02T01:00:00Z", closed_at: "2027-01-02T01:00:00Z", amendments: [] } }];
+  const closed = render();
+  expect(closed).toContain(t("attendanceClose.check.undecided", { count: 3 }));
+  expect(closed).toContain(t("enum.checklistState.OPEN"));
+  expect(closed).not.toContain(t("enum.checklistState.DONE"));
 });
 
 test("the days without a record before the start name their people, and each line opens its days", () => {

@@ -23,6 +23,9 @@ pub struct CloseChecks {
     /// Person-days before the company started that are without a record or a schedule: they hold nothing, and the
     /// close names them. `None` for a close recorded before they were counted.
     pub before_start: Option<i64>,
+    /// Days with overtime or holiday work that nobody decided, as the grid counts them: they hold nothing, and are
+    /// named because the close freezes them. `None` for a close recorded before they were counted.
+    pub undecided: Option<i64>,
 }
 impl CloseChecks {
     #[must_use]
@@ -73,13 +76,13 @@ impl CloseChecks {
             let count = self.still_working.to_string();
             checks.push(row("still_working", false, None, Some(count)));
         }
-        if let Some(count) = self.before_start.filter(|count| *count > 0) {
-            checks.push(row(
-                "before_start",
-                true,
-                Some(true),
-                Some(count.to_string()),
-            ));
+        for (key, count) in [
+            ("undecided", self.undecided),
+            ("before_start", self.before_start),
+        ] {
+            if let Some(count) = count.filter(|count| *count > 0) {
+                checks.push(row(key, true, Some(true), Some(count.to_string())));
+            }
         }
         checks
     }
@@ -138,6 +141,7 @@ mod tests {
                 blocking_marks: Some(BTreeMap::new()),
                 still_working: 0,
                 before_start: Some(0),
+                undecided: Some(0),
             }
             .ready()
         );
@@ -149,12 +153,13 @@ mod tests {
                 blocking_marks: Some(BTreeMap::new()),
                 still_working: 0,
                 before_start: Some(0),
+                undecided: Some(0),
             }
             .ready()
         );
     }
     #[test]
-    fn days_before_the_start_hold_nothing_and_are_named() {
+    fn undecided_hours_and_days_before_the_start_hold_nothing_and_are_named() {
         let checks = |before_start| CloseChecks {
             open_exceptions: 0,
             pending_leave: 0,
@@ -162,15 +167,17 @@ mod tests {
             blocking_marks: Some(BTreeMap::new()),
             still_working: 0,
             before_start,
+            undecided: before_start,
         };
         let named = |before_start| {
             assert!(checks(before_start).ready());
             let row = checks(before_start).read().into_iter();
-            row.filter(|c| c.key == "before_start")
-                .map(|c| (c.ok, c.warn, c.note))
+            row.filter(|c| ["undecided", "before_start"].contains(&c.key.as_str()))
+                .map(|c| (c.key, c.ok, c.warn, c.note))
                 .collect::<Vec<_>>()
         };
-        assert_eq!(named(Some(62)), [(true, Some(true), Some("62".into()))]);
+        let row = |key: &str| (key.into(), true, Some(true), Some("62".into()));
+        assert_eq!(named(Some(62)), [row("undecided"), row("before_start")]);
         assert_eq!(named(Some(0)), []);
         assert_eq!(named(None), []);
     }
@@ -183,6 +190,7 @@ mod tests {
             blocking_marks: Some([(Mark::NoSchedule, 22), (Mark::NoRecord, 3)].into()),
             still_working: 0,
             before_start: Some(0),
+            undecided: Some(0),
         };
         assert!(!checks.ready());
         let read = checks.read();

@@ -217,7 +217,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                         items={selectedRow.close.checks.map((c, i) => ({
                           key: `${c.key}-${i}`,
                           label: closeCheckLabel(c),
-                          value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
+                          value: <Chip tone={c.ok && !c.warn ? "ok" : "warn"}>{t(c.ok && !c.warn ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
                         }))}
                       />
                     </RecordPaneSection>

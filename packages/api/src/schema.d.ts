@@ -31510,6 +31510,8 @@ export interface components {
             amount_delta_won: number | null;
             summary_ko: string;
             detail: {
+                /** @description Overtime and holiday work of an overtime review that attendance was closed with before anybody approved it */
+                overtime_open_minutes?: number;
                 attendance_holds?: ({
                     /** Format: date */
                     work_date: string;

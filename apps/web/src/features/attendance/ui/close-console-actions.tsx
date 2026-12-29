@@ -92,7 +92,10 @@ export function CloseConsoleActions({
                 // A warning passes yet is shown as one: pending leave with a count reads "warning", not "pass".
                 const tone = c.warn ? "warn" : c.ok ? "ok" : "danger";
                 const early = c.key === "before_start" && activePreflight.before_start?.length ? activePreflight.before_start : null;
-                const detail = early ? <BeforeStart groups={early} month={activePreflight.month.slice(0, 7)} /> : closeCheckDetail(c);
+                const month = activePreflight.month.slice(0, 7);
+                const detail = early ? <BeforeStart groups={early} month={month} />
+                  : c.key === "undecided" ? <><Link from="/attendance" to="/attendance" search={prev => ({ tab: "month", month, wp: prev.wp })}>{t("attendance.tab.month")}</Link> · {closeCheckDetail(c)}</>
+                  : closeCheckDetail(c);
                 return {
                   key: `${c.key}-${c.mark ?? i}`,
                   tone,
