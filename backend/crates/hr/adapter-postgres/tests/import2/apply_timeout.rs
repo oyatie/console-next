@@ -54,7 +54,8 @@ async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
         "CREATE TABLE seen_cap(v text); GRANT INSERT ON seen_cap TO PUBLIC;
          CREATE FUNCTION note_cap() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
            INSERT INTO public.seen_cap
-             VALUES (current_setting('transaction_timeout') || '/' || current_setting('statement_timeout'));
+             VALUES (concat_ws('/', current_setting('transaction_timeout'), current_setting('statement_timeout'),
+                               current_setting('lock_timeout')));
            RETURN NULL;
          END $$;
          CREATE TRIGGER note_cap AFTER INSERT ON employees FOR EACH STATEMENT EXECUTE FUNCTION note_cap();",
@@ -74,5 +75,5 @@ async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
         .fetch_all(&i.owner)
         .await
         .unwrap();
-    assert_eq!(seen, ["10min/10min"]);
+    assert_eq!(seen, ["10min/10min/10min"]);
 }
