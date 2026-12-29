@@ -80,7 +80,22 @@ async fn somebody_who_has_only_the_department_is_placed_there(pool: PgPool) {
     let done = from_hire(&f, unit).await;
     let from_the_opening = [("2021-05-01".into(), None, Some(workplace), "HIRE".into())];
     assert_eq!(f.live().await, from_the_opening);
-    f.rescind(&done["items"][0]).await;
+    // Its note can be corrected, though the department was the same before.
+    let id = Uuid::parse_str(done["items"][0]["id"].as_str().unwrap()).unwrap();
+    let again = json!({"replacement": transfer(unit, &day(0)), "reason_code": "INPUT_ERROR"});
+    let corrected =
+        f.hr.correct_lifecycle_event(
+            f.principal.clone(),
+            f.employee,
+            id,
+            serde_json::from_value(again).unwrap(),
+            None,
+        )
+        .await
+        .map_err(|e| e.code)
+        .unwrap();
+    assert_eq!(f.live().await, from_the_opening);
+    f.rescind(&json!({ "id": corrected.id })).await;
     let (company, department, unplaced) = head(&f).await;
     assert_eq!((company, department, unplaced), (nowhere().0, true, true));
 
@@ -104,7 +119,27 @@ async fn somebody_who_has_only_the_department_is_placed_there(pool: PgPool) {
     assert_eq!(checked.refusals[0]["code"], "lifecycle_noop");
 }
 
-/// Their placement starts later: the refusal names its first day, on the card and for many people.
+/// Their placement at the same place of work starts later: only the department changes, on its true date.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_department_changed_before_the_placement_keeps_its_date(pool: PgPool) {
+    let f = fixture(pool, true).await;
+    let (entity, workplaces) = f.entity(1).await;
+    let unit = f.unit_at(entity, workplaces[0]).await;
+    f.place_from(entity, workplaces[0], &day(-3)).await;
+    let (live, before) = (f.live().await, written(&f).await.1);
+    let done = f.record(transfer(unit, &day(-9))).await.unwrap();
+    assert_eq!(done["effective_date"], day(-9));
+    let many = request(&[f.employee], unit, &day(-8));
+    let checked =
+        f.hr.preview_bulk_lifecycle_events(f.principal.clone(), many);
+    assert_eq!(checked.await.unwrap().refusals[0]["code"], "lifecycle_noop");
+    assert_eq!(
+        (f.live().await, written(&f).await),
+        (live, (true, before + 1))
+    );
+}
+
+/// Their placement elsewhere starts later: the refusal names its first day, on the card and for many people.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_transfer_before_the_first_day_of_the_placement_names_that_day(pool: PgPool) {
     let f = fixture(pool, true).await;

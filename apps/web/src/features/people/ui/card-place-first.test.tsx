@@ -7,7 +7,8 @@ import type { MenuEntry } from "../../../ui/menu/menu-button";
 import { CardHead } from "./card-head";
 import type { Card } from "./use-card";
 
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [] } }) }));
+const held = vi.hoisted(() => ({ scope: "TENANT" }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], is_ops: false, entries: [{ grant_id: "g", domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: held.scope } }] } }) }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children }: { children: ReactNode }) => <span>{children}</span>, useNavigate: () => vi.fn() }));
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: () => false }));
 vi.mock("./use-case-actions", () => ({ useOwnRecord: () => false }));
@@ -35,4 +36,11 @@ test("somebody without a legal entity is offered their placement first, where th
   expect(offered({}, [])).not.toContain("unplaced");
   expect(offered({ legal_entity_id: "entity" }, ["TRANSFER"])).toContain("TRANSFER");
   expect(offered({ legal_entity_id: "entity" }, ["TRANSFER"])).not.toContain("unplaced");
+});
+
+test("whoever holds a department or a place of work only is not sent to the page they cannot open", () => {
+  for (const scope of ["ORG_UNIT", "WORKPLACE"]) {
+    held.scope = scope;
+    expect(offered({}, ["TRANSFER"])).toEqual(["TRANSFER"]);
+  }
 });

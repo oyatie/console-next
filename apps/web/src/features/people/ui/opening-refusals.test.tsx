@@ -4,11 +4,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps, ReactNode } from "react";
 import { loadCatalog, t } from "@console/i18n";
 import { fmtDay } from "../present";
+import { GroupBlocked } from "./group-transfer-fields";
 import { LifecycleRefusal } from "./lifecycle-refusal";
 import { RehireSheet } from "./register-rehire";
 import { UnplacedRefused } from "./unplaced-refused";
 
-const state = vi.hoisted(() => ({ code: "workplace_not_open_on_date" }));
+const state = vi.hoisted(() => ({ code: "workplace_not_open_on_date", wide: true }));
+
+vi.mock("./use-can-place", () => ({ useCanPlace: () => state.wide }));
 
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], entities: [] } }), useQueries: () => [] }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: ReactNode; to: string }) => <span data-to={to}>{children}</span> }));
@@ -39,6 +42,17 @@ test("a transfer of somebody without a legal entity leads to their placement", (
   expect(html).toContain(t("groupTransfer.refused.employee_unassigned"));
   expect(html).toContain('data-to="/people/unplaced"');
   expect(html).not.toContain(t("people.lifecycle.action.GROUP_TRANSFER"));
+});
+
+test("whoever may not open the unplaced people is told who places them", () => {
+  state.wide = false;
+  const shown = [transfer("employee_unassigned"), renderToStaticMarkup(<GroupBlocked targets={{ kind: "unplaced" }} onTransfer={vi.fn()} />)];
+  state.wide = true;
+  for (const html of shown) {
+    expect(html).not.toContain('data-to="/people/unplaced"');
+    expect(html).toContain('data-to="/account"');
+    expect(html).toContain(t("people.placement.who"));
+  }
 });
 
 test("a transfer before the placement starts names its first day", () => {
