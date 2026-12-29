@@ -3990,6 +3990,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business-registrations/{registrationId}/planned-change/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned business registration change
+         * @description Takes back everything planned for one day, for whoever may change the certificate. The last planned day goes first. It leaves every read but the revisions, where it stays as planned and taken back. A VAT unit the company would have taken from that day because of it goes with it.
+         */
+        post: operations["withdrawPlannedRegistrationChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business-registrations/{registrationId}/reissues": {
         parameters: {
             query?: never;
@@ -9869,6 +9889,26 @@ export interface paths {
         put?: never;
         /** Settle a one-time legal entity name review (keep the name, or take the registration trade name by correction) */
         post: operations["settleLegalEntityNameReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legal-entities/{entityId}/planned-change/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned legal entity change
+         * @description Takes back everything planned for one day, for whoever may change the legal entity. The last planned day goes first. It leaves every read but the revisions, where it stays as planned and taken back.
+         */
+        post: operations["withdrawPlannedLegalEntityChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17401,6 +17441,26 @@ export interface paths {
         /** Set or clear the kind of a workplace (a label only; direct in both phases, audited) */
         put: operations["setWorkplaceKind"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workplaces/{workplaceId}/planned-change/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned workplace change
+         * @description Takes back everything planned for one day, for whoever may change the workplace. The last planned day goes first. It leaves every read but the revisions, where it stays as planned and taken back.
+         */
+        post: operations["withdrawPlannedWorkplaceChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25811,6 +25871,11 @@ export interface components {
              * @description The kept business registration certificate a registration revision was recorded from (certificate reissue / correction); null otherwise.
              */
             evidence_document_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When this planned change was taken back before its day; null for one that stands.
+             */
+            withdrawn_at?: string | null;
         };
         EntityRevisionList: {
             items: components["schemas"]["EntityRevision"][];
@@ -37565,6 +37630,15 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        WithdrawPlannedChangeRequest: {
+            /**
+             * Format: date
+             * @description The day the planned change would have applied from.
+             */
+            effective_from: string;
+            /** @description The newest version the client read; a later one is 409 stale_revision. */
+            expected_version: number;
+        };
         WithdrawRecruitOfferRequest: {
             reason: string;
         };
@@ -46054,6 +46128,70 @@ export interface operations {
                 };
             };
             /** @description document_not_certificate or document_attached_elsewhere. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawPlannedRegistrationChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                registrationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawPlannedChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_first`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -59772,6 +59910,70 @@ export interface operations {
                 };
             };
             /** @description Field issues: errors[{field, code}] (name_review_choice, or the correction's own). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawPlannedLegalEntityChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawPlannedChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_first`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -76986,6 +77188,70 @@ export interface operations {
                 };
             };
             /** @description Field issues: errors[{field, code}] (kind_code: invalid_choice, inactive_choice). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawPlannedWorkplaceChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawPlannedChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_first`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
             422: {
                 headers: {
                     [name: string]: unknown;

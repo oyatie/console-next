@@ -127,4 +127,5 @@ export const enEntityOps = {
   "entityOps.reason.CERT_CHANGE_REPORT": "certificate change (amendment report)",
   "entityOps.reason.CERT_REISSUE": "certificate reissue",
   "entityOps.reason.CERT_ERROR_CORRECTION": "certificate correction",
+  "entityOps.reason.PLANNED_WITHDRAWN": "scheduled change canceled",
 } as const;

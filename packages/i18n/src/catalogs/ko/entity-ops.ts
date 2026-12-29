@@ -129,4 +129,5 @@ export const koEntityOps: Record<keyof typeof enEntityOps, string> = {
   "entityOps.reason.CERT_CHANGE_REPORT": "등록증 변경 (정정신고)",
   "entityOps.reason.CERT_REISSUE": "등록증 재발급",
   "entityOps.reason.CERT_ERROR_CORRECTION": "등록증 정정",
+  "entityOps.reason.PLANNED_WITHDRAWN": "변경 예약 취소",
 };

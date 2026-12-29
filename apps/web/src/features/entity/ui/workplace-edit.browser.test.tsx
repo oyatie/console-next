@@ -228,9 +228,15 @@ test("a change dated on a scheduled one builds on it and names the newest versio
   const phoneLabel = INFO_LABEL.phone();
   const dialog = await openSheet("scheduled&setup=0", t("uiRecordActions.of", { field: phoneLabel, verb: t("uiRecordActions.edit") }));
   await dialog.getByRole("textbox", { name: new RegExp(`^${phoneLabel}`) }).fill("02-555-0178");
-  await dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) }).fill("2026-04-01");
+  const from = dialog.getByRole("textbox", { name: new RegExp(`^${t("entity.edit.from")}`) });
+  const save = dialog.getByRole("button", { name: t("entity.edit.save"), exact: true });
   await dialog.getByRole("radiogroup", { name: new RegExp(t("entity.edit.reason")) }).getByText(t("workplace.reason.CONTACT_CHANGE"), { exact: true }).click();
-  await dialog.getByRole("button", { name: t("entity.edit.save"), exact: true }).click();
+  // The form says from which day before one is entered, and an earlier one is held.
+  await dialog.getByText(t("entityRecord.revise.beforeScheduled", { date: fmtDate("2026-04-01") })).waitFor();
+  await from.fill("2026-03-31");
+  expect(await save.getAttribute("aria-disabled")).toBe("true");
+  await from.fill("2026-04-01");
+  await save.click();
   await page.waitForFunction(() => (window as unknown as { closedFlag?: boolean }).closedFlag);
   const saved = await page.evaluate(() => (window as unknown as { savedBody?: unknown }).savedBody);
   expect(saved).toEqual({

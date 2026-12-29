@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { beforeAll, expect, test } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import type { Revision } from "@console/api/pending";
 import { RevisionItems } from "./history-tab";
 
@@ -69,4 +70,14 @@ test("registration links retain the upstream changed message without exposing re
   expect(out).not.toMatch(/old-registration-id|new-registration-id|registration_id/);
   expect(out.indexOf("다라")).toBeLessThan(out.indexOf("사업자등록증 변경"));
   expect(out.indexOf("사업자등록증 변경")).toBeLessThan(out.indexOf("현재 제품"));
+});
+
+test("a planned change that was taken back says so, beside the press that did it", () => {
+  const plan = { version: 4, effective_from: "2099-03-01", recorded_at: "2026-10-22T00:00:00Z", change_mode: "GOVERNED" as const, actor_name: "Kim", changes: [{ field: "name", before: "HQ", after: "New HQ" }] };
+  const out = renderToStaticMarkup(<RevisionItems items={[
+    { ...plan, version: 5, recorded_at: "2026-10-23T00:00:00Z", reason_code: "PLANNED_WITHDRAWN", changes: [] },
+    { ...plan, reason_code: "CHANGE", withdrawn_at: "2026-10-23T00:00:00Z" },
+  ]} />);
+  expect(out.match(new RegExp(t("entityRecord.history.withdrawn", { date: fmtDate("2026-10-23") }), "g"))).toHaveLength(1);
+  expect(out).toContain(t("entityOps.reason.line", { reason: t("entityOps.reason.PLANNED_WITHDRAWN") }));
 });

@@ -14,7 +14,7 @@ import { FieldDiff } from "../../../ui/timeline-lanes/field-diff";
 import { entityDocumentsQuery } from "../api";
 import { useHistoryReads } from "./use-history-reads";
 import { OpenOriginal } from "./open-original";
-import { revisionKind } from "../domain/history";
+import { recordedDay, revisionKind, stood } from "../domain/history";
 import { entityName } from "../../../reference/entity/domain/names";
 import { changeField, changeLine, reasonText } from "../present";
 
@@ -41,7 +41,8 @@ export function RevisionItems({ items, subject, target }: { items: Revision[]; s
                   ? t("entity.history.line", { actor: r.actor_name, from: fmtDate(r.effective_from), subject: subject ?? "" })
                   : t("entity.history.lineNoActor", { from: fmtDate(r.effective_from), subject: subject ?? "" })}
               <Chip tone={mode.tone}>{mode.label}</Chip>
-              {target && <Link to="/org/entities/$id" params={{ id: target.id }} search={{ wp: target.wp, as_of: r.effective_from, known_at: r.recorded_at }}>{t("asof.viewMoment")}</Link>}
+              {r.withdrawn_at && <Chip tone="neutral">{t("entityRecord.history.withdrawn", { date: fmtDate(recordedDay(r.withdrawn_at)) })}</Chip>}
+              {target && stood(r) && <Link to="/org/entities/$id" params={{ id: target.id }} search={{ wp: target.wp, as_of: r.effective_from, known_at: r.recorded_at }}>{t("asof.viewMoment")}</Link>}
               <ActorBadge kind={r.actor_kind} /><OutcomeLink id={r.command_id} />
               {r.evidence_document_id && target && <Evidence id={r.evidence_document_id} entityId={target.id} />}
             </div>
