@@ -7,9 +7,8 @@
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use console_kernel_core::OrgId;
 use console_platform_auth::{
-    AuthError, MobilePasskeyStepUpAssertion, MobilePasskeyStepUpBinding,
-    MobilePasskeyStepUpEnvelope, MobilePasskeyStepUpVerificationError, MobileStepUpActionKind,
-    PasskeyRegistrationStart, PasskeyService, WebauthnSettings,
+    MobilePasskeyStepUpAssertion, MobilePasskeyStepUpBinding, MobilePasskeyStepUpEnvelope,
+    MobileStepUpActionKind, PasskeyRegistrationStart, PasskeyService, WebauthnSettings,
 };
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -41,14 +40,18 @@ fn received<T: DeserializeOwned>(credential: &Value) -> T {
     serde_json::from_value(credential.clone()).unwrap()
 }
 
-/// Answers to `challenge` that the server must refuse. Each differs from the right one in the
-/// named part only.
+const WRONG_SIGNATURE: &str = "webauthn error: AuthenticationFailure";
+const WRONG_CHALLENGE: &str = "webauthn error: MismatchedChallenge";
+const USED_UP: &str = "invalid stored auth data: ceremony not found or already consumed";
+
+/// Answers to `challenge` that the server must refuse, and why. Each differs from the right one in
+/// the named part only.
 fn forged(
     key: &mut SoftwareKey,
     challenge: &Value,
     another: &Value,
     algorithm: i64,
-) -> [(&'static str, Value); 4] {
+) -> [(&'static str, Value, &'static str); 4] {
     let right = key.assert(challenge);
     let mut foreign = right.clone();
     foreign["response"]["signature"] =
@@ -63,10 +66,14 @@ fn forged(
     let mut rewritten = elsewhere.clone();
     rewritten["response"]["clientDataJSON"] = right["response"]["clientDataJSON"].clone();
     [
-        ("another key's signature", foreign),
-        ("a damaged signature", damaged),
-        ("another challenge", elsewhere),
-        ("the challenge rewritten after signing", rewritten),
+        ("another key's signature", foreign, WRONG_SIGNATURE),
+        ("a damaged signature", damaged, WRONG_SIGNATURE),
+        ("another challenge", elsewhere, WRONG_CHALLENGE),
+        (
+            "the challenge rewritten after signing",
+            rewritten,
+            WRONG_SIGNATURE,
+        ),
     ]
 }
 
@@ -101,18 +108,12 @@ async fn registers_signs_in_and_steps_up(pool: PgPool, algorithm: i64) {
     let finish = |ceremony_id| {
         service.finish_registration(&pool, OrgId::one(), ceremony_id, received(&attested))
     };
-    let refused = finish(another.ceremony_id).await;
-    assert!(
-        matches!(refused, Err(AuthError::Webauthn(_))),
-        "{refused:?}"
-    );
+    let refused = finish(another.ceremony_id).await.unwrap_err();
+    assert_eq!(refused.to_string(), WRONG_CHALLENGE);
     let stored = finish(registration.ceremony_id).await.unwrap();
     assert_eq!(stored.user_id, user_id);
-    let replay = finish(registration.ceremony_id).await;
-    assert!(
-        matches!(replay, Err(AuthError::InvalidStoredData(_))),
-        "{replay:?}"
-    );
+    let replay = finish(registration.ceremony_id).await.unwrap_err();
+    assert_eq!(replay.to_string(), USED_UP);
 
     let sign_in = service.start_authentication(&pool).await.unwrap();
     let another = service.start_authentication(&pool).await.unwrap();
@@ -121,21 +122,15 @@ async fn registers_signs_in_and_steps_up(pool: PgPool, algorithm: i64) {
     let finish = |credential: &Value| {
         service.finish_authentication(&pool, sign_in.ceremony_id, received(credential))
     };
-    for (what, credential) in forged(&mut key, &challenge, &another, algorithm) {
-        let refused = finish(&credential).await;
-        assert!(
-            matches!(refused, Err(AuthError::Webauthn(_))),
-            "{what}: {refused:?}"
-        );
+    for (what, credential, why) in forged(&mut key, &challenge, &another, algorithm) {
+        let refused = finish(&credential).await.unwrap_err();
+        assert_eq!(refused.to_string(), why, "{what}");
     }
     let right = key.assert(&challenge);
     let outcome = finish(&right).await.unwrap();
     assert_eq!((outcome.user_id, outcome.passkey_id), (user_id, stored.id));
-    let replay = finish(&right).await;
-    assert!(
-        matches!(replay, Err(AuthError::InvalidStoredData(_))),
-        "{replay:?}"
-    );
+    let replay = finish(&right).await.unwrap_err();
+    assert_eq!(replay.to_string(), USED_UP);
 
     let action = MobilePasskeyStepUpBinding::bound(
         MobileStepUpActionKind::ExceptionDecide,
@@ -157,30 +152,14 @@ async fn registers_signs_in_and_steps_up(pool: PgPool, algorithm: i64) {
         };
         service.verify_mobile_step_up_for_user(&pool, envelope, user_id, &action)
     };
-    for (what, credential) in forged(&mut key, &challenge, &another, algorithm) {
-        let refused = confirm(&credential).await;
-        assert!(
-            matches!(
-                refused,
-                Err(MobilePasskeyStepUpVerificationError::Auth(
-                    AuthError::Webauthn(_)
-                ))
-            ),
-            "{what}: {refused:?}"
-        );
+    for (what, credential, why) in forged(&mut key, &challenge, &another, algorithm) {
+        let refused = confirm(&credential).await.unwrap_err();
+        assert_eq!(refused.to_string(), why, "{what}");
     }
     let right = key.assert(&challenge);
     confirm(&right).await.unwrap();
-    let replay = confirm(&right).await;
-    assert!(
-        matches!(
-            replay,
-            Err(MobilePasskeyStepUpVerificationError::Auth(
-                AuthError::InvalidStoredData(_)
-            ))
-        ),
-        "{replay:?}"
-    );
+    let replay = confirm(&right).await.unwrap_err();
+    assert_eq!(replay.to_string(), USED_UP);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
