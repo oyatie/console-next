@@ -7,8 +7,11 @@ use super::review::Builder;
 
 impl Builder<'_> {
     pub(super) fn said(&mut self, plan: &PlannedRow, row: &ImportRow) {
-        // The file's own birth date is the one stored.
-        if row.birth_dates_differ() && matches!(plan.outcome, "insert" | "update" | "unchanged") {
+        // The file's own birth date is the one stored; one that is not is named with both dates.
+        if row.birth_dates_differ()
+            && matches!(plan.outcome, "insert" | "update" | "unchanged")
+            && plan.deferred.iter().all(|kept| kept.field != "birth_date")
+        {
             self.row(plan, "birth_date_mismatch", false, Some("birth_date"), None);
         }
         // A new person's phone is kept, typed or not; a person on file keeps theirs

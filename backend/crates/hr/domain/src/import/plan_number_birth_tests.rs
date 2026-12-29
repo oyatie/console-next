@@ -51,3 +51,43 @@ fn the_number_gives_the_birth_date_the_file_leaves_out() {
     assert_eq!(named, [(Some(2), false, Some("birth_date"))]);
     assert_eq!(queue.blocking, 0);
 }
+
+#[test]
+fn another_birthday_holds_nobody_whose_number_is_the_same() {
+    let known = |number: &str, name: &str, hash: Option<&[u8]>| {
+        let mut known = person(number, name, "ACTIVE");
+        known.birth_date = Some(IN_NUMBER);
+        known.rrn_hmac_v2 = hash.map(Into::into);
+        known
+    };
+    let world = World::new(vec![
+        known("E-1", "Kim One", Some(b"rrn:f|r1")),
+        known("E-2", "Park Two", Some(b"rrn:other")),
+        known("E-3", "Lee Three", None),
+    ]);
+    let lunar = Some("1962-01-28");
+    let rows = [
+        numbered("f|r1", "E-1", "Kim One", lunar),
+        numbered("f|r2", "E-2", "Park Two", lunar),
+        numbered("f|r3", "E-3", "Lee Three", lunar),
+    ];
+    let plan = world.plan(&rows, &Decisions::default());
+    assert_eq!((plan[0].outcome, plan[0].diff.len()), ("unchanged", 0));
+    let kept: Vec<_> = (plan[0].deferred.iter())
+        .map(|d| (d.field, d.from.as_deref(), d.to.as_deref(), d.route))
+        .collect();
+    assert_eq!(
+        kept,
+        [("birth_date", Some("1962-03-04"), lunar, "correction")]
+    );
+    for refused in &plan[1..] {
+        assert_eq!(refused.refusal_code, Some("identity_mismatch"));
+        assert_eq!(refused.refusal_field, Some("birth_date"));
+    }
+
+    let queue = review_queue(&rows[..1], &plan[..1], &[], &|_, _| None);
+    let named: Vec<_> = (queue.items.iter())
+        .map(|item| (item.reason, item.blocking, item.field))
+        .collect();
+    assert_eq!(named, [("deferred_change", false, Some("birth_date"))]);
+}

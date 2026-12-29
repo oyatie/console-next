@@ -18,13 +18,15 @@ const BATCH: i64 = 100;
 const BATCHES: usize = 10;
 
 impl HrService {
-    /// Fills the empty birth dates of every tenant that a number on file says. A tenant that fails is logged and left
+    /// Fills the empty birth dates of every active tenant that a number on file says. A tenant that fails is logged and left
     /// for the next pass. Returns how many it filled.
     pub async fn fill_birth_dates_from_numbers(&self) -> Result<usize, HrError> {
-        let orgs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
-            // rls-arming: ok platform_list_organizations() is the SECURITY DEFINER id-only tenant discovery; each batch below runs under with_audits
-            .fetch_all(&self.pool)
-            .await?;
+        let orgs: Vec<Uuid> = sqlx::query_scalar(
+            "SELECT id FROM platform_list_organizations() WHERE status = 'ACTIVE'",
+        )
+        // rls-arming: ok platform_list_organizations() is the SECURITY DEFINER id-only tenant discovery; each batch below runs under with_audits
+        .fetch_all(&self.pool)
+        .await?;
         let mut filled = 0;
         for org in orgs.into_iter().map(OrgId::from_uuid) {
             let mut after = Uuid::nil();

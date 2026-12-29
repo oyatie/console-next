@@ -41,6 +41,7 @@ pub async fn set_employee_person_facts(
 }
 
 /// Gives each of `employee_ids` the date of birth beside it in `dates`, unless they have one by now. Returns who got theirs.
+/// `updated_at` stays: nobody changed the person, so an open page still saves and an import can still be undone.
 ///
 /// # Errors
 /// The driver error verbatim.
@@ -51,7 +52,7 @@ pub async fn fill_birth_dates(
     dates: &[Date],
 ) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar(
-        "UPDATE employees e SET birth_date = born.on_day, updated_at = now() \
+        "UPDATE employees e SET birth_date = born.on_day \
          FROM unnest($2::uuid[], $3::date[]) AS born(id, on_day) \
          WHERE e.org_id = $1 AND e.id = born.id AND e.birth_date IS NULL RETURNING e.id",
     )

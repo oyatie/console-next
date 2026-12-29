@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! A file with registration numbers and no birth dates: the number says them, at the import and for people who came in
 //! before it did. Every number here is made up.
+use console_hr_adapter_postgres::corrections::SecondPersonContext;
 use console_hr_domain::import::detect::WorkbookMappingRequest;
 use console_hr_domain::import::grid::GridSheet;
 use sqlx::PgPool;
@@ -69,13 +70,39 @@ async fn a_number_says_the_birth_date_the_file_leaves_out(pool: PgPool) {
     let report = i.apply(run, &dry.dry_run_digest).await.unwrap();
     assert_eq!(report.inserted, 3);
     assert_eq!(born(&i).await, all(SAID));
+
+    // Next year's list has the first person's lunar birthday: the number is theirs, so the row goes in.
+    let lunar = [
+        "N-1",
+        "Kim One",
+        "620304-1000014",
+        "2024-01-02",
+        "1962-01-28",
+    ];
+    let next = [table("Sheet1", 0, &[&HEADERS, &lunar])];
+    let report = i.load("next.xlsx", &next, decisions()).await;
+    let held: Vec<_> = (report.held_rows.iter().flat_map(|row| &row.deferred))
+        .map(|kept| (&*kept.field, kept.from.as_deref(), kept.to.as_deref()))
+        .collect();
+    assert_eq!(
+        held,
+        [("birth_date", Some("1962-03-04"), Some("1962-01-28"))]
+    );
+    assert_eq!(born(&i).await, all(SAID));
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn people_already_in_get_the_birth_date_their_number_says_once(pool: PgPool) {
     let i = importer(pool).await;
     shared::setup_headquarters(&i, i.f.branch).await;
-    i.load("numbers.xlsx", &file(), decisions()).await;
+    let run = i
+        .preview("numbers.xlsx", &file(), &WorkbookMappingRequest::default())
+        .await
+        .unwrap()
+        .run_id;
+    let dry = i.dry_run(run, decisions()).await;
+    i.apply(run, &dry.dry_run_digest).await.unwrap();
+    i.operating().await;
     // As the release before left them; the third has one of their own.
     sqlx::query(
         "UPDATE employees SET birth_date = NULL WHERE org_id = $1 AND employee_number <> 'N-3'",
@@ -85,6 +112,12 @@ async fn people_already_in_get_the_birth_date_their_number_says_once(pool: PgPoo
     .await
     .unwrap();
     assert_eq!(born(&i).await, all([None, None, SAID[2]]));
+    let opened: Vec<(uuid::Uuid, time::OffsetDateTime)> = versions(&i).await;
+
+    // Nothing is written for a customer who is suspended.
+    status(&i, "SUSPENDED").await;
+    assert_eq!(i.f.hr.fill_birth_dates_from_numbers().await.unwrap(), 0);
+    status(&i, "ACTIVE").await;
 
     // Somebody is saving the first of them: the pass waits for nobody and gets them the next time.
     let mut saving = i.owner.begin().await.unwrap();
@@ -99,10 +132,14 @@ async fn people_already_in_get_the_birth_date_their_number_says_once(pool: PgPoo
     assert_eq!(i.f.hr.fill_birth_dates_from_numbers().await.unwrap(), 1);
     assert_eq!(born(&i).await, all(SAID));
 
-    // A page opened before the pass is judged by this time.
-    let before: Vec<time::OffsetDateTime> = versions(&i).await;
     assert_eq!(i.f.hr.fill_birth_dates_from_numbers().await.unwrap(), 0);
-    assert_eq!(versions(&i).await, before);
+
+    // Nobody changed these people: the import can still be undone, and a page opened before the pass still saves.
+    assert_eq!(versions(&i).await, opened);
+    let undo = (i.f.hr.preview_import_rollback(i.f.principal.clone(), run))
+        .await
+        .unwrap();
+    assert!(undo.blockers.is_empty(), "{:?}", undo.blockers);
 
     let written: Vec<(Option<uuid::Uuid>, String, serde_json::Value)> = sqlx::query_as(
         "SELECT a.actor, a.source, a.after_snap FROM audit_events a JOIN employees e ON e.id::text = a.target_id \
@@ -120,12 +157,38 @@ async fn people_already_in_get_the_birth_date_their_number_says_once(pool: PgPoo
             (None, "SCHEDULER".to_owned(), act)
         ]
     );
+
+    let (person, version) = opened[0];
+    let save = serde_json::from_value(serde_json::json!({
+        "expected_updated_at": version.format(&time::format_description::well_known::Rfc3339).unwrap(),
+        "changes": { "work_email": "one@example.test" }, "reason_code": "DATA_ENTRY_ERROR",
+    }))
+    .unwrap();
+    let passkeys = console_platform_test_support::soft_passkey::passkey_service();
+    let solo = SecondPersonContext {
+        other_eligible_holders: 0,
+        sole_holder_refuse: false,
+        routed: false,
+    };
+    (i.f.hr
+        .correct_employee(i.f.principal.clone(), &passkeys, person, save, solo))
+    .await
+    .unwrap();
 }
 
-async fn versions(i: &Importer) -> Vec<time::OffsetDateTime> {
-    sqlx::query_scalar("SELECT updated_at FROM employees WHERE org_id = $1 ORDER BY id")
+async fn versions(i: &Importer) -> Vec<(uuid::Uuid, time::OffsetDateTime)> {
+    sqlx::query_as("SELECT id, updated_at FROM employees WHERE org_id = $1 ORDER BY id")
         .bind(i.org())
         .fetch_all(&i.owner)
         .await
         .unwrap()
+}
+
+async fn status(i: &Importer, status: &str) {
+    sqlx::query("UPDATE organizations SET status = $2 WHERE id = $1")
+        .bind(i.org())
+        .bind(status)
+        .execute(&i.owner)
+        .await
+        .unwrap();
 }
