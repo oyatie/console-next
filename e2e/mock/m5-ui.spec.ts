@@ -120,12 +120,13 @@ test("Item 22 /settings policy dry-run preview, step-up commit, and workplace sc
           path: "step_up_delayed",
           requires: { reason: true, step_up: true, second_person: false },
           earliest_effective_from: "2026-11-15T00:00:00Z",
+          ends: [],
           in_force: { value: "route", version: "v1", scope_entity_id: null },
           reaches: { scope_entity_id: null, keeps_own_value: [id(20)] },
         },
       });
     }
-    commitAssertionId = body.step_up_assertion_id ?? null;
+    commitAssertionId = body.step_up?.assertion?.ceremony_id ?? null;
     return route.fulfill({
       json: {
         id: id(200),

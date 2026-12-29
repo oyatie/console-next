@@ -4007,6 +4007,7 @@ name = "console-settings-adapter-postgres"
 version = "0.1.0"
 dependencies = [
  "console-kernel-core",
+ "console-platform-auth",
  "console-platform-db",
  "console-platform-test-support",
  "console-settings-application",

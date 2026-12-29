@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::save::{cell, save, scheduled};
 use super::support::{World, key};
-use console_attendance_adapter_postgres::payroll_overtime_holds_for_employees;
+use console_attendance_adapter_postgres::{
+    payroll_holds_for_employees, payroll_overtime_holds_for_employees,
+};
 use console_attendance_application::overtime::OvertimeSourceRow;
 use sqlx::PgPool;
-use time::{Date, Duration, OffsetDateTime, macros::date};
+use time::{
+    Date, Duration, OffsetDateTime,
+    macros::{date, datetime},
+};
 
 async fn holds(
     w: &World,
@@ -109,4 +114,89 @@ async fn cutoff_holds_follow_effective_rules_but_rejected_applications_always_re
         old.iter()
             .any(|r| r.prior_rejection_id == Some(rejected) && r.settlement_state == "DISPUTED")
     );
+}
+
+/// The rule for one person from `from` on; the trigger refuses a date gone by, the fixture skips it.
+async fn rule_from(w: &World, person: usize, value: &str, from: OffsetDateTime) {
+    let mut tx = w.owner.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides
+           (org_id,key,scope_entity_id,value,effective_from,set_by,reason_code)
+         VALUES ($1,'attendance.overtime_recognition',$2,to_jsonb($3::text),$4,$5,'POLICY_REVIEW')",
+    )
+    .bind(w.org)
+    .bind(w.people[person])
+    .bind(value)
+    .bind(from)
+    .bind(w.admin)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_day_goes_by_the_rule_it_began_under_whenever_its_payroll_runs(pool: PgPool) {
+    let mut w = scheduled(pool).await;
+    w.store = w.store.clone().with_declared_hours(true);
+    let (tue, wed) = (date!(2026 - 10 - 06), date!(2026 - 10 - 07));
+    w.store
+        .save_entries(
+            &w.hr(),
+            &key(),
+            save(vec![
+                cell(&w, 0, tue, "9-20"),
+                cell(&w, 0, wed, "9-20"),
+                cell(&w, 1, tue, "8h+2"),
+                cell(&w, 1, wed, "8h+2"),
+            ]),
+        )
+        .await
+        .unwrap();
+    // rls-arming: ok owner adds a dated employer rule known before every cutoff.
+    sqlx::query(
+        "INSERT INTO overtime_rule_attestations
+          (org_id,confirmed_on,rule_reference,worker_notice_method,recorded_by,created_at)
+         VALUES ($1,'2026-10-01','Rules A','Written',$2,'2026-10-01T00:00:00Z')",
+    )
+    .bind(w.org)
+    .bind(w.admin)
+    .execute(&w.owner)
+    .await
+    .unwrap();
+    // The first person's approval ends on Tuesday afternoon, the second person's starts there.
+    let afternoon = datetime!(2026-10-06 14:00 +9);
+    rule_from(&w, 0, "recorded", afternoon).await;
+    rule_from(&w, 1, "recorded", datetime!(2026-10-01 00:00 +9)).await;
+    rule_from(&w, 1, "approval", afternoon).await;
+
+    for cutoff in [
+        datetime!(2026-10-08 00:00 +9),
+        datetime!(2026-11-01 00:00 +9),
+    ] {
+        let mut tx = w.owner.begin().await.unwrap();
+        let (punched, declared) =
+            payroll_holds_for_employees(&mut tx, w.org, &w.people[..2], tue, wed, Some(cutoff))
+                .await
+                .unwrap();
+        assert!(
+            punched
+                .iter()
+                .all(|row| (row.employee_id, row.work_date) == (w.people[0], tue)),
+            "{cutoff}: {punched:?}"
+        );
+        assert!(!punched.is_empty(), "{cutoff}");
+        assert_eq!(
+            declared
+                .iter()
+                .map(|row| (row.employee_id, row.work_date, row.minutes))
+                .collect::<Vec<_>>(),
+            [(w.people[1], wed, 120)],
+            "{cutoff}"
+        );
+    }
 }

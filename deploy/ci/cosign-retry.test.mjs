@@ -93,6 +93,30 @@ test('an outage that outlasts five tries fails with its last error', t => {
   assert.deepEqual(slept, [5000, 15000, 30000, 60000]);
 });
 
+// An image is looked up only after it was pushed. GitHub's registry can answer for a moment that it isn't there.
+test('an image pushed a moment ago is looked up again, while another tool takes "not found" for its answer', t => {
+  t.mock.method(console, 'error', () => {});
+  const missing = bin => new Error(`Command failed: ${bin} ${ref}\n#1 DONE 7.8s\nERROR: ghcr.io/example/console/console-wrong-identity:${'a'.repeat(40)}: not found\n`);
+  const run = (bin, args, failures) => {
+    const slept = [];
+    const answer = () => retryOutages(() => { if (failures.length) throw failures.shift(); return 'answer'; },
+      ms => slept.push(ms), [bin])(bin, args);
+    return {answer, slept};
+  };
+  for (const command of ['inspect', 'create']) {
+    const found = run('buildx', ['imagetools', command, ref], [missing('buildx')]);
+    assert.equal(found.answer(), 'answer');
+    assert.deepEqual(found.slept, [5000]);
+  }
+  const never = run('buildx', ['imagetools', 'inspect', ref], Array.from({length:5}, () => missing('buildx')));
+  assert.throws(never.answer, /: not found/);
+  assert.deepEqual(never.slept, [5000, 15000, 30000, 60000]);
+  // The first deploy artifact of a repository is absent, and `flux pull` says so.
+  const first = run('flux', ['pull', 'artifact', ref], [missing('flux')]);
+  assert.throws(first.answer, /: not found/);
+  assert.deepEqual(first.slept, []);
+});
+
 test('a refusal, a client error other than throttling, or another tool fails at once', t => {
   const log = t.mock.method(console, 'error', () => {});
   for (const [bin, subcommand, detail] of [

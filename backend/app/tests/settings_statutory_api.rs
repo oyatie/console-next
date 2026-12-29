@@ -175,11 +175,14 @@ async fn tenant_ops_without_grants_can_write_settings_and_reason_codes(pool: PgP
         None,
     )
     .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stored = &body["items"][0];
     assert_eq!(
-        status,
-        StatusCode::FORBIDDEN,
-        "history stays closed: {body}"
+        (&stored["value"], &stored["set_by"]),
+        (&json!("route"), &json!(admin.as_uuid())),
+        "{body}"
     );
+    assert!(stored["set_by_name"].is_string(), "{body}");
     let (status, body) = send(
         &service,
         "GET",

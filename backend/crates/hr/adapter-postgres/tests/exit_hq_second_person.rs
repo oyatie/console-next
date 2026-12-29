@@ -43,24 +43,30 @@ async fn live(pool: &PgPool, w: &World, routed: bool) {
     if routed {
         // In force a day before the test's reads, so a step back of the test VM's
         // clock never puts `now()` before it (seen: routed read as none mid-test).
-        // The insert trigger refuses backdating; the fixture skips it as owner.
-        let mut tx = pool.begin().await.unwrap();
-        sqlx::query("SET LOCAL session_replication_role = replica")
-            .execute(&mut *tx)
-            .await
-            .unwrap();
-        sqlx::query(
-            "INSERT INTO tenant_setting_overrides \
-             (org_id, key, value, set_by, reason_code, effective_from) \
-             VALUES ($1, 'approval.policy.exit', '\"route\"', $2, 'D26', now() - interval '1 day')",
-        )
-        .bind(w.org)
-        .bind(w.hr_two)
+        exit_policy(pool, w, "route", "1 day").await;
+    }
+}
+
+/// The insert trigger refuses backdating; the fixture skips it as owner.
+async fn exit_policy(pool: &PgPool, w: &World, value: &str, ago: &str) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
         .execute(&mut *tx)
         .await
         .unwrap();
-        tx.commit().await.unwrap();
-    }
+    sqlx::query(
+        "INSERT INTO tenant_setting_overrides \
+         (org_id, key, value, set_by, reason_code, effective_from) \
+         VALUES ($1, 'approval.policy.exit', to_jsonb($3::text), $2, 'D26', now() - $4::interval)",
+    )
+    .bind(w.org)
+    .bind(w.hr_two)
+    .bind(value)
+    .bind(ago)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
 }
 
 fn ops(w: &World) -> Principal {
@@ -244,4 +250,26 @@ async fn under_route_ops_is_the_second_person_only_after_a_bound_step_up(pool: P
     assert_eq!(audits[1]["hq_second_person"], "ops_break_glass");
     assert_eq!(audits[1]["review_required"], true);
     assert!(audits[1]["step_up_assertion_id"].is_string(), "{audits:?}");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_exit_under_way_keeps_the_rule_it_was_confirmed_under(pool: PgPool) {
+    let w = world(&pool).await;
+    live(&pool, &w, true).await;
+    let two_people = hr_confirmed(&w, w.in_a).await;
+    // The second person is no longer asked for from now on, but this exit began with one.
+    exit_policy(&pool, &w, "none", "0").await;
+    let err =
+        w.hr.confirm_exit_case(w.hr(w.hr_one), None, two_people, hq(None))
+            .await
+            .unwrap_err();
+    assert_eq!(err.code, "exit_hq_second_person_required");
+
+    let one_person = hr_confirmed(&w, w.in_b).await;
+    exit_policy(&pool, &w, "route", "0").await;
+    let done =
+        w.hr.confirm_exit_case(w.hr(w.hr_one), None, one_person, hq(None))
+            .await
+            .unwrap();
+    assert_eq!(done.status, "HQ_CONFIRMED");
 }

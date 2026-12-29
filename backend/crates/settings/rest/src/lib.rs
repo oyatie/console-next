@@ -3,9 +3,9 @@
 //! - `GET  /api/v1/settings[?entity=]`: every key resolved now, with its
 //!   definition and scheduled rows. Cedar settings-view holders see the registry
 //!   at their scope; other members see only client-required settings.
-//! - `GET  /api/v1/settings/{key}/history`: stored rows (carry `set_by` and
-//!   `reason_note`, personal data).
+//! - `GET  /api/v1/settings/{key}/history`: stored rows with who set them, for those who may change settings.
 //! - `POST /api/v1/settings/{key}`: change one key.
+//! - `POST /api/v1/settings/{key}/planned/{id}/cancel`: take back a change that has not started yet.
 //! - `/api/v1/reason-codes/**`: the reason-code catalog (BW-07).
 //!
 //! `router(state)` self-applies `with_request_context`; INTEG wires it into
@@ -24,6 +24,7 @@ pub mod approval_policy;
 pub mod attestations;
 mod error;
 pub mod reason_codes;
+mod stored;
 
 pub use approval_policy::{
     APPROVAL_DELEGATION_REVOKE_PATH, APPROVAL_DELEGATIONS_PATH, APPROVAL_POLICIES_PATH,
@@ -31,6 +32,7 @@ pub use approval_policy::{
 };
 pub use attestations::OVERTIME_ATTESTATIONS_PATH;
 pub use reason_codes::REASON_CODES_ROUTE_PATHS;
+pub use stored::authorize_history;
 
 use axum::extract::{Extension, Path, Query, State};
 use axum::http::StatusCode;
@@ -38,12 +40,12 @@ use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use console_kernel_core::{KernelError, SettingVersionId, Timestamp};
-use console_platform_auth::JwtVerifier;
+use console_platform_auth::{JwtVerifier, MobilePasskeyStepUpEnvelope, PasskeyService};
 use console_platform_authz::Principal;
 use console_platform_authz::access::cedar::SETTINGS_RUNTIME_READ;
 use console_platform_authz::access::{NodeKind, NodeRef};
 use console_platform_request_context::{Authorization, current_audit_context};
-use console_settings_adapter_postgres::{EffectiveSettings, PgSettingsStore};
+use console_settings_adapter_postgres::{EffectiveSettings, PgSettingsStore, StepUp};
 use console_settings_application::{Actor, ChangeSetting};
 use console_settings_domain::SettingKey;
 use error::ApiError;
@@ -53,11 +55,13 @@ use uuid::Uuid;
 pub const SETTINGS_PATH: &str = "/api/v1/settings";
 pub const SETTING_PATH: &str = "/api/v1/settings/{key}";
 pub const SETTING_HISTORY_PATH: &str = "/api/v1/settings/{key}/history";
+pub const SETTING_PLANNED_CANCEL_PATH: &str = "/api/v1/settings/{key}/planned/{id}/cancel";
 
 pub const SETTINGS_ROUTE_PATHS: &[&str] = &[
     SETTINGS_PATH,
     SETTING_PATH,
     SETTING_HISTORY_PATH,
+    SETTING_PLANNED_CANCEL_PATH,
     OVERTIME_ATTESTATIONS_PATH,
     APPROVAL_POLICIES_PATH,
     APPROVAL_POLICY_PATH,
@@ -69,6 +73,7 @@ pub const SETTINGS_ROUTE_PATHS: &[&str] = &[
 pub struct SettingsRestState {
     store: PgSettingsStore,
     jwt_verifier: Option<JwtVerifier>,
+    passkeys: Option<PasskeyService>,
     approval_policies_released: bool,
 }
 
@@ -78,8 +83,16 @@ impl SettingsRestState {
         Self {
             store,
             jwt_verifier,
+            passkeys: None,
             approval_policies_released: false,
         }
+    }
+
+    /// Check the passkey a loosening is signed with. Without it a loosening is unavailable.
+    #[must_use]
+    pub fn with_passkey_step_up(mut self, passkeys: Option<PasskeyService>) -> Self {
+        self.passkeys = passkeys;
+        self
     }
 
     /// Accept approval policy and delegation writes. Off until no previous release,
@@ -96,7 +109,8 @@ pub fn router(state: SettingsRestState) -> Router {
     let pool = state.store.pool().clone();
     let router = Router::new()
         .route(SETTINGS_PATH, get(list))
-        .route(SETTING_HISTORY_PATH, get(history))
+        .route(SETTING_HISTORY_PATH, get(stored::history))
+        .route(SETTING_PLANNED_CANCEL_PATH, post(stored::cancel))
         .merge(approval_policy::routes())
         .merge(attestations::routes())
         .merge(reason_codes::routes())
@@ -109,13 +123,6 @@ pub fn router(state: SettingsRestState) -> Router {
             console_platform_request_context::with_request_context(changes, verifier, pool)
                 .layer(Extension(console_platform_request_context::SupportsDryRun)),
         )
-}
-
-/// History shows who changed what and why: settings administrators only.
-// deny-all (fail closed). Reading history requires a scope-aware filter and
-// access logging before opening.
-pub fn authorize_history(_principal: &Principal) -> Result<(), KernelError> {
-    Err(KernelError::forbidden("settings history is not enabled"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -173,24 +180,18 @@ async fn list(
     Ok(list_response(&principal, listed))
 }
 
-fn list_response(principal: &Principal, listed: EffectiveSettings) -> Json<serde_json::Value> {
+fn list_response(principal: &Principal, mut listed: EffectiveSettings) -> Json<serde_json::Value> {
     let can_change = authz::can_change(principal, &listed.resource_entities);
+    if !can_change {
+        for row in listed.items.iter_mut().flat_map(|item| &mut item.scheduled) {
+            row.set_by_name = None;
+        }
+    }
     Json(serde_json::json!({ "items": listed.items, "can_change": can_change }))
 }
 
 #[cfg(test)]
 mod list_tests;
-
-async fn history(
-    State(state): State<SettingsRestState>,
-    Extension(principal): Extension<Principal>,
-    Path(key): Path<String>,
-) -> Result<impl IntoResponse, ApiError> {
-    authorize_history(&principal)?;
-    let key = parse_key(&key)?;
-    let items = state.store.history(principal.org_id, key).await?;
-    Ok(Json(serde_json::json!({ "items": items })))
-}
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -205,10 +206,18 @@ struct ChangeRequest {
     reason_code: String,
     #[serde(default)]
     reason_note: Option<String>,
+    /// The signed step-up of a loosening after go-live, bound to this key, value and scope.
     #[serde(default)]
-    step_up_assertion_id: Option<Uuid>,
+    step_up: Option<MobilePasskeyStepUpEnvelope>,
+    /// Pages of the release before sign and send only this number, which proves nothing. Accepted, so that they are told
+    /// that a signature is missing.
+    #[serde(default, rename = "step_up_assertion_id")]
+    _step_up_assertion_id: serde::de::IgnoredAny,
     #[serde(default)]
     expected_version: Option<SettingVersionId>,
+    /// Confirms the workers' consent the plan asks for with `requires.worker_consent`.
+    #[serde(default)]
+    worker_consent: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -237,8 +246,8 @@ async fn change(
         effective_from: body.effective_from,
         reason_code: body.reason_code,
         reason_note: body.reason_note,
-        step_up_assertion_id: body.step_up_assertion_id,
         expected_version: body.expected_version,
+        worker_consent: body.worker_consent,
     };
     if query.dry_run {
         let plan = state
@@ -248,11 +257,24 @@ async fn change(
         tracing::info!(path = plan.path, direction = ?plan.direction, "settings change planned");
         return Ok((axum::Extension(plan.clone()), Json(plan)).into_response());
     }
+    let step_up = match body.step_up {
+        None => None,
+        Some(envelope) => Some(StepUp {
+            passkeys: state
+                .passkeys
+                .ok_or_else(|| KernelError::unavailable("passkey step-up is not configured"))?,
+            envelope,
+        }),
+    };
     let view = state
         .store
-        .change_setting(actor, cmd, (audit.trace, audit.request), move |facts| {
-            authorize_change(&principal, facts)
-        })
+        .change_setting(
+            actor,
+            cmd,
+            step_up,
+            (audit.trace, audit.request),
+            move |facts| authorize_change(&principal, facts),
+        )
         .await?;
     Ok((StatusCode::CREATED, Json(view)).into_response())
 }

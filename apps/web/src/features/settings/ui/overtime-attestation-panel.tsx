@@ -8,6 +8,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { overtimeAttestationsQuery, recordOvertimeAttestation } from "../../../reference/settings/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button-base";
+import { Checks } from "../../../ui/choice/checks";
 import { Chip } from "../../../ui/chip";
 import { Field } from "../../../ui/field/field";
 import { TextInput } from "../../../ui/field/text-input";
@@ -17,6 +18,23 @@ import type { SummaryCopy } from "../domain/summaries";
 import s from "./settings-hub.module.css";
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
+
+export function PolicyConsentCheck({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  return (
+    <Checks
+      label={t("settingsHub.policy.workerConsentRequired")}
+      items={[{ id: "consent", label: t("settingsHub.policy.workerConsentRequired") }]}
+      value={value}
+      onChange={onChange}
+    />
+  );
+}
 
 export function PolicyBoundsSection({ entry }: { entry: SettingEntry }) {
   if (entry.kind.type !== "int" || (entry.kind.min == null && entry.kind.max == null)) return null;
@@ -59,7 +77,7 @@ export function OvertimeAttestationPanel({
         rule_reference: ruleRef.trim(),
         worker_notice_method: noticeMethod.trim(),
       }),
-    invalidates: ["/api/v1/settings/overtime-attestations", "/api/v1/onboarding/checklist", "/api/v1/me/action-inbox"],
+    invalidates: ["/api/v1/settings/overtime-attestations", "/api/v1/settings", "/api/v1/onboarding/checklist", "/api/v1/me/action-inbox"],
     awaitFirstRead: true,
     announce: () => t("settingsHub.attestation.saved"),
     onSuccess: () => {

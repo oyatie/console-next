@@ -11,7 +11,7 @@ use console_platform_authz::access::{
 };
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
-use console_settings_adapter_postgres::{approval_routes_in_tx, resolve_in_tx};
+use console_settings_adapter_postgres::{ApprovalRoute, resolve_in_tx};
 use console_settings_domain::{SettingKey, SettingValue};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
@@ -99,14 +99,14 @@ impl HrService {
                 if body.exit_reason_code.is_some() || body.dismissal_notice.is_some() || body.notice_disposition.is_some() {
                     return Err(HrError::validation("exit reason and dismissal notice belong to HR confirmation"));
                 }
-                let routed = approval_routes_in_tx(tx.as_mut(), org, SettingKey::ApprovalPolicyExit)
+                let route = ApprovalRoute::load(tx.as_mut(), org, SettingKey::ApprovalPolicyExit)
                     .await
                     .map_err(HrError::from_kernel)?;
                 let second = exit_hq_second_person(
                     &context.status,
                     context.hr_confirmed_by,
                     *actor.as_uuid(),
-                    routed,
+                    route.routes_since(context.hr_confirmed_at),
                     principal.is_tenant_ops,
                 )?;
                 if second == HqSecondPerson::OpsBreakGlass {

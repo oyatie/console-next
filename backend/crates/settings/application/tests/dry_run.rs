@@ -4,11 +4,13 @@ use console_kernel_core::{
     AuditRequestContext, KernelError, OrgId, Timestamp, TraceContext, UserId,
 };
 use console_settings_application::{
-    Actor, ChangeError, ChangeSetting, InsertedOverride, NewOverride, SettingsStore, StoreFacts,
-    change_setting, plan_setting,
+    Actor, ChangeError, ChangeSetting, InsertedOverride, NewOverride, ScopeImpact, ScopedRows,
+    SettingsStore, StoreFacts, cancel_planned, change_setting, plan_setting,
 };
 use console_settings_domain::code_lists::{ReasonDomain, ValidReason, validate_reason};
-use console_settings_domain::{Direction, LOOSENING_DELAY, OverrideRow, SettingKey, SettingValue};
+use console_settings_domain::{
+    Direction, LOOSENING_DELAY, OverrideRow, ScopeCeiling, SettingKey, SettingValue,
+};
 use serde_json::{Value, json};
 use time::{Duration, macros::datetime};
 use uuid::Uuid;
@@ -21,7 +23,11 @@ struct Fake {
     step_up_reads: usize,
     onboarding: bool,
     setup: bool,
-    verified: bool,
+    signed: Option<Uuid>,
+    layer: Option<ScopeCeiling>,
+    cancelled: Vec<Uuid>,
+    counts: usize,
+    disfavored: i64,
 }
 impl SettingsStore for Fake {
     async fn facts(&mut self) -> Result<StoreFacts, KernelError> {
@@ -38,23 +44,50 @@ impl SettingsStore for Fake {
     ) -> Result<ValidReason, KernelError> {
         validate_reason(ReasonDomain::SettingsChange, code, note, &[]).map_err(Into::into)
     }
-    async fn resolve_step_up(
+    async fn record_step_up(
         &mut self,
         _: Actor,
         _: Option<Uuid>,
-        _: Option<Uuid>,
         _: SettingKey,
         _: &SettingValue,
-    ) -> Result<bool, KernelError> {
+    ) -> Result<Option<Uuid>, KernelError> {
         self.step_up_reads += 1;
-        Ok(self.verified)
+        Ok(self.signed)
     }
-    async fn rows(
+    async fn rows(&mut self, _: SettingKey, _: Option<Uuid>) -> Result<ScopedRows, KernelError> {
+        Ok(ScopedRows {
+            layer: self.layer.unwrap_or(ScopeCeiling::Tenant),
+            chain: Vec::new(),
+            rows: self.rows.clone(),
+        })
+    }
+    async fn planned(
+        &mut self,
+        _: SettingKey,
+        id: Uuid,
+    ) -> Result<Option<OverrideRow>, KernelError> {
+        Ok(self
+            .rows
+            .iter()
+            .find(|row| row.id == id && row.effective_from > NOW)
+            .copied())
+    }
+    async fn cancel(&mut self, ids: &[Uuid]) -> Result<(), KernelError> {
+        self.cancelled.extend(ids);
+        Ok(())
+    }
+    async fn scope_impact(
         &mut self,
         _: SettingKey,
         _: Option<Uuid>,
-    ) -> Result<(Vec<Uuid>, Vec<OverrideRow>), KernelError> {
-        Ok((Vec::new(), self.rows.clone()))
+        _: SettingValue,
+        _: Timestamp,
+    ) -> Result<ScopeImpact, KernelError> {
+        self.counts += 1;
+        Ok(ScopeImpact {
+            disfavored_people_count: self.disfavored,
+            ..ScopeImpact::default()
+        })
     }
     async fn keeps_own_value(
         &mut self,
@@ -91,8 +124,8 @@ fn cmd(value: Value) -> ChangeSetting {
         effective_from: None,
         reason_code: "POLICY_REVIEW".into(),
         reason_note: None,
-        step_up_assertion_id: None,
         expected_version: None,
+        worker_consent: false,
     }
 }
 fn refused(error: ChangeError) -> KernelError {
@@ -120,10 +153,12 @@ async fn dry_run_refusal_equals_write_refusal() {
     backdated.effective_from = Some(NOW - Duration::seconds(1));
     let mut unknown = cmd(json!(20));
     unknown.key = "no.such.key".into();
+    let mut too_soon = cmd(json!(40));
+    too_soon.effective_from = Some(NOW + LOOSENING_DELAY - Duration::seconds(1));
     for (change, code) in [
         (cmd(json!(91)), "setting_out_of_range"),
         (backdated, "setting_backdated"),
-        (cmd(json!(40)), "setting_loosening_too_soon"),
+        (too_soon, "setting_loosening_too_soon"),
         (cmd(json!("bad")), "setting_value_invalid"),
         (unknown, "setting_unknown_key"),
     ] {
@@ -173,99 +208,14 @@ async fn dry_run_refusal_equals_write_refusal() {
 }
 
 #[tokio::test]
-async fn loosen_reports_step_up_delayed_with_earliest() {
-    let mut change = cmd(json!(40));
-    change.effective_from = Some(NOW + LOOSENING_DELAY);
-    let (plan, _) = plan_setting(
-        &mut Fake::default(),
-        |facts| {
-            assert!(facts.step_up);
-            Ok(())
-        },
-        actor(),
-        change.clone(),
-        true,
-    )
-    .await
-    .unwrap();
+async fn a_loosening_without_a_date_is_planned_for_the_earliest_allowed() {
+    let change = cmd(json!(40));
+    let (plan, row) = plan_setting(&mut Fake::default(), |_| Ok(()), actor(), change, true)
+        .await
+        .unwrap();
     assert_eq!(plan.path, "step_up_delayed");
-    assert_eq!(plan.earliest_effective_from, NOW + LOOSENING_DELAY);
-    assert!(plan.requires.reason && plan.requires.step_up && !plan.requires.second_person);
-    let error = change_setting(
-        &mut Fake::default(),
-        |facts| {
-            if facts.direction == Direction::Neutral {
-                return Ok(());
-            }
-            assert!(!facts.step_up);
-            Err(KernelError::forbidden("step-up").with_code("step_up_required"))
-        },
-        actor(),
-        change,
-        (TraceContext::generate(), AuditRequestContext::default()),
-    )
-    .await
-    .unwrap_err();
-    assert_eq!(refused(error).code, Some("step_up_required"));
-}
-
-#[tokio::test]
-async fn onboarding_and_neutral_report_only_current_enforcement() {
-    for (onboarding, value, path, step_up) in
-        [(true, 40, "step_up", true), (false, 30, "direct", false)]
-    {
-        let (plan, _) = plan_setting(
-            &mut Fake {
-                onboarding,
-                ..Fake::default()
-            },
-            |_| Ok(()),
-            actor(),
-            cmd(json!(value)),
-            true,
-        )
-        .await
-        .unwrap();
-        assert_eq!(plan.path, path);
-        assert_eq!(plan.requires.step_up, step_up);
-        assert_eq!(plan.earliest_effective_from, NOW);
-    }
-}
-
-#[tokio::test]
-async fn a_write_stores_only_a_verified_step_up_id_and_a_preview_stores_none() {
-    for (dry_run, verified) in [(false, false), (false, true), (true, true)] {
-        let mut store = Fake {
-            verified,
-            ..Fake::default()
-        };
-        let mut change = cmd(json!(20));
-        let ceremony = Uuid::new_v4();
-        change.step_up_assertion_id = Some(ceremony);
-        let (_, row) = plan_setting(
-            &mut store,
-            |facts| {
-                if facts.direction != Direction::Neutral {
-                    assert_eq!(facts.step_up, dry_run || verified);
-                }
-                Ok(())
-            },
-            actor(),
-            change,
-            dry_run,
-        )
-        .await
-        .unwrap();
-        assert_eq!(
-            row.step_up_assertion_id,
-            if !dry_run && verified {
-                Some(ceremony)
-            } else {
-                None
-            }
-        );
-        assert_eq!(store.step_up_reads, usize::from(!dry_run));
-    }
+    assert_eq!(plan.effective_from, NOW + LOOSENING_DELAY);
+    assert_eq!(row.effective_from, NOW + LOOSENING_DELAY);
 }
 
 #[tokio::test]
@@ -297,5 +247,9 @@ async fn undeclared_facts_report_null_and_refuse_an_expected_default_version() {
 
 #[path = "dry_run/authorization.rs"]
 mod authorization;
+#[path = "dry_run/planned.rs"]
+mod planned;
 #[path = "dry_run/setup.rs"]
 mod setup;
+#[path = "dry_run/signature.rs"]
+mod signature;

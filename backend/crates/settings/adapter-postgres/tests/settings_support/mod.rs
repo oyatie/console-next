@@ -23,7 +23,7 @@ pub fn change(value: Value, effective_from: Option<OffsetDateTime>) -> ChangeSet
         reason_code: "POLICY_REVIEW".to_owned(),
         reason_note: Some("quarterly review".to_owned()),
         expected_version: None,
-        step_up_assertion_id: None,
+        worker_consent: false,
     }
 }
 
@@ -84,4 +84,15 @@ pub fn code(result: Result<impl std::fmt::Debug, PgSettingsError>) -> &'static s
         Err(err) => err_code(&err),
         other => panic!("expected a coded refusal, got {other:?}"),
     }
+}
+
+/// A company and a workplace of it.
+pub async fn scopes(pool: &PgPool, actor: Actor) -> (Uuid, Uuid) {
+    let entity = Uuid::new_v4();
+    sqlx::query("INSERT INTO legal_entities(org_id,id,biz_kind,created_change_mode,created_by) VALUES($1,$2,'INDIVIDUAL','SETUP',$3)")
+        .bind(actor.org.as_uuid()).bind(entity).bind(actor.user.as_uuid()).execute(pool).await.unwrap();
+    let workplace = Uuid::new_v4();
+    sqlx::query("INSERT INTO workplaces(org_id,id,legal_entity_id,needs_confirmation,created_change_mode,created_by) VALUES($1,$2,$3,true,'SETUP',$4)")
+        .bind(actor.org.as_uuid()).bind(workplace).bind(entity).bind(actor.user.as_uuid()).execute(pool).await.unwrap();
+    (entity, workplace)
 }

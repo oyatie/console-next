@@ -16493,7 +16493,12 @@ pub const SETTINGS_FRAGMENT: Fragment = Fragment {
     external_schemas: SETTINGS_FRAGMENT_EXTERNAL,
 };
 
-const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &["ActorKind", "Timestamp", "Uuid"];
+const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &[
+    "ActorKind",
+    "MobilePasskeyStepUpEnvelope",
+    "Timestamp",
+    "Uuid",
+];
 
 const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
     PathItem {
@@ -16614,6 +16619,15 @@ const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
             method: "get",
             body: include_str!(
                 "../../settings/rest/openapi/paths/api__v1__settings__key__history.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/settings/{key}/planned/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../settings/rest/openapi/paths/api__v1__settings__key__planned__id__cancel.post.yaml"
             ),
         }],
     },

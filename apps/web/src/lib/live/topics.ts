@@ -51,7 +51,7 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   workspace: { paths: ["/api/v1/me/workspace"] },
   // Tenant-wide policy (settings, module enrollment, go-live) reaches every session: it re-reads its own access, both the
   // capability read the screens decide from and the effective access the main menu is drawn from at the next navigation.
-  tenant_settings: { paths: ["/api/v1/settings", "/api/v1/me/authz", "/api/v1/access/me"] },
+  tenant_settings: { paths: ["/api/v1/settings", "/api/v1/me/authz", "/api/v1/access/me", "/api/v1/me/action-inbox"] },
   user: { detail: "/api/v1/users", paths: ["/api/v1/me/authz", "/api/v1/users", "/api/v1/directory", "/api/v1/access", "/api/v1/onboarding", "/api/v1/me/action-inbox"] },
   // A role or its assignment changes who may do what, this user's own grants included.
   role: { paths: ["/api/v1/policy", "/api/v1/access", "/api/v1/me/authz", "/api/v1/users", "/api/v1/directory", "/api/v1/onboarding", "/api/v1/me/action-inbox"] },
