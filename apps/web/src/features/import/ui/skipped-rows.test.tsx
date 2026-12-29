@@ -48,6 +48,8 @@ test("a stored result lists the rows it did not apply with where they are and wh
   expect(out).toContain(refusalLabel("rrn_invalid"));
   expect(out).toContain(refusalLabel("identity_number_required"));
   expect(out).toContain(t("importReview.refusal.name_missing"));
+  // The long list, which draws the rows on screen only: a filled-down column can leave thousands out.
+  expect(out).toContain('aria-rowcount="4"');
   expect(out).toContain('href="/people/import"');
 });
 

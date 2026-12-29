@@ -78,12 +78,10 @@ const info = (reason: string) => {
   expect(html).not.toContain(t("importReview.info.other"));
   return html;
 };
-test.each(["name_missing", "fact_invalid", "phone_invalid", "number_invalid"])("%s says it is not imported, never that it is applied as written", (reason) => {
-  expect(info(reason)).toContain(t("importReview.info.not_imported"));
-});
-
-test("a totals row is not imported and asks for no correction", () => {
-  const html = info("summary_row_skipped");
-  expect(html).toContain(t("importReview.info.summary_row_skipped"));
-  expect(html).not.toContain(t("importReview.info.not_imported"));
+// An import never writes a phone or a leave balance for a person on file: once applied, only the card takes the first, and nothing the second.
+test.each([
+  ["name_missing", "not_imported"], ["fact_invalid", "value_left_out_card"], ["phone_invalid", "value_left_out_card"],
+  ["number_invalid", "value_left_out"], ["summary_row_skipped", "left_out"], ["work_period_missing", "left_out"],
+] as const)("%s says it is not imported and what is left to do, never that it is applied as written", (reason, says) => {
+  expect(info(reason)).toContain(`<p>${t(`importReview.info.${says}`)}</p>`);
 });
