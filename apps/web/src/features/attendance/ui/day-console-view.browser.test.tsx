@@ -6,7 +6,7 @@ import { fmtDate } from "@console/i18n/format";
 import { openBrowserTestPage, type Page } from "../../../lib/browser-test";
 import { todayKst } from "../../../lib/pure/today";
 import { fillText } from "../present";
-import { board, entry, plan, recognition, serveDayBoard } from "./day-console-view.browser-harness";
+import { board, entry, plan, serveDayBoard } from "./day-console-view.browser-harness";
 
 const served = serveDayBoard(".cache/vite-day-console-test");
 let page: Page;
@@ -96,7 +96,7 @@ test("the save chord pressed on the board while a correction is open keeps the c
 test("a time typed over the day lists who is at work then, by workplace, and emptying it brings the day back", async () => {
   const [office] = board.groups, [kim] = office!.rows;
   const nightPlan = { ...plan, shift: { start: 1320, end: 1860, breaks: [{ start: 1560, end: 1620 }] } };
-  const night = (id: string, name: string, date: string) => ({ ...kim!, employee_id: id, employee_number: `E-${name}`, name, day: { date, plan: nightPlan, marks: [], recognition } });
+  const night = (id: string, name: string, date: string) => ({ ...kim!, employee_id: id, employee_number: `E-${name}`, name, day: { ...kim!.day, date, plan: nightPlan, marks: [] } });
   const plant = (rows: ReturnType<typeof night>[]) => ({ ...office!, workplace_id: "00000000-0000-4000-8000-0000000000a2", name: "Plant › Crew B", people: rows.length, rows });
   const asked: string[] = [];
   await page.route("**/api/v1/attendance/days?*", route => {
