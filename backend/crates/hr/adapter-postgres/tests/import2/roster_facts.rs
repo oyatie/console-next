@@ -103,7 +103,7 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         (&row["staged_facts"], &row["deferred"]),
         (&Value::Null, &Value::Null)
     );
-    assert!(again.review.items.is_empty(), "{:?}", again.review.items);
+    assert!(kept(&again).is_empty(), "{:?}", again.review.items);
     assert_eq!(by_number(&again, "F-2").outcome, "unchanged");
     let before = facts(&i, "F-1").await;
     i.apply(run_again, &again.dry_run_digest).await.unwrap();
