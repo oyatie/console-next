@@ -39,9 +39,33 @@ test("the payslip states overtime in hours and minutes, never a rounded hour cou
   const overtime = presentEarningRows(payload).find((row) => row.key === "overtime")!;
   expect(overtime.detail).toBe(t("payslip.item.overtimeTime", { time: t("format.hoursMinutes", { hours: 1, minutes: 20 }) }));
   expect(overtime.detail).not.toContain("1.33");
-  // Without a stated pay the hours stand alone, a dash in place of the amount.
-  const unstated = presentEarningRows({ ...payload, overtimePayWon: null }).find((row) => row.key === "overtime")!;
-  expect(unstated).toEqual({ key: "overtime", label: t("payslip.item.overtimePay"), detail: overtime.detail, amount: "—", numericValue: undefined });
+});
+
+test.each(["en", "ko"] as const)("%s: overtime, night and holiday hours stand beside the premium pay, or alone where the payslip has no amount for them", async (locale) => {
+  await loadCatalog(locale);
+  const rows = (figures: Record<string, unknown>) => presentEarningRows(parsePayslipPayload({
+    gross_won: 3_500_000, total_deductions_won: 0, net_won: 3_500_000, deductions: [], overtime_minutes: 600, night_minutes: 90, holiday_minutes: 480, ...figures,
+  })!).map(({ label, detail, amount, numericValue }) => [label, detail, amount, numericValue]);
+  const time = (hours: number, minutes = 0) => t("format.hoursMinutes", { hours, minutes });
+  const hours = [t("payslip.item.overtimeTime", { time: time(10) }), t("payslip.item.nightTime", { time: time(1, 30) }), t("payslip.item.holidayTime", { time: time(8) })];
+  const beside = hours.join(" · ");
+  const alone = hours.map(label => [label, t("payslip.item.noAmount"), "—", undefined]);
+  const [base, other] = [[t("payslip.item.basePay"), undefined, "3,000,000", 3_000_000], [t("payslip.item.otherAllowance"), undefined, "500,000", 500_000]];
+  expect(rows({ base_pay_won: 3_000_000, overtime_pay_won: 500_000 })).toEqual([base, [t("payslip.item.overtimePay"), beside, "500,000", 500_000]]);
+  // Nothing for them, whether that is known or may be in other pay, is no amount and no 0.
+  expect(rows({ base_pay_won: 3_500_000, overtime_pay_won: 0 })).toEqual([[t("payslip.item.basePay"), undefined, "3,500,000", 3_500_000], ...alone]);
+  for (const overtime_pay_won of [null, 0]) expect(rows({ base_pay_won: 3_000_000, overtime_pay_won })).toEqual([base, other, ...alone]);
+  expect(rows({})).toEqual([[t("payslip.item.grossFallback"), undefined, "3,500,000", 3_500_000], ...alone]);
+  const items = (bucket: string, amount_won = 500_000) => rows({ base_pay_won: 3_500_000 - amount_won, meal_allowance_won: 0, overtime_pay_won: bucket === "PREMIUM" ? amount_won : 0, earning_items: [
+    { bucket: "BASE", codes: ["monthly"], amount_won: 3_500_000 - amount_won }, { bucket, codes: ["extra"], amount_won }] });
+  expect(items("PREMIUM")[1]).toEqual([t("payslip.item.premium"), `extra · ${beside}`, "500,000", 500_000]);
+  expect(items("ALLOWANCE").slice(1)).toEqual([[t("payslip.item.allowance"), "extra", "500,000", 500_000], ...alone]);
+  expect(items("PREMIUM", 0).slice(1)).toEqual([[t("payslip.item.premium"), "extra", "0", 0], ...alone]);
+  // A payslip of an older release has hours alone; one without any such work says nothing of it.
+  const older = { overtime_minutes: null, night_minutes: null, holiday_minutes: null, base_pay_won: 3_500_000 };
+  expect(rows({ ...older, overtime_hours: 1.5, night_hours: 1.33, holiday_hours: 8 }).slice(1).map(([label]) => label))
+    .toEqual([t("payslip.item.overtimeHours", { hours: "1.5" }), t("payslip.item.nightTime", { time: time(1, 20) }), hours[2]]);
+  expect(rows({ ...older, overtime_hours: 0, night_minutes: 0 })).toHaveLength(1);
 });
 
 test("issued items stay together after subtotal rounding and include a separate signed adjustment", () => {

@@ -216,7 +216,7 @@ export function RunLifecyclePane({
                   }
                 >
                   <div className={s.sectionStack}>
-                    <ExceptionAbout exc={exc} />
+                    <ExceptionAbout exc={exc} line={detail.lines.find(({ id }) => id === exc.line_id)} />
                     {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
                     <CarriedPay exc={exc} />
                     <div className={s.headActions}>

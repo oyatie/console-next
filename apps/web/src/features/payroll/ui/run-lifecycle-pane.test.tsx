@@ -87,6 +87,31 @@ test.each(["en", "ko"] as const)("%s: pay that stayed when the time it was enter
   expect(html).not.toContain(t("payrollRun.exceptions.kind.ACCOUNT_VERIFICATION"));
 });
 
+test.each(["en", "ko"] as const)("%s: a question about overtime names what this pay has for it", async (locale) => {
+  await loadCatalog(locale);
+  const card = (line: object, over: object = {}) => {
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: "l1", employee_display_name: "Kim Sample", kind: "OVERTIME_ALLOWANCE", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "", detail: { overtime_hours: 1 }, carried_from_run_id: null, ...over,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const other = { id: "l2", overtime_pay_won: 77, gross_won: 77 };
+    const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [other, { id: "l1", gross_won: 2_708_000, ...line }], disbursement: null } as unknown as PayrollRunDetail;
+    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>);
+  };
+  const paid = (won: string) => `<div>${t("payrollRun.exceptions.overtimePaid", { won })}</div>`;
+  const amount = (n: string) => paid(t("payroll.employee.won", { amount: n }));
+  expect(card({ overtime_pay_won: 0 })).toContain(amount("0"));
+  expect(card({ overtime_pay_won: 162_000 })).toContain(amount("162,000"));
+  expect(card({ overtime_pay_won: null })).toContain(paid(t("payslip.item.noAmount")));
+  // Not calculated, about an earlier run, about something else, or not on the open page: nothing is claimed.
+  const silent = [card({ gross_won: null, overtime_pay_won: null }), card({ overtime_pay_won: 0 }, { carried_from_run_id: "r0" }),
+    card({ overtime_pay_won: 0 }, { kind: "ACCOUNT_VERIFICATION" }), card({ overtime_pay_won: 0 }, { line_id: "l9" })];
+  for (const html of silent) expect(html).not.toContain(t("payrollRun.exceptions.overtimePaid", { won: "" }).trim());
+});
+
 test("a question the pay source has to answer first says how, and takes no answer until then", () => {
   const asked = (requires_itemization: boolean) => {
     reads.set("/api/v1/payroll/runs/{id}/exceptions", {

@@ -150,6 +150,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.beforePlaced": "{span}: before the placement on {placed}, so not on the timesheet, counted as 0 · if they worked and their history shows a placement transfer, ask to reopen the month as its attendance page says, take the transfer back and place them again from the hire date; without a transfer, enter the pay for these days in the pay source, then confirm",
   "payrollRun.exceptions.hoursChanged": "{of, select, DAYS {Worked or on annual leave {from} → {to} days} REGULAR {Regular {from} → {to}} OVERTIME {Overtime {from} → {to}} NIGHT {Night {from} → {to}} other {Holiday {from} → {to}}}",
   "payrollRun.exceptions.payKept": "pay still {won}",
+  "payrollRun.exceptions.overtimePaid": "Overtime pay in this run {won}",
   "payrollRun.exceptions.awaitedDays": "{span}: waiting for the payroll run of {group}",
   "payrollRun.exceptions.enterDays": "Enter days in {month}",
   "payrollRun.exceptions.viewDays": "View {month} attendance",

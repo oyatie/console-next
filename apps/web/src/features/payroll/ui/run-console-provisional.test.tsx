@@ -181,12 +181,15 @@ test("the line preview states overtime in hours and minutes, never a rounded hou
   const time = t("format.hoursMinutes", { hours: 1, minutes: 20 });
   expect(shown()).toContain(time);
   expect(shown()).not.toContain("1.33");
-  // The hours stay when the source states no pay for them, a dash in place of the amount; so do they beside a zero that other pay may cover.
-  for (const overtime_pay_won of [null, 0]) {
-    const [earnings] = shown({ base_pay_won: 2_000_000, meal_allowance_won: 0, overtime_pay_won, gross_won: 2_100_000 }).split("</table>");
-    const row = [...earnings!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, cells]) => cells!.replace(/<[^>]+>/g, "|")).find(cells => cells.includes(time))!;
-    expect(row).toContain("—");
-    expect(row).not.toMatch(/\|0\|/);
+  // Night and holiday hours stand with them, beside the pay or, as on the payslip, alone where the pay has no amount for them.
+  const worked = { night_minutes: 60, holiday_minutes: 480 };
+  const more = [t("payslip.item.nightTime", { time: fmtMinutes(60) }), t("payslip.item.holidayTime", { time: fmtMinutes(480) })];
+  expect(shown(worked)).toContain([t("payroll.run.overtimeTimeDetail", { time, month: t("attendanceHolidays.monthN", { n: 1 }) }), ...more].join(" · "));
+  for (const [overtime_pay_won, gross_won] of [[null, 2_100_000], [0, 2_100_000], [0, 2_000_000]]) {
+    const [earnings] = shown({ ...worked, base_pay_won: 2_000_000, meal_allowance_won: 0, overtime_pay_won, gross_won }).split("</table>");
+    const rows = [...earnings!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, cells]) => cells!.replace(/(<[^>]+>)+/g, "|"));
+    expect(rows).toEqual(expect.arrayContaining([t("payslip.item.overtimeTime", { time }), ...more].map(label => `|${label}|${t("payslip.item.noAmount")}|—|`)));
+    expect(earnings).not.toContain(t("payroll.run.col.overtimePay"));
   }
 });
 

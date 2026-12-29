@@ -151,6 +151,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.beforePlaced": "{span}: {placed} 배치 전이라 근태에 없어 0시간으로 계산 · 일했다면, 인사 이력에 배치 전보가 있을 때는 근태 화면의 안내대로 이 달의 마감 해제를 요청하고 전보를 철회한 뒤 입사일부터 다시 배치하십시오. 전보가 없을 때는 이 기간의 급여를 급여 원천자료에 넣은 뒤 확인하십시오",
   "payrollRun.exceptions.hoursChanged": "{of, select, DAYS {근무·연차 {from}일 → {to}일} REGULAR {소정근로 {from} → {to}} OVERTIME {연장근로 {from} → {to}} NIGHT {야간근로 {from} → {to}} other {휴일근로 {from} → {to}}}",
   "payrollRun.exceptions.payKept": "금액은 그대로 {won}",
+  "payrollRun.exceptions.overtimePaid": "이번 급여의 연장수당 {won}",
   "payrollRun.exceptions.awaitedDays": "{span}: {group} 급여 마감 전",
   "payrollRun.exceptions.enterDays": "{month} 근태 입력",
   "payrollRun.exceptions.viewDays": "{month} 근태 보기",

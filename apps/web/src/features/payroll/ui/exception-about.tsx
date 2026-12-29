@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
+import type { PayrollLineSummary } from "../domain/run-register";
 import { daySpan, pensionReason } from "../present";
 
 /** What an exception of a run asks, in one line. */
@@ -47,14 +48,17 @@ export function CarriedPay({ exc }: { exc: PayrollException }) {
     hours: fmtMinutes(holds.reduce((sum, hold) => sum + (hold.work_date.startsWith(month) ? hold.minutes : 0), 0)) })}</div>);
 }
 
-/** What an exception of a run is about, and the reason it was answered with. */
-export function ExceptionAbout({ exc }: { exc: PayrollException }) {
+/** What an exception of a run is about, and the reason it was answered with; `line` where the register has the person's on screen. */
+export function ExceptionAbout({ exc, line }: { exc: PayrollException; line?: PayrollLineSummary }) {
   const answer = exc.detail.birth_date_missing ? exc.status === "CONFIRMED" && t("payrollRun.exceptions.under60")
     : (exc.detail.pension_not_insured && pensionReason(exc.resolved_reason)) || exc.resolved_reason;
   const open = Object.entries(exc.detail.overtime_open_days ?? {});
   return (
     <>
       <div><ExceptionSummary exc={exc} /></div>
+      {/* shortcut: only for lines on the register's open page, until the question carries the amount itself. */}
+      {exc.kind === "OVERTIME_ALLOWANCE" && !exc.carried_from_run_id && line?.gross_won != null && <div>{t("payrollRun.exceptions.overtimePaid", {
+        won: line.overtime_pay_won == null ? t("payslip.item.noAmount") : t("payroll.employee.won", { amount: fmtNumber(line.overtime_pay_won) }) })}</div>}
       {open.length > 0 && <div>{open.map(([day, minutes], i) => <Fragment key={day}>
         {i > 0 && " · "}<time dateTime={day}>{fmtDate(day, { weekday: "short" })}</time>{open.length > 1 && ` ${fmtMinutes(minutes)}`}
       </Fragment>)}</div>}
