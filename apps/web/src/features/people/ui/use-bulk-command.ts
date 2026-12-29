@@ -4,10 +4,10 @@ import { t } from "@console/i18n";
 import { useCommand } from "../../../lib/react/command";
 import { ORG_READS } from "../../../reference/org/api";
 import { failureOf, problemOf, type BulkRequest } from "../api";
+import { changesOf, hasMoved } from "../api/bulk-changes";
 import { commitInChunks, type CommitKeys } from "../api/bulk-chunks";
 import type { Row } from "../domain/bulk";
 import { linesOf } from "../domain/bulk-lines";
-import { changesOf, hasMoved } from "./bulk-changes";
 import { bulkSelection } from "./use-bulk-selection";
 
 /** A bulk commit's contract still names the statements; the server asks for none. */
