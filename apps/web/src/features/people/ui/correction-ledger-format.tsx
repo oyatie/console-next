@@ -5,7 +5,7 @@ import type { components } from "@console/api/schema";
 import { ID_TYPE, PAY_UNIT, label } from "../../../lib/labels";
 import { phoneDisplay } from "../../../lib/pure/formats";
 import { reasonLabel } from "../../../lib/reason-codes";
-import { fullAddress } from "../domain/card";
+import { fullAddress, isMasked } from "../domain/card";
 import { FIELDS, type Field } from "../domain/corrections";
 import { valueText } from "../present";
 import { WORK_ARRANGEMENTS } from "../domain/roster-facts";
@@ -75,13 +75,14 @@ export function correctionValueText(
   title?: (id: string | null | undefined) => string | undefined,
 ): string {
   if (v == null || v === "") return "—";
-  if (Array.isArray(v) && v.length === 0) return "—";
+  if (Array.isArray(v) && v.length === 0) return t("empCard.none");
   if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v.join(", ");
   if (field === "address" && typeof v === "object") return fullAddress(v as Schemas["KrAddress"]);
   if (field === "careers" && Array.isArray(v)) return (v as Schemas["EmployeeCareer"][]).map((x) => `${x.employer_name} ${[x.from, x.to].filter(Boolean).join(" ~ ")}`).join(", ");
   if (field === "emergency_contacts" && Array.isArray(v)) return (v as Schemas["EmergencyContact"][]).map((x) => `${t(`empCard.relation.${x.relation}`)} ${x.name} ${phoneDisplay(x.phone)}`).join(", ");
   if (typeof v === "object") return JSON.stringify(v);
   const raw = String(v);
+  if (isMasked(raw)) return raw;
   if (
     field === "grade_id" ||
     field === "job_title_id" ||

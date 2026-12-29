@@ -31,7 +31,8 @@ test("what is kept as a list, a code or an upload reads in words", () => {
   expect(correctionValueText("address", address)).toBe("2 Second Road 3F");
   expect(correctionValueText("careers", [{ employer_name: "Synthetic Co", from: "2020-01", to: "2021-02" }, { employer_name: "Other Co", from: "2022-01" }]))
     .toBe("Synthetic Co 2020-01 ~ 2021-02, Other Co 2022-01");
-  expect(correctionValueText("careers", [])).toBe("—");
+  expect(correctionValueText("careers", []), "no earlier job is an answer, not a gap").toBe(t("empCard.none"));
+  expect(correctionValueText("birth_date", "••••-••-••"), "a masked date is not a missing one").toBe("••••-••-••");
   expect(correctionValueText("emergency_contacts", [{ relation: "SPOUSE", name: "Contact", phone: "+821011110001" }]))
     .toBe(`${t("empCard.relation.SPOUSE")} Contact 010-1111-0001`);
   expect(correctionValueText("photo", "00000000-0000-4000-8000-000000000001")).toBe(t("empCard.photo.on"));
