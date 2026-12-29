@@ -228,9 +228,10 @@ for (const phase of ["SETUP", "OPERATING"] as const) test(`entity-record: ${phas
     await held.promise;
     return { status: 200, json: { ...checklist, phase } };
   });
+  await freezeClock(page);
   try {
     await page.goto(entityRecordPath);
-    await requested.promise;
+    await advanceUntil(page, requested.promise);
     const main = page.getByRole("main");
     const heading = main.getByRole("heading", { level: 1 });
     const edit = main.getByRole("button", { name: "과세유형 수정", exact: true });
@@ -239,6 +240,7 @@ for (const phase of ["SETUP", "OPERATING"] as const) test(`entity-record: ${phas
       await expect(edit).toHaveCount(0);
       held.resolve();
     }
+    await page.clock.resume();
     await expect(heading).toBeVisible();
     // The record's header states the phase first (Classic repeats it in the overview).
     await expect(main.getByText(t(phase === "SETUP" ? "entityRecord.phase.setup" : "entityRecord.phase.operating"), { exact: true }).first()).toBeVisible();

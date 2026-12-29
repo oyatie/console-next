@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
+import { advanceUntil, freezeClock } from "./clock";
 import { checklist, failure, inbox, screenAccess, user } from "./fixtures";
 import { expectAxe, fits } from "../a11y";
 import { expectStable, recordShifts } from "../stability";
@@ -291,10 +292,11 @@ for (const width of [1440, 390]) test(`Home paints the receipt with a refused in
     await held;
     return { status: 200, json: { ...checklist, go_live_at: new Date().toISOString() } };
   });
+  await freezeClock(page);
   try {
     await page.goto("/");
     const queue = page.getByRole("main").getByRole("region", { name: t("common.denied.title.plain"), exact: true });
-    await expect.poll(() => requested).toBe(true);
+    await advanceUntil(page, expect.poll(() => requested).toBe(true));
     await expect(page.getByRole("main").getByRole("status", { name: t("common.loading"), exact: true })).toBeVisible();
     await expect(queue).toHaveCount(0);
     for (const theme of ["light", "dark"]) {
@@ -302,6 +304,7 @@ for (const width of [1440, 390]) test(`Home paints the receipt with a refused in
       await page.screenshot({ path: info.outputPath(`home-receipt-pending-${width}-${theme}.png`), fullPage: true });
     }
     release();
+    await page.clock.resume();
     await expect(queue).toBeVisible();
     const before = (await queue.boundingBox())!.y;
     await expect(page.locator("[data-setup-receipt]")).toBeVisible();
