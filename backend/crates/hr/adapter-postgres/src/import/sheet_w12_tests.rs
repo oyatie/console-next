@@ -310,3 +310,34 @@ fn without_a_pay_period_the_days_and_hours_are_not_kept() -> Result<(), String> 
     );
     Ok(())
 }
+
+/// The page sends the columns it shows as left out back as left out: the note
+/// stands, and a sheet without such columns gets none.
+#[test]
+fn confirmed_as_left_out_the_days_and_hours_still_have_their_note() -> Result<(), String> {
+    let bare = grid(
+        "명부",
+        &[
+            (0, 0, Cell::Text("성명".into())),
+            (1, 0, Cell::Text("김일".into())),
+        ],
+    );
+    for (sheet, columns, notes) in [(period_sheet(), &["C", "E"][..], 1), (bare, &[], 0)] {
+        let confirmed = SheetMappingRequest {
+            header_row: Some(1),
+            columns: columns.iter().map(|c| ((*c).to_owned(), None)).collect(),
+            ..SheetMappingRequest::default()
+        };
+        let mapping = WorkbookMappingRequest {
+            sheets: BTreeMap::from([(sheet.name.clone(), confirmed)]),
+        };
+        let mut parsed = parse(&[sheet], &BTreeMap::new(), &mapping)?;
+        crate::import::period::drop_period_values(&mut parsed);
+        let said = parsed
+            .notes
+            .iter()
+            .filter(|n| n.reason == "work_period_missing");
+        assert_eq!(said.count(), notes);
+    }
+    Ok(())
+}
