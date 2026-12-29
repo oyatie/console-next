@@ -5,8 +5,10 @@ use console_entity_adapter_postgres::employment_hire::{
     initial_placement_start, take_back_first_in_tx, unit_placement,
 };
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
+use console_hr_domain::import::plan::ENTITY_UNDECIDED;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{ChangeMode, KernelError};
+use console_ontology_canonical_adapter_postgres::employment::undecide_company;
 use console_platform_db::{PERIOD_LOCKED, PeriodLockDomain, lock_period_lock_key};
 use sqlx::{Postgres, Transaction};
 use time::{Date, OffsetDateTime};
@@ -77,23 +79,28 @@ pub(super) async fn initial_placement(
     }))
 }
 
-/// Takes back the first placement `event`, or the act it corrects, gave the person. True when it did.
+/// Takes back the first placement `event`, or the act it corrects, gave the person, with the company
+/// name it brought. True when it did.
 pub(super) async fn take_back_first_placement(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
     event: Uuid,
 ) -> Result<bool, HrError> {
-    let acts: Vec<Uuid> = sqlx::query_scalar(
-        "WITH RECURSIVE act AS (SELECT id, voids_event_id FROM employee_lifecycle_events \
+    let acts: Vec<(Uuid, Option<String>)> = sqlx::query_as(
+        "WITH RECURSIVE act AS (SELECT id, voids_event_id, from_company FROM employee_lifecycle_events \
            WHERE org_id = $1 AND id = $2 \
-         UNION SELECT l.id, l.voids_event_id FROM employee_lifecycle_events l \
-           JOIN act ON l.org_id = $1 AND l.id = act.voids_event_id) SELECT id FROM act",
+         UNION SELECT l.id, l.voids_event_id, l.from_company FROM employee_lifecycle_events l \
+           JOIN act ON l.org_id = $1 AND l.id = act.voids_event_id) SELECT id, from_company FROM act",
     )
     .bind(org)
     .bind(event)
     .fetch_all(tx.as_mut())
     .await?;
+    let undecided = acts
+        .iter()
+        .any(|(_, from)| from.as_deref() == Some(ENTITY_UNDECIDED));
+    let acts: Vec<Uuid> = acts.into_iter().map(|(id, _)| id).collect();
     let Some((entity, from, written)) = take_back_first_in_tx(tx.as_mut(), org, employee, &acts)
         .await
         .map_err(coded)?
@@ -101,6 +108,9 @@ pub(super) async fn take_back_first_placement(
         return Ok(false);
     };
     payroll_open_since(tx, org, entity, from, Some(written)).await?;
+    if undecided {
+        undecide_company(tx, org, employee, ENTITY_UNDECIDED).await?;
+    }
     Ok(true)
 }
 

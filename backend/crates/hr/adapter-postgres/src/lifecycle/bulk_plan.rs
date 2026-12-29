@@ -201,8 +201,10 @@ pub(super) async fn plan_bulk(
             employee_id,
             transition,
             today,
-            heads.remove(&employee_id),
-            schedules.remove(&employee_id).unwrap_or_default(),
+            (
+                heads.remove(&employee_id),
+                schedules.remove(&employee_id).unwrap_or_default(),
+            ),
             input.place_from_hire,
         )
         .await
@@ -238,8 +240,10 @@ async fn prepare_one(
     employee_id: Uuid,
     transition: NormalizedEmployeeLifecycleTransition,
     today: Date,
-    head: Option<LifecycleHead>,
-    schedule: Vec<console_hr_domain::lifecycle::schedule::ScheduledLifecycleRow>,
+    (head, schedule): (
+        Option<LifecycleHead>,
+        Vec<console_hr_domain::lifecycle::schedule::ScheduledLifecycleRow>,
+    ),
     from_hire: bool,
 ) -> Result<PreparedBulkEvent, HrError> {
     let org_uuid = *org.as_uuid();

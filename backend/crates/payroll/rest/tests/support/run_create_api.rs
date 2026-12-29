@@ -223,6 +223,7 @@ async fn same_named_groups_create_independent_regular_runs(pool: PgPool) {
         .await
         .unwrap();
     for group in [group, other.id] {
+        member(&pool, group).await;
         let response = create(
             service.clone(),
             &token,
@@ -272,6 +273,7 @@ async fn setup_tenant_cannot_create_a_run(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn stale_preview_refuses_the_next_month_and_preserves_the_original_run(pool: PgPool) {
     let (service, token, group, _, _) = setup(&pool).await;
+    member(&pool, group).await;
     let preview = get(service.clone(), &uri(group, "REGULAR"), &token).await;
     let invalid = create_body(
         service.clone(),

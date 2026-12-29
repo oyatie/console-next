@@ -48,8 +48,6 @@ pub(super) struct Original {
     to_org_unit_id: Option<Uuid>,
     /// E-S3b: the workplace the event moved the employee to, if it moved them.
     to_workplace_id: Option<Uuid>,
-    /// The act gave them their first workplace, and that placement is taken back with it.
-    first_placement: bool,
     /// MR-24/25: the grade · position · job · job family and employment window it replaced.
     before: (ClassificationColumns, Option<Date>),
 }
@@ -135,7 +133,6 @@ pub(super) async fn load_voidable(
         from_contract_end_date: row.try_get("from_contract_end_date")?,
         to_org_unit_id: row.try_get("to_org_unit_id")?,
         to_workplace_id: row.try_get("to_workplace_id")?,
-        first_placement: false,
         before: load_before(tx, org, event_id).await?,
     })
 }
@@ -150,12 +147,9 @@ pub(super) fn restored_head(
         head.employment_status.clone_from(status);
     }
     // "Undecided" is no company to go back to: whoever is placed now keeps their legal entity's
-    // name. A group transfer undone is placed again, which names the company it goes back to; a
-    // first placement undone leaves them at none.
+    // name. A group transfer undone is placed again, which names the company it goes back to.
     if let Some(company) = &original.from_company
-        && (company != ENTITY_UNDECIDED
-            || original.first_placement
-            || original.event_type == "GROUP_TRANSFER")
+        && (company != ENTITY_UNDECIDED || original.event_type == "GROUP_TRANSFER")
     {
         head.company.clone_from(company);
     }
@@ -269,9 +263,11 @@ pub(super) async fn rescind_tx(
             rescinded: None,
         });
     }
-    if original.event_type == "TRANSFER" {
-        original.first_placement =
-            take_back_first_placement(tx, org_uuid, employee, event_id).await?;
+    if original.event_type == "TRANSFER"
+        && take_back_first_placement(tx, org_uuid, employee, event_id).await?
+    {
+        // They are at no legal entity again: a correction in between names the one it had brought.
+        original.from_company = None;
     }
     let id = Uuid::new_v4();
     let live = restore_head(tx, org_uuid, employee, &original, (*actor.as_uuid(), id)).await?;
