@@ -84,6 +84,19 @@ test("a closed day says so and leaves the way to change it to the banner, whatev
   }
 });
 
+test("the own day nobody else may record is written, and its overtime still waits for somebody else", () => {
+  const was = [state.approver, day.entry, day.recognition.excess_open] as const;
+  state.approver = true;
+  day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1200 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
+  day.recognition.excess_open = 120;
+  const press = t("attendance.overtime.press.POST_APPROVED", { amount: t("attendance.overtime.press.amount", { count: 1, minutes: "2:00" }) });
+  const html = (alone: boolean) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={false} alone={alone} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
+  expect(html(false)).toContain(press);
+  expect(html(true)).not.toContain(press);
+  expect(reasonOf(html(true), t("attendanceRecords.day.correct"))).toBeUndefined();
+  [state.approver, day.entry, day.recognition.excess_open] = was;
+});
+
 test("the person-day dock offers exactly the three served tabs", () => {
   const html = render();
   expect(html.match(/role="tab"/g)).toHaveLength(3);

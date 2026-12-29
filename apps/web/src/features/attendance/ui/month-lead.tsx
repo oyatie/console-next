@@ -11,7 +11,7 @@ export function monthLead(rows: readonly GridRow[], consoleOrder: boolean | unde
   const nameLead = { key: "name", header: t("attendanceRecords.grid.name"), width: "name" as const, cell: (r: GridRow) => (
     <>
       <Link from="/attendance" to="." search={(s) => ({ ...s, person: r.employee_id })}>{r.name}</Link>
-      {r.own && <bdi className="muted"> {t("attendanceRecords.grid.ownTag")}</bdi>}
+      {(r.own || r.own_alone) && <bdi className="muted"> {t("attendanceRecords.grid.ownTag")}</bdi>}
     </>
   ) };
   const hasUnscheduled = rows.some((r) => needsSchedule(r.cells));
