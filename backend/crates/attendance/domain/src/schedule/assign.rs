@@ -29,6 +29,12 @@ impl LayerReason {
         }
     }
 
+    /// The person's own week goes on under it.
+    #[must_use]
+    pub const fn is_temporary(self) -> bool {
+        matches!(self, Self::Substitute | Self::Temporary)
+    }
+
     #[must_use]
     pub fn parse(raw: &str) -> Option<Self> {
         [

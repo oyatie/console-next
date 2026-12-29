@@ -58,6 +58,8 @@ pub struct LayerRef {
     pub version: i32,
     pub rotation_start: Option<Date>,
     pub start_choice: Option<u16>,
+    /// Given for a while, on top of the schedule the person keeps.
+    pub temporary: bool,
 }
 
 impl LayerRef {
