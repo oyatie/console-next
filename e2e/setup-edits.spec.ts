@@ -155,5 +155,6 @@ test("neither an opening day corrected back nor a change scheduled ahead blocks 
   await edit.getByRole("button", { name: t("entity.edit.save") }).click();
   await expect(edit).toBeHidden();
   await expect(panel.getByRole("definition").filter({ hasText: /^02-555-0179$/ })).toBeVisible();
-  await expect(panel.getByText(t("entityRecord.history.withdrawn", { date: shownDate(kstDate()) }))).toHaveCount(4);
+  // The history keeps the two changes as they were planned, and the state the undo planned again.
+  await expect(panel.getByText(t("entityRecord.history.withdrawn", { date: shownDate(kstDate()) }))).toHaveCount(3);
 });

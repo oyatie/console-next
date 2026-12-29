@@ -106,7 +106,7 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
               // A ledgered identifier correction (version 0) is a correction whatever its reason.
               const kind = r.version === 0 ? "corrected" : revisionKind(r);
               const derived = kind === "derived" || kind === "declared";
-              const future = r.effective_from > (e.as_of ?? todayKst());
+              const future = stood(r) && r.effective_from > (e.as_of ?? todayKst());
               return (
                 <li key={`${r.recorded_at}-${r.version}`} data-t={kind === "corrected" ? "fix" : kind === "created" ? "new" : "rev"}>
                   {/* The record time is an instant: its day is Korea's, never the UTC date's (TS-21). */}

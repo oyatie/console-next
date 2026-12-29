@@ -11,8 +11,11 @@ pub(crate) use crate::history_diff::diff;
 use crate::history_diff::{Recorded, planned_on};
 use crate::{PgEntityError, PgEntityStore, Tx};
 
+#[path = "history_ledger.rs"]
+mod ledger;
 #[path = "history_subjects.rs"]
 mod subjects;
+use ledger::ledger;
 
 /// Bookkeeping columns: never listed as a change.
 const META: &str = "ARRAY['org_id','id','legal_entity_id','registration_id','workplace_id','insurer','version',\
@@ -112,33 +115,6 @@ fn sql(record: Record) -> String {
     };
     format!(
         "SELECT h.*,(h.state->>'withdrawn_at')::timestamptz AS withdrawn_at,a.actor_kind,a.command_id FROM ({combined}) h LEFT JOIN LATERAL (SELECT actor_kind,command_id FROM ordinary_audit_events WHERE target_type='{target}' AND target_id=$1::text AND actor=h.actor_id AND created_at=h.created_at AND outcome='ALLOWED' ORDER BY id DESC LIMIT 1) a ON true ORDER BY h.created_at,h.version"
-    )
-}
-
-/// The ledgered changes of the record (MR-17 identifier corrections, MR-18
-/// registration links): each row carries its own before and after.
-fn ledger(record: Record) -> String {
-    let (cols, table, key) = match record {
-        Record::Entity | Record::Registration => (
-            "'identifier', 0, (c.created_at AT TIME ZONE 'Asia/Seoul')::date, c.created_at, c.change_mode, c.reason_code, \
-             u.display_name, c.actor_id, jsonb_build_object(c.field, c.new_value), jsonb_build_object(c.field, c.old_value)",
-            "entity_identifier_corrections",
-            if matches!(record, Record::Entity) {
-                "c.legal_entity_id = $1 AND c.registration_id IS NULL"
-            } else {
-                "c.registration_id = $1"
-            },
-        ),
-        Record::Workplace => (
-            "'registration', 0, c.effective_from, c.created_at, c.change_mode, c.reason_code, u.display_name, c.actor_id, \
-             jsonb_build_object('registration_id', c.to_registration_id, 'sub_serial', c.to_sub_serial), \
-             jsonb_build_object('registration_id', c.from_registration_id, 'sub_serial', c.from_sub_serial)",
-            "workplace_registration_changes",
-            "c.workplace_id = $1",
-        ),
-    };
-    format!(
-        "SELECT {cols} FROM {table} c LEFT JOIN person_accounts_current u ON u.id = c.actor_id WHERE {key}"
     )
 }
 
