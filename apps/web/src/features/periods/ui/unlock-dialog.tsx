@@ -1,10 +1,12 @@
 import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { focusSoonAt } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { todayKst } from "../../../lib/pure/today";
 import { reasonCodesQuery, reasonOptions, useNeedsNote } from "../../../lib/reason-codes";
+import { useEmployeeLink } from "../../../reference/person/ui/use-employee-link";
 import { ReasonCodeField } from "../../../reference/reason/ui/reason-code-field";
 import { Dialog } from "../../../ui/dialog";
 import { ActionBar } from "../../../ui/action-bar/action-bar";
@@ -23,6 +25,9 @@ import { chunk } from "../../../lib/chunk-guard";
 // Needed only after a refusal for an unlinked account: kept out of the page's own chunk.
 const LinkMyRecord = lazy(() => chunk(import("../../../reference/person/ui/link-my-record")).then((m) => ({ default: m.LinkMyRecord })));
 
+const FORM_ID = "period-unlock";
+/** The last button of the form, whichever of its two states is drawn. */
+const commitButton = () => [...document.querySelectorAll<HTMLElement>(`#${FORM_ID} button`)].at(-1) ?? null;
 const NOTE_MAX = 1000;
 /** The server's own bound when the settings read is unavailable (period_lock.unlock_max_days default). */
 const FALLBACK_MAX_DAYS = 7;
@@ -40,6 +45,7 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
   const [day, setUntil] = useState<string | null>(null);
   const [pressed, setPressed] = useState(false);
   const today = todayKst();
+  const { me } = useEmployeeLink();
   const settings = useQuery({ ...settingsQuery, enabled: joinLate(lock !== null) });
   const max = Number(settings.data?.items.find((x) => x.key === "period_lock.unlock_max_days")?.value ?? FALLBACK_MAX_DAYS);
   const last = lastUnlockDay(today, max);
@@ -71,11 +77,15 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
   const title = lock ? t("periodLocks.unlockOne", { domain: domainText(lock.domain), period: periodText(lock) }) : "";
   // 1, 3 or 7 days, never past the setting's maximum.
   const presets = [...new Set([1, 3, 7].map((n) => Math.min(n, max)))].map((n) => ({ label: t("periodLocks.unlock.days", { days: n }), date: addDays(today, n - 1) }));
+  const unbound = isUnbound(unlock.error);
+  // Refused as well while somebody still reviews an existing link: then there is nothing to offer here.
+  const unlinked = unbound && me.data !== undefined && !me.data.employee_id;
   const cancelled = unlock.error instanceof Error && unlock.error.message === "passkey_cancelled";
   return (
     <Dialog open={lock !== null} title={title} onClose={close} dismissable={!dirty && !unlock.isPending}>
       {lock && (
         <Form
+          id={FORM_ID}
           className="form"
           noValidate
           onSubmit={() => {
@@ -101,7 +111,7 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
             error={(pressed || day === "") && !until ? t("periodLocks.unlock.untilMissing") : undefined}
           />
           <ActionBar
-            notice={cancelled ? <div className={s.reason} role="alert">{t("periodLocks.unlock.passkeyCancelled")}</div> : <CommandError error={unlock.error} />}
+            notice={cancelled ? <div className={s.reason} role="alert">{t("periodLocks.unlock.passkeyCancelled")}</div> : <CommandError error={unlock.error} own={() => unlinked ? t("periodLocks.unlock.unlinked") : undefined} />}
             consequence={
               <>
                 {until && until >= today && until <= last && <p className={s.consequence}>{t("periodLocks.unlock.relock", { date: dayText(addDays(until, 1)) })}</p>}
@@ -119,7 +129,7 @@ export function UnlockDialog({ lock, lateDays = false, onClose, onDone }: { lock
           />
         </Form>
       )}
-      {isUnbound(unlock.error) && <Suspense fallback={null}><LinkMyRecord onLinked={() => unlock.reset()} /></Suspense>}
+      {unbound && <Suspense fallback={null}><LinkMyRecord onLinked={() => { unlock.reset(); focusSoonAt(commitButton); }} /></Suspense>}
     </Dialog>
   );
 }

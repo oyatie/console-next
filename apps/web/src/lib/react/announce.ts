@@ -93,10 +93,12 @@ const focusWhen = (allowed: () => boolean, ownsRestore: boolean, find: readonly 
   return stop;
 };
 
-export const focusSoon = (...ids: string[]) => {
+/** `focusSoon` for a control without an id of its own. */
+export const focusSoonAt = (find: readonly string[] | (() => HTMLElement | null)) => {
   const at = wentOnTo;
-  return focusWhen(() => !at?.isConnected, true, ids);
+  return focusWhen(() => !at?.isConnected, true, find);
 };
+export const focusSoon = (...ids: string[]) => focusSoonAt(ids);
 
 /** A jump button's move: the cursor goes to the section's heading and the section to the top of its view. */
 export const jumpTo = (id: string) => focusWhen(() => true, true, () => {
