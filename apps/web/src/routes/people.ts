@@ -54,7 +54,7 @@ const employee = createRoute({
     const { queryClient } = context as { queryClient: QueryClient };
     // The page owns read failures; warming its cache must not replace its refusal or retry UI.
     const record = await loadEmployeeRecord();
-    if (!abortController.signal.aborted) void Promise.allSettled(record.cardReads(id).map(query => queryClient.ensureQueryData<unknown>(query)));
+    if (!abortController.signal.aborted) void record.openCard(queryClient, id).catch(() => undefined);
   },
   // `act` opens an HR action's sheet (a queue on Home links straight to it); the server's allowed events still decide.
   // `back` is the sheet a detour started from (a refusal's "cancel that reservation"): its receipt offers the way back.

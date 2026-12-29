@@ -53,6 +53,11 @@ export async function fetchSharedRead<T>(client: QueryClient, descriptor: Shared
   }
 }
 
+/** Asks for what a screen will read before it is drawn, on a mounted read's terms: a fault is retried, and the screen shows what stays failed. */
+export const askAhead = (client: QueryClient, ...reads: FetchQueryOptions[]) => {
+  for (const read of reads) void client.prefetchQuery({ retry: client.getDefaultOptions().queries?.retry, ...read });
+};
+
 /**
  * `enabled` for a reader whose gate turns on after mount (a route that finished loading, a case that arrived, a view
  * picked). Turning `enabled` on refetches a read that already failed with nothing to show, skipping retryOnMount, and

@@ -15,6 +15,7 @@ import { queryDefaults } from "./lib/react/query-defaults";
 import { fetchLive, sessionStream, streamReady } from "./lib/live/session-stream";
 import { ReadSkeleton } from "./ui/skeleton/skeleton";
 import { startSession } from "./lib/session-start";
+import { opening } from "./lib/opening";
 import { initLocale } from "./shell/locale";
 import { IDLE_EXPIRED, watchSession } from "./auth/idle";
 import { emptyDocument } from "./auth/taken-over";
@@ -143,6 +144,7 @@ followMoves(router);
 const resolved = new Promise<void>((done) => {
   const off = router.subscribe("onResolved", () => {
     off();
+    opening.first = false;
     done();
   });
 });
