@@ -7,6 +7,10 @@ import type { PayrollLineSummary } from "../domain/run-register";
 import { Button } from "../../../ui/button/button";
 import { daySpan, pensionReason } from "../present";
 
+/** What the pay has for the overtime a question names; null where it names none. Undefined for no such hours, or an older server. */
+const payNamed = ({ detail, overtime_pay_won }: PayrollException) =>
+  typeof detail.overtime_hours === "number" && detail.overtime_hours > 0 ? overtime_pay_won : undefined;
+
 /** What an exception of a run asks, in one line. */
 export function ExceptionSummary({ exc }: { exc: PayrollException }) {
   const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
@@ -37,8 +41,7 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
     // Holiday work alone is no overtime to settle.
     const settle = hours !== null && hours > 0 ? t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) })
       : open && exc.detail.requires_itemization !== true ? "" : base;
-    // An older server says nothing about the pay; a pay that names no overtime is not one that names 0 won.
-    const won = hours !== null && hours > 0 ? exc.overtime_pay_won : undefined;
+    const won = payNamed(exc);
     const paid = won === undefined ? "" : won === null ? t("payrollRun.exceptions.overtimeNotInPay")
       : t("payrollRun.exceptions.overtimeInPay", { amount: t("payroll.employee.won", { amount: fmtNumber(won) }) });
     return [settle, paid, open].filter(Boolean).join(" · ");
@@ -69,8 +72,8 @@ export function ExceptionAbout({ exc, line, onFind }: { exc: PayrollException; l
   return (
     <>
       <div><ExceptionSummary exc={exc} /></div>
-      {/* shortcut: the amount is read from the register's open page, until the question carries it itself. */}
-      {exc.kind === "OVERTIME_ALLOWANCE" && !exc.carried_from_run_id && <div ref={pay} tabIndex={-1}>{line ? t("payrollRun.exceptions.overtimePaid", {
+      {/* shortcut: the amount is read from the register's open page, where the question's own line does not name it. */}
+      {exc.kind === "OVERTIME_ALLOWANCE" && !exc.carried_from_run_id && payNamed(exc) === undefined && <div ref={pay} tabIndex={-1}>{line ? t("payrollRun.exceptions.overtimePaid", {
         won: line.overtime_pay_won != null ? t("payroll.employee.won", { amount: fmtNumber(line.overtime_pay_won) })
           : t(line.gross_won == null ? "payroll.employee.notComputed" : "payslip.item.noAmount") })
         : <Button size="sm" variant="secondary" onClick={() => { sought.current = true; onFind?.(); }}>{t("payrollRun.exceptions.showOvertimePaid")}</Button>}</div>}
