@@ -54,12 +54,11 @@ mod tests {
     #[test]
     fn a_release_process_with_a_database_refuses_to_start_without_a_valid_keyring() {
         let refused = install_keyring(None, None, true, BuildProfile::NonDevelopment).unwrap_err();
-        for name in [
-            "CONSOLE_REQUEST_FINGERPRINT_KEYRING ",
-            "CONSOLE_REQUEST_FINGERPRINT_KEY ",
-        ] {
-            assert!(refused.to_string().contains(name), "{refused}");
-        }
+        assert_eq!(
+            refused.to_string(),
+            "configuration error: CONSOLE_REQUEST_FINGERPRINT_KEYRING or \
+             CONSOLE_REQUEST_FINGERPRINT_KEY is required in non-development builds"
+        );
         assert!(install_keyring(None, None, false, BuildProfile::NonDevelopment).is_ok());
         assert!(install_keyring(None, None, true, BuildProfile::Development).is_ok());
         let unkeyed = r#"{"active":1,"keys":{"1":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}}"#;

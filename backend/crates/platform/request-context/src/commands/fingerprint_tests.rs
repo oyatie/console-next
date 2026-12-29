@@ -239,6 +239,27 @@ async fn a_released_unkeyed_row_replays_only_inside_its_window(pool: PgPool) {
     .await;
 }
 
+/// The release before hashed an account number by its last four digits, so a retry that crosses the
+/// rollout cannot be matched by the whole number: it is refused, and nothing runs a second time.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_released_row_with_an_account_number_refuses_its_retry(pool: PgPool) {
+    let f = Fixture::new(pool).await;
+    let (key, mut sent) = ("released-account-key-1", planted(ACCOUNT, "first"));
+    let first = f.send(key, sent.clone()).await;
+    assert_eq!(first.status(), StatusCode::CREATED);
+    let retry = sent.clone();
+    sent["account_number"] = json!("6789");
+    as_released(&f, key, &released_input(&sent), "1 minute").await;
+    f.refused(
+        f.send(key, retry).await,
+        StatusCode::CONFLICT,
+        "idempotency_key_reused",
+        1,
+        1,
+    )
+    .await;
+}
+
 /// Without the key nobody can say whether this is the retry or another request, so the answer is what
 /// the key's command came to, never "reused" (which invites sending it again under a new key), and
 /// neither its stored result nor a second run.
