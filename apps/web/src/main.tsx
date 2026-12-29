@@ -7,18 +7,21 @@ import { I18nProvider } from "react-aria-components";
 import { ApiError, configure, session } from "@console/api";
 import { webPlatform } from "@console/api/web";
 import { i18n, loadCatalog } from "@console/i18n";
-import { crashed, followMoves, loaded, started } from "./lib/chunk-guard";
+import { ahead, crashed, followMoves, loaded, started } from "./lib/chunk-guard";
 import { STATUS_PAGE_URL } from "./lib/live/status-origin";
 import { CrashScreen } from "./lib/react/crash-screen";
 import { STALE_TIME_MS } from "./lib/freshness";
 import { queryDefaults } from "./lib/react/query-defaults";
-import { sessionStream } from "./lib/live/session-stream";
+import { fetchLive, sessionStream, streamReady } from "./lib/live/session-stream";
 import { ReadSkeleton } from "./ui/skeleton/skeleton";
+import { startSession } from "./lib/session-start";
+import { opening } from "./lib/opening";
 import { initLocale } from "./shell/locale";
 import { IDLE_EXPIRED, watchSession } from "./auth/idle";
 import { emptyDocument } from "./auth/taken-over";
 import { pauseAutofill } from "./auth/sign-in-id";
-import { login } from "./routes/app";
+import { loadPack } from "./experience/pack";
+import { app, login } from "./routes/app";
 import { routeTree } from "./routes/tree";
 import "./app.css";
 import { prepareFonts, bootScreen } from "./lib/fonts";
@@ -63,6 +66,17 @@ const router = createRouter({
   defaultErrorComponent: ({ error }) => <CrashScreen error={error} />,
 });
 
+let shell: typeof import("./shell/first-reads") | undefined;
+// The page being opened asks for its session and its code at once, not one after the other.
+const [opened] = router.getMatchedRoutes(location.pathname);
+if (opened.some(route => route.id === app.id)) {
+  startSession();
+  void ahead(loadPack);
+  void ahead(fetchLive);
+  void ahead(() => import("./shell/first-reads").then(module => (shell = module)));
+}
+for (const route of opened) void router.loadRouteChunk(route)?.catch(() => undefined);
+
 declare module "@tanstack/react-router" {
   interface Register {
     router: typeof router;
@@ -103,6 +117,7 @@ session.subscribe(() => {
     void queryClient.invalidateQueries({ refetchType: "none" });
   }
   setStreamActive(Boolean(streams));
+  if (streams && streamReady.get()) shell?.firstReads(queryClient);
 });
 
 /** Re-renders the app when the locale changes; server data is refetched in the new language. */
@@ -129,6 +144,7 @@ followMoves(router);
 const resolved = new Promise<void>((done) => {
   const off = router.subscribe("onResolved", () => {
     off();
+    opening.first = false;
     done();
   });
 });
