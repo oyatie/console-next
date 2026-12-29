@@ -1,10 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
+import { loadCatalog, t } from "@console/i18n";
 import { clickCounter } from "./clicks";
 import { go, kstDate } from "./flows";
 import { world } from "./parity/world-b";
 import { apiOf, bearerOf } from "./helpers/api";
 import { fillDate } from "./sheet";
+
+test.beforeAll(() => loadCatalog("ko"));
 
 // E8 미배치 처리 (spec employee-ux E8): people an import could not place, grouped by the file's work-place value; a
 // group is placed by picking people and a place (a numbered suggestion, a search, or directly under the workplace).
@@ -92,6 +95,8 @@ test("an operating placement before opening names the refusal and leaves no tran
   const opening = entities.items[0]!.workplaces[0]!.placement_opens_on;
   const beforeOpening = new Date(`${opening}T00:00:00Z`);
   beforeOpening.setUTCDate(beforeOpening.getUTCDate() - 1);
+  // People who never had a workplace start on their hire date unless a date is asked for.
+  await admin.getByRole("group", { name: t("unplaced.when"), exact: true }).getByRole("button", { name: t("unplaced.when.date"), exact: true }).click();
   await fillDate(admin, beforeOpening.toISOString().slice(0, 10));
   const response = admin.waitForResponse((r) => r.url().endsWith("/lifecycle-events/bulk/preview"));
   await admin.getByRole("button", { name: "선택한 부서에 배치" }).click();
