@@ -6,6 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { TABS } from "../../apps/web/src/features/entity/domain/tabs";
 import { expectAxe, fits } from "../a11y";
 import { routeReady } from "../flows";
+import { advanceUntil, freezeClock } from "../mock/clock";
 import { mockRoute } from "../mock/route";
 import { authz, checklist, failure, id } from "../mock/fixtures";
 import { entityRecordPath, entityRecordStates, mockEntityRecord } from "./entity-record";
@@ -360,21 +361,24 @@ for (const read of ["checklist", "settings"]) for (const [width, theme] of [[144
         source: { layer: "code_default" as const, scope_entity_id: null }, chain: [],
       }] } };
     });
+    if (read === "checklist") await freezeClock(page);
     try {
       const entityRead = page.waitForResponse(response => new URL(response.url()).pathname === `/api/v1/legal-entities/${fixture.entity.id}`);
       await page.goto(entityRecordPath);
-      await (await entityRead).finished();
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const main = page.getByRole("main");
       if (read === "checklist") {
+        await advanceUntil(page, entityRead.then(response => response.finished()));
+        await page.clock.runFor(50); // The record is drawn, and the page still waits.
         await expect(main.getByRole("status", { name: t("common.loading"), exact: true })).toHaveAttribute("aria-busy", "true");
         await expect(main.locator("[data-phase-pending]")).toHaveAttribute("inert", "");
         await expect(main.getByRole("tablist")).toHaveCount(0);
       } else {
+        await (await entityRead).finished();
         await expect(main.getByRole("heading", { name: fixture.entity.current!.name!, level: 1 })).toBeVisible();
       }
       await fits(page, `entity-record/pending-receipt/${width}/${theme}`);
       held.resolve();
+      if (read === "checklist") await page.clock.resume();
       await expect(main.getByRole("heading", { name: fixture.entity.current!.name!, level: 1 })).toBeVisible();
       await expect(main.locator('[data-phase-band="started"]')).toHaveCount(1);
       await expect(main.getByRole("tablist", { name: t("entityRecord.tabs") })).toHaveCount(1);

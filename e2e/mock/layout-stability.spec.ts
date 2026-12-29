@@ -11,6 +11,7 @@ import { payrollScreens } from "../states/payroll";
 import { lifecycleSheetScreens } from "../states/lifecycle-sheets";
 import { openGradeFix } from "../helpers/grade-fix";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
+import { advanceUntil, freezeClock } from "./clock";
 import { AT, failure, id, modules as moduleFixtures, screenAccess, structure, user } from "./fixtures";
 import { previewData } from "./onboarding";
 import { mockRoute } from "./route";
@@ -262,13 +263,16 @@ for (const width of [1440, 390]) {
       await held.promise;
       return { status: 200, json: structure(3) };
     });
+    await freezeClock(page);
     try {
       await page.goto("/org");
       const main = page.getByRole("main");
+      await advanceUntil(page, main.locator("[data-phase-pending]").waitFor({ state: "attached" }));
       await expect(main.locator("[data-phase-pending]")).toHaveAttribute("inert", "");
       await expect(main.getByRole("heading", { level: 1 })).toHaveCount(0);
       await expect(main.getByRole("button")).toHaveCount(0);
       phase.resolve();
+      await page.clock.resume();
       const collapse = page.getByRole("button", { name: t("structure.collapseAll"), exact: true });
       await expect(collapse).toBeVisible();
       await expect(page.getByRole("main")).toContainText(t("structure.phase.operatingChip"));

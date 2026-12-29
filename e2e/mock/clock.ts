@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, type Page } from "@playwright/test";
 
+/** The page shows itself after a set wait, however slow the machine is; hold its clock before `goto` to look at the wait. */
+export async function freezeClock(page: Page) {
+  const start = Date.now();
+  await page.clock.install({ time: start });
+  await page.clock.pauseAt(start + 60_000);
+}
+
 /** Drain query notifications while allowing throttled I/O to answer before the phase deadline. */
 export async function advanceUntil(page: Page, request: Promise<unknown>) {
   let answered = false;
