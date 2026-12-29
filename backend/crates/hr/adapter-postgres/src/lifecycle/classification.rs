@@ -15,7 +15,7 @@ use console_hr_domain::lifecycle::job_title::check_demotion_reason;
 use console_hr_domain::text::normalize_enum_text;
 use console_kernel_core::KernelError;
 use console_ontology_canonical_adapter_postgres::employment_job_title::{
-    set_employee_classification, set_employee_job_title, set_employee_worksite,
+    set_employee_classification, set_employee_worksite,
 };
 use sqlx::{Postgres, Row};
 use time::Date;
