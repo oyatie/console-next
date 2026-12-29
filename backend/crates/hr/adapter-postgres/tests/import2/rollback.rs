@@ -252,6 +252,9 @@ mod rollback_birth_mask;
 #[path = "rollback_3_journey.rs"]
 mod rollback_3_journey;
 
+#[path = "rollback_hires.rs"]
+mod rollback_hires;
+
 #[path = "rollback_home_branch.rs"]
 mod rollback_home_branch;
 
