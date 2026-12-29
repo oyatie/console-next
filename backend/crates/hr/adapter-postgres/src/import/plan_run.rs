@@ -148,7 +148,8 @@ pub async fn plan_run(
 }
 
 /// The people on file a new person's line names again: the same name and date of birth, by the line's key. A line
-/// whose employee number nobody has asks whether it is one of them; about their own record nobody is asked.
+/// whose employee number nobody has asks whether it is one of them; about their own record nobody is asked, unless the
+/// name is all that agrees: that may well be a colleague.
 fn second_records<'a>(
     rows: &[ImportRow],
     plan: &[PlannedRow],
@@ -163,7 +164,9 @@ fn second_records<'a>(
             .filter(|person| person.name_key == row.name_key)
             .filter(|person| match planned.outcome {
                 "insert" => born.is_some() && person.birth_date.map(|on| on.to_string()) == born,
-                _ => (planned.candidates.iter()).any(|asked| asked.employee_id == person.id),
+                _ => (planned.candidates.iter()).any(|asked| {
+                    asked.employee_id == person.id && asked.basis == "name_birth_date"
+                }),
             })
             .collect()
     };
