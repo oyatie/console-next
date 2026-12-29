@@ -195,7 +195,7 @@ test("clock times without a record show on their day, and no figure of the week 
   expect(page).toContain(`${t("me.attendance.desk.weekWorked", { week: t("attendance.period.thisWeek") })} ${fmtMinutes(0)} ${note}`);
   expect(page).toContain(`${t("me.attendance.week52.projected")} ${fmtMinutes(1920)} ${note}`);
   expect(page).not.toContain(t("me.attendance.desk.limit.left", { time: fmtMinutes(1200) }));
-  expect(page).toContain(`${t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(0), projected: fmtMinutes(1920) })} · ${note}`);
+  expect(page).toContain(`${t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(0), projected: fmtMinutes(1920) })} ${note}`);
   expect(page).toContain(`08:00–17:00 07:55 19:08 — ${t("me.attendance.desk.state.UNCOUNTED")}`);
   expect(page).toContain(`07:52 — ${t("me.attendance.desk.planned", { time: fmtMinutes(480) })} ${t("me.attendance.recordState.CLOCKED_IN")}`);
 });
