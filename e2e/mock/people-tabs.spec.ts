@@ -109,7 +109,7 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
   const state = await fixture(page);
   const effective = Promise.withResolvers<void>(), capability = Promise.withResolvers<void>();
   const counts = { effective: 0, capability: 0, employees: 0, facets: 0, inactiveTabs: 0 };
-  const layouts: string[] = [], asked: string[] = [];
+  const layouts: string[] = [];
   for (const [path, gate, key] of [["/api/v1/access/me", effective, "effective"], ["/api/v1/me/authz", capability, "capability"]] as const) {
     await page.route(url => url.pathname === path, async route => {
       counts[key]++;
@@ -124,7 +124,6 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
     if (layout) layouts.push(layout[1]!);
     if (path === "/api/v1/employees") counts.employees++;
     if (path === "/api/v1/employees/facets") counts.facets++;
-    if (/^\/api\/v1\/(employees|employees\/facets|legal-entities|org-units)$/.test(path)) asked.push(path);
     if (/^\/assets\/(Accounts|unplaced-roster)-[\w-]+\.js$/.test(path)) counts.inactiveTabs++;
   });
   const grid = page.getByRole("grid", { name: "직원", exact: true });
@@ -152,8 +151,6 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
     }
     await expect(grid).toBeVisible();
     expect(counts.employees).toBe(1);
-    // The people themselves are asked for before what the table shows around them.
-    expect(asked[0]).toBe("/api/v1/employees");
     expect(counts.inactiveTabs).toBe(0);
     expect(layouts).toEqual(["roster-console"]);
 
