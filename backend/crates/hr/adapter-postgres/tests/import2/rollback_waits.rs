@@ -16,6 +16,13 @@ async fn ask(i: &Importer, run: Uuid, digest: &str) -> Result<(), HrError> {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_undo_beside_an_import_is_told_so_and_its_job_waits_as_long_as_an_apply(pool: PgPool) {
+    // What the server sets on its own connections: whoever asks waits for a lock only so long.
+    sqlx::raw_sql(
+        "DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET lock_timeout = 500', current_database()); END $$",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let i = importer(pool).await;
     let run = applied(&i).await;
     let preview = (i.f.hr)
