@@ -2,7 +2,7 @@
 //! A transfer never says "done" when it moved nobody: without a legal entity on its day it is
 //! refused, and whoever has only a department can be placed.
 use super::first_placement_undo::{head, nowhere, placed, unplaced};
-use super::initial_placement::request;
+use super::initial_placement::{request, target};
 use super::*;
 
 const NOBODY: &str = "employee_unassigned";
@@ -40,6 +40,17 @@ async fn from_hire(f: &Fixture, unit: Uuid) -> Value {
         .await
         .map_err(|e| (e.code, e.refusals))
         .unwrap()
+}
+
+/// Corrects an act of today to `unit`: the event that replaces it.
+async fn correct(f: &Fixture, act: &Value, unit: Uuid) -> Result<Uuid, &'static str> {
+    let id = Uuid::parse_str(act["id"].as_str().unwrap()).unwrap();
+    let body = json!({"replacement": transfer(unit, &day(0)), "reason_code": "INPUT_ERROR"});
+    let body = serde_json::from_value(body).unwrap();
+    f.hr.correct_lifecycle_event(f.principal.clone(), f.employee, id, body, None)
+        .await
+        .map(|done| done.id)
+        .map_err(|e| e.code)
 }
 
 /// Placed, taken back, transferred (refused, nothing written), placed from the hire date.
@@ -81,21 +92,9 @@ async fn somebody_who_has_only_the_department_is_placed_there(pool: PgPool) {
     let from_the_opening = [("2021-05-01".into(), None, Some(workplace), "HIRE".into())];
     assert_eq!(f.live().await, from_the_opening);
     // Its note can be corrected, though the department was the same before.
-    let id = Uuid::parse_str(done["items"][0]["id"].as_str().unwrap()).unwrap();
-    let again = json!({"replacement": transfer(unit, &day(0)), "reason_code": "INPUT_ERROR"});
-    let corrected =
-        f.hr.correct_lifecycle_event(
-            f.principal.clone(),
-            f.employee,
-            id,
-            serde_json::from_value(again).unwrap(),
-            None,
-        )
-        .await
-        .map_err(|e| e.code)
-        .unwrap();
+    let corrected = correct(&f, &done["items"][0], unit).await.unwrap();
     assert_eq!(f.live().await, from_the_opening);
-    f.rescind(&json!({ "id": corrected.id })).await;
+    f.rescind(&json!({ "id": corrected })).await;
     let (company, department, unplaced) = head(&f).await;
     assert_eq!((company, department, unplaced), (nowhere().0, true, true));
 
@@ -117,6 +116,22 @@ async fn somebody_who_has_only_the_department_is_placed_there(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(checked.refusals[0]["code"], "lifecycle_noop");
+}
+
+/// Placed today where work starts later: a correction to another place of work moves nobody.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_corrected_placement_does_not_wander_before_it_starts(pool: PgPool) {
+    let f = fixture(pool, false).await;
+    let (workplace, unit) = target(&f, "2020-03-02", &day(30)).await;
+    only_department(&f, unit).await;
+    let (act, _) = placed(&f, unit, &day(0)).await;
+    let from_the_opening = [(day(30), None, Some(workplace), "SETUP_BIND".into())];
+    assert_eq!(f.live().await, from_the_opening);
+    let (entity, elsewhere) = f.entity(1).await;
+    let other = f.unit_at(entity, elsewhere[0]).await;
+    assert_eq!(correct(&f, &act, other).await, Err(TOO_EARLY));
+    correct(&f, &act, unit).await.unwrap();
+    assert_eq!(f.live().await, from_the_opening);
 }
 
 /// Their placement at the same place of work starts later: only the department changes, on its true date.
