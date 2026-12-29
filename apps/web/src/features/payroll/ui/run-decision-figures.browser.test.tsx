@@ -120,7 +120,7 @@ test("an approval of figures that changed under the open sheet is refused, and o
 }, 60_000);
 
 // Somebody else records the bank submission while this sheet, opened for that step, is still on screen.
-test("a payment sheet sends the step it was opened for, not the one that somebody else's record makes possible", async () => {
+test("a payment sheet sends the step it was opened for, and offers the one possible now once that was refused", async () => {
   const { page } = h;
   let status = "SCHEDULED";
   const sent: unknown[] = [];
@@ -128,6 +128,7 @@ test("a payment sheet sends the step it was opened for, not the one that somebod
     attested_by: null, attested_at: null, reason: null, created_at: at, updated_at: at } }));
   await page.route("**/api/v1/payroll/runs/*/disbursement/attest", route => {
     sent.push(route.request().postDataJSON().status);
+    if (sent.length === 2) status = "PAID";
     return route.fulfill({ status: 409, json: { error: { code: "invalid_transition", message: "" } } });
   });
   await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
@@ -140,15 +141,22 @@ test("a payment sheet sends the step it was opened for, not the one that somebod
   const read = page.waitForResponse(`**/api/v1/payroll/runs/${RUN}*`);
   await page.evaluate("readAgain()");
   await read;
-  await sheet.locator('button[type="submit"]').click();
-  await expect(sheet.getByRole("alert")).toBeVisible();
-  expect(sent).toEqual(["SUBMITTED_TO_BANK"]);
+  const commit = sheet.locator('button[type="submit"]');
   await expect(steps).toHaveCount(1);
-  // Opened again, it starts with what is possible now.
-  await page.reload();
-  await open.click({ timeout: 15_000 });
+  // The second press of a double click lands as the refusal shows the next step: that step is not taken unseen.
+  const second = pressOnceDrawn(commit, t("crud.refused.stale_revision"));
+  await commit.click();
+  await second;
+  await expect(sheet.getByRole("alert")).toContainText(t("crud.refused.stale_revision"));
   await expect(steps).toHaveCount(2);
   await expect(sheet.getByRole("radio", { name: t("payrollRun.disbursement.status.PAID") })).toBeChecked();
+  await expect(commit).toBeEnabled();
+  expect(sent).toEqual(["SUBMITTED_TO_BANK"]);
+  // Somebody else is first once more, and the run is paid: nothing is left to record.
+  await commit.click();
+  await expect(steps).toHaveCount(0);
+  await expect(commit).toHaveCount(0);
+  expect(sent).toEqual(["SUBMITTED_TO_BANK", "PAID"]);
 }, 60_000);
 
 // Somebody else calculates the run again while its open question is on screen: four hours have become forty.

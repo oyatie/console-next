@@ -258,8 +258,8 @@ test.each([
   const radios = [...html.matchAll(/<label[^>]*data-rac[^>]*>.*?<\/label>/g)].map(([label]) => label);
   expect(radios.map((radio) => radio.replace(/<[^>]+>/g, ""))).toEqual(offered.map((state) => t(`payrollRun.disbursement.status.${state}`)));
   expect(radios.map((radio) => radio.includes("data-selected"))).toEqual(offered.map((_, i) => i === 0));
-  // Whom the bank file leaves out is seen before it is said to be sent or paid.
-  expect(html.includes("Ann Example")).toBe(status !== "FAILED");
+  // Whom the bank file left out is read from the file that went to the bank, so before anybody says it is paid.
+  expect(html.includes("Ann Example")).toBe(status === "SUBMITTED_TO_BANK");
 });
 
 test("the register file built in the browser waits for the export grant on both export sheets", () => {

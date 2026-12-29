@@ -83,6 +83,9 @@ export function payrollErrorMessageKey(code: string): string | null {
       return "approvals.viewer.headUnresolved";
     case "approval_delegation_sod_violation":
       return "approvals.viewer.delegationSod";
+    // Somebody else recorded a step of the payment first.
+    case "invalid_transition":
+      return "crud.refused.stale_revision";
     default:
       return null;
   }
