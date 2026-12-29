@@ -9,6 +9,7 @@ beforeAll(async () => {
     import { createRoot } from 'react-dom/client';
     import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
     import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useRouter } from '@tanstack/react-router';
+    import { read } from '/apps/web/src/lib/query.ts';
     import { RouteFrame } from '/apps/web/src/lib/react/route-ready.tsx';
     import { useMainScrollRestoration } from '/apps/web/src/shell/scroll-restoration.ts';
     function Shell() {
@@ -16,7 +17,7 @@ beforeAll(async () => {
       return h('main', { id: 'main', tabIndex: 0, style: { height: 300, overflow: 'auto' } }, h(Outlet));
     }
     function Page({ name }) {
-      useQuery({ queryKey: [name], gcTime: 0, queryFn: () => new Promise(done => { window.answer = () => done(name); }) });
+      useQuery({ ...read('/' + name, () => new Promise(done => { window.answer = () => done(name); })), gcTime: 0 });
       return h('div', { 'data-page': name, style: { height: 3000 } }, name);
     }
     const root = createRootRoute({ component: () => h(RouteFrame, null, h(Shell)) });
