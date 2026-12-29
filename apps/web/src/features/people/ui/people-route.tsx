@@ -7,7 +7,11 @@ import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { People } from "../People";
 import { parsePeopleTab } from "../domain/people-tabs";
 import { RegisterToast } from "./register-toast";
+import { consoleRosterLayout } from "./use-roster-layout";
 import s from "./roster.module.css";
+
+// Opened at the roster itself, its table's code comes with the page's own, not after the first answers.
+if (globalThis.location?.pathname === "/people" && !/[?&](tab|view)=/.test(location.search)) void consoleRosterLayout.preload().catch(() => undefined);
 
 const REGISTER: AccessRequirement = { domain: "hr_basic", level: "edit" };
 
