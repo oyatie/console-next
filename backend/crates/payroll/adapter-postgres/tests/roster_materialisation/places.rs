@@ -62,7 +62,7 @@ pub(crate) async fn person(
     status: &str,
     (hire_on, exit_on): (Option<Date>, Option<Date>),
 ) -> Uuid {
-    sqlx::query_scalar("INSERT INTO employees (org_id,company,name,source_filename,source_sheet,source_row,source_key,org_unit_id,employment_status,hire_on,exit_on) VALUES ($1,'SAE',$2,'book.xlsx','s',1,$2,$3,$4,$5,$6) RETURNING id")
+    sqlx::query_scalar("INSERT INTO employees (birth_date, org_id,company,name,source_filename,source_sheet,source_row,source_key,org_unit_id,employment_status,hire_on,exit_on) VALUES ('1990-01-01', $1,'SAE',$2,'book.xlsx','s',1,$2,$3,$4,$5,$6) RETURNING id")
         .bind(org).bind(key).bind(unit).bind(status).bind(hire_on).bind(exit_on)
         .fetch_one(pool).await.unwrap()
 }

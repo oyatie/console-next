@@ -27,7 +27,7 @@ async fn workplace(pool: &PgPool, entity: Uuid) -> Uuid {
 async fn employee(pool: &PgPool, place: Option<(Uuid, Uuid)>, unit: Option<Uuid>) -> Uuid {
     let org = OrgId::one();
     // rls-arming: ok owner seeds People; the run is created by console_rt over HTTP.
-    let id: Uuid = sqlx::query_scalar("INSERT INTO employees (org_id,company,name,source_filename,source_sheet,source_row,source_key,org_unit_id) VALUES ($1,'SAE','Employee','roster.xlsx','s',1,gen_random_uuid()::text,$2) RETURNING id")
+    let id: Uuid = sqlx::query_scalar("INSERT INTO employees (birth_date, org_id,company,name,source_filename,source_sheet,source_row,source_key,org_unit_id) VALUES ('1990-01-01', $1,'SAE','Employee','roster.xlsx','s',1,gen_random_uuid()::text,$2) RETURNING id")
         .bind(org.as_uuid()).bind(unit).fetch_one(pool).await.unwrap();
     if let Some((entity, workplace)) = place {
         // rls-arming: ok owner seeds the dated assignment that makes the person a member.

@@ -54597,6 +54597,8 @@ components:
             phone_invalid (W12, non-blocking). number_invalid (a number column's cell that is not a number, left out)
             and work_period_missing (the run has no pay period, so days and hours worked are left out) are non-blocking.
             phone_unstored (non-blocking) names a person on file whose phone the import does not change.
+            birth_date_mismatch (non-blocking) names a row whose birth date is not the one its registration number says; the
+            file's is kept.
             fact_invalid (non-blocking) names the cell of a home address, personal email or note that does not read; it is
             left out. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
             record already holds, kept as it is.
@@ -67955,6 +67957,12 @@ components:
               type: [string, 'null']
               description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
                 reason keeps it.
+            birth_date_missing:
+              type: boolean
+              description: On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they
+                are under 60. CONFIRM says that they are and holds for the runs of the year, which carry it with who gave it; a birth date
+                and another calculation end the question. HOLD is refused with 422 pension_reason_needed, and CONFIRM with 422
+                pension_over_60 where a date recorded since says the month of the 60th birthday is over (error.details.names).
         linked_refs:
           type: array
           description: Traversal handles to the objects this exception is about. The column is untyped JSON server-side; the
@@ -67969,6 +67977,11 @@ components:
           - string
           - 'null'
           format: uuid
+        resolved_by_name:
+          type:
+          - string
+          - 'null'
+          description: Who confirmed or held it.
         resolved_at:
           type:
           - string

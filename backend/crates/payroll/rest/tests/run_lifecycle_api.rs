@@ -622,8 +622,8 @@ async fn seed_employee(pool: &PgPool, org: OrgId, name: &str) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO employees \
-         (id, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, $2, 'SAE', $3, 'roster.xlsx', 'Sheet1', 1, $4)",
+         (birth_date, id, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ('1990-01-01', $1, $2, 'SAE', $3, 'roster.xlsx', 'Sheet1', 1, $4)",
     )
     .bind(id)
     .bind(*org.as_uuid())
