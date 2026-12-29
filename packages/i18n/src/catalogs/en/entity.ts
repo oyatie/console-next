@@ -133,6 +133,7 @@ export const enEntity = {
   "entity.history.empty": "No changes recorded yet",
   "entity.history.line": "{actor} recorded {subject} as of {from}",
   "entity.history.lineNoActor": "{subject} was recorded as of {from}",
+  "entity.history.unplanned": "{actor} canceled the change of {subject} scheduled from {from}",
   "entity.history.change": "{field}: {before} → {after}",
   "entity.history.registration": "Certificate · {name}",
   "entity.history.field.name": "Name",

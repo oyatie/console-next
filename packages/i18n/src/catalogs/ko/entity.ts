@@ -135,6 +135,7 @@ export const koEntity: Record<keyof typeof enEntity, string> = {
   "entity.history.empty": "아직 기록된 변경이 없습니다",
   "entity.history.line": "{actor}님이 {subject}의 {from}자 내용을 기록했습니다",
   "entity.history.lineNoActor": "{subject}의 {from}자 내용이 기록되었습니다",
+  "entity.history.unplanned": "{actor}님이 {subject}의 {from}자 변경 예약을 취소했습니다",
   "entity.history.change": "{field}: {before} → {after}",
   "entity.history.registration": "등록증 · {name}",
   "entity.history.field.name": "이름",

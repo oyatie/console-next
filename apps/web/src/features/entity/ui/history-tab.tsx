@@ -28,17 +28,19 @@ export function RevisionItems({ items, subject, target }: { items: Revision[]; s
       empty={t("entity.history.empty")}
       items={items.map((r) => {
         const mode = labeled(CHANGE_MODE, r.change_mode);
-        const reason = reasonText(r.reason_code);
+        const kind = revisionKind(r);
+        // A withdrawal says in its line what it did.
+        const reason = kind === "unplanned" ? "" : reasonText(r.reason_code);
         return {
           // Insurer chains can share versions; their field paths distinguish the records.
           key: `${r.recorded_at}-${r.version}-${r.changes.map(c => c.field).join(",")}`,
           date: fmtDateTime(r.recorded_at),
           title: (
             <div className="row">
-              {revisionKind(r) === "derived"
-                ? `${t("entityRecord.history.derived")} · ${t("entityRecord.history.from", { date: fmtDate(r.effective_from) })}`
+              {kind === "derived" || (kind === "unplanned" && !r.actor_name)
+                ? `${t(`entityRecord.history.${kind}`)} · ${t("entityRecord.history.from", { date: fmtDate(r.effective_from) })}`
                 : r.actor_name
-                  ? t("entity.history.line", { actor: r.actor_name, from: fmtDate(r.effective_from), subject: subject ?? "" })
+                  ? t(kind === "unplanned" ? "entity.history.unplanned" : "entity.history.line", { actor: r.actor_name, from: fmtDate(r.effective_from), subject: subject ?? "" })
                   : t("entity.history.lineNoActor", { from: fmtDate(r.effective_from), subject: subject ?? "" })}
               <Chip tone={mode.tone}>{mode.label}</Chip>
               {r.withdrawn_at && <Chip tone="neutral">{t("entityRecord.history.withdrawn", { date: fmtDate(recordedDay(r.withdrawn_at)) })}</Chip>}

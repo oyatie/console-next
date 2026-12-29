@@ -79,5 +79,6 @@ test("a planned change that was taken back says so, beside the press that did it
     { ...plan, reason_code: "CHANGE", withdrawn_at: "2026-10-23T00:00:00Z" },
   ]} />);
   expect(out.match(new RegExp(t("entityRecord.history.withdrawn", { date: fmtDate("2026-10-23") }), "g"))).toHaveLength(1);
-  expect(out).toContain(t("entityOps.reason.line", { reason: t("entityOps.reason.PLANNED_WITHDRAWN") }));
+  expect(out).toContain(t("entity.history.unplanned", { actor: "Kim", subject: "", from: fmtDate("2099-03-01") }));
+  expect(out).not.toContain(t("entityOps.reason.PLANNED_WITHDRAWN"));
 });
