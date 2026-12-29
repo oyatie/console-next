@@ -22,6 +22,8 @@ use crate::schedule::universe::{Universe, today_kst};
 /// What a month close counts of the days in its scope.
 pub(crate) struct CloseDays {
     pub marks: BTreeMap<Mark, i64>,
+    /// The marks that wait for a decision.
+    pub undecided: i64,
     /// Who is still at work, also on a shift that began on an earlier day. The sheet marks nothing, and nobody can clock
     /// out of a closed month.
     pub still_working: i64,
@@ -50,7 +52,8 @@ pub(crate) async fn close_days(
         RecordSettings::load(tx, org, members.iter().flat_map(|m| m.setting_entities())).await?;
     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
     let records = DayRecords::load(tx, org, first, last, &ids).await?;
-    let (mut marks, mut still_working, mut before_start) = (BTreeMap::new(), 0, Vec::new());
+    let (mut marks, mut undecided) = (BTreeMap::new(), 0);
+    let (mut still_working, mut before_start) = (0, Vec::new());
     for member in &members {
         let mut early: Option<(Date, Date, i64)> = None;
         let mut day = first;
@@ -67,8 +70,10 @@ pub(crate) async fn close_days(
                 }
                 still_working += i64::from(at_work(entry.map(|e| e.kind), &evaluated.marks));
                 for mark in evaluated.marks {
-                    if mark.tone_on(evaluated.declared) == Tone::Blocking {
-                        *marks.entry(mark).or_insert(0) += 1;
+                    match mark.tone_on(evaluated.declared) {
+                        Tone::Blocking => *marks.entry(mark).or_insert(0) += 1,
+                        Tone::Decision => undecided += 1,
+                        Tone::Info => {}
                     }
                 }
             }
@@ -83,6 +88,7 @@ pub(crate) async fn close_days(
     let nothing = marks.is_empty() && u.beginnings.setting_up(last);
     Ok(CloseDays {
         marks,
+        undecided,
         still_working,
         before_start,
         nothing,

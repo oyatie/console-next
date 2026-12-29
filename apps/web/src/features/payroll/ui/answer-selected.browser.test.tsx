@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
+import { fmtDate, fmtMinutes, fmtMonth } from "@console/i18n/format";
 import { dropRoutes, startHarness } from "../../../lib/browser-test";
 import { daySpan } from "../present";
 
@@ -94,6 +94,48 @@ test("one press answers the people picked about the days they were picked for, a
   await expect(page.getByText("Did not work", { exact: true })).toHaveCount(58);
   const answer = (from: number, expected_version: string) => ({ action: "CONFIRM", reason: "Did not work", exception_ids: people.slice(from).filter(name => name !== "Person 2"), expected_version });
   expect(sent).toEqual([answer(1, "first"), answer(1, "second"), answer(3, "third")]);
+}, 60_000);
+
+test("two presses answer the holiday hours of forty people that nobody approved, and no other overtime question", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const overtime = (name: string, detail: object) => ({ ...question(name, { overtime_hours: 0, requires_itemization: false, ...detail }), kind: "OVERTIME_ALLOWANCE" });
+  const people = Array.from({ length: 40 }, (_, n) => `Person ${n + 1}`);
+  const christmas = { overtime_open_minutes: 480, overtime_open_days: { "2026-12-25": 480 } };
+  const rows = [...people.map((name, n) => overtime(name, n ? christmas : { overtime_open_minutes: 660, overtime_open_days: { "2026-12-20": 180, "2026-12-25": 480 } })),
+    overtime("Approved", { overtime_hours: 4, overtime_open_minutes: 0 }), overtime("Itemized first", { overtime_open_minutes: 60, requires_itemization: true }),
+    overtime("Corrected first", { overtime_open_minutes: 60, attendance_holds: [{ entry_id: "e", work_date: "2027-01-21", from_minutes: 0, to_minutes: 60 }] }),
+    { ...overtime("Typed before", { overtime_open_minutes: 60, declared_holds: [{ entry_id: "d", work_date: "2026-11-21", minutes: 60 }] }), carried_from_run_id: "earlier" }];
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: rows.length, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) Object.assign(row, { status: "CONFIRMED" });
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  // Holiday work alone is no overtime to settle, and the question doesn't say so.
+  await expect(page.getByText(t("payrollRun.exceptions.overtimeOpen", { hours: fmtMinutes(480) }), { exact: true })).toHaveCount(39, { timeout: 15_000 });
+  // The question names its days, and their hours where there are several.
+  const day = (of: string) => fmtDate(of, { weekday: "short" });
+  await expect(page.getByText(`${day("2026-12-20")} ${fmtMinutes(180)} · ${day("2026-12-25")} ${fmtMinutes(480)}`, { exact: true })).toHaveCount(1);
+  await expect(page.getByText(day("2026-12-25"), { exact: true })).toHaveCount(40);
+  await expect(page.getByRole("link", { name: t("payrollRun.exceptions.viewDays", { month: fmtMonth("2026-12") }), exact: true }).first())
+    .toHaveAttribute("href", /month=2026-12.*row=.*from=2026-12-20.*to=2026-12-25/);
+  // Whom the server would refuse is named, and what a hold pays is said before anybody is ticked.
+  await expect(page.getByText(t("payrollRun.exceptions.apart", { names: "Itemized first, Corrected first, Typed before" }), { exact: true })).toBeVisible();
+  const holds = `${t("payrollRun.exceptions.holdLeaveOut")} ${t("payrollRun.exceptions.holdPays")}`;
+  await expect(page.getByText(holds, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true }).first().click();
+  await expect(page.getByRole("dialog").getByText(holds, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnapproved", { count: 40 }), exact: true }).check();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 40 }), exact: true }).click();
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true })).toHaveCount(4);
+  expect(sent).toEqual([{ action: "CONFIRM", exception_ids: people, expected_version: "first" }]);
 }, 60_000);
 
 test("a pension base of 0 is answered with a reason of the list, and never waits for the next run", async () => {

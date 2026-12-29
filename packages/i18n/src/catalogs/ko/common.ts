@@ -13,6 +13,7 @@ export const koCommon: Record<keyof typeof enCommon, string> = {
   "common.failed.code.retro_covered_months_order": "마지막 귀속월은 원 귀속월보다 앞설 수 없습니다.",
   "common.failed.code.attendance_changed": "이 급여가 읽은 마감 근태가 변경되었습니다. 해당 월의 잠금이 해제되어 있으면 설정 › 기간 잠금에서 「지금 다시 잠금」을 누른 뒤 급여를 다시 계산하십시오. 결재 대기 중이면 먼저 회수하십시오.",
   "common.failed.code.days_not_listed": "마지막 계산 이후 지급한 급여가 없는 날이 생겼습니다. 급여를 다시 계산하여 대상자를 확인하십시오. 결재 대기 중이면 먼저 회수하십시오.",
+  "common.failed.code.open_time_not_asked": "마감된 근태에 승인되지 않은 연장·휴일근로가 있습니다. 급여를 다시 계산한 뒤 확인하십시오. 결재 대기 중이면 먼저 반려하거나 회수하십시오.",
   "common.failed.code.month_closed": "마감된 달의 근태입니다. 변경하려면 기간 잠금 해제를 요청하십시오.",
   "common.failed.code.bank_transfer_file_changed": "은행에 제출한 이체 파일이 이 급여의 승인된 실지급액과 일치하지 않아 지급 완료로 확인할 수 없습니다. 은행이 지급한 내역을 내려받은 파일과 대조하십시오.",
   "common.failed.code.contract_terms_date_lost": "계약 이력에서 대체 계약의 적용일이 대체되는 계약보다 앞서 있습니다. 계약 이력을 정정한 뒤 다시 계산하십시오.",

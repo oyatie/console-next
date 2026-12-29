@@ -13242,7 +13242,7 @@ export interface paths {
         put?: never;
         /**
          * APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them.
+         * @description An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them. It answers 409 open_time_not_asked when attendance was closed with overtime or holiday work that nobody approved and the run did not ask about, as before this was asked; reject or withdraw the run and calculate it again, which does.
          */
         post: operations["decidePayrollRun"];
         delete?: never;
@@ -13477,7 +13477,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a CALCULATED run for approval; fail-closed while any exception is still OPEN (409 carries the open count in error.details.open)
-         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them.
+         * @description Refused with 409 nothing_calculated when no line of the run has a calculation, since there is no pay to approve, and with 409 attendance_changed when the closed attendance its lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. Refused with 409 days_not_listed when days that no run lists came up since the calculation; calculate again, which asks about them; and with 409 open_time_not_asked when attendance was closed with overtime or holiday work that nobody approved and the last calculation did not ask about, as before this was asked; calculate again, which does.
          */
         post: operations["submitPayrollRun"];
         delete?: never;
@@ -19336,7 +19336,7 @@ export interface components {
             items: components["schemas"]["AttendanceMonthCloseItem"][];
         };
         AttendanceCloseCheck: {
-            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
+            /** @description open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working, undecided or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; undecided (ok, warn) counts the marks for overtime or holiday work that nobody decided, as the grid does, which the close freezes until its period lock is released, and is absent when there are none; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none */
             key: string;
             ok: boolean;
             warn?: boolean;
@@ -31574,6 +31574,12 @@ export interface components {
             amount_delta_won: number | null;
             summary_ko: string;
             detail: {
+                /** @description Overtime and holiday work of an overtime review that attendance was closed with before anybody approved it */
+                overtime_open_minutes?: number;
+                /** @description Its minutes by day (YYYY-MM-DD) */
+                overtime_open_days?: {
+                    [key: string]: number;
+                };
                 attendance_holds?: ({
                     /** Format: date */
                     work_date: string;
