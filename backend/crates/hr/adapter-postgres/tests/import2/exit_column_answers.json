@@ -860,7 +860,7 @@
       "org_unit_bound_rows": 0,
       "org_unit_unbound_rows": 1,
       "unresolved_org_units": [],
-      "dry_run_digest": "4b2708ea13aa8ce621f91b5ba47490fdcff55bdadc219ad82af1c710f9e0aac7",
+      "dry_run_digest": "bafc2c1bbca4dd31d533cb23abc730345ba349169b82ae52b0ecea9aa74f3a60",
       "decisions": {
         "company_map": {},
         "unit_map": {},
@@ -898,7 +898,7 @@
             "status": "ACTIVE",
             "hire_date": null,
             "exit_date": null,
-            "birth_date": null,
+            "birth_date": "1989-06-09",
             "org_unit": null,
             "org_unit_id": null,
             "migrated_former": false,
