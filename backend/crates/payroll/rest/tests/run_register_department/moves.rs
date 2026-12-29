@@ -149,3 +149,48 @@ async fn only_a_department_change_ends_the_department(pool: PgPool) {
     assert_eq!(second_register["calculation"]["total_net_won"], 8_100_000);
     assert!(w.register(w.reader(w.units[2]).await).await.is_none());
 }
+
+/// Two moves in November, the one of the earlier day recorded last: the run follows the days, for
+/// whoever may read a line and for the department on it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_move_recorded_late_counts_from_its_day(pool: PgPool) {
+    let w = world(pool).await;
+    let [first, second, between] = [w.units[0], w.units[1], w.beside(w.units[1]).await];
+    let who = w.hire("Moved twice").await;
+    for (on, unit) in [("2026-12-10", second), ("2026-11-20", between)] {
+        w.record(who, "TRANSFER", on, json!({"to_org_unit_id": unit}))
+            .await;
+    }
+    let present: Option<Uuid> =
+        sqlx::query_scalar("SELECT org_unit_id FROM employees WHERE id = $1")
+            .bind(who)
+            .fetch_one(&w.h.pool)
+            .await
+            .unwrap();
+    assert_eq!(present, Some(second));
+    let (to_between, to_second) = (date!(2026 - 11 - 20), date!(2026 - 12 - 10));
+    assert_eq!(
+        spans(&w, who).await,
+        [
+            (Some(first), HIRED, Some(to_between)),
+            (Some(between), to_between, Some(to_second)),
+            (Some(second), to_second, None)
+        ]
+    );
+    w.pay_november().await;
+    let line: Option<Uuid> =
+        sqlx::query_scalar("SELECT org_unit_id FROM payroll_draft_lines WHERE employee_id = $1")
+            .bind(who)
+            .fetch_one(&w.h.pool)
+            .await
+            .unwrap();
+    assert_eq!(line, Some(between), "the department at the end of November");
+    // A line is read by whoever may read its department and the person's present one.
+    let reader = w.reader(second).await;
+    assert!(w.register(reader).await.is_none());
+    w.may_read(reader, first).await;
+    assert!(w.register(reader).await.is_none());
+    w.may_read(reader, between).await;
+    let register = w.register(reader).await.unwrap();
+    assert_eq!(names(&register), ["Moved twice"]);
+}
