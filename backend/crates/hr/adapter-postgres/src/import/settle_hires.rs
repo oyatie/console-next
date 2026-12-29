@@ -28,9 +28,8 @@ pub(super) struct Hires {
 
 /// Records the ONBOARD of the people the run inserted who have a first day and no ONBOARD yet:
 /// whoever is still to start, and whoever started on or after the go-live day. Whoever started
-/// before it, or comes in during setup, is already employed and opens nothing. Written once, after
-/// everybody's place, profile and identity: those decide what is asked for, and opening the cases
-/// chunk by chunk would read every case opened before.
+/// before it, or comes in during setup, is already employed and opens nothing. Written once for the
+/// run, after everybody's place, profile and identity: those decide what is asked for.
 pub(super) async fn record_hires(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
