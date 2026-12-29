@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
 import { commitLabel } from "../apps/web/src/ui/composer/actions";
-import { go, kstDate, option } from "./flows";
+import { go, kstDate, option, shownDate } from "./flows";
 import { apiOf, bearerOf } from "./helpers/api";
 import { ARA, lastMonth, PEOPLE, words } from "./helpers/first-month";
 import { chooseWorkbook, confirmImportColumns } from "./helpers/import";
@@ -11,7 +10,7 @@ import { titled, workbook } from "./helpers/import-layouts";
 import { reasonChip } from "./helpers/lifecycle";
 import { openTenant } from "./helpers/tenant";
 import { openHistory } from "./record";
-import { answer, finishWorkplace, REGISTRATION_FIXTURES, startOperations, typeAddress, wizardBrn, workplaceSheet } from "./setup-flows";
+import { answer, finishWorkplace, HEAD_OFFICE, REGISTRATION_FIXTURES, startOperations, typeAddress, wizardBrn, workplaceSheet } from "./setup-flows";
 import { fillDate, sheet } from "./sheet";
 
 // A company that starts with its people alone and enters its legal entity and workplace later still pays them the whole
@@ -45,7 +44,7 @@ test("people placed after operations start belong there from their hire date and
   await wizardBrn(admin).fill(REGISTRATION_FIXTURES.primary.brn);
   for (const [field, value] of [["crn", REGISTRATION_FIXTURES.primary.crn], ["representative", "Dana Owner"]] as const)
     await admin.getByRole("main").getByRole("textbox", { name: t(`entityCreate.field.${field}`) }).fill(value);
-  await typeAddress(admin, t("entityCreate.field.businessAddress"), "152 Teheran-ro", "06236");
+  await typeAddress(admin, t("entityCreate.field.businessAddress"), HEAD_OFFICE.road, HEAD_OFFICE.zip);
   const sameOffice = admin.getByRole("main").getByRole("checkbox", { name: t("entityCreate.field.headOfficeSame") });
   await sameOffice.press("Space");
   await expect(sameOffice).toBeChecked();
@@ -54,12 +53,12 @@ test("people placed after operations start belong there from their hire date and
   const entity = new URL(admin.url()).pathname;
 
   // Its first workplace: nobody guesses its opening date, and the form says what the date decides.
-  await go(admin, `${entity}/workplaces/new`);
+  await go(admin, `${entity}/workplaces/new`, true);
   const form = workplaceSheet(admin);
   await form.getByRole("textbox", { name: t("workplace.field.name") }).fill("Main Site");
   await expect(form.getByRole("textbox", { name: words(t("workplace.field.openedOn")) })).toHaveValue("");
   await fillDate(form, "2020-03-02", t("workplace.field.openedOn"));
-  await typeAddress(admin, t("workplace.create.address"), "152 Teheran-ro", "06236");
+  await typeAddress(admin, t("workplace.create.address"), HEAD_OFFICE.road, HEAD_OFFICE.zip);
   await finishWorkplace(admin, "Main Site");
 
   // Without the date the company was founded, its people could start today at the earliest: said before anything is recorded.
@@ -69,7 +68,7 @@ test("people placed after operations start belong there from their hire date and
     await admin.getByRole("button", { name: t("unplaced.selectAll", { n }), exact: true }).click();
     await expect(site).toBeEnabled();
   };
-  const late = admin.getByText(t("unplaced.opensLater", { site: "Main Site", date: fmtDate(kstDate()), n: 3 }), { exact: true });
+  const late = admin.getByText(t("unplaced.opensLater", { site: "Main Site", date: shownDate(kstDate()), n: 3 }), { exact: true });
   await everybody(3);
   await expect(late).toBeVisible();
   await go(admin, entity);
