@@ -216,15 +216,12 @@ async fn load_version_in_tx(
 /// What an approver saw, apart from whose turn it is and what the run is called: a release beside this one, or a
 /// renamed pay group, still means the same document. `Map::remove` would move the last key into the gap.
 fn fingerprint(document: &Value, revision: i64, version: &str) -> String {
-    let mut seen: serde_json::Map<String, Value> = document
-        .as_object()
-        .into_iter()
-        .flatten()
-        .filter(|(key, _)| *key != "pay_run")
-        .map(|(key, value)| (key.clone(), value.clone()))
-        .collect();
+    let mut seen = document.clone();
     for key in ["box", "decision_refusal", "delegated_from"] {
-        seen.insert(key.to_owned(), Value::Null);
+        seen[key] = Value::Null;
+    }
+    if let Some(fields) = seen.as_object_mut() {
+        fields.retain(|key, _| key != "pay_run");
     }
     hex::encode(Sha256::digest(
         json!([seen, revision, version]).to_string().as_bytes(),
