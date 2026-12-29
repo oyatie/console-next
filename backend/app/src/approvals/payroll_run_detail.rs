@@ -213,6 +213,24 @@ async fn load_version_in_tx(
     Ok(fallback_revision.to_string())
 }
 
+/// What an approver saw, apart from whose turn it is and what the run is called: a release beside this one, or a
+/// renamed pay group, still means the same document. `Map::remove` would move the last key into the gap.
+fn fingerprint(document: &Value, revision: i64, version: &str) -> String {
+    let mut seen: serde_json::Map<String, Value> = document
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(key, _)| *key != "pay_run")
+        .map(|(key, value)| (key.clone(), value.clone()))
+        .collect();
+    for key in ["box", "decision_refusal", "delegated_from"] {
+        seen.insert(key.to_owned(), Value::Null);
+    }
+    hex::encode(Sha256::digest(
+        json!([seen, revision, version]).to_string().as_bytes(),
+    ))
+}
+
 pub(super) async fn read(
     tx: &mut Tx<'_>,
     p: &Principal,
@@ -232,19 +250,7 @@ pub(super) async fn read(
     let step_up_required = document["step_up_required"].as_bool().unwrap_or(false);
     let revision = document["revision"].as_i64().unwrap_or(1);
     let version = load_version_in_tx(tx, p.org_id, id, revision).await?;
-    let mut facts_hash_input = document.clone();
-    facts_hash_input["box"] = Value::Null;
-    facts_hash_input["decision_refusal"] = Value::Null;
-    facts_hash_input["delegated_from"] = Value::Null;
-    // Its name only: a release beside this one, or a renamed pay group, still means the same document.
-    let _ = facts_hash_input
-        .as_object_mut()
-        .and_then(|d| d.remove("pay_run"));
-    let fingerprint = hex::encode(Sha256::digest(
-        json!([facts_hash_input, revision, &version])
-            .to_string()
-            .as_bytes(),
-    ));
+    let fingerprint = fingerprint(&document, revision, &version);
     document["body"] = document["facts"].clone();
     document["fingerprint"] = json!(fingerprint);
 
@@ -314,7 +320,17 @@ pub(super) async fn read(
 
 #[cfg(test)]
 mod tests {
-    use super::map_payroll_status;
+    use super::{fingerprint, map_payroll_status};
+    use serde_json::json;
+
+    /// An approver may read on a server of the previous release, which knows no `pay_run`, and decide on this one.
+    #[test]
+    fn the_name_of_a_run_leaves_its_fingerprint_as_the_previous_release_makes_it() {
+        let before = json!({ "box": null, "title": "x", "decision_refusal": null, "delegated_from": null, "effective_date": "2026-12-31" });
+        let now = json!({ "box": "pending", "title": "x", "pay_run": { "month": "2026-12" }, "decision_refusal": "r",
+            "delegated_from": { "id": "d" }, "effective_date": "2026-12-31" });
+        assert_eq!(fingerprint(&now, 3, "v"), fingerprint(&before, 3, "v"));
+    }
 
     #[test]
     fn maps_payroll_run_status_and_return_distinction() {
