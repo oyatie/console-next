@@ -2,7 +2,7 @@
 //! Durable rollback commands; the inverse and its completion commit in one locked transaction.
 
 use super::{Loaded, RollbackOutcome, check_digest, event, execute, plan};
-use crate::import::apply_job::DriverSlot;
+use crate::import::{apply_job::DriverSlot, identities};
 use crate::{HrError, HrService};
 use console_kernel_core::OrgId;
 use console_platform_authz::Principal;
@@ -102,7 +102,7 @@ impl HrService {
     pub fn spawn_import_rollback(self, org: OrgId, run: Uuid, slot: DriverSlot) {
         tokio::spawn(async move {
             let _slot = slot;
-            if let Err(error) = self.drive_import_rollback_locked(org, run).await {
+            if let Err(error) = self.drive_import_rollback_locked(org, run, true).await {
                 tracing::warn!(%run, code=error.code, "import rollback job stopped");
             }
         });
@@ -110,10 +110,18 @@ impl HrService {
 
     pub async fn drive_import_rollback(&self, org: OrgId, run: Uuid) -> Result<(), HrError> {
         let _slot = DriverSlot::take()?;
-        self.drive_import_rollback_locked(org, run).await
+        self.drive_import_rollback_locked(org, run, true).await?;
+        Ok(())
     }
 
-    async fn drive_import_rollback_locked(&self, org: OrgId, run: Uuid) -> Result<(), HrError> {
+    /// Whether this driver ended the undo. One that may not `wait` leaves it queued while somebody else in the tenant
+    /// records, its own driver included.
+    async fn drive_import_rollback_locked(
+        &self,
+        org: OrgId,
+        run: Uuid,
+        wait: bool,
+    ) -> Result<bool, HrError> {
         let start = std::time::Instant::now();
         let org_units = self.org_units.clone();
         let result = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
@@ -121,7 +129,11 @@ impl HrService {
                 // Nobody sits in front of it and nobody files it again: it waits as long as an apply does.
                 crate::import::apply_drive_helpers::lift_serving_cap(tx).await?;
                 // The tenant's recording lock before the run and its people, as a setup removal takes it.
-                crate::import::identities::lock_recording(tx, *org.as_uuid()).await?;
+                if wait {
+                    identities::lock_recording(tx, *org.as_uuid()).await?;
+                } else if !identities::try_lock_recording(tx, *org.as_uuid()).await? {
+                    return Ok((false, vec![]));
+                }
                 // Holding the run lock through commit also makes restart recovery safe across replicas.
                 let stored: Option<Value> = sqlx::query_scalar(
                     "SELECT rollback_job FROM data_import_runs WHERE org_id=$1 AND id=$2 \
@@ -132,7 +144,7 @@ impl HrService {
                 .fetch_optional(tx.as_mut())
                 .await?;
                 let Some(stored) = stored else {
-                    return Ok(((), vec![]));
+                    return Ok((false, vec![]));
                 };
                 let mut command: Command = serde_json::from_value(stored)
                     .map_err(|_| HrError::internal("stored rollback job is unreadable"))?;
@@ -162,7 +174,7 @@ impl HrService {
                 .await?;
                 command.status.state = "done".into();
                 write(tx, org, run, &command).await?;
-                Ok(((), audits))
+                Ok((true, audits))
             })
         })
         .await;
@@ -188,7 +200,8 @@ impl HrService {
         result
     }
 
-    /// Queued work survives process loss; locked live jobs are skipped by each replica.
+    /// Queued work survives process loss. An undo whose tenant is recording now, its own driver included, is left to
+    /// the next pass: a wait here would hold up every tenant after it. Answers how many this pass ended.
     pub async fn resume_import_rollbacks(&self) -> Result<usize, HrError> {
         let orgs: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM platform_list_organizations()")
             // rls-arming: ok id-only tenant discovery; each run below uses with_org_conn.
@@ -203,8 +216,10 @@ impl HrService {
                     .bind(org.as_uuid()).fetch_all(tx.as_mut()).await?)
             })).await?;
             for run in runs {
-                self.drive_import_rollback(org, run).await?;
-                count += 1;
+                let _slot = DriverSlot::take()?;
+                if self.drive_import_rollback_locked(org, run, false).await? {
+                    count += 1;
+                }
             }
         }
         Ok(count)

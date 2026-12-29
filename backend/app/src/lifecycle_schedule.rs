@@ -90,6 +90,7 @@ pub fn spawn(
         let mut case_clock_day: Option<Date> = None;
         let mut staged_ttl_day: Option<Date> = None;
         let mut erasure: Option<tokio::task::JoinHandle<()>> = None;
+        let mut imports: Option<tokio::task::JoinHandle<()>> = None;
         let mut ticker = tokio::time::interval(period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -124,29 +125,10 @@ pub fn spawn(
                         Ok(relocked) => tracing::info!(relocked, "expired period unlocks re-locked"),
                         Err(error) => tracing::warn!(%error, "period re-lock run failed"),
                     }
-                    // W11: an import apply job whose driver died (both roles; the
-                    // claim is SKIP LOCKED, so replicas never drive one twice).
-                    match console_hr_adapter_postgres::HrService::new(pool.clone())
-                        .with_rrn_vault(rrn_vault.clone())
-                        .with_org_units(crate::entity_wiring::org_unit_port())
-                        .resume_stale_applies()
-                        .await
-                    {
-                        Ok(0) => {},
-                        Ok(resumed) => tracing::info!(resumed, "stale import apply jobs resumed"),
-                        Err(error) => tracing::warn!(%error, "stale import apply resume failed"),
-                    }
-                    let rollbacks = console_hr_adapter_postgres::HrService::new(pool.clone())
-                        .with_org_units(crate::entity_wiring::org_unit_port());
-                    match rollbacks.resume_import_rollbacks().await {
-                        Ok(0) => {},
-                        Ok(resumed) => tracing::info!(resumed, "import rollback jobs resumed"),
-                        Err(error) => tracing::warn!(code=error.code, "import rollback resume failed"),
-                    }
-                    match rollbacks.resume_setup_resets().await {
-                        Ok(0) => {},
-                        Ok(resumed) => tracing::info!(resumed, "start-over jobs resumed"),
-                        Err(error) => tracing::warn!(code=error.code, "start-over resume failed"),
+                    // One tenant's job can run for minutes: beside the loop, so that nobody's due work waits for it.
+                    if imports.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                        let (pool, vault) = (pool.clone(), rrn_vault.clone());
+                        imports = Some(tokio::spawn(crate::import_resume_schedule::tick(pool, vault)));
                     }
                     // CAP-04: a bulk job of appointments whose driver died is finished
                     // from what committed.

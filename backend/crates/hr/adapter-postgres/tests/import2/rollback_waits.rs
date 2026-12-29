@@ -41,3 +41,37 @@ async fn an_undo_beside_an_import_is_told_so_and_its_job_waits_as_long_as_an_app
         .unwrap();
     assert_eq!(seen_caps(&i.owner).await, ["10min/10min/10min"]);
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_pass_over_all_tenants_leaves_an_undo_whose_tenant_records_to_the_next_one(
+    pool: PgPool,
+) {
+    let i = importer(pool).await;
+    let run = applied(&i).await;
+    let preview = (i.f.hr)
+        .preview_import_rollback(i.f.principal.clone(), run)
+        .await
+        .unwrap();
+    ask(&i, run, &preview.preview_digest).await.unwrap();
+    let job = async || {
+        let run = i.f.hr.import_run(i.f.principal.clone(), run).await.unwrap();
+        run.rollback.job.unwrap().state
+    };
+
+    // Its own driver, or an import: whoever has the lock may keep it for minutes, and other tenants' work is due.
+    let mut recording = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{}", i.org()))
+        .execute(recording.as_mut())
+        .await
+        .unwrap();
+    let pass = crate::harness::with_driver_slot(i.f.hr.resume_import_rollbacks());
+    let ended = tokio::time::timeout(std::time::Duration::from_secs(20), pass).await;
+    assert_eq!(ended.expect("the pass waits for nobody").unwrap(), 0);
+    assert_eq!(job().await, "queued");
+
+    recording.rollback().await.unwrap();
+    let pass = crate::harness::with_driver_slot(i.f.hr.resume_import_rollbacks());
+    assert_eq!(pass.await.unwrap(), 1);
+    assert_eq!(job().await, "done");
+}

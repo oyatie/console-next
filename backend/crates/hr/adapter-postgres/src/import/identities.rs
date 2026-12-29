@@ -291,6 +291,16 @@ pub(crate) async fn lock_recording(
     Ok(())
 }
 
+/// [`lock_recording`] without a wait: false while somebody else holds it.
+pub(crate) async fn try_lock_recording(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<bool, HrError> {
+    let taken = sqlx::query_scalar("SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))");
+    let key = format!("employee_rrn:{org}");
+    Ok(taken.bind(key).fetch_one(tx.as_mut()).await?)
+}
+
 /// Drops what is left of the run's staged identities once settle finishes.
 pub async fn drop_staged(
     tx: &mut sqlx::Transaction<'_, Postgres>,
