@@ -352,7 +352,7 @@ else {
     assert.equal(args[args.indexOf("--retries") + 1], "0");
     assert.equal(args[args.indexOf("--run-ignored") + 1], "default");
     assert.ok(readFileSync(path.join(root, "summary.md"), "utf8").includes("1/1 non-database tests passed"));
-    assert.match(readFileSync(path.join(root, "summary.md"), "utf8"), /5 deferred \(2 listed database tests, 2 explicitly ignored, 1 feature-gated/);
+    assert.match(readFileSync(path.join(root, "summary.md"), "utf8"), /5 deferred \(2 listed database tests, 2 explicitly ignored, 1 database tests in the source that this job does not build\)/);
     assert.match(readFileSync(path.join(root, "summary.md"), "utf8"), /Ignored by source attribute: `example::mixed \/ tooling`/);
 
     writeFileSync(path.join(alike, "lib.rs"), '#[test] fn alike_ordinary() {}\n#[sqlx::test] async fn alike_database() {}\n');
@@ -1225,6 +1225,12 @@ test("a target is left to the database job only when every test it can reach nee
     assert.equal(only({ "/t/api.rs": db + root, [file]: plain }), false, file);
     assert.equal(only({ "/t/api.rs": db + root }), false, `${file} missing`);
   }
+  // A path that is not read as one keeps the target, also where a harmless file lies in the usual place.
+  for (const path of ['#[cfg_attr(unix, path = "../s/x.rs")]', '#[path = r"../s/x.rs"]', '#[cfg(unix)]\n#[path = "../s/x.rs"]\nmod support;\n#[cfg(windows)]\n#[path = "../s/y.rs"]']) {
+    assert.equal(only({ "/t/api.rs": `${db}${path}\nmod support;`, "/t/support.rs": "", "/s/x.rs": plain, "/s/y.rs": "" }), false, path);
+  }
+  assert.equal(only({ "/t/api.rs": `${db}mod r#type;`, "/t/type.rs": plain }), false, "a raw name");
+  assert.equal(only({ "/t/api.rs": `${db}#[path = "../s/x.rs"]\nmod r#type;`, "/s/x.rs": "pub fn seed() {}" }), true, "a raw name with a path");
   assert.equal(only({ "/t/api.rs": "mod cases;", "/t/cases.rs": "mod one;", "/t/cases/one.rs": db }), true);
   assert.equal(only({ "/t/api.rs": `${db}mod cases;`, "/t/cases.rs": "mod one;", "/t/cases/one.rs": plain }), false);
 });

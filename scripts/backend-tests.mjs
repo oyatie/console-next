@@ -244,9 +244,11 @@ export function databaseOnly(file, read = (path) => existsSync(path) ? readFileS
     if (/\binclude!/.test(code)) return false;
     database ||= DATABASE_TEST.test(code);
     if ([...code.matchAll(/#\s*!?\s*\[[^\]]*\]/g)].some(([attribute]) => /test/i.test(attribute) && !DATABASE_TEST.test(attribute))) return false;
-    const paths = new Map([...source.matchAll(/#\s*\[\s*path\s*=\s*"([^"]+)"\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/g)].map(([, to, name]) => [name, to]));
+    const paths = new Map([...source.matchAll(/#\s*\[\s*path\s*=\s*"([^"]+)"\s*\]\s*(?:#\s*\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(?:r#)?(\w+)\s*;/g)].map(([, to, name]) => [name, to]));
+    // A path under a condition, in a raw string or given twice is not in that list.
+    if ([...code.matchAll(/#\s*\[[^\]]*\bpath\s*=/g)].length !== paths.size) return false;
     const directory = path.dirname(file);
-    return [...code.matchAll(/\bmod\s+(\w+)\s*;/g)].every(([, name]) => {
+    return [...code.matchAll(/\bmod\s+(?:r#)?(\w+)\s*;/g)].every(([, name]) => {
       if (paths.has(name)) { const to = path.join(directory, paths.get(name)); return visit(to, path.dirname(to)); }
       const own = path.join(children, `${name}.rs`), nested = path.join(children, name);
       return read(own) === undefined ? visit(path.join(nested, "mod.rs"), nested) : visit(own, nested);
@@ -275,10 +277,10 @@ export function buildTargets(metadata, index, count) {
   assert.ok(packages.every(pkg => pkg.targets.every(target => !target.test || target.kind.some(kind => ["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro", "bin", "test"].includes(kind)))), "unsupported nextest test target");
   const features = new Map(metadata.resolve?.nodes.map(node => [node.id, new Set(node.features)]));
   const enabled = new Set(), disabled = new Set();
-  for (const { pkg, ...target } of integrationTargets(metadata)) {
+  for (const target of integrationTargets(metadata)) {
     const required = target["required-features"] ?? [];
-    assert.ok(!required.length || features.has(pkg.id), `missing resolved features for ${pkg.id}`);
-    (required.every(feature => features.get(pkg.id).has(feature)) ? enabled : disabled).add(target.name);
+    assert.ok(!required.length || features.has(target.pkg.id), `missing resolved features for ${target.pkg.id}`);
+    (required.every(feature => features.get(target.pkg.id).has(feature)) ? enabled : disabled).add(target.name);
   }
   for (const name of enabled) assert.ok(!disabled.has(name), `ambiguous feature-gated test target: ${name}`);
   const elsewhere = databaseOnlyTargets(metadata);
@@ -482,7 +484,7 @@ function main() {
     summary(`Source-ignored database quarantine: ${inventory.ignoredDatabase.length} exact owned identities; ${inventory.ignored.length - inventory.ignoredDatabase.length} other source-ignored cases carry ownership and a review date or a kind that needs none.`, env);
   } else {
     const deferred = inventory.database.length + inventory.ignored.length + inventory.featureGatedDatabase.length;
-    summary(`Rust tests discovered: ${inventory.selected.length} non-database; ${deferred} deferred (${inventory.database.length} listed database tests, ${inventory.ignored.length} explicitly ignored, ${inventory.featureGatedDatabase.length} feature-gated database source declarations, including test-postgres).`, env);
+    summary(`Rust tests discovered: ${inventory.selected.length} non-database; ${deferred} deferred (${inventory.database.length} listed database tests, ${inventory.ignored.length} explicitly ignored, ${inventory.featureGatedDatabase.length} database tests in the source that this job does not build).`, env);
     for (const [binary, name] of inventory.ignored) summary(`- Ignored by source attribute: \`${binary} / ${name}\``, env);
     expected = inventory.selected;
     runs = [{ name: "non-database", args: defaultArgs, tests: expected, filter: inventory.filter }];
