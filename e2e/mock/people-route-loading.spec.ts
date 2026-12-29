@@ -5,13 +5,14 @@ import { fits } from "../a11y";
 import { commitLabel } from "../../apps/web/src/ui/composer/actions";
 import { mockRoute } from "./route";
 import { routeReady } from "../flows";
+import { expectStable, recordShifts } from "../stability";
 import { lifecycleSheetScreens } from "../states/lifecycle-sheets";
 import { mockScreen } from "./screen";
 import { authz, facets } from "./fixtures";
 import { screens } from "../states/registry";
 import { moveDetail } from "./lifecycle-sheets";
 import { setupConsoleSaeonPeople } from "./people-saeon";
-import { SAEON_HERO_ID } from "./saeon";
+import { SAEON_EXIT_CASE_ID, SAEON_HERO_ID } from "./saeon";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -146,6 +147,39 @@ test("a console opened at a card asks for all that its first view waits for whil
     await expect(page.getByRole("button", { name: t("identifiers.bank.record"), exact: true })).toBeVisible();
     await routeReady(page);
     expect(asked.toSorted()).toEqual(first);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    held.resolve();
+    await page.close();
+    fixture.release();
+  }
+});
+
+for (const from of ["the main menu", "its address"]) test(`a company everyone has left opens its roster from ${from} with its figures in place`, async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.addInitScript(recordShifts);
+  const fixture = await setupConsoleSaeonPeople(page, { canManage: false });
+  const held = Promise.withResolvers<void>();
+  await mockRoute(page, "get", "/api/v1/employees", { status: 200, json: { items: [], total: 0, limit: 100, offset: 0, next_cursor: null } });
+  await mockRoute(page, "get", "/api/v1/employees/facets", async request => {
+    if (new URL(request.url()).searchParams.has("with_departments")) await held.promise;
+    return { status: 200, json: { ...facets(0), status: [{ value: "EXITED", count: 1 }], employment_type: [] } };
+  });
+  try {
+    if (from === "the main menu") {
+      await page.goto(`/people/exits/${SAEON_EXIT_CASE_ID}`);
+      await routeReady(page);
+    }
+    const listed = page.waitForResponse(response => new URL(response.url()).pathname === "/api/v1/employees");
+    if (from === "its address") await page.goto("/people");
+    else await page.getByRole("navigation", { name: t("shell.nav"), exact: true }).getByRole("link", { name: t("shell.link.people"), exact: true }).click();
+    await (await listed).finished();
+    // The search comes with the roster's own code: from here on the page has drawn what the rows alone let it draw.
+    await expect(page.getByRole("searchbox", { name: t("roster.find"), exact: true })).toBeVisible();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    held.resolve();
+    await expect(page.getByLabel(t("people.stat.label"), { exact: true }).getByRole("button", { name: t("people.stat.exited"), exact: true })).toBeVisible();
+    await expectStable(page, `/people from ${from}`);
     expect(fixture.unexpected).toEqual([]);
   } finally {
     held.resolve();
