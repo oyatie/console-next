@@ -77,8 +77,9 @@ async fn a_close_checks_and_freezes_the_month_from_one_reading(owner: sqlx::PgPo
     let [days, clock_times] = *readings.0.lock().unwrap();
     assert_eq!(days, 1, "a close judges the days once");
     assert_eq!(
-        clock_times, 0,
-        "a close reads clock times now, and people go on clocking in while it judges the days: under the payroll key, \
-         before it writes, it must find whose clock times of the month changed since it began, and judge them again"
+        clock_times, 1,
+        "a close asks once on which days somebody clocked, and shows HR a clock-in it did not see as a late one. People go \
+         on clocking in while it judges the days: one that reads their times must find under the payroll key, before it \
+         writes, whose times of the month changed since it began, and judge them again"
     );
 }

@@ -2,7 +2,7 @@
 //! What goes on beside a close while it judges the days of its month: leave is decided, people clock in, schedules and
 //! staff change, another month is closed.
 
-use console_attendance_adapter_postgres::AttendanceStoreError;
+use console_attendance_adapter_postgres::{AttendanceStoreError, GridQuery};
 use console_attendance_application::{CloseMonth, MonthCloseRead};
 use console_platform_db::{
     PeriodLockDomain, assert_employee_payroll_period_open, lock_period_lock_key,
@@ -187,6 +187,36 @@ async fn an_exception_raised_while_a_month_is_judged_holds_the_close(owner: PgPo
         matches!(&refused, Err(AttendanceStoreError::CloseBlocked(checks)) if checks.len() == 1 && checks[0].key == "open_exceptions"),
         "{refused:?}"
     );
+}
+
+/// A day before the company's start is owed only by whoever clocked on it: who does so once the close has asked is found
+/// among the clock events that came after it.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_day_before_the_start_clocked_while_a_month_is_judged_waits_for_hr(owner: PgPool) {
+    let w = recorded(owner).await;
+    let (org, admin, person) = (w.org, w.admin, w.people[0]);
+    let day = date!(2026 - 10 - 06);
+    seed(&w.owner, format!(
+        "UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = '2026-10-13 00:00+09', go_live_by = '{admin}', \
+           go_live_preview_digest = repeat('a', 64) WHERE org_id = '{org}'; \
+         DELETE FROM attendance_entries WHERE employee_id = '{person}' AND work_date = '{day}'"
+    )).await;
+    let clocked = format!(
+        "INSERT INTO employee_attendance_records (org_id, employee_id, actor_user_id, kind, occurred_at, work_date, state_after, idempotency_key) \
+         VALUES ('{org}','{person}','{admin}','CLOCK_IN','{day} 09:00+09','{day}','CLOCKED_IN','in-beside'), \
+                ('{org}','{person}','{admin}','CLOCK_OUT','{day} 18:00+09','{day}','OFF_DUTY','out-beside')"
+    );
+    let days_clocked = &["DISTINCT employee_id, work_date FROM employee_attendance_records"];
+    closed_beside(&w, days_clocked, clocked).await.unwrap();
+    let query = GridQuery {
+        month: "2026-10".into(),
+        limit: 100,
+        ..Default::default()
+    };
+    let grid = w.store.month_grid(&w.hr(), query).await.unwrap();
+    let row = grid.rows.iter().find(|r| r.employee_id == person).unwrap();
+    let cell = row.cells.iter().find(|c| c.date == day).unwrap();
+    assert!(cell.clock_difference.unwrap().owed);
 }
 
 /// Somebody clocks in, up to where the clock-in commits.
