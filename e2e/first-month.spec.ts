@@ -187,6 +187,7 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   await step("payroll.run.requestApproval", "request", "submit");
   await go(admin, `/approvals/${encodeURIComponent(`payroll_run:${run}`)}`);
   await admin.getByRole("button", { name: t("people.linkMine.title"), exact: true }).click();
+  await admin.getByRole("textbox", { name: t("people.linkMine.name") }).fill("Hajun Yun");
   await admin.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") }), exact: true }).click();
   await admin.getByRole("button", { name: t("approvals.sole.open"), exact: true }).click();
   const alone = admin.getByRole("dialog", { name: t("approvals.sole.open"), exact: true });

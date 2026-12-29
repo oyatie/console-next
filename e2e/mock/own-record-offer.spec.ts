@@ -27,6 +27,11 @@ async function openOffer(page: Page, staff: number | { status: 403 | 500; code: 
   await page.goto("/approvals/approval-1");
   await page.getByRole("button", { name: t("people.linkMine.title"), exact: true }).click();
   const register = page.getByRole("button", { name: t("uiOverrideSheet.stepUp", { action: t("people.linkMine.create") }), exact: true });
+  // The name is asked: an account's own name may be its role's.
+  const name = page.getByRole("textbox", { name: t("people.linkMine.name") });
+  await expect(name).toHaveValue("");
+  await expect(register).toBeDisabled();
+  await name.fill("Hajun Yun");
   await expect(register).toBeEnabled();
   return { mock, register, find: page.getByRole("link", { name: t("people.linkMine.find"), exact: true }) };
 }
