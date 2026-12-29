@@ -1,5 +1,6 @@
 //! Process entry points per role: serve, migrate, worker, shutdown.
 
+pub(crate) mod fingerprint_key;
 pub(crate) mod healthcheck;
 pub(crate) mod migrate;
 pub(crate) mod ops_cockpit;

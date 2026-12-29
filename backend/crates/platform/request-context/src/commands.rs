@@ -19,7 +19,7 @@ use console_platform_db::{
 use http::{HeaderMap, HeaderValue, Method, StatusCode};
 pub use request::fingerprint;
 use request::{name, target};
-use response::{audited_refusal, refusal, with_operation};
+use response::{audited_refusal, refusal, stored_state, with_operation};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -187,6 +187,7 @@ pub(crate) async fn run(
             )
             .await;
         }
+        Ok(Reservation::Unverified(out)) => return stored_state(pool, p, &audit, &out).await,
         Ok(Reservation::Existing(mut out)) => {
             if out.state == "APPLIED"
                 && matches!(
@@ -260,18 +261,7 @@ pub(crate) async fn run(
                 )
                 .await;
             }
-            let code = if out.state == "PROCESSING" {
-                command_outcomes::COMMAND_PROCESSING_CODE
-            } else if out.state == "APPLIED" {
-                command_outcomes::COMMAND_APPLIED_CODE
-            } else {
-                command_outcomes::COMMAND_SETTLED_CODE
-            };
-            return command_context::scope(
-                audit.clone(),
-                audited_refusal(pool, p, StatusCode::CONFLICT, code, Some(out.id)),
-            )
-            .await;
+            return stored_state(pool, p, &audit, &out).await;
         }
         Err(_) => return refusal(StatusCode::SERVICE_UNAVAILABLE, "service_unavailable", None),
     };
@@ -301,6 +291,8 @@ pub(crate) async fn run(
     .await
 }
 
+#[cfg(test)]
+mod fingerprint_tests;
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]
