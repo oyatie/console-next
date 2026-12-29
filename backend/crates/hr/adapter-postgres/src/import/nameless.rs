@@ -2,12 +2,14 @@
 //! The rows of a file that name nobody: never planned, so the check, the result and the file of
 //! rows left out take them from what the parse noted.
 
+use serde_json::Value;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use console_hr_domain::import::normalize::employee_number;
 
 use crate::HrError;
+use crate::import::run_record::EmployeeImportRun;
 use crate::import::types::SkippedImportRow;
 
 /// The run's rows without a name, as every other row left out is told: its place, its employee
@@ -45,4 +47,31 @@ pub(crate) async fn nameless_rows(
             reason_code: Some("name_missing".into()),
         })
         .collect())
+}
+
+/// The import list counts these rows too: the stored result does, while the summary the apply
+/// command wrote knows only the planned ones.
+pub(super) async fn count_as_told(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    runs: &mut [EmployeeImportRun],
+) -> Result<(), HrError> {
+    let ids: Vec<Uuid> = runs.iter().map(|run| run.id).collect();
+    let told: Vec<(Uuid, Value, Value)> = sqlx::query_as(
+        "SELECT id, apply_job #> '{report,input_rows}', apply_job #> '{report,skipped}' \
+           FROM data_import_runs WHERE org_id = $1 AND id = ANY($2) \
+            AND apply_job #> '{report,input_rows}' IS NOT NULL AND apply_job #> '{report,skipped}' IS NOT NULL",
+    )
+    .bind(org)
+    .bind(&ids)
+    .fetch_all(tx.as_mut())
+    .await?;
+    for (id, input_rows, skipped) in told {
+        let run = runs.iter_mut().find(|run| run.id == id);
+        if let Some(Value::Object(summary)) = run.and_then(|run| run.apply_summary.as_mut()) {
+            summary.insert("input_rows".into(), input_rows);
+            summary.insert("skipped".into(), skipped);
+        }
+    }
+    Ok(())
 }
