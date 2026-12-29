@@ -4,6 +4,7 @@
 use super::moved::{LONG_AGO, days};
 use super::shop::{Run, Shop, shop};
 use super::*;
+use std::slice::from_ref;
 
 /// The same days of someone whom no pay group holds, where the employer has several.
 fn of_no_group(from: &str, to: &str) -> Value {
@@ -34,7 +35,7 @@ async fn a_second_group_leaves_an_unpaid_month_asked_about(pool: PgPool) {
     let both = [colleague.employee, late.employee];
     shop.pays(&february, &both, "2027-02").await;
     let unpaid = (late.employee, days("2027-01-01", "2027-01-31"));
-    assert_eq!(shop.asked_days(&february).await, [unpaid.clone()]);
+    assert_eq!(shop.asked_days(&february).await, from_ref(&unpaid));
 
     let second = shop.group(site).await;
     let of_none = (late.employee, of_no_group("2027-01-01", "2027-01-31"));
@@ -109,10 +110,10 @@ async fn someone_in_neither_of_two_groups_is_asked_about_once(pool: PgPool) {
     }
     let of_none = (nobodys.employee, of_no_group("2027-01-01", "2027-01-31"));
     let of_group = (grouped.employee, days("2027-01-01", "2027-01-31"));
-    assert_eq!(shop.asked_days(&runs[0]).await, [of_none.clone()]);
-    assert_eq!(shop.asked_days(&runs[1]).await, [of_group.clone()]);
+    assert_eq!(shop.asked_days(&runs[0]).await, from_ref(&of_none));
+    assert_eq!(shop.asked_days(&runs[1]).await, from_ref(&of_group));
     assert_eq!(shop.asks_again(&runs[0]).await, [of_none]);
-    assert_eq!(shop.asks_again(&runs[1]).await, [of_group.clone()]);
+    assert_eq!(shop.asks_again(&runs[1]).await, from_ref(&of_group));
 
     // Put into the second group from its next month on, they are asked about where they were.
     shop.assign(&nobodys, groups[1], FEBRUARY, None).await;
