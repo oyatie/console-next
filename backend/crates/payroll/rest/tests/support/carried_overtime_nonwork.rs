@@ -174,8 +174,11 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
     )
     .await
     .unwrap();
-    // A later source that shows no pay before overtime opens the answer again; it does not stop the calculation.
+    // Once the person is paid here, a source without the pay before overtime opens the answer again; it does not stop the calculation.
     let mut later = review.begin().await.unwrap();
+    sqlx::query("INSERT INTO payroll_draft_lines(org_id,run_id,employee_id,employee_source_key,employee_display_name,employee_company)
+        VALUES ($1,$2,$3,'returned','Employee','Company')")
+        .bind(w.org).bind(run).bind(employee).execute(later.as_mut()).await.unwrap();
     sqlx::query("INSERT INTO payroll_wage_sources(org_id, run_id, employee_id, revision, source_ref, figures, verified_by)
         VALUES ($1,$2,$3,2,'Base pay alone','{}',$4)")
         .bind(w.org).bind(run).bind(employee).bind(actor.as_uuid()).execute(later.as_mut()).await.unwrap();
