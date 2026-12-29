@@ -30727,7 +30727,7 @@ paths:
       - payroll
       operationId: decidePayrollRun
       summary: APPROVE or REJECT a SUBMITTED run under maker-checker separation of duties (the decider must not be the submitter)
-      description: An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them.
+      description: An approval answers 409 attendance_changed when the closed attendance the run's lines read has changed since, by a reopened month or a close that no longer holds a line's person, or someone that close took off the run belongs on it again; close it again and recalculate. It answers 409 days_not_listed when days that no run lists came up since the calculation; withdraw the run and calculate it again, which asks about them. It answers 409 open_time_not_asked when attendance was closed with overtime or holiday work that nobody approved and the run did not ask about, as before this was asked; reject or withdraw the run and calculate it again, which does.
       security:
       - bearerAuth: []
       parameters:
@@ -45160,7 +45160,7 @@ components:
     AttendanceCloseCheck:
       type: object
       required: [key, ok]
-      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working, undecided or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; undecided (ok, warn) counts the days with overtime or holiday work that nobody decided, which the close freezes until its period lock is released, and is absent when there are none; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
+      properties: { key: { type: string, description: 'open_exceptions, pending_leave, not_already_closed, blocking_marks, still_working, undecided or before_start; blocking_marks has one row per blocking mark in the grid (note is its count) or a single ok row with note 0; still_working (not ok) counts who is at work, also on a shift that began on an earlier day, and is absent when there is nobody; undecided (ok, warn) counts the marks for overtime or holiday work that nobody decided, as the grid does, which the close freezes until its period lock is released, and is absent when there are none; before_start (ok, warn) counts the days before the company started, by its first day of operation or its first record if that was sooner, that are without a record or a schedule, and is absent when there are none' }, ok: { type: boolean }, warn: { type: boolean }, note: { type: string, nullable: true }, mark: { $ref: '#/components/schemas/AttendanceMark' } }
     AttendanceClosePreflight:
       type: object
       required: [month, branch_scope, checks, can_close]
@@ -67872,6 +67872,12 @@ components:
               type: integer
               minimum: 0
               description: Overtime and holiday work of an overtime review that attendance was closed with before anybody approved it
+            overtime_open_days:
+              type: object
+              additionalProperties:
+                type: integer
+                minimum: 1
+              description: Its minutes by day (YYYY-MM-DD)
             attendance_holds:
               type: array
               items:

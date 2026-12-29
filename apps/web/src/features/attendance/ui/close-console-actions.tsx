@@ -55,6 +55,7 @@ function BeforeStart({ groups, month }: { groups: NonNullable<ClosePreflight["be
 
 export function CloseConsoleActions({
   row,
+  workplace,
   activePreflight,
   preflightError,
   preflightPending,
@@ -62,6 +63,8 @@ export function CloseConsoleActions({
   onOpenConfirm,
 }: {
   row: AttendanceMonthCloseItem;
+  /** The row's workplace; none for the whole company. */
+  workplace: string | undefined;
   activePreflight: ClosePreflight | null;
   preflightError: unknown;
   preflightPending: boolean;
@@ -94,7 +97,7 @@ export function CloseConsoleActions({
                 const early = c.key === "before_start" && activePreflight.before_start?.length ? activePreflight.before_start : null;
                 const month = activePreflight.month.slice(0, 7);
                 const detail = early ? <BeforeStart groups={early} month={month} />
-                  : c.key === "undecided" ? <><Link from="/attendance" to="/attendance" search={prev => ({ tab: "month", month, wp: prev.wp })}>{t("attendance.tab.month")}</Link> · {closeCheckDetail(c)}</>
+                  : c.key === "undecided" ? <><Link to="/attendance" search={{ tab: "month", month, wp: workplace }}>{t("attendance.tab.month")}</Link> · {closeCheckDetail(c)}</>
                   : closeCheckDetail(c);
                 return {
                   key: `${c.key}-${c.mark ?? i}`,

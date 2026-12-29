@@ -214,11 +214,14 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                       <KeyValue
                         density="dense"
                         label={t("attendance.close.pane.checks")}
-                        items={selectedRow.close.checks.map((c, i) => ({
-                          key: `${c.key}-${i}`,
-                          label: closeCheckLabel(c),
-                          value: <Chip tone={c.ok && !c.warn ? "ok" : "warn"}>{t(c.ok && !c.warn ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
-                        }))}
+                        items={selectedRow.close.checks.map((c, i) => {
+                          const done = c.ok && c.key !== "undecided";
+                          return {
+                            key: `${c.key}-${i}`,
+                            label: closeCheckLabel(c),
+                            value: <Chip tone={done ? "ok" : "warn"}>{t(done ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
+                          };
+                        })}
                       />
                     </RecordPaneSection>
                   ) : null}
@@ -239,6 +242,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                     <CloseActions
                       key={selectedRow.close?.id ?? selectedRow.branch_scope}
                       row={selectedRow}
+                      workplace={selectedRow.branch_scope === "org" ? undefined : scope.workplaceId(selectedRow.branch_scope)}
                       month={month}
                       label={placeName(selectedRow.branch_scope)}
                     />
@@ -266,7 +270,7 @@ function PeriodLocks({ children }: { children: ReactNode }) {
   return mayLock ? <>{children}<Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></> : mayLock === false && t("attendanceClose.askLocks");
 }
 
-function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {
+function CloseActions({ row, workplace, month, label }: { row: AttendanceMonthCloseItem; workplace: string | undefined; month: string; label: string }) {
   const [sheet, setSheet] = useState<"confirm" | null>(null);
   const [preflight, setPreflight] = useState<ClosePreflight | null>(null);
   const check = useCommand({
@@ -287,6 +291,7 @@ function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; mo
     <>
       <CloseConsoleActions
         row={row}
+        workplace={workplace}
         activePreflight={preflight}
         preflightError={check.error}
         preflightPending={check.isPending}

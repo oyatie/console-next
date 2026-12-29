@@ -33,7 +33,8 @@ macro_rules! line_in_question {
             $run,
             " AND ex.line_id IS NULL AND ex.status IN (",
             $statuses,
-            ") AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb), false)"
+            ") AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb \
+             AND ex.detail->'overtime_open_minutes' IS DISTINCT FROM 'null'::jsonb), false)"
         )
     };
 }

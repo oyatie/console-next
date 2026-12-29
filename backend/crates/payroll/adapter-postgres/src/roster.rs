@@ -241,6 +241,7 @@ pub(crate) async fn outdated_in_tx(
     run_id: Uuid,
 ) -> Result<bool, sqlx::Error> {
     Ok(attendance_changed_in_tx(tx, run_id).await?
+        || crate::lifecycle::open_time::unasked_in_tx(tx, run_id).await?
         || sqlx::query_scalar(UNLISTED_DAYS_CAME_UP_SQL)
             .bind(run_id)
             .fetch_one(tx.as_mut())

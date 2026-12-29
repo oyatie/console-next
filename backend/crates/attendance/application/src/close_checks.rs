@@ -23,7 +23,7 @@ pub struct CloseChecks {
     /// Person-days before the company started that are without a record or a schedule: they hold nothing, and the
     /// close names them. `None` for a close recorded before they were counted.
     pub before_start: Option<i64>,
-    /// Days with overtime or holiday work that nobody decided, as the grid counts them: they hold nothing, and are
+    /// Marks for overtime or holiday work that nobody decided, as the grid counts them: they hold nothing, and are
     /// named because the close freezes them. `None` for a close recorded before they were counted.
     pub undecided: Option<i64>,
 }

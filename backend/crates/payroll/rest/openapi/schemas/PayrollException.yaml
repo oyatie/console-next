@@ -56,6 +56,12 @@ properties:
         type: integer
         minimum: 0
         description: Overtime and holiday work of an overtime review that attendance was closed with before anybody approved it
+      overtime_open_days:
+        type: object
+        additionalProperties:
+          type: integer
+          minimum: 1
+        description: Its minutes by day (YYYY-MM-DD)
       attendance_holds:
         type: array
         items:

@@ -62,7 +62,7 @@ mod delivery;
 mod employer_source;
 pub mod issuance;
 pub mod not_insured;
-mod open_time;
+pub(crate) mod open_time;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;

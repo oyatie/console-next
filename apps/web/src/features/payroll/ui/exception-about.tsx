@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Fragment } from "react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
@@ -34,9 +35,13 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
 /** What an exception of a run is about, and the reason it was answered with. */
 export function ExceptionAbout({ exc }: { exc: PayrollException }) {
   const uninsured = exc.detail.pension_not_insured && pensionReason(exc.resolved_reason);
+  const open = Object.entries(exc.detail.overtime_open_days ?? {});
   return (
     <>
       <div><ExceptionSummary exc={exc} /></div>
+      {open.length > 0 && <div>{open.map(([day, minutes], i) => <Fragment key={day}>
+        {i > 0 && " · "}<time dateTime={day}>{fmtDate(day, { weekday: "short" })}</time>{open.length > 1 && ` ${fmtMinutes(minutes)}`}
+      </Fragment>)}</div>}
       {exc.detail.attendance_holds?.map(hold => <div key={`${hold.entry_id}-${hold.from_minutes}-${hold.to_minutes}`}>
         <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
         {t("payrollRun.exceptions.interval", { start: shiftTime(hold.from_minutes), end: shiftTime(hold.to_minutes) })}

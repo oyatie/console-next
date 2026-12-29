@@ -78,7 +78,7 @@ pub async fn calculate_run_with_options_in_tx(
         let nts_status: String = row.try_get("nts_tax_row_status")?;
         let overtime_tenths: Option<i64> = row.try_get("overtime_tenths")?;
         let overtime_minutes: Option<i64> = row.try_get("overtime_minutes")?;
-        let open_minutes: i64 = row.try_get("overtime_open_minutes")?;
+        let open_days: Value = row.try_get("overtime_open_days")?;
         let import_row_ids: Vec<Uuid> = row.try_get("source_data_import_row_ids")?;
         let verified: Option<Value> = row.try_get("wage_source")?;
 
@@ -292,7 +292,7 @@ pub async fn calculate_run_with_options_in_tx(
                 &display_name,
                 overtime_tenths,
                 overtime_minutes,
-                open_minutes,
+                open_days,
                 flat_overtime,
             ));
         }
