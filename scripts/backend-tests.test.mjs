@@ -383,8 +383,9 @@ else {
     assert.match(defaultArgs.at(-1), /test\(=default_database\)/);
     assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs");
     assert.equal(dbArgs[dbArgs.indexOf("--run-ignored") + 1], "default");
-    for (const name of ["database", "feature_database", "feature_ordinary"]) assert.ok(dbArgs.at(-1).includes(name));
-    for (const name of ["ordinary", "tooling", "ignored_database", "alike_ordinary"]) assert.ok(!dbArgs.at(-1).includes(`test(=${name})`));
+    const dbFilters = dbArgs.filter((_, i) => dbArgs[i - 1] === "-E").join(" ");
+    for (const name of ["database", "feature_database", "feature_ordinary", "alike_database"]) assert.ok(dbFilters.includes(`test(=${name})`));
+    for (const name of ["ordinary", "tooling", "ignored_database", "alike_ordinary"]) assert.ok(!dbFilters.includes(`test(=${name})`));
     const dbInventory = JSON.parse(readFileSync(path.join(root, "target/nextest/ci/inventory.json"), "utf8"));
     assert.deepEqual(dbInventory.ignoredDatabase, [["example::mixed", "ignored_database"]]);
     assert.deepEqual(dbInventory.featureOnlyNonDatabase, [["example::mixed", "feature_ordinary"]]);
