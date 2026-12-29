@@ -3,7 +3,12 @@ use axum::{
     body::{Body, to_bytes},
     response::{IntoResponse, Response},
 };
+use console_kernel_core::AuditCommandContext;
 use console_platform_authz::Principal;
+use console_platform_db::{
+    command_context,
+    command_outcomes::{self, CommandOutcome},
+};
 use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -107,6 +112,25 @@ pub(super) async fn audited_refusal(
         return refusal(StatusCode::SERVICE_UNAVAILABLE, "service_unavailable", id);
     }
     refusal(status, code, id)
+}
+
+/// Only what the key's command came to: neither its result nor another run.
+pub(super) async fn stored_state(
+    pool: &PgPool,
+    p: &Principal,
+    audit: &AuditCommandContext,
+    out: &CommandOutcome,
+) -> Response {
+    let code = match out.state.as_str() {
+        "PROCESSING" => command_outcomes::COMMAND_PROCESSING_CODE,
+        "APPLIED" => command_outcomes::COMMAND_APPLIED_CODE,
+        _ => command_outcomes::COMMAND_SETTLED_CODE,
+    };
+    command_context::scope(
+        audit.clone(),
+        audited_refusal(pool, p, StatusCode::CONFLICT, code, Some(out.id)),
+    )
+    .await
 }
 
 #[cfg(test)]

@@ -288,6 +288,8 @@ test("payroll database evidence covers every shard and every required identity e
 
 test("runner propagates failures, refuses stale/missing JUnit and runs without database credentials", () => {
   const root = mkdtempSync(path.join(tmpdir(), "backend-tests-"));
+  // A crate with the same features in both variants: only the featured build covers it.
+  const alike = mkdtempSync(path.join(tmpdir(), "backend-alike-"));
   try {
     mkdirSync(path.join(root, "bin"));
     const sourceFile = path.join(root, "lib.rs");
@@ -298,9 +300,9 @@ test("runner propagates failures, refuses stale/missing JUnit and runs without d
     const db = suite(["ordinary", "database", "ignored_database", "feature_database", "feature_ordinary", "tooling"]);
     db.testcases.ignored_database.ignored = true;
     db.testcases.tooling.ignored = true;
-    writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "custom-build-cache"), workspace_members: ["example"], packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [{ name: "first", kind: ["test"] }, { name: "second", kind: ["test"] }, { name: "openapi_drift", kind: ["test"], "required-features": ["full"] }] }] }));
+    writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "custom-build-cache"), workspace_members: ["example", "alike"], packages: [{ id: "example", name: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [{ name: "first", kind: ["test"] }, { name: "second", kind: ["test"] }, { name: "openapi_drift", kind: ["test"], "required-features": ["full"] }] }, { id: "alike", name: "alike", manifest_path: path.join(alike, "Cargo.toml"), targets: [] }] }));
     writeFileSync(path.join(root, "list.json"), JSON.stringify(listing(s)));
-    writeFileSync(path.join(root, "list-db.json"), JSON.stringify(listing(db)));
+    writeFileSync(path.join(root, "list-db.json"), JSON.stringify(listing(db, { ...suite(["alike_ordinary", "alike_database"]), "package-id": "alike", "binary-id": "alike" })));
     const cargo = `#!${process.execPath}
 const fs = require('node:fs'), path = require('node:path');
 const root = process.env.FIXTURE_ROOT, args = process.argv.slice(2);
@@ -308,11 +310,12 @@ if (Boolean(process.env.DATABASE_URL || process.env.PGHOST) !== (process.env.EXP
 if (process.env.EXPECT_DATABASE === '1' && args[0] === 'nextest') {
   const defaultRun = args[1] === 'run' && !args.includes('--features');
   const targetFlags = ['--test', '--bin', '--bins', '--lib'];
-  if (!args.includes('--workspace') || args.includes('-p') || (!defaultRun && targetFlags.some(flag => args.includes(flag)))) process.exit(95);
+  const everyCrate = args.includes('--workspace') && !args.includes('-p');
+  if (everyCrate !== args.includes('--features') || (!defaultRun && targetFlags.some(flag => args.includes(flag)))) process.exit(95);
 }
 if (args[0] === 'metadata') {
   const metadata = JSON.parse(fs.readFileSync(path.join(root, 'metadata.json')));
-  metadata.resolve = { nodes: [{ id: 'example', features: args[args.indexOf('--features') + 1] === 'console-app/full' ? ['full'] : [] }] };
+  metadata.resolve = { nodes: [{ id: 'example', features: args.includes('--features') ? ['full'] : [] }, { id: 'alike', features: ['own'] }] };
   process.stdout.write(JSON.stringify(metadata));
 }
 else if (args[1] === 'list') {
@@ -360,12 +363,13 @@ else {
     assert.equal(args[args.indexOf("--retries") + 1], "0");
     assert.equal(args[args.indexOf("--run-ignored") + 1], "default");
     assert.ok(readFileSync(path.join(root, "summary.md"), "utf8").includes("1/1 non-database tests passed"));
-    assert.match(readFileSync(path.join(root, "summary.md"), "utf8"), /5 deferred \(2 listed database tests, 2 explicitly ignored, 1 feature-gated/);
+    assert.match(readFileSync(path.join(root, "summary.md"), "utf8"), /5 deferred \(2 listed database tests, 2 explicitly ignored, 1 database tests in the source that this job does not build\)/);
     assert.match(readFileSync(path.join(root, "summary.md"), "utf8"), /Ignored by source attribute: `example::mixed \/ tooling`/);
 
+    writeFileSync(path.join(alike, "lib.rs"), '#[test] fn alike_ordinary() {}\n#[sqlx::test] async fn alike_database() {}\n');
     writeFileSync(path.join(root, "bin/cargo"), cargo, { mode: 0o755 });
     writeFileSync(path.join(root, "result.xml"), junit([["example::mixed", "default_database"]]));
-    writeFileSync(path.join(root, "result-db.xml"), junit(["database", "feature_database", "feature_ordinary"].map(name => ["example::mixed", name])));
+    writeFileSync(path.join(root, "result-db.xml"), junit([...["database", "feature_database", "feature_ordinary"].map(name => ["example::mixed", name]), ["alike", "alike_database"]]));
     const database = spawnSync(process.execPath, [new URL("./backend-tests.mjs", import.meta.url).pathname, "--db", "--shard", "1/1"], { encoding: "utf8", env: {
       ...process.env, PATH: `${root}/bin`, FIXTURE_ROOT: root, MODE: "pass", EXPECT_DATABASE: "1", NEXTEST_SHARD: "2", NEXTEST_SHARDS: "2",
       DATABASE_URL: "postgres://postgres@127.0.0.1/postgres", PGHOST: "127.0.0.1", GITHUB_STEP_SUMMARY: path.join(root, "db-summary.md"),
@@ -374,18 +378,19 @@ else {
     const dbCalls = JSON.parse(readFileSync(path.join(root, "calls.json"), "utf8")).slice(-2);
     assert.equal(dbCalls.length, 2);
     const dbArgs = dbCalls[0], defaultArgs = dbCalls[1];
-    assert.deepEqual(defaultArgs.slice(2, 5), ["--workspace", "--test", "mixed"]);
+    assert.deepEqual(defaultArgs.slice(2, 6), ["-p", "example", "--test", "mixed"], "only the crate whose features differ is built without them");
     assert.ok(!defaultArgs.includes("--features"));
     assert.match(defaultArgs.at(-1), /test\(=default_database\)/);
     assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs");
     assert.equal(dbArgs[dbArgs.indexOf("--run-ignored") + 1], "default");
-    for (const name of ["database", "feature_database", "feature_ordinary"]) assert.ok(dbArgs.at(-1).includes(name));
-    for (const name of ["ordinary", "tooling", "ignored_database"]) assert.ok(!dbArgs.at(-1).includes(`test(=${name})`));
+    const dbFilters = dbArgs.filter((_, i) => dbArgs[i - 1] === "-E").join(" ");
+    for (const name of ["database", "feature_database", "feature_ordinary", "alike_database"]) assert.ok(dbFilters.includes(`test(=${name})`));
+    for (const name of ["ordinary", "tooling", "ignored_database", "alike_ordinary"]) assert.ok(!dbFilters.includes(`test(=${name})`));
     const dbInventory = JSON.parse(readFileSync(path.join(root, "target/nextest/ci/inventory.json"), "utf8"));
     assert.deepEqual(dbInventory.ignoredDatabase, [["example::mixed", "ignored_database"]]);
     assert.deepEqual(dbInventory.featureOnlyNonDatabase, [["example::mixed", "feature_ordinary"]]);
     assert.deepEqual(dbInventory.databaseFeaturesEnabled, [["example::mixed", "feature_database"]]);
-    assert.match(readFileSync(path.join(root, "db-summary.md"), "utf8"), /4\/4 database tests passed/);
+    assert.match(readFileSync(path.join(root, "db-summary.md"), "utf8"), /5\/5 database tests passed/);
     assert.match(readFileSync(path.join(root, "db-summary.md"), "utf8"), /Source-ignored database quarantine: 1 exact owned identities/);
 
     // A test the source scan took for a database test would run nowhere: the database job, which lists every target, says so.
@@ -426,7 +431,16 @@ else {
     } });
     assert.equal(missing.status, 1, missing.stdout + missing.stderr);
     assert.match(missing.stderr, /database declarations are absent from both feature variants/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+    writeFileSync(sourceFile, readFileSync(sourceFile, "utf8").replace(/\n#\[cfg\(feature = "never-enabled"\)\].*\n$/, "\n"));
+
+    // The variant without the test features does not build this crate, so a test that only it could have must not vanish.
+    writeFileSync(path.join(alike, "lib.rs"), readFileSync(path.join(alike, "lib.rs"), "utf8") + '#[cfg(not(feature = "own"))] #[sqlx::test] async fn alike_default_only() {}\n');
+    const unbuilt = spawnSync(process.execPath, [new URL("./backend-tests.mjs", import.meta.url).pathname, "--db"], { encoding: "utf8", env: {
+      ...process.env, PATH: `${root}/bin`, FIXTURE_ROOT: root, MODE: "pass", EXPECT_DATABASE: "1", DATABASE_URL: "postgres://postgres@127.0.0.1/postgres",
+    } });
+    assert.equal(unbuilt.status, 1, unbuilt.stdout + unbuilt.stderr);
+    assert.match(unbuilt.stderr, /absent from both feature variants[\s\S]*'alike',\n\+\s+'alike_default_only'/);
+  } finally { for (const directory of [root, alike]) rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("database shards extract each feature variant once, migrate one database and never compile", () => {
@@ -435,7 +449,7 @@ test("database shards extract each feature variant once, migrate one database an
     mkdirSync(path.join(root, "bin"));
     mkdirSync(path.join(root, "target/nextest/ci"), { recursive: true });
     writeFileSync(path.join(root, "lib.rs"), '#[test] fn ordinary() {}\n#[sqlx::test] async fn database(pool: PgPool) {}\n#[sqlx::test(migrator = "M")] async fn copied(pool: PgPool) {}\n#[cfg(not(feature = "test-postgres"))] #[sqlx::test(migrator = "M")] async fn default_database() {}\n');
-    writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "target"), workspace_members: ["example"], packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [] }] }));
+    writeFileSync(path.join(root, "metadata.json"), JSON.stringify({ workspace_root: root, target_directory: path.join(root, "target"), workspace_members: ["example"], packages: [{ id: "example", name: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [] }] }));
     writeFileSync(path.join(root, "default-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "copied", "default_database"]), { ...suite(["plain"]), "binary-id": "example::plain" })));
     writeFileSync(path.join(root, "featured-list.json"), JSON.stringify(listing(suite(["ordinary", "database", "copied"]))));
     writeFileSync(path.join(root, "featured.xml"), junit([["example::mixed", "database"]]));
@@ -446,7 +460,7 @@ const fs = require('node:fs'), path = require('node:path');
 const root = process.env.FIXTURE_ROOT, args = process.argv.slice(2);
 fs.appendFileSync(path.join(root, 'calls.jsonl'), JSON.stringify(args) + '\\n');
 const variant = args.includes('--features') ? 'featured' : 'default';
-if (args[0] === 'metadata') process.stdout.write(fs.readFileSync(path.join(root, 'metadata.json')));
+if (args[0] === 'metadata') process.stdout.write(JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(root, 'metadata.json'))), resolve: { nodes: [{ id: 'example', features: [variant] }] } }));
 else if (args[1] === 'list') process.stdout.write(fs.readFileSync(path.join(root, variant + '-list.json')));
 else if (args[1] === 'archive') fs.writeFileSync(args[args.indexOf('--archive-file') + 1], variant);
 else {
@@ -480,7 +494,8 @@ if (used) fs.appendFileSync(file, 'use ' + used + '\\n');
       assert.deepEqual([list[1], archive[1]], ["list", "archive"]);
       // The archive builds exactly what the listing built, so the listing names the archived binaries.
       assert.deepEqual(archive.slice(2, archive.indexOf("--profile")), list.slice(2, list.indexOf("--profile")));
-      assert.ok(archive.includes("--workspace") && archive.includes("--locked"));
+      assert.deepEqual(archive.slice(2, 4), variant === "featured" ? ["--workspace", "--locked"] : ["-p", "example"]);
+      assert.ok(archive.includes("--locked"));
       assert.equal(archive.includes("--features"), variant === "featured");
       // Shards run only database tests from the default variant; every featured binary may hold a feature-only test.
       assert.equal(archive.includes("-E") && archive[archive.indexOf("-E") + 1], "binary_id(=example::mixed)");
@@ -755,6 +770,35 @@ test("no test outside the exclusive group signs in with the password of console_
   const files = found.stdout.split("\n").filter(Boolean);
   assert.ok(files.length, "the search no longer finds the suites it is for");
   assert.deepEqual(files.filter(file => !group.includes(`binary(${file.match(/\/tests\/([^/.]+)\.rs$/)?.[1]})`)), []);
+});
+
+// Whoever migrates as console_app changes that role too; the job queue's own setup does not. A role with a name of its own is nobody else's.
+const changesRole = source => source.includes("sqlx") && (/\b(?:ALTER|DROP) ROLE (?:console_|%I)|\b(?:GRANT|REVOKE) console_\w+ (?:TO|FROM)\b/.test(source)
+  || (source.includes("SET SESSION AUTHORIZATION console_app") && /migrator|sqlx::migrate|migrations\//i.test(source)));
+// shortcut: one test named in the group covers its file, look at each function once a file has a second such test.
+const runsAlone = (group, file, source) => group.includes(`binary(${file.match(/\/tests\/([^/.]+)/)?.[1]})`)
+  || [...source.matchAll(/\bfn (\w+)/g)].some(([, name]) => group.includes(`test(=${name})`) || group.includes(`test(/${name}$/)`));
+
+test("no test changes a role of the server outside the exclusive group, also in a run by hand", () => {
+  // Nextest looks for its settings beside the workspace; without them there is no group, and no word about it.
+  const config = readFileSync(new URL("../backend/.config/nextest.toml", import.meta.url), "utf8");
+  assert.equal(config, readFileSync(new URL("../.config/nextest.toml", import.meta.url), "utf8"));
+  const group = config.split("[[profile.default.overrides]]")[1].split("[profile.ci]")[0];
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const files = spawnSync("git", ["ls-files", "-z", "backend/*.rs"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean)
+    .map(file => [file, readFileSync(path.join(root, file), "utf8")]).filter(([, source]) => changesRole(source));
+  assert.ok(files.length >= 10, "the search no longer finds the tests it is for");
+  assert.deepEqual(files.filter(([file, source]) => !runsAlone(group, file, source)).map(([file]) => file), []);
+});
+
+test("a test that changes a role runs alone only by its own whole name", () => {
+  // The words of a comment and parts of other names are no names of tests.
+  const group = "filter = 'binary(role_suite) + test(=changes_a_role) + test(/ends_a_role$/)'\n# Roles are cluster-wide; migrations must run alone.";
+  const alone = (name, file = "backend/app/tests/other.rs") => runsAlone(group, file, `async fn ${name}(pool: PgPool) {}`);
+  assert.deepEqual(["changes_a_role", "ends_a_role", "run", "role", "changes", "a_role"].map(name => alone(name)), [true, true, false, false, false, false]);
+  assert.equal(alone("run", "backend/app/tests/role_suite.rs"), true);
+  const asApp = 'use sqlx::PgPool; "SET SESSION AUTHORIZATION console_app"; ';
+  assert.deepEqual([asApp, `${asApp}include_str!("../migrations/1_roles.sql")`, `${asApp}MIGRATOR.run()`].map(changesRole), [false, true, true]);
 });
 
 test("PostgreSQL provisioning exports matching random fixture credentials and refuses initialization failures", () => {
@@ -1075,7 +1119,7 @@ test("--db lists default before featured and prunes extensionless executables be
       workspace_root: root,
       target_directory: targetDir,
       workspace_members: ["example"],
-      packages: [{ id: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [{ name: "db", kind: ["test"] }] }],
+      packages: [{ id: "example", name: "example", manifest_path: path.join(root, "Cargo.toml"), targets: [{ name: "db", kind: ["test"] }] }],
     }));
     writeFileSync(path.join(root, "list-default.json"), JSON.stringify(listing(defaultSuite)));
     writeFileSync(path.join(root, "list-featured.json"), JSON.stringify(listing(featuredSuite)));
@@ -1088,7 +1132,7 @@ const root = process.env.FIXTURE_ROOT, depsDir = path.join(root, 'target', 'debu
 const log = (entry) => fs.appendFileSync(path.join(root, 'events.log'), JSON.stringify(entry) + '\\n');
 if (args[0] === 'metadata') {
   const metadata = JSON.parse(fs.readFileSync(path.join(root, 'metadata.json')));
-  metadata.resolve = { nodes: [{ id: 'example', features: [] }] };
+  metadata.resolve = { nodes: [{ id: 'example', features: args.includes('--features') ? ['full'] : [] }] };
   process.stdout.write(JSON.stringify(metadata));
 } else if (args[1] === 'list') {
   const isFeatured = args.includes('--features');
@@ -1148,6 +1192,14 @@ if (args[0] === 'metadata') {
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("only a file that asks for the lack of a feature can hold a test of the default variant alone", () => {
+  const one = (gate, name) => `${gate}\n#[sqlx::test] async fn ${name}() {}`;
+  assert.deepEqual([...backendTests.databaseTestsWithoutFeature([
+    one("", "both"), one('#[cfg(feature = "full")]', "featured"), one('#![cfg(not(feature = "full"))]', "whole_file"),
+    one('#[cfg(all(test, not(any(feature = "full", feature = "mvp"))))]', "one_test"),
+  ])], ["whole_file", "one_test"]);
+});
+
 test("archive filters and execution agree on both variants and every selected identity", () => {
   const database = Array.from({length: 12}, (_, i) => [`pkg::${i}`, "db"]);
   const selected = [["pkg::extra", "feature"], ["pkg::0", "ordinary"]];
@@ -1163,6 +1215,8 @@ test("archive filters and execution agree on both variants and every selected id
     }
   }
   assert.deepEqual(plan.shards.flatMap(s => s.tests).sort(), [...database, selected[0], ...defaults].sort());
+  assert.deepEqual(backendTests.archiveGroups(fallback, "default", times, 4).map(group => group.length), [12, 0, 0, 0]);
+  assert.throws(() => backendTests.archivePlan(primary, {database: defaults.slice(1)}, database, defaults, times, 4), /pkg::0 fallback is in no packed test binary/);
   const uploads = dbWorkflow.jobs["db-test-build"].steps.filter(step => step.with?.name?.startsWith("db-test-binaries-"));
   assert.deepEqual(uploads.map(step => step.with.name.at(-1)), ["1", "2", "3", "4"]);
 });
@@ -1183,6 +1237,12 @@ test("a target is left to the database job only when every test it can reach nee
     assert.equal(only({ "/t/api.rs": db + root, [file]: plain }), false, file);
     assert.equal(only({ "/t/api.rs": db + root }), false, `${file} missing`);
   }
+  // A path that is not read as one keeps the target, also where a harmless file lies in the usual place.
+  for (const path of ['#[cfg_attr(unix, path = "../s/x.rs")]', '#[path = r"../s/x.rs"]', '#[cfg(unix)]\n#[path = "../s/x.rs"]\nmod support;\n#[cfg(windows)]\n#[path = "../s/y.rs"]']) {
+    assert.equal(only({ "/t/api.rs": `${db}${path}\nmod support;`, "/t/support.rs": "", "/s/x.rs": plain, "/s/y.rs": "" }), false, path);
+  }
+  assert.equal(only({ "/t/api.rs": `${db}mod r#type;`, "/t/type.rs": plain }), false, "a raw name");
+  assert.equal(only({ "/t/api.rs": `${db}#[path = "../s/x.rs"]\nmod r#type;`, "/s/x.rs": "pub fn seed() {}" }), true, "a raw name with a path");
   assert.equal(only({ "/t/api.rs": "mod cases;", "/t/cases.rs": "mod one;", "/t/cases/one.rs": db }), true);
   assert.equal(only({ "/t/api.rs": `${db}mod cases;`, "/t/cases.rs": "mod one;", "/t/cases/one.rs": plain }), false);
 });

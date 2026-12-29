@@ -121,9 +121,18 @@ function liveCycleKindScopeDecoyFixture(decoy) {
   return root;
 }
 
-function assertLiveCycleKindProbationFinding(root) {
-  const report = evaluateRequestBodyContract({ repoRoot: root });
+// Reading the whole repository takes seconds, so every test of the unchanged one reads this report.
+let repositoryReport;
+const liveReport = () => (repositoryReport ??= evaluateRequestBodyContract({ repoRoot }));
 
+function assertLiveCycleKindProbationFinding(root) {
+  // One run of the command gives the report, the messages and the exit code.
+  const result = spawnSync(process.execPath, [cli, root, "--json"], { encoding: "utf8" });
+
+  assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
+  assert.match(result.stderr, /Rust-only enum variant "PROBATION" for kind/);
+
+  const report = JSON.parse(result.stdout);
   assert.deepEqual(
     {
       population: report.population,
@@ -136,11 +145,6 @@ function assertLiveCycleKindProbationFinding(root) {
     LIVE_CENSUS,
   );
   assert.deepEqual(report.registerFindings, []);
-
-  const result = spawnSync(process.execPath, [cli, root], { encoding: "utf8" });
-
-  assert.equal(result.status, 1, `${result.stdout}${result.stderr}\n${JSON.stringify(report, null, 2)}`);
-  assert.match(result.stderr, /Rust-only enum variant "PROBATION" for kind/);
   assert.deepEqual(report.findings, [{
     operation: "POST /api/v1/evaluation/cycles",
     message: 'Rust-only enum variant "PROBATION" for kind',
@@ -687,7 +691,7 @@ describe("request body contract gate", () => {
   });
 
   it("resolves every anchor and stays above the floor against this repository", () => {
-    const { resolved, unresolvedAnchors } = evaluateRequestBodyContract({ repoRoot });
+    const { resolved, unresolvedAnchors } = liveReport();
 
     assert.deepEqual(unresolvedAnchors, []);
     assert.ok(resolved >= 45, `resolver degraded: expected at least 45 resolved operations, got ${resolved}`);
@@ -1132,29 +1136,7 @@ describe("request body enum-variant contract", () => {
     assert.notEqual(narrowedOpenapi, openapi, "EvaluationCycleKind fixture no longer matches OpenAPI");
     writeFileSync(openapiPath, narrowedOpenapi);
 
-    const report = evaluateRequestBodyContract({ repoRoot: root });
-
-    assert.deepEqual(
-      {
-        population: report.population,
-        resolved: report.resolved,
-        skipped: report.skipped,
-        enumCandidates: report.enumCandidates,
-        enumResolved: report.enumResolved,
-        enumSkipped: report.enumSkipped,
-      },
-      LIVE_CENSUS,
-    );
-    assert.deepEqual(report.registerFindings, []);
-    assert.deepEqual(report.findings, [{
-      operation: "POST /api/v1/evaluation/cycles",
-      message: 'Rust-only enum variant "PROBATION" for kind',
-    }]);
-
-    const result = spawnSync(process.execPath, [cli, root], { encoding: "utf8" });
-
-    assert.equal(result.status, 1, `${result.stdout}${result.stderr}`);
-    assert.match(result.stderr, /Rust-only enum variant "PROBATION" for kind/);
+    assertLiveCycleKindProbationFinding(root);
   });
 
   it("does not let a char literal close an outer Rust enum body", () => {
@@ -2452,7 +2434,7 @@ describe("undecidable register is exact and fail-closed", () => {
 
 describe("live request body census", () => {
   it("binds the exact source-first body and enum populations", () => {
-    const report = evaluateRequestBodyContract({ repoRoot });
+    const report = liveReport();
 
     assert.equal(report.population, LIVE_CENSUS.population);
     assert.equal(report.resolved, LIVE_CENSUS.resolved);
@@ -2485,7 +2467,7 @@ describe("live request body census", () => {
   });
 
   it("matches the reviewed undecidable register", () => {
-    assert.deepEqual(evaluateRequestBodyContract({ repoRoot }).registerFindings, []);
+    assert.deepEqual(liveReport().registerFindings, []);
   });
 
   it("keeps restored resolved body and enum contracts registered", () => {

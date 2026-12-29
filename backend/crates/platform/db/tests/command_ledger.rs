@@ -149,7 +149,7 @@ async fn concurrent_identical_reservations_register_once_and_changed_input_does_
         match reservation {
             Reservation::Fresh(own) => assert_eq!(own, id),
             Reservation::Existing(out) => assert_eq!(out.id, id),
-            Reservation::Mismatch(_) => panic!("identical inputs must replay"),
+            _ => panic!("identical inputs must replay"),
         }
     }
     assert!(

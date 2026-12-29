@@ -3,11 +3,12 @@ use super::*;
 use console_entity_application::{CloseLegalEntity, CloseWithdrawal};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn individual_backdated_revision_inherits_facts_in_force_not_scheduled_facts(pool: PgPool) {
+async fn individual_backdated_revision_inherits_facts_in_force_not_later_facts(pool: PgPool) {
     let (store, actor, id, reg) = individual_setup(&pool).await;
     let view = store.get_entity(&actor, id, true).await.unwrap();
+    // A past day: beside a planned change a backdated one is refused.
     let mut future = revision(&view, reg, printed("000-01-00007", "미래 상호"));
-    future.effective_from = Some("2027-01-01".into());
+    future.effective_from = Some("2021-06-01".into());
     future.reason_code = Some("AMENDMENT".into());
     future.input.classification_reason = Some(Some("미래 등록증의 판단 근거".into()));
     store
