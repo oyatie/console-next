@@ -20,7 +20,7 @@ export const koRosterFields: Record<keyof typeof enRosterFields, string> = {
   "rosterFields.active": "사용 중",
   "rosterFields.retired": "사용 중지",
   "rosterFields.none.title": "추가한 항목이 없습니다",
-  "rosterFields.none.manage": "위에서 인사카드에 둘 항목을 추가하십시오. 명부 가져오기에서 맞는 열을 이 항목에 담을 수 있습니다.",
+  "rosterFields.none.manage": "위에서 인사카드에 둘 항목을 추가하십시오.",
   "rosterFields.none.read": "인사 담당자가 항목을 추가하면 여기에 보입니다.",
   "rosterFields.denied": "항목은 인사 담당자가 관리합니다",
   "rosterFields.add": "항목 추가",

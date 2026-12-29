@@ -67,11 +67,12 @@ export function DayDetail({ board, store, grammarHintId, writes, onAssign, onNot
         if (r.own) return t("attendanceRecords.grid.ownRow");
         // Where every day is closed the banner says it once.
         if (partly && closed(r.month_state)) return [d?.value, closedText(date)].filter(Boolean).join(" · ");
-        return (
+        const field = (
           <Field label={t("attendanceRecords.detail.inputFor", { name: r.name })} required={null} error={s && !s.ok ? refusalText(s.code) : undefined}>
             {(p) => <TableControl><TextInput {...p} readOnly={closed(r.month_state)} aria-describedby={[grammarHintId, p["aria-describedby"]].filter(Boolean).join(" ")} value={d?.value ?? ""} placeholder={undefined} maxLength={40} onChange={(e) => store.put(k, e.target.value.trim() ? { value: e.target.value, base: baseOf(store.drafts, k, r.day.entry?.id ?? null) } : null)} /></TableControl>}
           </Field>
         );
+        return r.own_alone ? <div>{t("attendanceRecords.grid.ownAlone")}{field}</div> : field;
       },
     } satisfies LongColumn<BoardRow>] : []),
     { id: "recorded", width: 160, header: t("attendanceRecords.detail.recorded"), cell: (r) => (r.day.entry ? entryText(r.day.entry.kind, r.day.entry.segments, r.day.entry.declared) : "–") },

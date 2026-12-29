@@ -88,10 +88,15 @@ impl Shop {
             self.done(run, "close-attendance", Some(json!({"attest": true})))
                 .await;
         }
-        let rows = self.w.people.map(|who| json!({"employee_id": who, "source_ref": "HOURS", "expected_revision": revision,
+        self.pay(run, revision, &self.w.people).await;
+    }
+
+    /// Gives the wages of `people`, which calculates the run at `revision`.
+    pub(super) async fn pay(&self, run: Uuid, revision: i64, people: &[Uuid]) {
+        let rows = people.iter().map(|who| json!({"employee_id": who, "source_ref": "HOURS", "expected_revision": revision,
             "payroll": {"monthly_gross_pay_won": 2_000_000, "base_pay_won": 2_000_000, "overtime_pay_won": 0,
                 "nts_tax_row": {"table_version": "verified", "monthly_income_tax_won": 19_520, "local_income_tax_won": 1_950}},
-            "reconciliation": {"imported_gross_won": 2_000_000, "items": []}}));
+            "reconciliation": {"imported_gross_won": 2_000_000, "items": []}})).collect::<Vec<_>>();
         self.done(run, "wage-sources", Some(json!({"wage_sources": rows})))
             .await;
     }

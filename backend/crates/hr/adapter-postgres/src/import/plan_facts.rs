@@ -84,6 +84,7 @@ pub fn import_row(
                 .or_else(|| text(&fields.inferred_id_type))
                 .or_else(|| staged.and_then(|h| h.inferred_id_type.clone()))
         },
+        number_birth_date: staged.and_then(|h| h.birth_date),
         has_rrn: staged.is_some(),
         // A number entered under step-up replaces the file's, so the file cell's failure is moot.
         rrn_validation_error: text(&fields.rrn_validation_error)

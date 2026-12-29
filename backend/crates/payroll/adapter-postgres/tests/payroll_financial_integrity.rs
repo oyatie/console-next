@@ -5,6 +5,8 @@
 mod after_sixty;
 #[path = "payroll_financial_integrity/approval_step_once.rs"]
 mod approval_step_once;
+#[path = "payroll_financial_integrity/birth_date_missing.rs"]
+mod birth_date_missing;
 #[path = "payroll_financial_integrity/contract_employment.rs"]
 mod contract_employment;
 #[path = "payroll_financial_integrity/contract_fallback.rs"]

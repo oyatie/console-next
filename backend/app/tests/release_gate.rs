@@ -21,6 +21,7 @@ const WRITTEN: &[&str] = &[
     "audit_events",
     "action_inbox_comments",
     "roster_field_values",
+    "roster_field_definitions",
     "tenant_setup_step_owners",
     "access_role_lines",
     "org_unit_head_appointments",

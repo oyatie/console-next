@@ -20,7 +20,8 @@
 /// The days its lines hold without a record are a question of their own, see `uncounted_days`.
 ///
 /// Nobody is asked about before the day they are hired, as no roster lists them until then: the
-/// run is approved without them, and the next one asks.
+/// run is approved without them, and the next one asks. Whoever is placed only later is asked about
+/// from the hire on: the entity they are placed at first is the one that employed them.
 macro_rules! days_not_listed {
     ($then:literal) => { concat!(
     "WITH runs AS MATERIALIZED (
@@ -32,13 +33,22 @@ macro_rules! days_not_listed {
         JOIN payroll_draft_runs r ON ", asked_runs!(), "
         JOIN pay_groups g ON g.org_id = r.org_id AND g.id = r.pay_group_id
         WHERE c.id = $1 AND c.kind = 'REGULAR'
+    ), late AS MATERIALIZED (
+        SELECT a.org_id, a.legal_entity_id, a.employee_id, e.hire_on, a.valid_from AS placed_on
+        FROM runs r
+        JOIN employment_assignments a ON a.org_id = r.org_id AND a.legal_entity_id = r.legal_entity_id AND a.superseded_at IS NULL
+        JOIN employees e ON e.org_id = a.org_id AND e.id = a.employee_id AND e.hire_on < a.valid_from
+        WHERE r.id = $1 AND a.cause IN ('HIRE', 'SETUP_BIND') AND NOT EXISTS (
+            SELECT 1 FROM employment_assignments f
+            WHERE f.org_id = a.org_id AND f.employee_id = a.employee_id AND f.superseded_at IS NULL AND f.valid_from < a.valid_from)
     ), bare AS MATERIALIZED (
         -- Whom the entity employed in each run's period, less whom the run lists: two lists compared once,
         -- however few lines the database's statistics expect of a run made a moment ago.
         SELECT r.id AS run_id, a.employee_id
         FROM runs r
-        JOIN employment_assignments a ON a.org_id = r.org_id AND a.legal_entity_id = r.legal_entity_id
-         AND a.superseded_at IS NULL AND a.valid_from <= r.period_end AND (a.valid_to IS NULL OR a.valid_to > r.period_start)
+        JOIN (SELECT org_id, legal_entity_id, employee_id, valid_from, valid_to FROM employment_assignments WHERE superseded_at IS NULL
+              UNION ALL SELECT org_id, legal_entity_id, employee_id, hire_on, placed_on FROM late) a ON a.org_id = r.org_id AND a.legal_entity_id = r.legal_entity_id
+         AND a.valid_from <= r.period_end AND (a.valid_to IS NULL OR a.valid_to > r.period_start)
         WHERE r.only_group OR EXISTS (
             SELECT 1 FROM employee_pay_group_assignments m
             WHERE m.org_id = a.org_id AND m.employee_id = a.employee_id AND m.pay_group_id = r.group_id AND m.superseded_at IS NULL)
@@ -47,12 +57,13 @@ macro_rules! days_not_listed {
         JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID'
     ), absent AS MATERIALIZED (
         SELECT r.org_id, r.id AS run_id, r.group_id, r.legal_entity_id, e.id AS employee_id,
-               e.hire_on, e.exit_on, own.*
+               e.hire_on, e.exit_on, late.placed_on, own.*
         FROM bare
         JOIN runs r ON r.id = bare.run_id
         JOIN employees e ON e.org_id = r.org_id AND e.id = bare.employee_id AND e.merged_into_employee_id IS NULL
          AND e.employment_status <> 'VOIDED' AND NOT (e.employment_status = 'EXITED' AND e.exit_on IS NULL)
          AND (e.hire_on IS NULL OR e.hire_on <= entity_today())
+        LEFT JOIN late ON late.employee_id = e.id
         CROSS JOIN LATERAL (SELECT GREATEST(r.period_start, e.hire_on) AS first, LEAST(r.period_end, e.exit_on) AS last) own
         WHERE (r.only_group OR EXISTS (
             SELECT 1 FROM employee_pay_group_assignments m
@@ -121,11 +132,11 @@ macro_rules! days_not_listed {
           AND NOT EXISTS (
             SELECT 1 FROM named n WHERE n.employee_id = x.employee_id AND n.legal_entity_id = x.legal_entity_id
               AND d.day BETWEEN n."from" AND n."to")
-          AND EXISTS (
+          AND (d.day < x.placed_on OR EXISTS (
             SELECT 1 FROM employment_assignments a
             WHERE a.org_id = x.org_id AND a.employee_id = x.employee_id AND a.superseded_at IS NULL
               AND a.legal_entity_id = x.legal_entity_id
-              AND a.valid_from <= d.day AND (a.valid_to IS NULL OR a.valid_to > d.day))
+              AND a.valid_from <= d.day AND (a.valid_to IS NULL OR a.valid_to > d.day)))
           AND NOT EXISTS (
             SELECT 1 FROM payroll_draft_lines o
             JOIN payroll_draft_runs p ON p.org_id = o.org_id AND p.id = o.run_id
@@ -140,17 +151,17 @@ macro_rules! days_not_listed {
                   AND (m.effective_to_exclusive IS NULL OR m.effective_to_exclusive > GREATEST(p.period_start, x.hire_on)))))
     ), spans AS (
         SELECT org_id, employee_id, CASE WHEN awaited IS NULL THEN 'unlisted' ELSE 'awaited' END AS why, group_name,
-               NULL::bigint AS minutes, NULL AS counted_in, NULL::uuid AS answer, unnest(range_agg(daterange(day, day, '[]'))) AS days
+               NULL::bigint AS minutes, NULL AS counted_in, NULL::uuid AS answer, NULL::date AS placed_from, unnest(range_agg(daterange(day, day, '[]'))) AS days
         FROM missing GROUP BY org_id, employee_id, awaited, group_name
         UNION ALL
-        SELECT org_id, employee_id, 'uncounted', NULL, minutes, counted_in, answer, days FROM uncounted
+        SELECT org_id, employee_id, 'uncounted', NULL, minutes, counted_in, answer, placed_from, days FROM uncounted
     ), found AS (
         SELECT org_id, employee_id, why = 'uncounted' AS uncounted, answer, jsonb_strip_nulls(jsonb_build_object(
             'unlisted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'unlisted'),
             'awaited_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'awaited'),
             'uncounted_days', jsonb_agg(span ORDER BY days) FILTER (WHERE why = 'uncounted'))) AS detail
         FROM spans CROSS JOIN LATERAL jsonb_build_object(
-            'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name, 'scheduled_minutes', minutes, 'counted_in', counted_in) span
+            'from', lower(days), 'to', upper(days) - 1, 'pay_group', group_name, 'scheduled_minutes', minutes, 'counted_in', counted_in, 'placed_from', placed_from) span
         GROUP BY org_id, employee_id, why = 'uncounted', answer
     ), asked AS (
         SELECT x.id, x.employee_id, own.*, fresh.detail,

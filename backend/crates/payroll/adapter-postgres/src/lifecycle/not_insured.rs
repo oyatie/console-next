@@ -9,7 +9,7 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::{LifecycleError, run_head};
+use super::{LifecycleError, run_head, under_sixty};
 use crate::retro::{AFTER_60, FIRST_MONTH, Unowed};
 
 /// Why somebody takes part in no pension.
@@ -138,6 +138,8 @@ pub(super) fn unowed(
 /// change unseen is asked again in the first run of a year, with the answer of the year before.
 /// A base corrected to an amount takes the question back, and another 0 asks again; so does an income that is insured
 /// however short the hours, once it is stated after that answer.
+/// And whether somebody without a birth date is under 60, while a pension is taken from them. The answer of an earlier run
+/// of the year stands in this one with who gave it, so nobody is asked twice.
 /// Returns how many questions it adds or brings back.
 pub(super) async fn ask_in_tx(
     tx: &mut Transaction<'_, Postgres>,
@@ -159,9 +161,9 @@ pub(super) async fn ask_in_tx(
     .bind(insured_from.map(|threshold| threshold.amount_won))
     .execute(tx.as_mut())
     .await?;
-    let asked = sqlx::query(concat!(
+    let asked: Vec<String> = sqlx::query_scalar(concat!(
         "WITH uninsured AS MATERIALIZED ( \
-           SELECT l.*, goes_on.won AS continues_won, COALESCE(goes_on.won IS NOT NULL AND day.sixty_five < day.first, false) AS over_65, CASE WHEN goes_on.won IS NULL THEN told.last_reason END AS last_reason \
+           SELECT l.*, birth.missing AS birth_date_missing, under_60.told_by, under_60.told_at, goes_on.won AS continues_won, COALESCE(goes_on.won IS NOT NULL AND day.sixty_five < day.first, false) AS over_65, CASE WHEN goes_on.won IS NULL THEN told.last_reason END AS last_reason \
            FROM payroll_draft_runs r \
            JOIN payroll_draft_lines l ON l.org_id = r.org_id AND l.run_id = r.id \
            JOIN ",
@@ -171,6 +173,13 @@ pub(super) async fn ask_in_tx(
              (e.birth_date + interval '65 years')::date AS sixty_five) day \
            CROSS JOIN LATERAL (SELECT jsonb_path_query_first(c.deductions, '$[*] ? (@.code == \"NATIONAL_PENSION\")') AS taken) pension \
            CROSS JOIN LATERAL (SELECT pension.taken->'continues_won' AS won) goes_on \
+           CROSS JOIN LATERAL (SELECT e.birth_date IS NULL AND e.id IS NOT NULL AND COALESCE((pension.taken->>'amount_won')::bigint, 0) > 0 AS missing) birth \
+           LEFT JOIN LATERAL (SELECT q.resolved_by AS told_by, q.resolved_at AS told_at \
+             FROM payroll_run_exceptions q JOIN payroll_draft_runs a ON a.org_id = q.org_id AND a.id = q.run_id \
+             WHERE birth.missing AND q.org_id = l.org_id AND q.employee_id = l.employee_id AND q.status = 'CONFIRMED' \
+               AND q.detail->'birth_date_missing' = 'true' AND a.status <> 'VOID' AND a.period_end < r.period_start \
+               AND date_trunc('year', a.period_end) = date_trunc('year', r.period_end) \
+             ORDER BY a.period_end DESC, q.resolved_at DESC, q.id LIMIT 1) under_60 ON true \
            CROSS JOIN LATERAL ( \
                SELECT (array_agg(CASE WHEN stands.yearly THEN q.resolved_reason END ORDER BY a.period_end DESC, q.resolved_at DESC))[1] AS last_reason, \
                  bool_or(CASE q.resolved_reason WHEN 'OVER_60' THEN e.birth_date IS NULL \
@@ -199,26 +208,31 @@ pub(super) async fn ask_in_tx(
                      AND i.pension_standard_monthly_income_won IS DISTINCT FROM 0 \
                      AND (b.id = r.id OR (b.status <> 'VOID' AND b.period_end > a.period_end AND b.period_end < r.period_start \
                        AND i.version = (SELECT max(v.version) FROM payroll_line_calculations v WHERE v.run_id = o.run_id))))) told \
-           WHERE r.id = $1 AND (goes_on.won IS NOT NULL OR (c.pension_standard_monthly_income_won = 0 \
+           WHERE r.id = $1 AND (goes_on.won IS NOT NULL OR birth.missing OR (c.pension_standard_monthly_income_won = 0 \
              AND told.holds IS NOT TRUE AND pension.taken->'none_because' IS NULL))), insured AS ( \
            UPDATE payroll_run_exceptions x SET detail = x.detail || '{\"pension_not_insured\": false}', updated_at = now() \
-           WHERE x.run_id = $1 AND x.detail->'pension_not_insured' = 'true' \
+           WHERE x.run_id = $1 AND x.detail->'pension_not_insured' IS DISTINCT FROM 'false' \
+             AND (x.detail->'pension_not_insured' = 'true' OR x.detail->'birth_date_missing' = 'true') \
              AND NOT EXISTS (SELECT 1 FROM uninsured u WHERE u.id = x.line_id)) \
          INSERT INTO payroll_run_exceptions AS x \
-           (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, summary_ko, detail) \
+           (org_id, run_id, line_id, employee_id, employee_display_name, kind, severity, summary_ko, detail, status, resolved_by, resolved_at) \
          SELECT u.org_id, u.run_id, u.id, u.employee_id, u.employee_display_name, 'ABSENCE_DEDUCTION', 'warn', \
-                'pension_not_insured', jsonb_build_object('pension_not_insured', true, 'last_reason', u.last_reason, 'continues_won', u.continues_won, 'over_65', u.over_65) \
-         FROM uninsured u \
+                asks.what, jsonb_build_object(asks.what, true) || CASE WHEN u.birth_date_missing THEN '{}' ELSE \
+                  jsonb_build_object('last_reason', u.last_reason, 'continues_won', u.continues_won, 'over_65', u.over_65) END, \
+                CASE WHEN u.told_by IS NULL THEN 'OPEN' ELSE 'CONFIRMED' END, u.told_by, u.told_at \
+         FROM uninsured u CROSS JOIN LATERAL (SELECT CASE WHEN u.birth_date_missing THEN 'birth_date_missing' ELSE 'pension_not_insured' END AS what) asks \
          ON CONFLICT (org_id, run_id, line_id, kind) WHERE line_id IS NOT NULL \
-         DO UPDATE SET detail = x.detail || excluded.detail, status = 'OPEN', resolved_at = NULL, resolved_by = NULL, \
-           resolved_reason = NULL, updated_at = now() \
+         DO UPDATE SET summary_ko = excluded.summary_ko, detail = excluded.detail, status = excluded.status, resolved_at = excluded.resolved_at, \
+           resolved_by = excluded.resolved_by, resolved_reason = NULL, updated_at = now() \
          WHERE x.detail->'pension_not_insured' = 'false' \
-           OR x.detail->>'continues_won' IS DISTINCT FROM excluded.detail->>'continues_won'",
+           OR x.detail->'birth_date_missing' IS DISTINCT FROM excluded.detail->'birth_date_missing' \
+           OR x.detail->>'continues_won' IS DISTINCT FROM excluded.detail->>'continues_won' RETURNING x.status",
     ))
     .bind(run_id)
-    .execute(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await?;
-    Ok(contradicted.rows_affected() + asked.rows_affected())
+    let open = asked.iter().filter(|status| *status == "OPEN").count() as u64;
+    Ok(contradicted.rows_affected() + open)
 }
 
 /// Refuses an answer to such a question that is not one of the reasons, or that the record contradicts: 60 or over
@@ -232,6 +246,7 @@ pub(super) async fn verify_answers(
     action: &str,
     reason: Option<&str>,
 ) -> Result<(), LifecycleError> {
+    under_sixty::verify(tx, run_id, exceptions, action).await?;
     let asked = sqlx::query(concat!(
         "SELECT q.employee_display_name AS name, r.period_end, COALESCE(c.taxable_won, c.gross_won, 0) AS income_won, \
            q.detail->>'last_reason' AS last_reason, q.detail->>'continues_won' IS NOT NULL AS over_sixty, \

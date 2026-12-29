@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { isMessageId, t, type MessageId } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { PAY_UNIT, label } from "../../../lib/labels";
+import type { components } from "@console/api/schema";
+import { ID_TYPE, PAY_UNIT, label } from "../../../lib/labels";
+import { phoneDisplay } from "../../../lib/pure/formats";
+import { reasonLabel } from "../../../lib/reason-codes";
+import { fullAddress, isMasked } from "../domain/card";
 import { FIELDS, type Field } from "../domain/corrections";
 import { valueText } from "../present";
 import { WORK_ARRANGEMENTS } from "../domain/roster-facts";
+
+type Schemas = components["schemas"];
 
 const CORRECTION_FIELD_KEYS: Record<string, string> = {
   name: "empCard.f.name",
@@ -42,6 +48,11 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   work_arrangement: "empCard.f.workForm",
   qualifications: "rosterFacts.qualifications",
   severance_interim_date: "rosterFacts.severanceInterim",
+  id_type: "facts.idType",
+  careers: "empRec.career",
+  exit_reason: "exit.field.reason",
+  emergency_contacts: "empCard.f.emergency",
+  photo: "empCard.f.photo",
 };
 
 /** Human-readable label for a field recorded in the employee corrections ledger. */
@@ -50,10 +61,11 @@ export function correctionFieldLabel(field: string): string {
   return key && isMessageId(key) ? t(key as MessageId) : field;
 }
 
-/** What a ledger row changed, from old to new; a pay whose amounts the server kept back says which right shows them. */
+/** What a row changed, from old to new, or the new value alone where the old one was not sent; a pay whose amounts the server kept back says which right shows them. */
 export function correctionChange(x: { field: string; before?: unknown; after?: unknown }, title?: (id: string | null | undefined) => string | undefined): string {
   if ((x.field === "base_pay" || x.field === "pay_unit") && x.before == null && x.after == null) return t("facts.pay.withheld");
-  return t("empCard.spine.arrow", { from: correctionValueText(x.field, x.before, title), to: correctionValueText(x.field, x.after, title) });
+  const to = correctionValueText(x.field, x.after, title);
+  return x.before === undefined ? to : t("empCard.spine.arrow", { from: correctionValueText(x.field, x.before, title), to });
 }
 
 /** Human-readable value for a before/after snapshot in the employee corrections ledger. */
@@ -63,9 +75,14 @@ export function correctionValueText(
   title?: (id: string | null | undefined) => string | undefined,
 ): string {
   if (v == null || v === "") return "—";
+  if (Array.isArray(v) && v.length === 0) return t("empCard.none");
   if (Array.isArray(v) && v.every((x) => typeof x === "string")) return v.join(", ");
+  if (field === "address" && typeof v === "object") return fullAddress(v as Schemas["KrAddress"]);
+  if (field === "careers" && Array.isArray(v)) return (v as Schemas["EmployeeCareer"][]).map((x) => `${x.employer_name} ${[x.from, x.to].filter(Boolean).join(" ~ ")}`).join(", ");
+  if (field === "emergency_contacts" && Array.isArray(v)) return (v as Schemas["EmergencyContact"][]).map((x) => `${t(`empCard.relation.${x.relation}`)} ${x.name} ${phoneDisplay(x.phone)}`).join(", ");
   if (typeof v === "object") return JSON.stringify(v);
   const raw = String(v);
+  if (isMasked(raw)) return raw;
   if (
     field === "grade_id" ||
     field === "job_title_id" ||
@@ -89,6 +106,9 @@ export function correctionValueText(
     return fmtDate(raw);
   }
   if (field === "pay_unit") return label(PAY_UNIT, raw);
+  if (field === "id_type") return label(ID_TYPE, raw);
+  if (field === "photo") return t("empCard.photo.on");
+  if (field === "exit_reason") return reasonLabel("exit_reason", raw);
   if (field === "sex" && (raw === "MALE" || raw === "FEMALE")) return t(`empCard.sex.${raw}`);
   if (field === "leave_settlement_basis" && (raw === "HIRE_DATE" || raw === "FISCAL_YEAR")) return t(`rosterFacts.leaveBasis.${raw}`);
   if (field === "work_arrangement" && (WORK_ARRANGEMENTS as readonly string[]).includes(raw)) return t(`attendancePatterns.kind.${raw as (typeof WORK_ARRANGEMENTS)[number]}`);

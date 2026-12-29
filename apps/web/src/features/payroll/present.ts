@@ -270,6 +270,8 @@ export function payrollLifecycleError(code: string) {
 
 /** The run changed since the version a decision named. */
 export const isStaleVersion = (error: unknown) => error instanceof ApiError && error.code === "stale_version";
+/** The payment's state on record does not lead to the step that was sent. */
+export const isTransitionRefused = (error: unknown) => error instanceof ApiError && error.code === "invalid_transition";
 
 /** Whose pay source an upload refused, and which earning item in it; or whom an answer cannot stand for, and from which income. */
 export function refusedSource(error: unknown) {

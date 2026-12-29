@@ -238,6 +238,7 @@ export function DayOpenPaneBody({
   employeeId,
   date,
   own,
+  alone,
   mode,
   onModeChange,
   onClose,
@@ -246,6 +247,7 @@ export function DayOpenPaneBody({
   employeeId: string;
   date: string;
   own: boolean;
+  alone?: boolean;
   mode: DayDockMode;
   onModeChange: (mode: DayDockMode) => void;
   onClose: () => void;
@@ -257,6 +259,7 @@ export function DayOpenPaneBody({
       employeeId={employeeId}
       date={date}
       own={own}
+      alone={alone}
       mode={mode}
       onModeChange={onModeChange}
       onClose={onClose}

@@ -121,6 +121,11 @@ async fn department_payroll_requires_current_and_recorded_owner_in_the_same_snap
           (org_id,run_id,line_id,version,gross_won,deductions,total_deductions_won,net_won,tax_table_version)
           SELECT org_id,run_id,id,1,3000000,'[]',300000,2700000,'NTS-2026' FROM payroll_draft_lines WHERE run_id=$1")
         .bind(run).execute(tx.as_mut()).await.unwrap();
+    // Why the whole run was sent back can name people outside the reader's part of it.
+    sqlx::query("INSERT INTO payroll_run_approval_steps
+            (org_id,run_id,round,step_order,step_kind,role_key,decision,decided_by,decided_at,comment)
+            VALUES ($1,$2,1,1,'APPROVE','payroll_run_manage','REJECTED',$3,now(),'Hidden')")
+        .bind(org).bind(run).bind(*viewer.as_uuid()).execute(tx.as_mut()).await.unwrap();
     tx.commit().await.unwrap();
 
     let app = h.app(&[]).await;
@@ -138,6 +143,7 @@ async fn department_payroll_requires_current_and_recorded_owner_in_the_same_snap
     assert_eq!(detail["calculation"]["total_net_won"], 2_700_000);
     assert_eq!(detail["can_export"], false);
     assert_eq!(detail["scope_limited"], true);
+    assert!(detail["rejection"].is_null(), "{detail}");
     assert!(!detail.to_string().contains("Hidden"));
     // Nobody on the run has an account on file. The reader counts their own person only, and
     // still counts nobody once that one has an account while the sibling has none.

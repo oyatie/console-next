@@ -622,8 +622,8 @@ async fn seed_employee(pool: &PgPool, org: OrgId, name: &str) -> Uuid {
     let id = Uuid::new_v4();
     sqlx::query(
         "INSERT INTO employees \
-         (id, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, $2, 'SAE', $3, 'roster.xlsx', 'Sheet1', 1, $4)",
+         (birth_date, id, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ('1990-01-01', $1, $2, 'SAE', $3, 'roster.xlsx', 'Sheet1', 1, $4)",
     )
     .bind(id)
     .bind(*org.as_uuid())
@@ -727,7 +727,7 @@ async fn seed_calculable_line(
 async fn seed_period_lock(pool: &PgPool, org: OrgId) {
     sqlx::query(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
-         VALUES ($1, 'payroll', $2, $3, '2026-06 급여 동결창')",
+         VALUES ($1, 'payroll', $2, $3, '2026-06 payroll freeze')",
     )
     .bind(*org.as_uuid())
     .bind(date!(2026 - 06 - 01))

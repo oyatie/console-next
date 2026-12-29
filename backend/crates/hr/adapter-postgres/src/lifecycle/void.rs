@@ -19,6 +19,7 @@ use sqlx::Row;
 use time::Date;
 use uuid::Uuid;
 
+use super::bulk_placement::take_back_first_placement;
 use super::classification::{load_before, restore_classification, write_restored};
 use super::hooks::{apply_event, rescinded};
 use super::placement::undo_move;
@@ -246,7 +247,7 @@ pub(super) async fn rescind_tx(
     batch_id: Option<Uuid>,
 ) -> Result<RescindOutcome, HrError> {
     let org_uuid = *org.as_uuid();
-    let original = load_voidable(
+    let mut original = load_voidable(
         tx,
         org_uuid,
         employee,
@@ -261,6 +262,12 @@ pub(super) async fn rescind_tx(
             cascades,
             rescinded: None,
         });
+    }
+    if original.event_type == "TRANSFER"
+        && take_back_first_placement(tx, org_uuid, employee, event_id).await?
+    {
+        // They are at no legal entity again: a correction in between names the one it had brought.
+        original.from_company = None;
     }
     let id = Uuid::new_v4();
     let live = restore_head(tx, org_uuid, employee, &original, (*actor.as_uuid(), id)).await?;

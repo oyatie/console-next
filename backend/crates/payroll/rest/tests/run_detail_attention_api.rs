@@ -81,8 +81,8 @@ async fn get_json(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Va
 /// A person with a salary account on file, as the run detail and the bank file read it.
 async fn account_on_file(pool: &PgPool, org: OrgId, key: &str, by: UserId) -> Uuid {
     let employee: Uuid = sqlx::query_scalar(
-        "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'Acme', $2, 'seed.xlsx', 'S1', 1, $2) RETURNING id",
+        "INSERT INTO employees (birth_date, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ('1990-01-01', $1, 'Acme', $2, 'seed.xlsx', 'S1', 1, $2) RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(key)

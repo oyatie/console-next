@@ -51,7 +51,7 @@ beforeAll(async () => {
     createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client: new QueryClient() }, h(RouterProvider, { router })));
   `);
   browser = await chromium.launch();
-  windows = await Promise.all(Array.from({ length: 9 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
+  windows = await Promise.all(Array.from({ length: 10 }, () => browser.newPage({ viewport: { width: 1280, height: 900 } })));
 }, 60_000);
 beforeEach(() => { page = windows.pop()!; });
 afterEach(async () => { await page.close(); });
@@ -108,6 +108,19 @@ test.each(["sheet", "dock"])("a sheet that stays open after a save hears Escape 
   await send(false);
   await escape();
   await element(field).toHaveCount(0);
+});
+
+test("a docked sheet hears Escape from the very moment its close button can be pressed again", async () => {
+  await open("dock");
+  const button = page.getByRole("button", { name: t("uiSheet.close"), exact: true });
+  await element(button).toBeEnabled();
+  const send = (on: boolean) => page.evaluate(on => (window as unknown as { send: (on: boolean) => void }).send(on), on);
+  await send(true);
+  await element(button).toBeDisabled();
+  await button.evaluate(node => new MutationObserver(() => node.closest("aside")!.querySelector("h2")!
+    .dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))).observe(node, { attributeFilter: ["disabled"] }));
+  await send(false);
+  await element(button).toHaveCount(0);
 });
 
 test("a new tab, a download and a press with Alt keep the form, so none of them asks", async () => {

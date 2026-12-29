@@ -9,6 +9,7 @@ import { DateInput } from "../../../ui/date/date-input";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextInput } from "../../../ui/field/text-input";
 import { Muted } from "../../../ui/muted/muted";
+import { FigureInput } from "../../../ui/number-field/whole-input";
 import { FieldMark, FieldRow } from "../../../ui/record/field-row";
 import { putEmployeeRosterFields, type EmployeeRosterFieldValue } from "../api/roster-fields";
 import type { Card } from "./use-card";
@@ -60,10 +61,11 @@ function CustomFieldEditor({
           </SelectInput>
         ) : item.value_type === "DATE" ? (
           <DateInput label={item.label} value={text} onChange={setText} />
+        ) : item.value_type === "INTEGER" || item.value_type === "DECIMAL" ? (
+          <FigureInput aria-label={item.label} inputMode={item.value_type === "INTEGER" ? "numeric" : "decimal"} value={text} onChange={(e) => setText(e.currentTarget.value)} />
         ) : (
           <TextInput
             aria-label={item.label}
-            inputMode={item.value_type === "INTEGER" ? "numeric" : item.value_type === "DECIMAL" ? "decimal" : undefined}
             value={text}
             onChange={(e) => setText(e.currentTarget.value)}
           />

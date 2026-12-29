@@ -1,9 +1,12 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "@tanstack/react-router";
+import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
-import { fmtDateTime } from "@console/i18n/format";
+import { fmtClock, fmtDateTime } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { QueryState } from "../../../lib/react/query-state";
+import type { ReadState } from "../../../lib/react/query-view";
 import { Button, Form } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
@@ -11,7 +14,9 @@ import { KeyValue, type KeyValueItem } from "../../../ui/key-value/key-value";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { mySub } from "../api";
 import { decideRequest, type ChangeRequest } from "../api";
-import { reasonText, requestedChanges, subjectText, requestedText } from "../present";
+import { reasonText, requestedChanges, subjectText } from "../present";
+import { correctionChange, correctionFieldLabel } from "./correction-ledger-format";
+import { useRequestValues } from "./use-request-values";
 import s from "./requests.module.css";
 
 type Decision = "APPLY" | "DECLINE" | "WITHDRAW";
@@ -53,24 +58,51 @@ function decisionChoices(r: ChangeRequest): Decision[] {
   return eligible ? ["APPLY", "DECLINE"] : [];
 }
 
-function DecisionBlock({ r, choices, onDecided }: {
+function DecisionBlock({ r, choices, applyClosed, onDecided }: {
   r: ChangeRequest;
   choices: Decision[];
+  applyClosed?: string;
   onDecided: (out: ChangeRequest) => void;
 }) {
   return (
     <>
       {r.review_required && <p className="muted">{t("requests.review")}</p>}
-      {choices.length > 0 && <Decide key={r.id} r={r} choices={choices} onDecided={onDecided} />}
+      {choices.length > 0 && <Decide key={r.id} r={r} choices={choices} applyClosed={applyClosed} onDecided={onDecided} />}
     </>
   );
+}
+
+type ValuesRead = ReadState<components["schemas"]["ChangeRequestValues"]>;
+
+/** What the request changes: before and after in full for whoever decides it now, else the values asked for as the list masks them. */
+function RequestedValues({ r, q }: { r: ChangeRequest; q?: ValuesRead }) {
+  // The read keeps its answer while this pane stays open: decided, the request is masked again at once.
+  const changes = q?.data?.changes ?? requestedChanges(r);
+  if (changes.length === 0) return null;
+  return (
+    <RecordPaneSection title={t("requests.changes")}>
+      <KeyValue
+        density="dense"
+        items={changes.map(change => ({ key: change.field, label: correctionFieldLabel(change.field), value: correctionChange(change) }))}
+      />
+      {q?.error ? <QueryState q={q} inline>{() => null}</QueryState> : null}
+    </RecordPaneSection>
+  );
+}
+
+/** Why the change cannot be made now: nobody approves a value they have not seen. Empty while the values load, or where the read says itself that it failed and is asked again. */
+function unseen(q?: ValuesRead): string | undefined {
+  if (!q || (q.data && !q.data.readable_at)) return undefined;
+  return q.data?.readable_at ? t("requests.values.again", { at: fmtClock(q.data.readable_at) }) : "";
 }
 
 /** Console `PaneGrid.record` body for `/people/requests` (SidePane owns `<aside>` and `.paneHead`). */
 export function RequestPanelBody({ r, onDecided }: { r: ChangeRequest; onDecided: (out: ChangeRequest) => void }) {
   const mine = r.requested_by === mySub();
   const choices = decisionChoices(r);
-  const changes = requestedChanges(r);
+  const reads = choices.includes("APPLY") && r.kind === "PROFILE_CORRECTION" && requestedChanges(r).length > 0;
+  const read = useRequestValues(r.id, reads);
+  const values = reads ? read : undefined;
   const items: KeyValueItem[] = [
     { key: "subject", label: t("requests.col.subject"), value: subjectNode(r) },
     {
@@ -90,21 +122,13 @@ export function RequestPanelBody({ r, onDecided }: { r: ChangeRequest; onDecided
   const hasDecisionSection = Boolean(r.review_required || choices.length > 0);
   return (
     <>
-      <RecordPaneSection title={t("requests.panel")} padded={false}>
+      <RecordPaneSection title={t("requests.panel")}>
         <KeyValue density="dense" items={items} />
       </RecordPaneSection>
-      {changes.length > 0 ? (
-        <RecordPaneSection title={t("requests.changes")}>
-          <ul className={s.changes}>
-            {changes.map(c => (
-              <li key={c.field}>{t("requests.change", { field: t(`profile.field.${c.field}`), value: requestedText(c.field, c.value) })}</li>
-            ))}
-          </ul>
-        </RecordPaneSection>
-      ) : null}
+      <RequestedValues r={r} q={values} />
       {hasDecisionSection ? (
         <RecordPaneSection title={t("requests.decision")}>
-          <DecisionBlock r={r} choices={choices} onDecided={onDecided} />
+          <DecisionBlock r={r} choices={choices} applyClosed={unseen(values)} onDecided={onDecided} />
         </RecordPaneSection>
       ) : null}
     </>
@@ -112,12 +136,18 @@ export function RequestPanelBody({ r, onDecided }: { r: ChangeRequest; onDecided
 }
 
 /** The decision with its reason; the commit names what happens and is red for a decline or a withdrawal. */
-function Decide({ r, choices, onDecided }: { r: ChangeRequest; choices: Decision[]; onDecided: (out: ChangeRequest) => void }) {
+function Decide({ r, choices, applyClosed, onDecided }: { r: ChangeRequest; choices: Decision[]; applyClosed?: string; onDecided: (out: ChangeRequest) => void }) {
   const [decision, setDecision] = useState<Decision | null>(choices.length === 1 ? choices[0]! : null);
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
+  const why = useId();
+  const closed = (c: Decision | null) => c === "APPLY" && applyClosed !== undefined;
   const needsAnswer = answerKind(r) && decision !== "WITHDRAW";
+  // One line under the choices: what the one taken does, or why the change is closed.
+  const said = decision && !closed(decision)
+    ? t(needsAnswer ? "requests.answer.consequence" : r.kind === "IMPORT_ROLLBACK" && decision === "APPLY" ? "importRollback.applyConsequence" : `requests.consequence.${decision}`)
+    : applyClosed;
   const run = useCommand({
     run: () => decideRequest(r.id, { decision: decision!, reason: reason.trim(), note: note.trim() }),
     invalidates: ["/api/v1/change-requests", "/api/v1/employees"],
@@ -130,18 +160,18 @@ function Decide({ r, choices, onDecided }: { r: ChangeRequest; choices: Decision
       noValidate
       onSubmit={() => {
         setTried(true);
-        if (decision && reason.trim() && (!needsAnswer || note.trim())) run.mutate(undefined);
+        if (decision && !closed(decision) && reason.trim() && (!needsAnswer || note.trim())) run.mutate(undefined);
       }}
     >
       {choices.length > 1 && (
         <div className="row" role="group" aria-label={t("requests.decision")}>
           {choices.map((c) => (
-            <Button key={c} aria-pressed={decision === c} onClick={() => (run.reset(), setDecision(c))}>{t(`requests.decide.${c}`)}</Button>
+            <Button key={c} aria-pressed={decision === c} disabled={closed(c)} aria-describedby={closed(c) && said ? why : undefined} onClick={() => (run.reset(), setDecision(c))}>{t(`requests.decide.${c}`)}</Button>
           ))}
         </div>
       )}
       {tried && !decision && <p className="field__error">{t("requests.decision.missing")}</p>}
-      {decision && <p className="muted">{t(needsAnswer ? "requests.answer.consequence" : r.kind === "IMPORT_ROLLBACK" && decision === "APPLY" ? "importRollback.applyConsequence" : `requests.consequence.${decision}`)}</p>}
+      {said && <p id={why} className="muted">{said}</p>}
       <Field label={t("requests.decision.reason")} required hint={t("lifecycle.reason.count", { count: reason.length, max: REASON_MAX })} error={tried && !reason.trim() ? t("lifecycle.reason.missing") : undefined}>
         {(p) => <TextInput {...p} value={reason} maxLength={REASON_MAX} onChange={(e) => (run.reset(), setReason(e.target.value))} />}
       </Field>

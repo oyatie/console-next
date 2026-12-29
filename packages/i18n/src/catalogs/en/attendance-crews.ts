@@ -31,6 +31,7 @@ export const enAttendanceCrews = {
   "attendanceCrews.crews.peopleGroup": "Employees",
   "attendanceCrews.crews.peopleNone": "No employee matches that name or number",
   "attendanceCrews.crews.chosen": "People to add",
+  "attendanceCrews.crews.homonym": "the last {digits, number} characters of {name}’s employee number",
   "attendanceCrews.crews.unchoose": "Exclude",
   "attendanceCrews.crews.unchooseOne": "Exclude {name}",
   "attendanceCrews.crews.from": "Start in this crew",

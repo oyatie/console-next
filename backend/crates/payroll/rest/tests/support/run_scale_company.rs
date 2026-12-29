@@ -41,8 +41,8 @@ pub async fn company(pool: PgPool, people: [usize; 2]) -> (Harness, [String; 3],
                VALUES ('{org}','{group}','{group}',left('{group}',8),'{{\"day\":\"LAST_DAY\",\"month_offset\":0,\"non_business_day\":\"PREVIOUS\"}}', \
                  '{{\"start_day\":\"FIRST\",\"month_offset\":0}}','{{\"start_day\":16,\"month_offset\":-1}}','CALENDAR_DAYS','ATTESTATION_ONLY',false,ARRAY['MONTHLY']); \
              CREATE TABLE added AS SELECT gen_random_uuid() AS id, gen_random_uuid() AS person, n FROM generate_series(1,{people}) n; \
-             INSERT INTO employees (org_id,id,company,name,employee_number,employment_status,hire_date,hire_on,source_filename,source_sheet,source_row,source_key) \
-               SELECT '{org}',id,'Synthetic Co.','Person '||n,'{group}-'||n,'ACTIVE','2020-01-02','2020-01-02','seed.xlsx','S1',n,id::text FROM added; \
+             INSERT INTO employees (birth_date, org_id,id,company,name,employee_number,employment_status,hire_date,hire_on,source_filename,source_sheet,source_row,source_key) \
+               SELECT DATE '1990-01-01', '{org}',id,'Synthetic Co.','Person '||n,'{group}-'||n,'ACTIVE','2020-01-02','2020-01-02','seed.xlsx','S1',n,id::text FROM added; \
              INSERT INTO employment_assignments (org_id,employee_id,legal_entity_id,workplace_id,valid_from,cause,command_id) \
                SELECT '{org}',id,'{group}','{group}','2020-01-02','MIGRATION',gen_random_uuid() FROM added; \
              INSERT INTO persons (id,org_id) SELECT person,'{org}' FROM added; \

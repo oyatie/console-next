@@ -34,6 +34,7 @@ type PeopleCheckRow = {
     | "home.worklist.strip.register"
     | "home.worklist.peopleSubMissing"
     | "home.review.unplaced"
+    | "roster.review.department"
     | "home.review.identity"
     | "home.part.failedActions"
     | "home.worklist.probationEnding"
@@ -71,9 +72,10 @@ export function buildPeopleChecks(
   }
   const unplacedCount = review.department_missing ?? review.home_branch_review_required;
   if (unplacedCount > 0) {
-    // Someone may have a workplace and still no department: the list is of what was counted.
-    const search = review.department_missing === undefined ? peopleReviewSearch("unplaced")! : { review: "department" };
-    rows.push({ key: "unplaced", labelKey: "home.review.unplaced", count: unplacedCount, to: "/people", search });
+    // Someone may have a workplace and still no department: the row names what was counted, and the list is of them.
+    const [labelKey, search] = review.department_missing === undefined
+      ? ["home.review.unplaced", peopleReviewSearch("unplaced")!] as const : ["roster.review.department", { review: "department" }] as const;
+    rows.push({ key: "unplaced", labelKey, count: unplacedCount, to: "/people", search });
   }
   if (review.identity_review_required > 0) {
     rows.push({

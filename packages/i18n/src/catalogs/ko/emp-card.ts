@@ -226,7 +226,7 @@ export const koEmpCard: Record<keyof typeof enEmpCard, string> = {
   "empCard.spine.batch": "일괄",
   "empCard.spine.cancel": "예약 취소 ›",
   "empCard.spine.empty": "아직 기록된 발령이 없습니다",
-  "empCard.spine.fixesUnserved": "칸 정정 기록은 서버에서 아직 읽을 수 없습니다 · 정정할 때마다 이력에는 남습니다",
+  "empCard.spine.fixesUnserved": "정정 기록은 아직 이 화면에서 볼 수 없습니다 · 정정할 때마다 기록은 남습니다",
   "empCard.spine.foot": "발령 {acts} · 예정 {planned}",
   "empCard.spine.keyH": "구획별 이력",
   "empCard.spine.ledger": "변경 이력 전체",

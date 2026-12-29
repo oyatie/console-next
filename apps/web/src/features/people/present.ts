@@ -9,7 +9,7 @@ import { CHANGE_REQUEST_STATUS, EMPLOYMENT_TYPE, INSURER, LEAVE_TYPE, LIFECYCLE_
 import { phoneDisplay } from "../../lib/pure/formats";
 import type { ChangeRequest, LifecycleEvent } from "./api";
 import { foundChange } from "./api/stale-fields";
-import { FIELDS, type Field } from "./domain/corrections";
+import type { Field } from "./domain/corrections";
 import { isMasked } from "./domain/card";
 import type { Kind, Row } from "./domain/bulk";
 import { failureText } from "../../lib/refusal";
@@ -19,6 +19,9 @@ import { daysBetween, type VerbWhy } from "./domain/lifecycle";
 import { tenure, type NextItem } from "./domain/roster";
 import type { WorkRow } from "./domain/data-health";
 import { retirementDate } from "./domain/employment";
+import type { PlaceOption } from "./domain/register-place";
+
+type Schemas = components["schemas"];
 
 /** The account screens' words for their typed refusals (governance-01/22): `accounts.code.<code>`, else none. */
 export const accountRefusal = (code: string) => {
@@ -204,14 +207,10 @@ export const valueText = (f: Field, v: unknown) =>
   : f === "employment_type" ? label(EMPLOYMENT_TYPE, String(v))
   : f === "base_pay" ? fmtKrw(String(v))
   : String(v);
-/** A requested value; a pay cannot be cleared, so a missing one is a pay this reader may not see. */
-export const requestedText = (f: Field, v: unknown) => (f === "base_pay" && v == null ? t("facts.pay.withheld") : valueText(f, v));
 
-/** The fields a correction request asks to change, in the form's order. */
-export const requestedChanges = (r: ChangeRequest) => {
-  const c = ((r.payload as { changes?: Record<string, unknown> }).changes ?? {}) as Partial<Record<Field, unknown>>;
-  return FIELDS.filter((f) => f in c).map((f) => ({ field: f, value: c[f] }));
-};
+/** Every field a correction request asks to change, with the value as the list serves it (personal ones masked). */
+export const requestedChanges = (r: ChangeRequest): components["schemas"]["ChangeRequestValues"]["changes"] =>
+  Object.entries((r.payload as { changes?: Record<string, unknown> }).changes ?? {}).map(([field, after]) => ({ field, after }));
 /** Who a sheet is about, under its title: employee number, unit and position (those on record). */
 export const whoLine = (e: { employee_number?: string | null; org_unit?: string | null; position?: string | null }) =>
   [e.employee_number, e.org_unit, e.position].filter(Boolean).join(" · ");
@@ -239,7 +238,19 @@ export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined =
 /** A bulk-correction refusal code in catalog words (the server's message is English and not shown). */
 export const refusedText = (code: string) => (isMessageId(`common.failed.code.${code}`) ? t(`common.failed.code.${code}` as never) : t("bulkGrid.rowRefused"));
 /** Why someone cannot be placed, with what to do: the placement's own words, else the shared ones. */
-export const placeRefusalText = (code: string, setup: boolean) => (setup && code === "effective_date_before_hire" ? t("unplaced.why.setup.effective_date_before_hire") : isMessageId(`unplaced.why.${code}`) ? t(`unplaced.why.${code}` as never) : refusedText(code));
+export const placeRefusalText = (code: string, fromHire: boolean) => (fromHire && code === "effective_date_before_hire" ? t("unplaced.why.setup.effective_date_before_hire") : isMessageId(`unplaced.why.${code}`) ? t(`unplaced.why.${code}` as never) : refusedText(code));
+
+/** Who of `people`, placed at one of `places` from their hire date, starts on another day, and why: said before anything is recorded. */
+export function startNotes(people: readonly Schemas["Employee"][], places: readonly (PlaceOption | undefined)[], entities: readonly Schemas["LegalEntity"][]) {
+  const sites = new Map(places.flatMap((p) => (p?.workplaceId ? [[p.workplaceId, p.site] as const] : [])));
+  const later = [...sites].flatMap(([id, site]) => {
+    const opens = entities.flatMap((e) => e.workplaces).find((w) => w.id === id)?.placement_admits_from;
+    const n = opens ? people.filter((e) => e.hire_date && e.hire_date < opens).length : 0;
+    return opens && n ? [t("unplaced.opensLater", { site, date: fmtDate(opens), n })] : [];
+  });
+  const n = people.filter((e) => !e.hire_date).length;
+  return n ? [...later, t("unplaced.noHire", { n })] : later;
+}
 
 /**
  * A catalog id built from server codes and field keys (`empRec.education.level.BACHELOR`): the code sets are the

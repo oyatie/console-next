@@ -183,6 +183,7 @@ impl HrService {
                             "event_type": &input.transition.event_type,
                             "effective_date": &input.transition.effective_date,
                             "to_org_unit_id": input.transition.to_org_unit_id,
+                            "place_from_hire": input.place_from_hire,
                             "lines": &input.lines,
                             "selection": &input.selection,
                             "to_position": &input.transition.to_position,
