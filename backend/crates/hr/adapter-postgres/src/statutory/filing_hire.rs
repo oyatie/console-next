@@ -4,16 +4,17 @@
 
 /// `filing_event_on!` for `$l`. [`SOURCES`] has resolved it once in `hire_follow` for every opening of a person whose
 /// hire date was ever corrected; any other event files under its own date. Written out here instead, the rule came
-/// nine times in one statement, and planning it took as long as a third of running it.
+/// nine times in one statement, and planning it took as long as a third of running it. `hire_days` is the same list as
+/// one object: looked up in the list, one date of thousands corrected at once reads them all.
 macro_rules! followed_on {
     ($l:literal) => {
         concat!(
             " (CASE WHEN ",
             $l,
             ".employee_id IN (SELECT employee_id FROM hire_corrected) \
-             THEN COALESCE((SELECT f.on_date FROM hire_follow f WHERE f.id=",
+             THEN COALESCE((SELECT days FROM hire_days)->>",
             $l,
-            ".id),",
+            ".id::text,",
             $l,
             ".effective_date) ELSE ",
             $l,
@@ -58,7 +59,7 @@ pub(super) const ACQUISITION_FILED: &str = concat!(
     followed_on!("h"),
     "::date DESC,h.created_at DESC LIMIT 1),false))"
 );
-/// The `hire_corrected`, `hire_follow` and `sources` CTEs, the last one left open: lifecycle events and filing requests. An
+/// The `hire_corrected`, `hire_follow`, `hire_days` and `sources` CTEs, the last one left open: lifecycle events and filing requests. An
 /// unreported opening event files under the corrected hire date, placed where the employment first
 /// worked (its assignment starts on the entered date). Only corrected people's opening events resolve
 /// the date (`hire_follow`); kept out of `sources`, its per-event reads neither run nor weigh on the
@@ -69,6 +70,7 @@ pub(super) const SOURCES: &str = concat!(
     crate::filing_event_on!("l"),
     "AS on_date FROM employee_lifecycle_events l WHERE l.org_id=(SELECT org_id FROM boundary) AND l.event_type IN ('ONBOARD','REHIRE') \
        AND l.employee_id IN (SELECT employee_id FROM hire_corrected)), \
+     hire_days AS MATERIALIZED (SELECT jsonb_object_agg(id,on_date) AS days FROM hire_follow), \
      sources AS (SELECT l.id,l.org_id,l.employee_id,l.event_type,l.state,COALESCE(f.on_date,l.effective_date) AS effective_date,l.created_at,l.from_org_unit_id,l.to_org_unit_id,l.to_workplace_id,l.from_status,NULL::text AS request_kind,NULL::uuid AS source_event_id,GREATEST(f.on_date,l.effective_date) AS placement_date,l.event_type AS source_type,l.id AS voidable_event_id \
        FROM employee_lifecycle_events l LEFT JOIN hire_follow f ON f.id=l.id WHERE l.org_id=(SELECT org_id FROM boundary) UNION ALL \
      SELECT r.id,r.org_id,r.employee_id,'STATUTORY_REQUEST',p.state,r.anchor_on::text,r.created_at,p.from_org_unit_id,p.to_org_unit_id,p.to_workplace_id,p.from_status,r.filing_kind,r.source_event_id,p.effective_date,p.event_type,r.source_event_id FROM insurance_filing_requests r JOIN employee_lifecycle_events p ON p.org_id=r.org_id AND p.id=r.source_event_id WHERE r.filing_kind<>'ACQUIRE_REQUESTED' AND r.org_id=(SELECT org_id FROM boundary)"
@@ -164,7 +166,7 @@ mod tests {
         let plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "EXPLAIN (ANALYZE, FORMAT JSON) WITH presence AS MATERIALIZED (SELECT EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=$1) AS receipts), \
                hire_corrected AS MATERIALIZED (SELECT employee_id FROM employee_corrections WHERE org_id=$1 AND field='hire_date'), \
-               hire_follow AS MATERIALIZED (SELECT NULL::uuid AS id,NULL::text AS on_date WHERE false) \
+               hire_days AS MATERIALIZED (SELECT NULL::jsonb AS days) \
              SELECT l.employee_id FROM (SELECT hire.org_id,hire.employee_id,'2026-12-31' AS placement_date,'EXIT' AS source_type,'LOSE' AS kind,agency.insurer \
                FROM (SELECT * FROM employee_lifecycle_events WHERE org_id=$1 LIMIT 5) hire CROSS JOIN unnest(ARRAY['EI','IACI']) agency(insurer)) l \
              WHERE {ACQUISITION_FILED}",
