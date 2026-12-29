@@ -19,7 +19,6 @@ const CORRECTION_FIELD_KEYS: Record<string, string> = {
   phone: "empCard.f.phone",
   hire_date: "empCard.f.hire",
   exit_date: "roster.col.lastDay",
-  exit_reason: "exit.field.reason",
   birth_date: "empCard.f.birth",
   sex: "empCard.f.sex",
   address: "empCard.f.address",

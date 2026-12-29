@@ -4,11 +4,13 @@ import { t } from "@console/i18n";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Chip } from "../../../ui/chip";
 import type { PayrollPreflight } from "../api";
+import type { PayrollRunDetail } from "../domain/run-register";
 import { preflightNote } from "../present";
+import { LockRunPeriod } from "./run-period-lock";
 import s from "./payroll-console.module.css";
 
-/** What one check of the close found. A line that only informs has no state, and a wage unit nobody gave has its place to enter it. */
-export function PreflightFinding({ check: c }: { check: PayrollPreflight["checks"][number] }) {
+/** What one check of the close found. A line that only informs has no state, a wage unit nobody gave has its place to enter it, and an open period its lock. */
+export function PreflightFinding({ check: c, run }: { check: PayrollPreflight["checks"][number]; run: PayrollRunDetail["run"] }) {
   const note = preflightNote(c.note);
   return (
     <>
@@ -24,6 +26,7 @@ export function PreflightFinding({ check: c }: { check: PayrollPreflight["checks
           {t("payrollRun.preflight.enterWageUnit")}
         </Link>
       )}
+      {c.key === "period_lock" && !c.ok && <LockRunPeriod run={run} check={c} />}
     </>
   );
 }

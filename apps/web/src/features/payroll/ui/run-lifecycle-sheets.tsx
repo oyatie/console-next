@@ -34,7 +34,6 @@ import type { PayrollRunDetail } from "../domain/run-register";
 import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
-import { LockRunPeriod } from "./run-period-lock";
 import { PreflightFinding } from "./preflight-finding";
 import { usePaymentStep } from "./use-payment-step";
 import s from "./payroll-console.module.css";
@@ -262,13 +261,12 @@ export function RunLifecycleSheet({
                 label: preflightLabel(c),
                 value: (
                   <div className={s.headActions}>
-                    <PreflightFinding check={c} />
+                    <PreflightFinding check={c} run={detail.run} />
                     {c.key === "attendance_material" && c.note?.startsWith("attendance_missing:") && (
                       <Link to="/attendance" search={{ tab: "close", month: (detail.run.variable_period_start ?? detail.run.period_start).slice(0, 7) }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("attendance.tab.close")}
                       </Link>
                     )}
-                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
                   </div>
                 ),
               }))}
