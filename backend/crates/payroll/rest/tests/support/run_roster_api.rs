@@ -4,11 +4,11 @@
 //! several pay groups refuses to start one.
 use super::super::*;
 use super::run_create_api::create;
-use super::run_preview_api::{setup, uri};
+use super::run_preview_api::{refusal, setup, uri};
 
 type Line = (Option<Uuid>, Option<Uuid>, Option<Uuid>, Option<Uuid>);
 
-async fn group_entity(pool: &PgPool, group: Uuid) -> Uuid {
+pub(super) async fn group_entity(pool: &PgPool, group: Uuid) -> Uuid {
     // rls-arming: ok owner reads the fixture group's legal entity.
     sqlx::query_scalar("SELECT legal_entity_id FROM pay_groups WHERE id=$1")
         .bind(group)
@@ -17,14 +17,18 @@ async fn group_entity(pool: &PgPool, group: Uuid) -> Uuid {
         .unwrap()
 }
 
-async fn workplace(pool: &PgPool, entity: Uuid) -> Uuid {
+pub(super) async fn workplace(pool: &PgPool, entity: Uuid) -> Uuid {
     // rls-arming: ok owner seeds a workplace; the run is created by console_rt over HTTP.
     sqlx::query_scalar("INSERT INTO workplaces (org_id,id,legal_entity_id,needs_confirmation,created_change_mode) VALUES ($1,gen_random_uuid(),$2,true,'MIGRATION') RETURNING id")
         .bind(OrgId::one().as_uuid()).bind(entity).fetch_one(pool).await.unwrap()
 }
 
 /// An employee in `unit`, assigned to `place` from before any derivable month.
-async fn employee(pool: &PgPool, place: Option<(Uuid, Uuid)>, unit: Option<Uuid>) -> Uuid {
+pub(super) async fn employee(
+    pool: &PgPool,
+    place: Option<(Uuid, Uuid)>,
+    unit: Option<Uuid>,
+) -> Uuid {
     let org = OrgId::one();
     // rls-arming: ok owner seeds People; the run is created by console_rt over HTTP.
     let id: Uuid = sqlx::query_scalar("INSERT INTO employees (org_id,company,name,source_filename,source_sheet,source_row,source_key,org_unit_id) VALUES ($1,'SAE','Employee','roster.xlsx','s',1,gen_random_uuid()::text,$2) RETURNING id")
@@ -63,6 +67,57 @@ async fn the_preview_counts_the_people_a_run_leaves_out_for_having_no_legal_enti
     let after = get(service, &uri(group, "REGULAR"), &token).await;
     assert_eq!(after.status, StatusCode::OK, "{}", after.json);
     assert_eq!(after.json["people_without_legal_entity"], 2);
+    assert_eq!(after.json["people_placed_later"], 0);
+}
+
+/// Placed from a day after the period, people are in no queue of unplaced ones: the preview says so,
+/// and a run that would hold nobody is not made.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_run_of_people_placed_after_its_period_is_counted_and_refused(pool: PgPool) {
+    let (service, token, group, _, _) = setup(&pool).await;
+    let le = group_entity(&pool, group).await;
+    let site = workplace(&pool, le).await;
+    let person = employee(&pool, Some((le, site)), None).await;
+    let preview = get(service.clone(), &uri(group, "REGULAR"), &token).await;
+    // rls-arming: ok owner moves the fixture placement past the period; the reads use console_rt.
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query("UPDATE employment_assignments SET valid_from=$2::date+1 WHERE employee_id=$1")
+        .bind(person)
+        .bind(day(&preview.json["period_end"]))
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let after = get(service.clone(), &uri(group, "REGULAR"), &token).await;
+    assert_eq!(
+        (
+            &after.json["people_without_legal_entity"],
+            &after.json["people_placed_later"]
+        ),
+        (&json!(1), &json!(1))
+    );
+    let key = Uuid::new_v4().to_string();
+    let refused = create(service, &token, group, "REGULAR", &key).await;
+    refusal(refused, StatusCode::CONFLICT, "payroll_run_without_people");
+    // rls-arming: ok owner checks that the refused run left nothing behind.
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM payroll_draft_runs")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(runs, 0);
+}
+
+fn day(value: &serde_json::Value) -> time::Date {
+    serde_json::from_value::<String>(value.clone())
+        .ok()
+        .and_then(|d| {
+            time::Date::parse(&d, &time::format_description::well_known::Iso8601::DATE).ok()
+        })
+        .unwrap()
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

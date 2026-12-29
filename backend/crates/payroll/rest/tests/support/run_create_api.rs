@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::super::*;
 use super::run_preview_api::{refusal, setup, uri};
+use super::run_roster_api::{employee, group_entity, workplace};
 
 pub(super) async fn create(
     service: axum::Router,
@@ -44,9 +45,17 @@ async fn create_body(
     }
 }
 
+/// Somebody for the run to pay.
+async fn member(pool: &PgPool, group: Uuid) {
+    let entity = group_entity(pool, group).await;
+    let site = workplace(pool, entity).await;
+    employee(pool, Some((entity, site)), None).await;
+}
+
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn create_uses_preview_snapshot_and_replays_the_original_summary(pool: PgPool) {
     let (service, token, group, actor, _) = setup(&pool).await;
+    member(&pool, group).await;
     let preview = get(service.clone(), &uri(group, "REGULAR"), &token).await;
     let key = Uuid::new_v4().to_string();
     let created = create(service.clone(), &token, group, "REGULAR", &key).await;
@@ -138,6 +147,7 @@ async fn create_validates_body_and_rechecks_sensitive_edit(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn concurrent_regular_run_for_the_same_derived_month_is_coded(pool: PgPool) {
     let (service, token, group, _, _) = setup(&pool).await;
+    member(&pool, group).await;
     // rls-arming: ok owner installs a test-only race barrier before requests run as console_rt.
     sqlx::query("CREATE FUNCTION payroll_run_test_barrier() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.attribution_month=DATE '2099-01-01'; RETURN NEW; END $$")
         .execute(&pool).await.unwrap();

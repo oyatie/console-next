@@ -115,6 +115,10 @@ pub struct BulkEmployeeLifecycleEventRequest {
     /// TRANSFER: the ACTIVE Site/Department/Team every employee moves to.
     #[serde(default)]
     pub to_org_unit_id: Option<Uuid>,
+    /// TRANSFER: whoever never had a workplace is placed from their hire date, or from the
+    /// workplace's opening when that is later, instead of `effective_date` (set-up always does).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub place_from_hire: bool,
     /// PROMOTE: the position every employee receives.
     #[serde(default)]
     pub to_position: Option<String>,

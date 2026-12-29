@@ -30424,7 +30424,7 @@ paths:
               schema: {$ref: '#/components/schemas/PayrollRunSummary'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {description: Cedar refuses pay-group edit or sensitive edit clearance. Unknown and foreign groups also refuse.}
-        '409': {description: "phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay."}
+        '409': {description: "phase_not_operating during tenant setup; payroll_preview_changed when the reviewed month is stale; regular_run_exists for an occupied regular group/month; pay_group_roster_ambiguous when the group's legal entity has more than one pay group, so its members are not known; payroll_run_without_people when nobody of that legal entity is placed in the period; idempotency_key_reused for a changed body; command_processing or command_applied for an unavailable replay."}
         '422': {description: "run_kind_unsupported for non-REGULAR kinds; Missing, malformed or extra fields, an invalid run kind, or invalid_request_key."}
         '503': {description: holiday_calendar_missing when the applicable calendar is unavailable; or unavailable Cedar facts.}
   /api/v1/payroll/runs/preview:
@@ -47040,6 +47040,12 @@ components:
           type: string
           format: date
           description: YYYY-MM-DD, today or earlier (KST).
+        place_from_hire:
+          type: boolean
+          default: false
+          description: TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the
+            day the workplace opened when that is later, instead of effective_date; during setup that is always so.
+            Refused for a person with period_locked while a payroll month since that day is closed.
         comment:
           type: string
           description: Why the acts are recorded. Blank only during setup, where the server records SETUP_ENTRY as
@@ -69125,6 +69131,11 @@ components:
           format: int64
           minimum: 0
           description: People employed in the period with no legal entity. No pay group holds them, so the run leaves them out until they are placed.
+        people_placed_later:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of those, the people placed at a legal entity from a day after the period. They come onto the run once that placement is taken back and made again from an earlier day.
     PayrollRunSummary:
       type: object
       required:
