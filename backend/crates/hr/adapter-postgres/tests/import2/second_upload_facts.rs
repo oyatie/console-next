@@ -42,6 +42,8 @@ async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
     assert_eq!(
         held,
         [
+            // The registration number says it, and the record has none.
+            ("birth_date", Some("1960-10-02"), "own_record"),
             ("nationality", Some("JP"), "own_record"),
             ("address", None, "own_record"),
             ("rrn", None, "own_record")
@@ -55,6 +57,7 @@ async fn the_uploaders_own_facts_are_held_for_someone_else(pool: PgPool) {
         said(&plan),
         [
             "2 deferred_change:address",
+            "2 deferred_change:birth_date",
             "2 deferred_change:nationality",
             "2 deferred_change:rrn"
         ]
