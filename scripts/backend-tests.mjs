@@ -80,13 +80,16 @@ export function classifyTests(list, byPackage, emptyByPackage = byPackage) {
 }
 
 const identity = (id) => JSON.stringify(id);
-function exactFilter(tests) {
+/** One filter for each binary; nextest runs what any of them names, and Linux limits a single argument to 128 KiB. */
+export function exactFilters(tests) {
   assert.ok(tests.length, "zero database tests selected");
   const binaries = new Map();
   for (const [binary, name] of tests) (binaries.get(binary) ?? binaries.set(binary, []).get(binary)).push(name);
-  const filter = [...binaries].map(([binary, names]) => `(binary_id(${matcher(binary)}) & (${names.map((name) => `test(${matcher(name)})`).join(" | ")}))`).join(" | ");
-  assert.ok(Buffer.byteLength(filter) < 128 * 1024, "nextest filter exceeds Linux's single-argument limit");
-  return filter;
+  return [...binaries].map(([binary, names]) => {
+    const filter = `(binary_id(${matcher(binary)}) & (${names.map((name) => `test(${matcher(name)})`).join(" | ")}))`;
+    assert.ok(Buffer.byteLength(filter) < 128 * 1024, "nextest filter exceeds Linux's single-argument limit");
+    return filter;
+  });
 }
 
 export function planDatabaseTests(tests, timings = {}, shardCount = 4) {
@@ -484,7 +487,7 @@ function main() {
     }
     rmSync(path.join(report, "junit.xml"), { force: true });
     const runStarted = performance.now();
-    const result = spawnSync("cargo", ["nextest", "run", ...run.args, ...failures, "--retries", "0", "--run-ignored", "default", "-E", run.filter ?? exactFilter(run.tests)], { ...options, stdio: "inherit" });
+    const result = spawnSync("cargo", ["nextest", "run", ...run.args, ...failures, "--retries", "0", "--run-ignored", "default", ...(run.filter ? [run.filter] : exactFilters(run.tests)).flatMap((filter) => ["-E", filter])], { ...options, stdio: "inherit" });
     if (run.copied) useEmptyTemplate();
     // Migrations check the roles, but once the template is filled they no longer run after every test.
     const changedRoles = roles ? roleChanges(roles) : [];
