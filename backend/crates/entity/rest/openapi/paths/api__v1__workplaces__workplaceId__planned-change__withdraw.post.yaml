@@ -1,0 +1,59 @@
+tags:
+- entity
+operationId: withdrawPlannedWorkplaceChange
+summary: Take back a planned workplace change
+description: Takes back everything planned for one day, for whoever may change the workplace. The last planned day goes first.
+  It leaves every read but the revisions, where it stays as planned and taken back.
+security:
+- bearerAuth: []
+parameters:
+- name: Idempotency-Key
+  in: header
+  required: true
+  description: A UUID per user intent. A retry with the same key and request replays the first result; the same
+    key with another request is 409 idempotency_key_reused.
+  schema:
+    type: string
+    format: uuid
+- name: workplaceId
+  in: path
+  required: true
+  schema:
+    type: string
+    format: uuid
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/WithdrawPlannedChangeRequest'
+responses:
+  '204':
+    description: Taken back.
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    description: Not permitted.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: 'Field issues: errors[{field, code}].'
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '409':
+    description: '`stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed`
+      (a later planned change stands on it), `planned_change_closes`, `planned_change_first`.'
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '404':
+    description: Not found in this tenant.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

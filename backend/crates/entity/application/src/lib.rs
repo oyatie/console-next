@@ -235,6 +235,15 @@ pub struct VoidRecord {
     pub reason_code: Option<String>,
 }
 
+/// Take back what is planned for a day of a legal entity, a business registration or a workplace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WithdrawPlanned {
+    /// The version the client read. Required, as in [`Revision`].
+    pub expected_version: Option<i32>,
+    /// The day the planned change would have applied from.
+    pub effective_from: Option<String>,
+}
+
 /// Bind an employee to a legal entity and workplace from a date (INTEG seam:
 /// the hr create/transfer transaction will call this through a port; until then
 /// the client calls it right after registering).

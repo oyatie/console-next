@@ -42,3 +42,9 @@ properties:
     format: uuid
     description: The kept business registration certificate a registration revision was recorded from (certificate reissue / correction); null
       otherwise.
+  withdrawn_at:
+    type:
+    - string
+    - 'null'
+    format: date-time
+    description: When this planned change was taken back before its day; null for one that stands.

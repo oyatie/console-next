@@ -3257,6 +3257,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/business-registrations/{registrationId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__business-registrations__registrationId__planned-change__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/business-registrations/{registrationId}/reissues",
         operations: &[Operation {
             method: "post",
@@ -3522,6 +3531,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../entity/rest/openapi/paths/api__v1__legal-entities__entityId__name-reviews__reviewId__settle.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/legal-entities/{entityId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__legal-entities__entityId__planned-change__withdraw.post.yaml"
             ),
         }],
     },
@@ -3949,6 +3967,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "put",
             body: include_str!(
                 "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__kind.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__planned-change__withdraw.post.yaml"
             ),
         }],
     },
@@ -4515,6 +4542,10 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "VoidRecordRequest",
         body: include_str!("../../entity/rest/openapi/schemas/VoidRecordRequest.yaml"),
+    },
+    NamedYaml {
+        name: "WithdrawPlannedChangeRequest",
+        body: include_str!("../../entity/rest/openapi/schemas/WithdrawPlannedChangeRequest.yaml"),
     },
     NamedYaml {
         name: "WithholdingMode",

@@ -57,6 +57,19 @@ pub(crate) fn predecessor(
         .or_else(|| earlier.last().map(|(_, m)| m))
 }
 
+/// As [`predecessor`]; a state taken back later (`planned`) was planned on the ones of its day taken back with it (`gone`).
+pub(crate) fn planned_on<'a>(
+    planned: bool,
+    gone: &'a Recorded,
+    earlier: &'a Recorded,
+    at: time::Date,
+) -> Option<&'a Map<String, Value>> {
+    gone.last()
+        .filter(|_| planned)
+        .map(|(_, state)| state)
+        .or_else(|| predecessor(earlier, at))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

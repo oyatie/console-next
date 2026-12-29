@@ -87,6 +87,9 @@ pub struct RevisionEntry {
     /// The kept certificate a registration revision was recorded from
     /// (certificate reissue / correction); `null` otherwise.
     pub evidence_document_id: Option<Uuid>,
+    /// When this planned change was taken back; `null` for one that stands.
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub withdrawn_at: Option<time::OffsetDateTime>,
 }
 
 /// Regular employee count (Enforcement Decree of the Labor Standards Act
