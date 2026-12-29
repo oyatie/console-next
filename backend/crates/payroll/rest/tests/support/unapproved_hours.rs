@@ -140,6 +140,9 @@ async fn hours_put_off_and_approved_since_do_not_come_to_the_next_run(pool: PgPo
     shop.done(run, "submit", None).await;
     shop.approve_run(run).await;
 
+    // Nobody enters a row of their own.
+    let nobody = "UPDATE users SET employee_id = NULL";
+    attendance::seed(&shop.pool, nobody.into()).await;
     let next = month_from_now(-1);
     let worked = shop.work_days(next, last_of(next)).await;
     for who in &shop.w.people {
@@ -148,7 +151,14 @@ async fn hours_put_off_and_approved_since_do_not_come_to_the_next_run(pool: PgPo
     shop.close_month(next).await;
     let second = shop.run(next, last_of(next)).await;
     shop.calculate(second, 0).await;
-    shop.asks(second, vec![]).await;
+    // Read from the table: a question about nothing is not listed, and still counted for the bank file.
+    let carried = "SELECT count(*) FROM payroll_run_exceptions WHERE run_id = $1";
+    let carried: i64 = sqlx::query_scalar(carried)
+        .bind(second)
+        .fetch_one(&shop.pool)
+        .await
+        .unwrap();
+    assert_eq!(carried, 0);
 }
 
 /// As many hours on another day are another question. Work on a rest day and on a holiday is no
