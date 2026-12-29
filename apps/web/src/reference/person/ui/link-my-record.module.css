@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: LicenseRef-Proprietary */
+/* Beside a document the card is narrower than this press: its words go on below instead of being cut. */
+.register { padding-block: var(--space-1); text-align: start; white-space: normal; }
