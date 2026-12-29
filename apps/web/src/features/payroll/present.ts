@@ -297,9 +297,9 @@ function earningTerms(item: EarningItem["items"][number]) {
   return terms.length > 1 || item.supplement_won ? terms.join(" × ") : "";
 }
 
-/** The calculated earning items as ledger rows; the overtime attendance approved sits on the first premium it pays. */
-export function earningItemRows(items: readonly EarningItem[] | undefined, overtime?: string) {
-  const premium = items?.findIndex(item => item.bucket === "PREMIUM");
+/** The calculated earning items as ledger rows; `time` sits on the first premium that pays anything. */
+export function earningItemRows(items: readonly EarningItem[] | undefined, time: readonly string[]) {
+  const premium = items?.findIndex(item => item.bucket === "PREMIUM" && item.amount_won > 0);
   return (items ?? []).map((item, index) => ({
     key: `item-${index}`,
     label: item.time_offset_for ? t("payslip.item.timeOffset")
@@ -309,7 +309,7 @@ export function earningItemRows(items: readonly EarningItem[] | undefined, overt
         const priced = item.items.find(entry => entry.code === code);
         return [code, item.time_offset_for && `→ ${item.time_offset_for}`, priced && earningTerms(priced)].filter(Boolean).join(" ");
       }),
-      ...(index === premium && overtime ? [overtime] : []),
+      ...(index === premium ? time : []),
     ].join(" · "),
     amount: fmtNumber(item.amount_won),
     numericValue: item.amount_won,

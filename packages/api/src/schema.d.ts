@@ -31658,6 +31658,23 @@ export interface components {
                 over_65?: boolean;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
+                /** @description On ACCOUNT_VERIFICATION, what differs between the attendance this run reads for somebody and the attendance their pay was entered for, while that pay stayed the same. Another pay ends the question, and so does attendance corrected back; CONFIRM keeps the pay and holds until either changes again. Hours within a day are not asked about for pay by the month. */
+                hours_changed?: {
+                    /**
+                     * @description DAYS counts days worked or on annual leave; the others are minutes.
+                     * @enum {string}
+                     */
+                    of: "DAYS" | "REGULAR" | "OVERTIME" | "NIGHT" | "HOLIDAY";
+                    /** @description As the pay was entered */
+                    from: number;
+                    /** @description As this run reads it */
+                    to: number;
+                }[];
+                /**
+                 * Format: int64
+                 * @description Beside hours_changed, that pay, without back pay.
+                 */
+                entered_won?: number;
                 /** @description On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they are under 60. CONFIRM says that they are and holds for the runs of the year, which carry it with who gave it; a birth date and another calculation end the question. HOLD is refused with 422 pension_reason_needed, and CONFIRM with 422 pension_over_60 where a date recorded since says the month of the 60th birthday is over (error.details.names). */
                 birth_date_missing?: boolean;
             } & {

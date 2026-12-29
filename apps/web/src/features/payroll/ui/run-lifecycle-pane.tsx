@@ -56,9 +56,12 @@ const holdEffect = ({ detail }: PayrollException) => detail.attendance_holds?.le
 export function RunLifecyclePane({
   tab,
   detail,
+  onFind,
 }: {
   tab: RunSideTab;
   detail: PayrollRunDetail;
+  /** Shows a person's line in the register, by name. */
+  onFind?: (name: string) => void;
 }) {
   const [offset, setOffset] = useState(0);
   const preflight = useQuery({
@@ -88,6 +91,7 @@ export function RunLifecyclePane({
   const kinds = ([
     { label: "payrollRun.exceptions.selectUnapproved", apart, rows: unapproved.filter(exc => !apart.includes(exc)) },
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
+    { label: "payrollRun.exceptions.selectHoursChanged", rows: open.filter(exc => exc.detail.hours_changed) },
     { label: "payrollRun.exceptions.selectBirthDateMissing", under60: true, rows: open.filter(exc => exc.detail.birth_date_missing) },
     { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
     { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },
@@ -215,7 +219,7 @@ export function RunLifecyclePane({
                   }
                 >
                   <div className={s.sectionStack}>
-                    <ExceptionAbout exc={exc} />
+                    <ExceptionAbout exc={exc} line={detail.lines.find(({ id }) => id === exc.line_id)} onFind={() => onFind?.(exc.employee_display_name)} />
                     {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
                     <CarriedPay exc={exc} />
                     <div className={s.headActions}>

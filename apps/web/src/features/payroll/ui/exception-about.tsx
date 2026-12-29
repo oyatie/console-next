@@ -3,6 +3,8 @@ import { Fragment } from "react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import type { PayrollException } from "../api";
+import type { PayrollLineSummary } from "../domain/run-register";
+import { Button } from "../../../ui/button/button";
 import { daySpan, pensionReason } from "../present";
 
 /** What an exception of a run asks, in one line. */
@@ -19,6 +21,11 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
         : t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
     ].join(" · ");
+  }
+  if (exc.detail.hours_changed && exc.detail.entered_won != null) {
+    return [...exc.detail.hours_changed.map(({ of, from, to }) => t("payrollRun.exceptions.hoursChanged",
+      of === "DAYS" ? { of, from: fmtNumber(from), to: fmtNumber(to) } : { of, from: fmtMinutes(from), to: fmtMinutes(to) })),
+      t("payrollRun.exceptions.payKept", { won: t("payroll.employee.won", { amount: fmtNumber(exc.detail.entered_won) }) })].join(" · ");
   }
   if (exc.detail.birth_date_missing) return t("payrollRun.exceptions.birthDateMissing");
   if (exc.detail.continues_won != null) return t("payrollRun.exceptions.pensionAfter60", { age: exc.detail.over_65 ? 65 : 60 });
@@ -42,14 +49,19 @@ export function CarriedPay({ exc }: { exc: PayrollException }) {
     hours: fmtMinutes(holds.reduce((sum, hold) => sum + (hold.work_date.startsWith(month) ? hold.minutes : 0), 0)) })}</div>);
 }
 
-/** What an exception of a run is about, and the reason it was answered with. */
-export function ExceptionAbout({ exc }: { exc: PayrollException }) {
+/** What an exception of a run is about, and the reason it was answered with; `line` where the register shows the person's, `onFind` to make it. */
+export function ExceptionAbout({ exc, line, onFind }: { exc: PayrollException; line?: PayrollLineSummary; onFind?: () => void }) {
   const answer = exc.detail.birth_date_missing ? exc.status === "CONFIRMED" && t("payrollRun.exceptions.under60")
     : (exc.detail.pension_not_insured && pensionReason(exc.resolved_reason)) || exc.resolved_reason;
   const open = Object.entries(exc.detail.overtime_open_days ?? {});
   return (
     <>
       <div><ExceptionSummary exc={exc} /></div>
+      {/* shortcut: the amount is read from the register's open page, until the question carries it itself. */}
+      {exc.kind === "OVERTIME_ALLOWANCE" && !exc.carried_from_run_id && <div>{line ? t("payrollRun.exceptions.overtimePaid", {
+        won: line.overtime_pay_won != null ? t("payroll.employee.won", { amount: fmtNumber(line.overtime_pay_won) })
+          : t(line.gross_won == null ? "payroll.employee.notComputed" : "payslip.item.noAmount") })
+        : <Button size="sm" variant="secondary" onClick={onFind}>{t("payrollRun.exceptions.showOvertimePaid")}</Button>}</div>}
       {open.length > 0 && <div>{open.map(([day, minutes], i) => <Fragment key={day}>
         {i > 0 && " · "}<time dateTime={day}>{fmtDate(day, { weekday: "short" })}</time>{open.length > 1 && ` ${fmtMinutes(minutes)}`}
       </Fragment>)}</div>}

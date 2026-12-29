@@ -53,6 +53,7 @@ pub struct IssuanceLine {
     pub holiday_minutes: Option<i64>,
     pub leave_used: Option<f64>,
     pub leave_remaining: Option<f64>,
+    /// Whether a salary account is on file at issue, as the register and the bank file read it.
     pub bank_account_registered: bool,
 }
 
@@ -221,7 +222,8 @@ pub async fn load_payslip_issuance_in_tx(
                 COALESCE(ROUND(l.night_minutes / 60.0, 2), l.night_hours)::float8 AS night_hours, COALESCE(ROUND(l.holiday_minutes / 60.0, 2), l.holiday_hours)::float8 AS holiday_hours, \
                 l.regular_minutes, l.overtime_minutes, l.night_minutes, l.holiday_minutes, \
                 COALESCE(l.leave_used_exact, l.leave_used)::float8 AS leave_used, COALESCE(l.leave_remaining_exact, l.leave_remaining)::float8 AS leave_remaining, \
-                l.bank_account_registered, u.id AS recipient_user_id \
+                EXISTS (SELECT 1 FROM employee_bank_accounts b WHERE b.org_id = l.org_id AND b.employee_id = l.employee_id \
+                          AND b.reported_at IS NULL) AS bank_account_registered, u.id AS recipient_user_id \
          FROM payroll_draft_lines l JOIN ",
         calculation_in_force!("$1"),
         " JOIN users u ON u.org_id = l.org_id AND u.employee_id = l.employee_id \

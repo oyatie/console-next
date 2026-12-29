@@ -179,7 +179,8 @@ macro_rules! days_not_listed {
               = jsonb_path_query_array(found.detail, '$.uncounted_days[*].keyvalue() ? (@.key != "scheduled_minutes").value')
             THEN x.detail ELSE COALESCE(found.detail, CASE WHEN own.uncounted THEN '{"unlisted_days": [], "uncounted_days": []}'
                                                                ELSE '{"unlisted_days": []}' END::jsonb) END AS detail) fresh
-        WHERE x.run_id = $1 AND x.carried_from_run_id IS NULL AND x.detail ?| '{unlisted_days,awaited_days,uncounted_days}'
+        -- A question with a line is about that line's pay, and ends with an empty list of days.
+        WHERE x.run_id = $1 AND x.carried_from_run_id IS NULL AND x.line_id IS NULL AND x.detail ?| '{unlisted_days,awaited_days,uncounted_days}'
     )"#,
     $then
     ) };
