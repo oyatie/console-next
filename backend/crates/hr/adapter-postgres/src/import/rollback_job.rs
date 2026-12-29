@@ -118,6 +118,8 @@ impl HrService {
         let org_units = self.org_units.clone();
         let result = with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
+                // Nobody sits in front of it and nobody files it again: it waits as long as an apply does.
+                crate::import::apply_drive_helpers::lift_serving_cap(tx).await?;
                 // The tenant's recording lock before the run and its people, as a setup removal takes it.
                 crate::import::identities::lock_recording(tx, *org.as_uuid()).await?;
                 // Holding the run lock through commit also makes restart recovery safe across replicas.

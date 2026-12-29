@@ -286,7 +286,8 @@ pub(crate) async fn lock_recording(
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
         .bind(format!("employee_rrn:{org}"))
         .execute(tx.as_mut())
-        .await?;
+        .await
+        .inspect_err(console_platform_db::mark_recording_busy)?;
     Ok(())
 }
 

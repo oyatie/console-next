@@ -309,6 +309,11 @@ pub fn mark_person_busy(error: &sqlx::Error) {
     mark_busy(error, PERIOD_BUSY);
 }
 
+/// Names the wait for a company's recording lock that ended with `error`: an import or its undo has it.
+pub fn mark_recording_busy(error: &sqlx::Error) {
+    mark_busy(error, "recording_busy");
+}
+
 /// The changes of a company's attendance that go one at a time, each kind with the seed of its key.
 #[derive(Clone, Copy)]
 pub enum AttendanceQueue {

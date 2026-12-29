@@ -65,7 +65,7 @@ pub use governance_finding::{
 pub use period_lock::{
     AttendanceQueue, DayLock, PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open,
     assert_period_open, assert_period_open_range, await_period_lock_key, lock_close_key,
-    lock_period_lock_key, locked_period, mark_person_busy, payroll_locks_by_day,
-    period_lock_overlaps, queue_attendance_change,
+    lock_period_lock_key, locked_period, mark_person_busy, mark_recording_busy,
+    payroll_locks_by_day, period_lock_overlaps, queue_attendance_change,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

@@ -265,3 +265,5 @@ mod rollback_own_names;
 mod rollback_routed_job;
 #[path = "rollback_setup.rs"]
 mod rollback_setup;
+#[path = "rollback_waits.rs"]
+mod rollback_waits;

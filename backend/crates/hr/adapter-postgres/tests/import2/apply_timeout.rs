@@ -43,13 +43,8 @@ async fn a_cap_lifted_inside_a_running_transaction_lets_it_outlast_the_session_c
     tokio::time::sleep(Duration::from_millis(50)).await;
 }
 
-/// The apply transaction writes its people under the raised caps, the transaction's and each
-/// statement's.
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
-    let i = importer(pool).await;
-    let (run, digest) = staged(&i, 3).await;
-    let org = i.f.principal.org_id;
+/// Notes the caps that every write to the people from here on runs under.
+pub(crate) async fn note_caps(owner: &PgPool) {
     sqlx::raw_sql(
         "CREATE TABLE seen_cap(v text); GRANT INSERT ON seen_cap TO PUBLIC;
          CREATE FUNCTION note_cap() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -58,11 +53,29 @@ async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
                                current_setting('lock_timeout')));
            RETURN NULL;
          END $$;
-         CREATE TRIGGER note_cap AFTER INSERT ON employees FOR EACH STATEMENT EXECUTE FUNCTION note_cap();",
+         CREATE TRIGGER note_cap AFTER INSERT OR UPDATE OR DELETE ON employees
+           FOR EACH STATEMENT EXECUTE FUNCTION note_cap();",
     )
-    .execute(&i.owner)
+    .execute(owner)
     .await
     .unwrap();
+}
+
+pub(crate) async fn seen_caps(owner: &PgPool) -> Vec<String> {
+    sqlx::query_scalar("SELECT DISTINCT v FROM seen_cap")
+        .fetch_all(owner)
+        .await
+        .unwrap()
+}
+
+/// The apply transaction writes its people under the raised caps, the transaction's and each
+/// statement's.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
+    let i = importer(pool).await;
+    let (run, digest) = staged(&i, 3).await;
+    let org = i.f.principal.org_id;
+    note_caps(&i.owner).await;
     i.f.hr
         .start_apply(i.f.principal.clone(), run, body(&digest))
         .await
@@ -71,9 +84,5 @@ async fn the_apply_transaction_runs_under_the_raised_cap(pool: PgPool) {
         .drive_apply(Some(i.store.clone()), org, run)
         .await
         .unwrap();
-    let seen: Vec<String> = sqlx::query_scalar("SELECT DISTINCT v FROM seen_cap")
-        .fetch_all(&i.owner)
-        .await
-        .unwrap();
-    assert_eq!(seen, ["10min/10min/10min"]);
+    assert_eq!(seen_caps(&i.owner).await, ["10min/10min/10min"]);
 }

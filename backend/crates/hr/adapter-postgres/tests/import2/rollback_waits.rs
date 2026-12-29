@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: LicenseRef-Proprietary
+//! An undo beside somebody else's import: whoever asks for it is told who has the lock, and the job itself waits.
+use console_hr_adapter_postgres::HrError;
+use console_platform_db::watch_busy;
+
+use super::*;
+use crate::apply_timeout::{note_caps, seen_caps};
+use crate::harness::Importer;
+
+async fn ask(i: &Importer, run: Uuid, digest: &str) -> Result<(), HrError> {
+    (i.f.hr)
+        .start_import_rollback(i.f.principal.clone(), run, command(digest), None, SOLO)
+        .await
+        .map(drop)
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_undo_beside_an_import_is_told_so_and_its_job_waits_as_long_as_an_apply(pool: PgPool) {
+    let i = importer(pool).await;
+    let run = applied(&i).await;
+    let preview = (i.f.hr)
+        .preview_import_rollback(i.f.principal.clone(), run)
+        .await
+        .unwrap();
+
+    let mut import = i.owner.begin().await.unwrap();
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("employee_rrn:{}", i.org()))
+        .execute(import.as_mut())
+        .await
+        .unwrap();
+    let (asked, busy) = watch_busy(ask(&i, run, &preview.preview_digest)).await;
+    assert!(asked.is_err());
+    assert_eq!(busy, Some("recording_busy"));
+    import.rollback().await.unwrap();
+
+    ask(&i, run, &preview.preview_digest).await.unwrap();
+    note_caps(&i.owner).await;
+    crate::harness::with_driver_slot(i.f.hr.drive_import_rollback(i.f.principal.org_id, run))
+        .await
+        .unwrap();
+    assert_eq!(seen_caps(&i.owner).await, ["10min/10min/10min"]);
+}
