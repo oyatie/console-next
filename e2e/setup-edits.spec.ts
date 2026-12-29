@@ -121,7 +121,7 @@ test("neither an opening day corrected back nor a change scheduled ahead blocks 
   await expectAccessible(admin, "workplace opening day correction");
   await fix.getByRole("button", { name: t("entity.edit.save") }).click();
   await expect(fix).toBeHidden();
-  await expect(panel.getByRole("definition").filter({ hasText: shownDate("2019-03-04") })).toBeVisible();
+  await expect(panel.getByRole("definition").filter({ hasText: new RegExp(`^${shownDate("2019-03-04")}$`) })).toBeVisible();
   for (const [field, value, reason] of [["사업장 이름", "서울본사", "이름 변경"], ["전화", "02-555-0178", "연락처 변경"]] as const) {
     await admin.getByRole("complementary").filter({ has: admin.getByRole("button", { name: `${field} 수정` }) }).getByRole("button", { name: `${field} 수정` }).click();
     const edit = admin.getByRole("dialog", { name: `${field} 수정` });
