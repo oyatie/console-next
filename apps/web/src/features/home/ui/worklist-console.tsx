@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState, type AnyRouter } from "@tanstack/react-router";
 import type { Checklist } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { AlertTriangle, SlidersHorizontal } from "lucide-react";
+import { PAGE_HOLD_MS } from "../../../lib/freshness";
 import { liveApplying } from "../../../lib/live/live";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
@@ -96,7 +97,13 @@ export function WorklistConsole({
   const meError = mode === "inbox" && meRead?.error ? meRead : undefined;
   const start = inbox.data?.pages[0] as AttentionInboxResponse | undefined;
   // Somebody's own pages stand above their tasks: drawn once the account answers, they would push the tasks down.
-  const linking = !!start && !start.has_work && !start.setup && me.isLoading && !me.isFetched && !me.failureCount;
+  const [waited, setWaited] = useState(false);
+  const linking = !waited && !!start && !start.has_work && !start.setup && !start.unavailable.length && me.isLoading && !me.isFetched && !me.failureCount;
+  useEffect(() => {
+    if (!linking) return;
+    const timer = setTimeout(() => setWaited(true), PAGE_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [linking]);
   const initialLoading = setupPending || rereading || mePending || linking;
   const loading = initialLoading || applying;
 

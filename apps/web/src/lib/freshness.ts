@@ -25,5 +25,7 @@ export const INVALIDATE_DEBOUNCE_MS = 250;
 export const RESET_JITTER_MAX_MS = 10_000;
 /** `display.reconnecting_after`: the shell says the stream is down only after it has been down this long. */
 export const RECONNECTING_AFTER_MS = 3_000;
+/** The longest a page keeps its first loading for a read that only adds to it; then it is drawn, and that part may land late. */
+export const PAGE_HOLD_MS = 2_000;
 /** How long after this tab's own write a change frame is taken as its echo, not someone else's change. */
 export const OWN_ECHO_MS = 5_000;

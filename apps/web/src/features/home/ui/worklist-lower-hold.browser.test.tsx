@@ -138,7 +138,7 @@ test("the worklist's lower pane does not move or resize when the band reads land
   }
 }, 60_000);
 
-test.each([["LINKED", 1440, 4], ["LINKED", 390, 4], ["UNLINKED", 390, 0], ["refused", 390, 0]])("an account that handles nobody's work sees its own tasks in one place when who it is (%s) answers last, at %i", async (link, width, pages) => {
+test.each([["LINKED", 1440, 4], ["LINKED", 390, 4], ["UNLINKED", 390, 0], ["refused", 390, 0], ["never", 390, 0]])("an account that handles nobody's work sees its own tasks in one place when who it is (%s) answers last, at %i", async (link, width, pages) => {
   const { page } = mounted;
   await page.setViewportSize({ width, height: 900 });
   const held = Promise.withResolvers<void>();
@@ -155,7 +155,7 @@ test.each([["LINKED", 1440, 4], ["LINKED", 390, 4], ["UNLINKED", 390, 0], ["refu
     await page.goto(`${baseUrl}#home`);
     await answered;
     await page.waitForTimeout(400);
-    held.resolve();
+    if (link !== "never") held.resolve();
     await page.locator('[role="grid"] tbody tr').first().waitFor();
     await page.waitForTimeout(300);
     const frames = await page.evaluate<{ key: string }[]>("__frames");
