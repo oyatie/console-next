@@ -16,7 +16,7 @@ import '/apps/web/src/app.css';
 configure({ baseUrl: location.origin, refresh: { kind: 'cookie' }, passkeys: { get: async () => null, create: async () => null } });
 await loadCatalog('ko');
 const router = createRouter({ routeTree: createRootRoute(), history: createMemoryHistory({ initialEntries: ['/payroll/runs/new'] }) });
-const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
 createRoot(document.getElementById('root')).render(e(QueryClientProvider, { client }, e(RouterContextProvider, { router }, e(PayrollRunCreateConsole))));
 `;
 
@@ -45,4 +45,24 @@ test("people placed after the period are not sent to the empty queue, and a run 
   await expect(h.page.getByText(t("payroll.create.placedLaterDo", { count: 4 }), { exact: true })).toBeVisible();
   await h.page.getByRole("button", { name: t("payroll.create.submit"), exact: true }).click();
   await expect(h.page.getByText(t("payroll.create.refuse.payroll_run_without_people"))).toBeVisible();
+});
+
+test("coming back to a pay group asks again who is left out, so placing them is seen at once", async () => {
+  let unplaced = 1;
+  await h.page.unrouteAll();
+  await h.page.route("**/api/v1/**", route => {
+    const { pathname } = new URL(route.request().url());
+    return route.fulfill({ json: pathname.endsWith("/pay-groups") ? { legal_entities: [{ id: ENTITY, name: "Entity" }], items: [group, { ...group, id: ENTITY, name: "Weekly" }] }
+      : pathname.endsWith("/runs/preview") ? { ...preview, people_without_legal_entity: unplaced } : { items: [] } });
+  });
+  await h.page.goto(h.url);
+  await h.page.getByText("Monthly", { exact: true }).click();
+  await h.page.getByText(t("payroll.create.kind.REGULAR"), { exact: true }).click();
+  const leftOut = h.page.getByRole("link", { name: t("payroll.create.leftOutCount", { count: 1 }), exact: true });
+  await expect(leftOut).toBeVisible();
+  unplaced = 0;
+  await h.page.getByText("Weekly", { exact: true }).click();
+  await expect(leftOut).toHaveCount(0);
+  await h.page.getByText("Monthly", { exact: true }).click();
+  await expect(leftOut).toHaveCount(0);
 });

@@ -48,6 +48,7 @@ export function PayrollRunCreateConsole() {
     ...(input ? payrollRunPreviewQuery(input) : payrollRunPreviewQuery({ pay_group_id: "", kind: "REGULAR" })),
     enabled: Boolean(input),
     retry: false,
+    staleTime: 0, // what it says changes elsewhere: people placed, a pay group's rule edited
   });
 
   const create = useCommand({
