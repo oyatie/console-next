@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t, type MessageId } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { unpaidTimeRows, workedTime } from "../../lib/worked-time";
+import { placeTime } from "../../lib/worked-time";
 import {
   buildEarningLines,
   buildWorkSummary,
@@ -43,14 +43,14 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
     MEAL: "payslip.item.mealAllowance", ALLOWANCE: "payslip.item.allowance",
   } as const;
   const lines = buildEarningLines(payload);
-  const premium = lines.findIndex(line => line.kind === "overtime" || (line.kind === "issued" && line.bucket === "PREMIUM" && line.amountWon > 0));
-  const time = workedTime(payload.workedTime);
+  const { beside, rows } = placeTime(lines.map(line => (line.kind === "overtime" ? ["overtime"]
+    : line.kind === "issued" && line.bucket === "PREMIUM" && line.amountWon > 0 ? line.codes : [])), payload.workedTime);
   return [...lines.map((line, index) => {
     if (line.kind === "issued") {
       return {
         key: "issued-" + index,
         label: line.timeOffsetFor ? t("payslip.item.timeOffset") : t(labels[line.bucket]),
-        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : [...line.codes, ...(index === premium ? time : [])].join(" · "),
+        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : [...line.codes, ...beside[index]!].join(" · "),
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -67,7 +67,7 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "overtime",
         label: t("payslip.item.overtimePay"),
-        detail: time.join(" · ") || undefined,
+        detail: beside[index]!.join(" · ") || undefined,
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -104,7 +104,7 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       amount: fmtNumber(line.amountWon),
       numericValue: line.amountWon,
     };
-  }), ...(premium < 0 ? unpaidTimeRows(payload.workedTime) : [])];
+  }), ...rows];
 }
 
 export function presentDeductionRows(payload: PayslipPayload): PresentedLedgerRow[] {

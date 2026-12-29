@@ -61,10 +61,11 @@ test("a question about overtime shows its pay for a person on another page of th
   await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click();
   const nothing = page.getByText(t("payrollRun.exceptions.overtimePaid", { won: t("payroll.employee.won", { amount: "0" }) }), { exact: true });
   await expect(nothing).toHaveCount(1);
-  await page.getByRole("button", { name: t("payrollRun.exceptions.showOvertimePaid"), exact: true }).click();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.showOvertimePaid"), exact: true }).press("Enter");
   // The register shows their line, and the question what it pays; the other person's question now has the way.
   await expect(page.getByRole("row", { name: people[57]! })).toBeVisible();
   await expect(page.getByRole("row", { name: people[0]! })).toHaveCount(0);
   await expect(nothing).toHaveCount(1);
+  await expect(nothing).toBeFocused();
   await expect(page.getByRole("button", { name: t("payrollRun.exceptions.showOvertimePaid"), exact: true })).toHaveCount(1);
 });

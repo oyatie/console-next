@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { lazy, Suspense } from "react";
 import { chunk } from "../../../lib/chunk-guard";
-import { unpaidTimeRows, workedTime } from "../../../lib/worked-time";
+import { placeTime } from "../../../lib/worked-time";
 import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows, pensionReason } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
@@ -57,13 +57,14 @@ export function RunPayslipPreview({
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
   // Source cells the roster could not read: noted on the line, never holding it.
   const notices = [...new Set((line.notices ?? []).map(blockerText))];
-  const time = workedTime(line, monthText);
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
   const otherWon = otherPayWon(line);
-  const itemRows = earningItemRows(line.earning_items, time);
-  // Time that no premium pays has rows of its own, as the payslip will have.
-  const timeRows = line.overtime_pay_won ? [] : unpaidTimeRows(line);
+  // Time that no premium names has rows of its own, as the payslip will have.
+  const { beside, rows: timeRows } = placeTime(line.earning_items?.length
+    ? line.earning_items.map(item => (item.bucket === "PREMIUM" && item.amount_won > 0 ? item.codes : []))
+    : [line.overtime_pay_won ? ["overtime"] : []], line, monthText);
+  const itemRows = earningItemRows(line.earning_items, beside);
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
@@ -79,12 +80,12 @@ export function RunPayslipPreview({
               },
             ]
           : []),
-        ...(line.overtime_pay_won != null && !timeRows.length && !itemRows.length
+        ...(line.overtime_pay_won != null && (line.overtime_pay_won || !timeRows.length) && !itemRows.length
           ? [
               {
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
-                detail: time.join(" · ") || undefined,
+                detail: beside[0]!.join(" · ") || undefined,
                 amount: fmtNumber(line.overtime_pay_won),
                 numericValue: line.overtime_pay_won,
               },

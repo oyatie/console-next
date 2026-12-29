@@ -101,7 +101,7 @@ test.each(["en", "ko"] as const)("%s: a question about overtime names what this 
     const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [other, { id: "l1", gross_won: 2_708_000, ...line }], disbursement: null } as unknown as PayrollRunDetail;
     return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>);
   };
-  const paid = (won: string) => `<div>${t("payrollRun.exceptions.overtimePaid", { won })}</div>`;
+  const paid = (won: string) => `<div tabindex="-1">${t("payrollRun.exceptions.overtimePaid", { won })}</div>`;
   const amount = (n: string) => paid(t("payroll.employee.won", { amount: n }));
   expect(card({ overtime_pay_won: 0 })).toContain(amount("0"));
   expect(card({ overtime_pay_won: 162_000 })).toContain(amount("162,000"));
