@@ -28,5 +28,5 @@
 /* What a place means keeps one line from the start, unseen until there is a place. */
 .place > div > span { min-height: 1lh; }
 .place[data-held] > div > span { visibility: hidden; }
-.place > div > div[data-form-value] { max-width: calc(var(--panel-w) * 0.9); }
+.place > div > [role="radiogroup"] + div { max-width: calc(var(--panel-w) * 0.9); }
 .number > div > div > input { flex: none; width: calc(var(--panel-w) * 0.45); }

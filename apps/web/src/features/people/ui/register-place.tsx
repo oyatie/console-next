@@ -57,6 +57,7 @@ export function RegisterPlace({ d, set, units, options, workplaces, shown, hireL
         onChange={(v) => {
           set("where", v as Where);
           if (v === d.where) return;
+          setMet(undefined);
           set("unitId", "");
           set("placeTyped", "");
         }}

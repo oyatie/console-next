@@ -26,8 +26,32 @@ test.each(["press", "tab"] as const)("the place box stands before its search has
     await element(box).toBeFocused();
     await element(page.getByRole("listbox")).toHaveCount(how === "press" ? 1 : 0);
     const after = (await box.boundingBox())!;
-    expect([after.x, after.y, after.height]).toEqual([before!.x, before!.y, before!.height]);
+    expect(after).toEqual(before);
+    // No wider than a panel: the box alone in its column would run across the page.
+    expect(after.width).toBeLessThan(400);
     expect(await beside()).toEqual(drawn);
+  } finally {
+    search.resolve();
+    await page.unroute(scripts);
+  }
+});
+
+test("a press on the place box is not taken for one again when the box comes back", async () => {
+  const { page, open } = desk, search = Promise.withResolvers<void>(), scripts = "**/register-place-pick.tsx*";
+  await page.route(scripts, async route => { await search.promise; await route.continue(); });
+  try {
+    const { form } = await open();
+    const label = { name: t("register.place.label"), exact: true }, chip = (name: string) => form.getByRole("radio", { name, exact: true });
+    await form.getByRole("textbox", label).click();
+    search.resolve();
+    await element(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await chip(t("register.where.none")).press("Space");
+    await element(form.getByRole("combobox", label)).toHaveCount(0);
+    await chip(t("register.where.unit")).press("Space");
+    await element(form.getByRole("combobox", label)).toBeVisible();
+    await element(chip(t("register.where.unit"))).toBeFocused();
+    await element(page.getByRole("listbox")).toHaveCount(0);
   } finally {
     search.resolve();
     await page.unroute(scripts);
