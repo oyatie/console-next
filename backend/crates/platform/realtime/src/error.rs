@@ -51,6 +51,9 @@ pub enum RealtimeError {
     #[error(transparent)]
     Messenger(#[from] PgMessengerError),
 
+    #[error("the readers of a leave request could not be read: {0}")]
+    LeaveReaders(Box<dyn std::error::Error + Send + Sync>),
+
     #[error("replay cursor is unavailable to this subscriber")]
     CursorUnavailable,
 

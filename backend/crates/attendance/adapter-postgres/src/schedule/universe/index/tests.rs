@@ -32,6 +32,7 @@ fn layer(index: u128, level: Level, scope: u128) -> StoredLayer {
         version: 1,
         rotation_start: None,
         start_choice: None,
+        temporary: false,
     }
 }
 

@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { notifyManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { notifyManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import type { StreamOptions } from "@console/api/events";
-import { get } from "../query";
+import { OWN_ECHO_MS } from "../freshness";
+import { get, type PathPrefix } from "../query";
+import { useCommand } from "../react/command";
 import { closeLive, holdLive, liveApplying, liveHeld, openLive, showHeld } from "./live";
+import { REVIEW_READS } from "./topics";
 
 let qc: QueryClient;
 let options: StreamOptions;
@@ -55,6 +60,7 @@ test.each([false, true])("a held refresh stays applying until its refetch settle
 test("a second refresh preserves newly held changes while the first refresh is applying", async () => {
   let resolve!: () => void;
   const deferred = new Promise<void>((yes) => { resolve = yes; });
+  const unwatch = new QueryObserver(qc, { ...get("/api/v1/employees"), queryFn: async () => ({}) as never }).subscribe(() => {});
   const refetch = vi.spyOn(qc, "refetchQueries").mockReturnValueOnce(deferred);
   const release = holdLive(true);
   try {
@@ -77,20 +83,86 @@ test("a second refresh preserves newly held changes while the first refresh is a
   } finally {
     closeLive();
     release();
+    unwatch();
     refetch.mockRestore();
   }
 });
 
-test("own-write echoes refresh the inbox without increasing a notice hold", async () => {
+test.each(["employee", "leave", "identifier_correction"])("own-write %s echoes refresh the inbox without increasing a notice hold", async type => {
   const release = holdLive(true);
   const invalidate = vi.spyOn(qc, "invalidateQueries");
   qc.getMutationCache().build(qc, {}).state.status = "pending";
   try {
-    frame("change", { type: "employee", id: "e1" });
+    frame("change", { type, id: "e1" });
     await vi.advanceTimersByTimeAsync(250);
     expect(liveHeld.get()).toBe(0);
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ refetchType: "active" }));
   } finally { release(); }
+});
+
+/** Presses a real command that declares `invalidates`, and waits for its answer. */
+function press(invalidates: readonly PathPrefix[], more: { run?: () => Promise<string>; settle?: boolean } = {}) {
+  let command!: { mutateAsync: (input: void) => Promise<string> };
+  function Probe({ collect }: { collect: (value: typeof command) => void }) {
+    collect(useCommand({ run: async () => "done", invalidates, ...more }));
+    return null;
+  }
+  renderToStaticMarkup(createElement(QueryClientProvider, { client: qc }, createElement(Probe, { collect: (value) => { command = value; } })));
+  return command.mutateAsync();
+}
+const INBOX = "/api/v1/me/action-inbox";
+// What was pressed, the change that arrives within the echo window, and whether it is offered as somebody else's.
+test.each([
+  ["a grant notice", ["/api/v1/access/me", INBOX], "identifier_correction", 1],
+  ["a grant notice", ["/api/v1/access/me", INBOX], "leave", 1],
+  ["a grant notice", ["/api/v1/access/me", INBOX], "employee", 1],
+  ["a grant notice", ["/api/v1/access/me", INBOX], "inbox", 0],
+  ["a download", [], "inbox", 1],
+  ["a number correction", ["/api/v1/entity-identifier-corrections", INBOX], "identifier_correction", 0],
+  ["a leave decision", ["/api/v1/approvals", INBOX], "leave", 0],
+  ["a second person's review", REVIEW_READS, "identifier_correction", 0],
+  ["a second person's review", REVIEW_READS, "period_lock", 0],
+  ["one person's record", ["/api/v1/employees/{id}/rrn"], "employee", 0],
+  ["starting the setup over", ["/api/v1"], "identifier_correction", 0],
+] as const)("after pressing %s, which changes %j, a change of %s is held as %i new", async (_press, invalidates, type, news) => {
+  const read = vi.fn(async () => ({ items: [] }) as never);
+  const off = new QueryObserver(qc, { ...get(INBOX, { params: { query: {} } }), queryFn: read }).subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  const release = holdLive(true);
+  try {
+    await press(invalidates);
+    read.mockClear();
+    frame("change", { type, id: "x1" });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(liveHeld.get()).toBe(news);
+    expect(read).toHaveBeenCalledTimes(news ? 0 : 1);
+  } finally {
+    closeLive();
+    release();
+    off();
+  }
+});
+
+test("a command that waited for a passkey past the echo window still knows its own change while it settles", async () => {
+  let reads = 0;
+  const again = Promise.withResolvers<never>();
+  const off = new QueryObserver(qc, { ...get(INBOX, { params: { query: {} } }), queryFn: async () => (reads++ ? again.promise : ({ items: [] } as never)) }).subscribe(() => {});
+  await vi.advanceTimersByTimeAsync(0);
+  const release = holdLive(true);
+  try {
+    const done = press(REVIEW_READS, { run: () => new Promise((yes) => setTimeout(() => yes("done"), OWN_ECHO_MS + 1_000)), settle: true });
+    await vi.advanceTimersByTimeAsync(OWN_ECHO_MS + 1_000);
+    expect(reads).toBe(2);
+    frame("change", { type: "period_lock", id: null });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(liveHeld.get()).toBe(0);
+    again.resolve({ items: [] } as never);
+    await expect(done).resolves.toBe("done");
+  } finally {
+    closeLive();
+    release();
+    off();
+  }
 });
 
 test("the held refresh stays applying until the shown reads have published their new data", async () => {

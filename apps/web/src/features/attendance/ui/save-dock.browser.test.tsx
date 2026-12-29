@@ -41,8 +41,8 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 const receipt = { batch_id: "b", saved: 1, unchanged: 0, closes: { blocking: 0, decision: 0 }, opens: { blocking: 0, decision: 0 }, adjusted: [] };
-/** Hours entry is released; the preview gives `approves()`; the first `refusals` saves find it out of date. */
-async function serve(approves: () => number, refusals = 0, held?: Promise<void>) {
+/** Hours entry is released; the preview gives `approves()`; the first `refusals` saves are refused with `code`, once `held` is over. */
+async function serve(approves: () => number, refusals = 0, { status = 409, code = "approval_changed", held }: { status?: number; code?: string; held?: Promise<void> } = {}) {
   const sent: { cells: { approves_minutes?: number }[] }[] = [];
   await dropRoutes(page);
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
@@ -54,7 +54,7 @@ async function serve(approves: () => number, refusals = 0, held?: Promise<void>)
   await page.route(/\/api\/v1\/attendance\/entries$/, async (route: Route) => {
     sent.push(route.request().postDataJSON());
     await held;
-    if (refusals-- > 0) return route.fulfill({ status: 409, json: { error: { code: "approval_changed", message: "changed" } } });
+    if (refusals-- > 0) return route.fulfill({ status, json: { error: { code, message: "refused" } } });
     return route.fulfill({ json: receipt });
   });
   return sent;
@@ -100,9 +100,22 @@ test("a save refused as out of date shows the server's new figure and carries it
   expect(sent.map((b) => b.cells[0]?.approves_minutes)).toEqual([120, 180]);
 });
 
+test("a save refused because the month is being worked on says so, keeps the typed hours and can be sent again", async () => {
+  const sent = await serve(() => 0, 1, { status: 503, code: "payroll_busy" });
+  await openBrowserTestPage(page, url, evidence());
+  await evidence().click();
+  await commit().click();
+  await expect(page.getByText(t("common.failed.code.payroll_busy"))).toBeVisible();
+  await expect(page.locator("#done")).toHaveText("");
+  await commit().click();
+  await expect(page.locator("#done")).toHaveText("saved");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+});
+
 test("hours typed while a save is on its way stay as drafts, in a new day and in the one that was sent", async () => {
   const answer = Promise.withResolvers<void>();
-  const sent = await serve(() => 0, 0, answer.promise);
+  const sent = await serve(() => 0, 0, { held: answer.promise });
   await openBrowserTestPage(page, url, evidence());
   await evidence().click();
   await commit().click();

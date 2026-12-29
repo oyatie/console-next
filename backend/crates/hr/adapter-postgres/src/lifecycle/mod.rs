@@ -33,6 +33,7 @@ pub mod guards;
 pub mod hooks;
 mod insert;
 mod late;
+mod lookups;
 pub mod placement;
 mod restored;
 pub mod title_reason;

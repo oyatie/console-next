@@ -18,11 +18,10 @@ use std::{collections::BTreeMap, future::Future};
 use uuid::Uuid;
 
 use crate::import::apply_job::require_row_limit;
-use crate::import::apply_rows::batch_rows;
+use crate::import::apply_rows::{as_they_stand, batch_rows};
 use crate::import::company::entity_names;
 use crate::import::dry_run::{RunPlan, plan_digest, plan_run};
 use crate::import::store::import_run_for_update;
-use crate::import::types::EmployeeImportReport;
 use crate::{HrError, HrService};
 
 tokio::task_local! { static SUPPORT_REFERENCE: String; }
@@ -164,7 +163,8 @@ pub(crate) fn apply_failure(error: PgLeaveError) -> HrError {
 
 /// What the checked re-plan hands to the leave command.
 pub(crate) enum Checked {
-    Replay(EmployeeImportReport),
+    /// Applied already: its report is the job's.
+    Replay,
     /// The rows to write, during setup the organisation to create first, and the own lines of a
     /// sole-holder operations account to flag.
     Apply(Value, SetupOrg, Vec<(UserId, Uuid)>),
@@ -186,8 +186,7 @@ pub(crate) async fn check_and_build(
     }
     let (status, summary, stored_digest, decisions): (String, Value, Option<String>, Value) =
         sqlx::query_as(
-            "SELECT status, CASE WHEN status = 'APPLIED' THEN apply_summary ELSE dry_run_summary END, \
-                    dry_run_digest, dry_run_decisions \
+            "SELECT status, dry_run_summary, dry_run_digest, dry_run_decisions \
              FROM data_import_runs WHERE org_id = $1 AND id = $2",
         )
         .bind(org_uuid)
@@ -195,9 +194,7 @@ pub(crate) async fn check_and_build(
         .fetch_one(tx.as_mut())
         .await?;
     if status == "APPLIED" && stored_digest.as_deref() == Some(digest) {
-        let report = serde_json::from_value(summary)
-            .map_err(|_| HrError::internal("stored import report is unreadable"))?;
-        return Ok(Checked::Replay(report));
+        return Ok(Checked::Replay);
     }
     if status != "DRY_RUN" {
         return Err(HrError::from_kernel(KernelError::invalid_transition(
@@ -282,7 +279,7 @@ pub(crate) async fn check_and_build(
     }
     let RunPlan {
         stored,
-        plan,
+        mut plan,
         setup,
         flagged,
         ..
@@ -295,6 +292,7 @@ pub(crate) async fn check_and_build(
         ));
     }
     let entities = entity_names(tx, org_uuid, &plan, &setup).await?;
+    as_they_stand(tx, org_uuid, &mut plan).await?;
     let rows = batch_rows(&stored, &plan, &entities);
     Ok(Checked::Apply(rows, setup, flagged))
 }

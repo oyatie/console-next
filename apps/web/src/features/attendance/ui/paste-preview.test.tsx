@@ -4,6 +4,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import type { ReactNode } from "react";
 import { loadCatalog, t } from "@console/i18n";
 import type { PasteResult } from "../domain/grid";
+import { leftText, withLeft } from "../present";
 import { PastePreviewSheet, type PastePerson } from "./paste-preview";
 
 type SheetProps = { open: boolean; title: string; notice?: ReactNode; consequence: ReactNode; actions: ReactNode; children: ReactNode };
@@ -46,6 +47,20 @@ test("a closed-month row is shown as closed and cannot be accepted", () => {
   expect(html).toContain(`>${t("attendanceRecords.paste.preview.locked")}<`);
   expect(html).toContain(` · ${t("attendance.close.closed")}<`);
   expect(html).not.toContain("초안에 1칸 반영");
+});
+
+test("days left out for another reason than a lock are named by it and not counted among the days to add", () => {
+  const plan = { ...preview, cells: ["2026-10-01", "2026-10-02"].map((date, c) => ({ r: 0, c, date, value: "=" })) };
+  const some = render(plan, [{ ...people[0]!, left: (date) => (date === "2026-10-01" ? "clocked" : undefined) }]);
+  expect(some).toContain(withLeft(t("attendanceRecords.paste.preview.summary", { month: "2026-10", people: 1, cells: 2, writable: 1, locked: 0 }), { clocked: 1 }));
+  expect(some).toContain(t("attendanceRecords.paste.preview.accept", { cells: 1 }));
+  expect(some).toContain(`>${withLeft(t("attendanceRecords.paste.preview.writable"), { clocked: 1 })}</td>`);
+  const away = render(plan, [{ ...people[0]!, on: (date) => date === "2026-10-01" }]);
+  expect(away).toContain(t("attendanceRecords.paste.preview.partly", { writable: 1, locked: 1 }));
+  const none = render(plan, [{ ...people[0]!, left: () => "leave" }]);
+  expect(none).toContain(`>${leftText({ leave: 2 })}</td>`);
+  expect(none).not.toContain(`>${t("attendanceRecords.paste.preview.locked")}<`);
+  expect(none).not.toContain(t("attendanceRecords.paste.preview.accept", { cells: 2 }));
 });
 
 test("a row with days on both sides of a close says how many are added, and marks each day that is skipped", () => {

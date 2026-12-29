@@ -11,6 +11,8 @@ use time::Date;
 mod answers;
 #[path = "hours_changed.rs"]
 mod hours_changed;
+#[path = "left_run_settlement.rs"]
+mod left_run;
 #[path = "unrecorded_days_placed.rs"]
 mod placed;
 #[path = "unrecorded_days_reads.rs"]

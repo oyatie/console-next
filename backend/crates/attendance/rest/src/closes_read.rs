@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Month close board, what a close would check, and their batched access records.
 use crate::*;
-use console_attendance_application::DaysBeforeStart;
+use console_attendance_application::{DaysBeforeStart, UndecidedLeaveRead};
 use console_platform_request_context::audit_context::access_log::AccessRecord;
 
 #[derive(Deserialize)]
@@ -165,6 +165,7 @@ pub(crate) struct ClosePreflightDto {
     checks: Vec<CloseCheckDto>,
     can_close: bool,
     before_start: Vec<DaysBeforeStart>,
+    undecided_leave: Vec<UndecidedLeaveRead>,
 }
 pub(crate) async fn close_preflight(
     State(state): State<AttendanceRestState>,
@@ -184,6 +185,7 @@ pub(crate) async fn close_preflight(
         .before_start
         .iter()
         .flat_map(|s| s.named.iter().map(|n| n.employee_id))
+        .chain(v.undecided_leave.iter().map(|leave| leave.employee_id))
         .collect();
     if !named.is_empty() {
         audit::read_record(
@@ -208,5 +210,6 @@ pub(crate) async fn close_preflight(
         checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
         can_close: v.can_close,
         before_start: v.before_start,
+        undecided_leave: v.undecided_leave,
     }))
 }

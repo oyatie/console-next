@@ -70,6 +70,7 @@ impl LayerIndex {
                     version: layer.version,
                     rotation_start: layer.rotation_start,
                     start_choice: layer.start_choice,
+                    temporary: layer.temporary,
                 }
             })
             .collect()

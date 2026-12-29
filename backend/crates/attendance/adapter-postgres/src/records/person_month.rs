@@ -4,22 +4,22 @@
 use std::collections::HashMap;
 
 use console_attendance_application::CallerScope;
-use console_attendance_application::records_read::{GridTotals, HistoryRow, PersonMonth};
-use console_attendance_domain::records::EntryKind;
+use console_attendance_application::records_read::{DayRead, GridTotals, HistoryRow, PersonMonth};
 use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
-use time::{Date, Duration};
+use time::Date;
 use uuid::Uuid;
 
 use super::clocks::clocks;
 use super::day::{add, as_shown, day_read};
 use super::decisions::DayRecords;
 use super::entries::history;
+use super::late_clocks::{late_days, settle, show_clocks};
 use super::roster::load_members;
 use super::thresholds::RecordSettings;
-use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
+use super::weekly_limit::{FirstRuleMonths, PartTime, person_days, weeks};
 use super::{BoardAccessFuture, BoardReadTarget, once_per_target};
 use crate::PgAttendanceStore;
 use crate::schedule::org::load_org;
@@ -49,10 +49,10 @@ impl PgAttendanceStore {
                 Box::pin(async move {
                     let (first, last) = month_range(&month)?;
                     // The last week of the month may end in the next one.
-                    let until = last + Duration::days(6);
+                    let (lead, until) = weeks(first, last);
                     let today = today_kst();
                     let org = load_org(tx).await?;
-                    let u = Universe::load(tx, org, (first.year() - 1, until.year())).await?;
+                    let u = Universe::load(tx, org, (lead.year(), until.year())).await?;
                     let access = once_per_target(load_access(tx).await?);
                     let mut m = load_members(tx, first, last, Some(&[employee]))
                         .await?
@@ -68,7 +68,6 @@ impl PgAttendanceStore {
                     let mut days = Vec::new();
                     let mut totals = GridTotals::default();
                     let mut branches = Vec::new();
-                    let lead = lead(first);
                     let mut records =
                         DayRecords::load(tx, caller.org_id, lead, until, &[employee]).await?;
                     // The week counts every day the person worked, whatever the reader may see.
@@ -76,15 +75,27 @@ impl PgAttendanceStore {
                         .await?
                         .pop()
                         .unwrap_or_else(|| m.clone());
-                    let settings =
+                    let mut settings =
                         RecordSettings::load(tx, caller.org_id, whole.setting_entities()).await?;
                     let rules = FirstRuleMonths::load(tx).await?;
                     let part_time = PartTime::load(tx, &[employee], lead, until).await?;
+                    let mut late = late_days(
+                        tx,
+                        caller.org_id,
+                        &u,
+                        &[&whole],
+                        (first, last),
+                        &mut settings,
+                    )
+                    .await?;
+                    let late = late.remove(&employee).unwrap_or_default();
+                    let may_lock = access(BoardReadTarget::PeriodLocks)?;
+                    let closes = Closes::shown(tx, first, may_lock).await?;
                     let mut within = whole.clone();
                     within.restrict_to_grants(&access, lead, until)?;
                     let mut weeks = Vec::new();
                     let mut elsewhere: HashMap<Date, u32> = HashMap::new();
-                    for (d, p, e, mut entry) in person_days(
+                    for (d, p, mut e, mut entry) in person_days(
                         &u,
                         &whole,
                         lead,
@@ -104,28 +115,26 @@ impl PgAttendanceStore {
                             continue;
                         }
                         weeks.push(week);
-                        branches.push(branch_of(&u, &p));
+                        let branch = branch_of(&u, &p);
+                        branches.push(branch);
+                        let own = closes.state(d, &[branch]);
                         if !show_operators && let Some(entry) = &mut entry {
                             entry.created_by_name.clear();
                         }
+                        settle(late.get(&d), own, &mut e.marks);
                         add(&mut totals, &e);
-                        days.push(day_read(d, e, entry));
+                        days.push(DayRead {
+                            month_state: Some(own),
+                            ..day_read(d, e, entry)
+                        });
                     }
                     let mut clocks = clocks(tx, &[employee], first, last).await?;
-                    let mut clocks = clocks.remove(&employee).unwrap_or_default();
-                    let may_lock = access(BoardReadTarget::PeriodLocks)?;
-                    let closes = Closes::shown(tx, first, may_lock).await?;
+                    let clocks = clocks.remove(&employee).unwrap_or_default();
+                    show_clocks(&mut days, clocks, late, show_operators);
                     let month_state = closes.state(first, &branches);
                     for (day, week) in days.iter_mut().zip(weeks) {
                         day.week_elsewhere_minutes =
                             elsewhere.get(&week).copied().filter(|minutes| *minutes > 0);
-                    }
-                    for (day, branch) in days.iter_mut().zip(branches) {
-                        day.month_state = Some(closes.state(day.date, &[branch]));
-                        let clock = clocks.remove(&day.date);
-                        let entry = day.entry.as_ref();
-                        day.clock =
-                            clock.filter(|_| entry.is_none_or(|e| e.kind == EntryKind::Void));
                     }
                     // Each version shows as the day does: a filled break only while unscheduled.
                     let kinds: HashMap<Date, DayKind> =

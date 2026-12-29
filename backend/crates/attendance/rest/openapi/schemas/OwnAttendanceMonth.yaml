@@ -15,12 +15,19 @@ properties:
         entry: { $ref: '#/components/schemas/OwnAttendanceEntry' }
         clock:
           type: object
-          description: The day's clock-ins and clock-outs while no record holds them; their time is in no sum yet. Empty for other clock events.
+          description: The day's clock-ins and clock-outs while no record holds them, or the record leaves minutes of them out; what is left out is in no sum. Empty for other clock events.
           properties:
             in_minutes: { type: integer, description: The first clock-in, in minutes of the date. }
             out_minutes: { type: integer, description: 'The last clock-out, past 1440 after midnight. Absent while the person is clocked in.' }
             clocked_minutes: { type: integer, description: 'Each clock-in to its clock-out, breaks included: clocked, not recognised. Absent when none was closed.' }
         missing_out: { type: boolean, description: 'Clocked in and not out, and it is more than four hours past the planned end of the shift. Absent otherwise.' }
+        waits_for_hr: { type: boolean, description: 'Clocked after a close that no record has taken in, and pay may change: HR takes it over. Absent otherwise.' }
+        kept:
+          type: object
+          description: HR kept the record of the day beside these clock times. Absent otherwise.
+          properties:
+            left_out_minutes: { type: integer, description: 'Clocked and left out of the record. Absent while a clock-in or a clock-out is missing.' }
+        left_out_minutes: { type: integer, description: 'Clocked after a close outside the record of the day, which stands without a decision: the minutes are few, or came before the planned start; 0 where only a clock-in or a clock-out is missing beside it. Absent otherwise.' }
         worked_minutes: { type: integer, description: 'Recognised minutes. Absent without a record, and while a record cannot be counted yet: no clock-out, or clock times on a day with no schedule.' }
         expected_minutes: { type: integer, description: 'Still to come today or later: the schedule, less leave of half a day, and the overtime approved for the day.' }
         approved_minutes: { type: integer, description: Worked outside the schedule and approved. }

@@ -58,19 +58,22 @@ pub async fn record_registration_onboard(
     onboard: &RegistrationOnboard<'_>,
     today: Date,
 ) -> Result<(), HrError> {
-    record_registration_onboards(tx, org_uuid, actor, &[(employee_id, *onboard)], today).await
+    record_registration_onboards(tx, org_uuid, actor, &[(employee_id, *onboard)], today)
+        .await
+        .map(drop)
 }
 
-/// Inserts registrations and opens their cases together in the caller's transaction.
+/// Inserts registrations and opens their cases together in the caller's transaction: the events, in
+/// the order of `onboards`.
 pub async fn record_registration_onboards(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org_uuid: Uuid,
     actor: Uuid,
     onboards: &[(Uuid, RegistrationOnboard<'_>)],
     today: Date,
-) -> Result<(), HrError> {
+) -> Result<Vec<Uuid>, HrError> {
     if onboards.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let mut rows = Vec::with_capacity(onboards.len());
     let mut ids = Vec::with_capacity(onboards.len());
@@ -124,7 +127,7 @@ pub async fn record_registration_onboards(
     ).bind(org_uuid).bind(actor).bind(json!(rows)).bind(ONBOARD_COMMENT_CODE)
         .execute(tx.as_mut()).await.map_err(employee_create_db_error)?;
     crate::cases::open::events_with_register(tx, org_uuid, &ids, None).await?;
-    Ok(())
+    Ok(ids)
 }
 
 #[cfg(test)]

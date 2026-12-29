@@ -65,15 +65,20 @@ test("dated chart and comparison retain 2,000 imported people through a projecte
   await expect(box(admin, "대량미래팀")).toHaveAttribute("aria-label", /2,?000명/);
   await expect(box(admin, "대량미래팀")).toHaveAttribute("data-scheduled", "true");
   const compare = admin.getByRole("region", { name: "기준일 비교", exact: true });
+  // Hold the dated read: its records must not steal chart height or wrap the scheduled-change link on arrival.
+  // The comparisons asked while the dates are typed get no answer: one that landed in time stays drawn through the wait.
+  const compared = (url: URL) => url.pathname === "/api/v1/org-structure/diff";
+  const target = (url: URL) => compared(url) && url.searchParams.get("a") === kstDate() && url.searchParams.get("b") === due;
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await admin.route(compared, async (route) => {
+    if (!target(new URL(route.request().url()))) return;
+    await held;
+    await route.continue();
+  });
   await compare.getByRole("button", { name: "기준일 비교", exact: true }).click();
   await compare.getByLabel(/^날짜 A/).fill(kstDate());
   await compare.getByLabel(/^날짜 A/).blur();
-  // Hold the dated read: its records must not steal chart height or wrap the scheduled-change link on arrival.
-  const target = (url: URL) => url.pathname === "/api/v1/org-structure/diff"
-    && url.searchParams.get("a") === kstDate() && url.searchParams.get("b") === due;
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  await admin.route(target, async (route) => { await held; await route.continue(); });
   const requested = admin.waitForRequest((request) => target(new URL(request.url())));
   const rect = (node: Locator) => node.evaluate((el) => {
     const { x, y, width, height } = el.getBoundingClientRect();
@@ -100,7 +105,7 @@ test("dated chart and comparison retain 2,000 imported people through a projecte
     await expect(results).toBeInViewport();
   } finally {
     release();
-    await admin.unroute(target);
+    await admin.unroute(compared);
   }
   await expect(box(admin, "대량미래팀")).toHaveAttribute("data-diff", /\brenamed\b/);
   await expect(box(admin, "대량미래팀")).toHaveAttribute("aria-label", /2,?000명/);

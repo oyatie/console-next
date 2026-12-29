@@ -12,16 +12,17 @@ use crate::import::apply_progress;
 use crate::own_record::record_break_glass;
 use crate::{HrError, HrService};
 
-/// The apply job's one transaction is background work, not a request: it and each of its
+/// The one transaction of an apply or an undo job is background work, not a request: it and each of its
 /// statements take ten minutes instead of the serving role's caps. Postgres keeps a running
 /// transaction's timer when the cap is only raised, so that cap is turned off and on again,
-/// which starts the new timer here.
+/// which starts the new timer here. Nobody sits in front of it, so it also waits that long for a
+/// lock: a month being closed for thousands of people holds one longer than a request may wait.
 pub(crate) async fn lift_serving_cap(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
 ) -> Result<(), HrError> {
     sqlx::raw_sql(
         "SET LOCAL transaction_timeout = 0; SET LOCAL transaction_timeout = '10min'; \
-         SET LOCAL statement_timeout = '10min'",
+         SET LOCAL statement_timeout = '10min'; SET LOCAL lock_timeout = '10min'",
     )
     .execute(tx.as_mut())
     .await?;

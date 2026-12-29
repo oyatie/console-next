@@ -68,6 +68,16 @@ test("a unit matches by exact name, then exact path; never partly", () => {
   expect(matchUnit("채용", units)).toEqual([]);
 });
 
+test("a path may start below the top, as a roster file writes it", () => {
+  const at = (id: string, path: string) => ({ id, name: path.split(" › ").at(-1)!, path });
+  const chart = [at("hr", "HQ › HR"), at("hiring", "HQ › HR › Hiring"), at("plant", "Plant › HR › Hiring"), at("sales", "HQ › Sales › Team"), at("shr", "HQ › SHR › Pay")];
+  const found = (text: string) => matchUnit(text, chart).map((u) => u.id);
+  expect(found("Sales › Team")).toEqual(["sales"]);
+  expect(found("HR › Hiring")).toEqual(["hiring", "plant"]);
+  expect(found("HQ › HR › Hiring")).toEqual(["hiring"]);
+  expect(found("HR › Pay")).toEqual([]);
+});
+
 test("each line resolves to one employee by number and one unit, or says why not", () => {
   const lines = parsePaste("HK-0001\t채용팀\nHK-0002\t채용팀\t이한나\nHK-9999\t채용팀\nD-1\t채용팀\nHK-0003\t채용팀\nHK-0001x\nHK-0005\t영업팀");
   const rows = resolvePaste(parsePaste("HK-0001\t채용팀\nhk-0002\t인사부\t이하나\nHK-9999\t채용팀\nD-1\t채용팀\nHK-0003\t채용팀\nHK-0004"), { employees, units, kind: "TRANSFER", sheet: {}, picks: {} });

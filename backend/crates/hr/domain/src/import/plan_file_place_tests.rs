@@ -100,7 +100,7 @@ fn a_blank_department_is_the_workplace_itself_and_an_update_keeps_the_department
     on_file.workplace_id = Some(s.here);
     let world = World {
         people: vec![on_file],
-        ..sites().world
+        ..s.world
     };
     let planned = world.plan(&[at_file_place("E-1", None)], &Decisions::default());
     assert_eq!(planned[0].outcome, "unchanged");

@@ -25,6 +25,6 @@ GRANT CONNECT ON DATABASE :"db" TO console_rt, console_leave_cmd, console_ontolo
 -- Serving-pool readback rejects missing budgets, including after RESET ALL.
 SELECT format('ALTER ROLE %I SET %I = %L', role_name, setting, value)
 FROM unnest(ARRAY['console_rt', 'console_leave_cmd', 'console_ontology_cmd', 'console_platform_force_cmd']) AS role_name
-CROSS JOIN (VALUES ('statement_timeout', '30s'), ('idle_in_transaction_session_timeout', '30s'), ('transaction_timeout', '45s')) AS budgets(setting, value)
+CROSS JOIN (VALUES ('statement_timeout', '30s'), ('idle_in_transaction_session_timeout', '30s'), ('transaction_timeout', '45s'), ('lock_timeout', '5s')) AS budgets(setting, value)
 \gexec
 SQL

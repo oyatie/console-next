@@ -63,9 +63,14 @@ fn people() -> Vec<(String, String, &'static str)> {
     out
 }
 
-/// Runs the dry run, answers each entity question with its one candidate, and checks
-/// that nothing else was asked and every person is in their department at their own head office.
-async fn confirm_each_entity(i: &Importer, run: Uuid, places: &[(Uuid, [Uuid; 2])]) -> String {
+/// Runs the dry run, answers each of the `entities` questions with its one candidate, and checks
+/// that nothing else was asked and everybody employed is in their department at their own head office.
+async fn confirm_each_entity(
+    i: &Importer,
+    run: Uuid,
+    places: &[(Uuid, [Uuid; 2])],
+    entities: usize,
+) -> String {
     let asked = i.dry_run(run, Decisions::default()).await;
     let mut decisions = Decisions::default();
     for item in &asked.review.items {
@@ -82,16 +87,19 @@ async fn confirm_each_entity(i: &Importer, run: Uuid, places: &[(Uuid, [Uuid; 2]
             .company_map
             .insert(key, Some(item.candidates[0].id));
     }
-    assert_eq!(decisions.company_map.len(), 2, "one answer per entity");
+    assert_eq!(
+        decisions.company_map.len(),
+        entities,
+        "one answer per entity"
+    );
     let placed = i.dry_run(run, decisions).await;
     assert_eq!(placed.review.blocking, 0, "{:?}", placed.review.items);
     let at: Vec<_> = placed
         .rows
         .iter()
-        .map(|row| {
-            let person = row.new_person.as_ref().unwrap();
-            (person.org_unit_id, person.workplace_id)
-        })
+        .map(|row| row.new_person.as_ref().unwrap())
+        .filter(|person| person.status != "EXITED")
+        .map(|person| (person.org_unit_id, person.workplace_id))
         .collect();
     let expected: Vec<_> = places
         .iter()
@@ -146,7 +154,7 @@ async fn two_entities_with_a_head_office_of_the_same_name_each_place_their_own_p
         .await
         .unwrap()
         .run_id;
-    let digest = confirm_each_entity(&i, run, &places).await;
+    let digest = confirm_each_entity(&i, run, &places, 2).await;
     i.apply(run, &digest).await.unwrap();
     for (head, _) in &places {
         let sql = format!(
@@ -190,13 +198,26 @@ fn grid_of(bytes: Vec<u8>) -> Vec<GridSheet> {
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPool) {
+async fn a_downloaded_form_filled_in_asks_nothing_during_setup(pool: PgPool) {
+    a_downloaded_form_filled_in(pool, false).await;
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_downloaded_form_filled_in_asks_for_each_entity_only_after_go_live(pool: PgPool) {
+    a_downloaded_form_filled_in(pool, true).await;
+}
+
+/// Four people who work and one who left, by the form's own exit column. Nothing is asked about the
+/// date; after go-live (`operating`) each of the two entities is confirmed once.
+async fn a_downloaded_form_filled_in(pool: PgPool, operating: bool) {
+    const LEFT: (&str, &str) = ("Synthetic Former", "2025-06-30");
     let mut i = importer(pool).await;
     // Uploaded exactly as filled in.
     i.add_identity = false;
     let places = two_entities(&i).await;
-    // After go-live each entity is confirmed once; during setup the certified names bind unasked.
-    i.operating().await;
+    if operating {
+        i.operating().await;
+    }
     let form =
         i.f.hr
             .employee_import_form(&i.f.principal, true)
@@ -212,7 +233,9 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
         let column = form.columns.iter().position(|c| c.key == key).unwrap();
         u32::try_from(column + 1).unwrap()
     };
-    for (n, (name, entity, team)) in people().into_iter().enumerate() {
+    let (_, entity, team) = people().remove(0);
+    let everybody = people().into_iter().chain([(LEFT.0.into(), entity, team)]);
+    for (n, (name, entity, team)) in everybody.enumerate() {
         let row = u32::try_from(n).unwrap() + 2;
         // A number with a leading zero stays text, as the form's text column keeps it.
         let (number, rrn) = (format!("0{}", n + 1), synthetic_rrn(&name));
@@ -227,6 +250,9 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
         ] {
             roster.cell_mut((at(key), row)).set_value_string(value);
         }
+        if name == LEFT.0 {
+            (roster.cell_mut((at("exit_date"), row))).set_value_string(LEFT.1);
+        }
     }
     let mut filled = Vec::new();
     umya_spreadsheet::writer::xlsx::write_writer(&book, &mut filled).unwrap();
@@ -240,16 +266,21 @@ async fn a_downloaded_form_filled_in_imports_with_no_mapping_question(pool: PgPo
         .unwrap();
     assert_eq!(
         (preview.sheets_needing_mapping, preview.candidate_rows),
-        (0, 4)
+        (0, 5)
     );
     assert_eq!(preview.sheets.len(), 1, "{:?}", preview.sheets);
     assert_eq!(preview.sheets[0]["status"], "mapped");
-    let digest = confirm_each_entity(&i, preview.run_id, &places).await;
-    let report = i.apply(preview.run_id, &digest).await.unwrap();
-    assert_eq!(
-        i.count("SELECT count(*) FROM employees WHERE org_id = $1")
-            .await,
-        4,
-        "{report:?}"
-    );
+    let digest =
+        confirm_each_entity(&i, preview.run_id, &places, if operating { 2 } else { 0 }).await;
+    i.apply(preview.run_id, &digest).await.unwrap();
+    let left: Vec<(String, String)> = sqlx::query_as(
+        "SELECT name, exit_date FROM employees WHERE org_id = $1 AND employment_status = 'EXITED'",
+    )
+    .bind(i.org())
+    .fetch_all(&i.owner)
+    .await
+    .unwrap();
+    assert_eq!(left, [(LEFT.0.to_owned(), LEFT.1.to_owned())]);
+    let everybody = "SELECT count(*) FROM employees WHERE org_id = $1";
+    assert_eq!(i.count(everybody).await, 5);
 }

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+description: >-
+  Whether another day would do, as an approver asked it of a request that waits. It decides nothing: the
+  request keeps waiting until it is decided, withdrawn or moved.
+required: [kept]
+properties:
+  asked_by: {type: string, nullable: true}
+  start_date: {type: string, format: date, nullable: true, description: The first day the approver suggested; null when they named none.}
+  end_date: {type: string, format: date, nullable: true}
+  message: {type: string, nullable: true}
+  kept: {type: boolean, description: The applicant answered that their days stay.}

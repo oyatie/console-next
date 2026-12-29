@@ -19,7 +19,7 @@ test.each([...tabs, "import"] as const)("T6 order and current URL view, the file
   const shown = tab === "import" ? [...tabs, tab] : tabs;
   const html = renderToStaticMarkup(<AttendanceHead tab={tab} />);
   const links = [...html.matchAll(/<span\b([^>]*data-href="[^"]+"[^>]*)>(.*?)<\/span>/g)];
-  expect(links.map(link => link[2])).toEqual(["오늘", "근태 기록", "연장근로", "연차 관리", "근무 일정", "확인 필요", "월 마감", "급여용 자료"].slice(0, shown.length));
+  expect(links.map(link => link[2])).toEqual(["오늘", "근태 기록", "연장근로", "연차 관리", "근무 일정", "확인 필요", "월 마감", "근태 자료"].slice(0, shown.length));
   expect(links.map(link => link[1]!.match(/data-href="([^"]+)"/)![1])).toEqual(shown.map(id => `?tab=${id}`));
   expect(links.filter(link => link[1]!.includes('aria-current="page"')).map(link => link[2])).toEqual([links.at(tab === "import" ? -1 : tabs.indexOf(tab))![2]]);
   expect(html).not.toContain(">휴가<");

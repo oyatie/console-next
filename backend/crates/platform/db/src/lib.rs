@@ -51,6 +51,7 @@ pub mod tenant_keys;
 mod tenant_keys_rotation;
 mod tenant_keys_sql;
 pub mod versioning;
+mod wage_unit;
 
 pub use audit_snapshot::store_default_settings;
 pub use audit_tx::{
@@ -59,12 +60,14 @@ pub use audit_tx::{
     with_phase_audits,
 };
 pub use code_issuance::issue_code;
-pub use error::{DbError, watch_pool_timeouts};
+pub use error::{DbError, watch_busy, watch_pool_timeouts};
 pub use governance_finding::{
     OpenFinding, integrity_module_enabled_in_tx, run_best_effort_finding_tx, upsert_open_finding_tx,
 };
 pub use period_lock::{
-    PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open, assert_period_open,
-    assert_period_open_range, await_period_lock_key, lock_period_lock_key, period_lock_overlaps,
+    AttendanceQueue, DayLock, PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open,
+    assert_period_open, assert_period_open_range, await_period_lock_key, lock_close_key,
+    lock_period_lock_key, locked_period, mark_person_busy, mark_recording_busy,
+    payroll_locks_by_day, period_lock_overlaps, queue_attendance_change,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

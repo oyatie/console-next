@@ -1,11 +1,11 @@
 //! MR-24 / MR-25 lifecycle seams: the catalog ids a PROMOTE (grade) or
 //! APPOINT (position, job, job family) names, the demotion check on the
 //! grade, the head they leave, the employment type change written to the
-//! employment profile, and the restore of all of them by a rescission. Pure
+//! employment profile. A rescission restores all of them (`restored`). Pure
 //! rules: hr-domain `classification`.
 
 use console_hr_domain::lifecycle::classification::{
-    ClassificationChange, ClassificationColumns, EmploymentWindow, keeps_status,
+    ClassificationColumns, EmploymentWindow, keeps_status,
 };
 use console_hr_domain::lifecycle::event::{
     EmployeeForLifecycle, NormalizedEmployeeLifecycleTransition,
@@ -15,7 +15,7 @@ use console_hr_domain::lifecycle::job_title::check_demotion_reason;
 use console_hr_domain::text::normalize_enum_text;
 use console_kernel_core::KernelError;
 use console_ontology_canonical_adapter_postgres::employment_job_title::{
-    set_employee_classification, set_employee_job_title,
+    set_employee_classification, set_employee_worksite,
 };
 use sqlx::{Postgres, Row};
 use time::Date;
@@ -127,7 +127,7 @@ pub fn profile_missing() -> HrError {
     )
 }
 
-async fn write_window(
+pub(super) async fn write_window(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
@@ -152,7 +152,7 @@ async fn write_window(
     Ok(())
 }
 
-async fn write_classification(
+pub(super) async fn write_classification(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
@@ -168,16 +168,31 @@ async fn write_classification(
     Ok(())
 }
 
-/// Writes what a PROMOTE, APPOINT or employment type change leaves on the employee.
+pub(super) async fn write_worksite(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    employee: Uuid,
+    head: &console_hr_domain::lifecycle::classification::Classification,
+) -> Result<(), HrError> {
+    let (name, address) = (&head.worksite_name, &head.worksite_address);
+    set_employee_worksite(tx, org, employee, name.as_deref(), address.as_deref()).await?;
+    Ok(())
+}
+
+/// Writes what a PROMOTE or employment type change leaves on the employee, and the recorded
+/// place of work a TRANSFER names. An APPOINT's is written with its head.
 pub async fn apply_classification(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
-    event_type: &str,
+    transition: &NormalizedEmployeeLifecycleTransition,
     target: &LifecycleTarget,
 ) -> Result<(), HrError> {
-    if matches!(event_type, "PROMOTE" | "APPOINT") {
+    if transition.event_type == "PROMOTE" {
         write_classification(tx, org, employee, &target.classification).await?;
+    }
+    if transition.classify.to_worksite_name.is_some() {
+        write_worksite(tx, org, employee, &target.classification).await?;
     }
     if let Some(window) = &target.employment {
         write_window(tx, org, employee, window).await?;
@@ -201,6 +216,10 @@ pub fn columns_from_row(row: &sqlx::postgres::PgRow) -> Result<ClassificationCol
         to_job: row.try_get("to_job")?,
         from_employment_type: row.try_get("from_employment_type")?,
         to_employment_type: row.try_get("to_employment_type")?,
+        from_worksite_name: row.try_get("from_worksite_name")?,
+        to_worksite_name: row.try_get("to_worksite_name")?,
+        from_worksite_address: row.try_get("from_worksite_address")?,
+        to_worksite_address: row.try_get("to_worksite_address")?,
         from_contract_start_date: row.try_get("from_contract_start_date")?,
     })
 }
@@ -216,7 +235,8 @@ pub async fn load_before(
         "SELECT from_grade_id, to_grade_id, from_position_kind_id, to_position_kind_id, \
                 from_job_id, to_job_id, from_job_family_id, to_job_family_id, from_job, to_job, \
                 from_employment_type, to_employment_type, from_contract_start_date, \
-                from_contract_end_date \
+                from_contract_end_date, from_worksite_name, from_worksite_address, \
+                to_worksite_name, to_worksite_address \
          FROM employee_lifecycle_events WHERE org_id = $1 AND id = $2",
     )
     .bind(org)
@@ -227,83 +247,6 @@ pub async fn load_before(
         columns_from_row(&row)?,
         row.try_get("from_contract_end_date")?,
     ))
-}
-
-/// The head with a voided PROMOTE (grade), APPOINT or employment type change undone, in memory. A
-/// value that is no longer the one the event wrote was put right since, and stays, unless the
-/// `replacement` of a correction names it: the history then needs the one before the event.
-pub fn restore_classification(
-    head: &mut EmployeeForLifecycle,
-    event_type: &str,
-    (before, from_end): &(ClassificationColumns, Option<Date>),
-    replacement: Option<&ClassificationChange>,
-) {
-    let named = |field: fn(&ClassificationChange) -> bool| replacement.is_some_and(field);
-    match event_type {
-        "PROMOTE"
-            if before.to_grade_id.is_some()
-                && (head.classification.grade_id == before.to_grade_id
-                    || named(|to| to.to_grade_id.is_some())) =>
-        {
-            head.classification.grade_id = before.from_grade_id;
-        }
-        "APPOINT" => {
-            let c = &mut head.classification;
-            if c.position_kind_id == before.to_position_kind_id
-                || named(|to| to.vacate_position_kind || to.to_position_kind_id.is_some())
-            {
-                c.position_kind_id = before.from_position_kind_id;
-            }
-            // The words of a catalog job may have changed with its entry; only a job without one is told by them.
-            if c.job_id == before.to_job_id && (c.job_id.is_some() || c.job == before.to_job)
-                || named(|to| to.to_job_id.is_some() || to.to_job.is_some())
-            {
-                c.job_id = before.from_job_id;
-                c.job.clone_from(&before.from_job);
-            }
-            if c.job_family_id == before.to_job_family_id
-                || named(|to| to.to_job_family_id.is_some())
-            {
-                c.job_family_id = before.from_job_family_id;
-            }
-        }
-        "EMPLOYMENT_TYPE_CHANGE"
-            if head.employment_type == before.to_employment_type || replacement.is_some() =>
-        {
-            head.employment_type
-                .clone_from(&before.from_employment_type);
-            head.contract_start_date = before.from_contract_start_date;
-            head.contract_end_date = *from_end;
-        }
-        _ => {}
-    }
-}
-
-/// Writes the restored head of a voided PROMOTE (title and grade), APPOINT or employment
-/// type change.
-pub async fn write_restored(
-    tx: &mut sqlx::Transaction<'_, Postgres>,
-    org: Uuid,
-    employee: Uuid,
-    event_type: &str,
-    head: &EmployeeForLifecycle,
-) -> Result<(), HrError> {
-    match (event_type, &head.employment_type) {
-        ("PROMOTE", _) => {
-            set_employee_job_title(tx, org, employee, head.job_title_id).await?;
-            write_classification(tx, org, employee, &head.classification).await
-        }
-        ("APPOINT", _) => write_classification(tx, org, employee, &head.classification).await,
-        ("EMPLOYMENT_TYPE_CHANGE", Some(employment_type)) => {
-            let window = EmploymentWindow {
-                employment_type: employment_type.clone(),
-                contract_start_date: head.contract_start_date,
-                contract_end_date: head.contract_end_date,
-            };
-            write_window(tx, org, employee, &window).await
-        }
-        _ => Ok(()),
-    }
 }
 
 /// The fixed-term windows that applied (not voided) employment type changes

@@ -5,6 +5,7 @@ import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { get, type PathPrefix } from "../../lib/query";
 import { landed } from "../../lib/react/landed";
+import { REFUSED_BEFORE_WRITE } from "../../lib/react/command";
 import { todayKst } from "../../lib/pure/today";
 import { isDate } from "../../ui/date/days";
 
@@ -80,14 +81,15 @@ const INFORMS = ["OTHER_OPEN_CHANGE", "CHECKED_IN_PART"];
 export const informs = (d: Pick<S["OrgChangeDetail"], "preflight">) => d.preflight?.warnings.filter((x) => INFORMS.includes(x.code)) ?? [];
 /**
  * Submits a draft whose check nobody has seen. What needs a decision is read on the draft's page first: "unsent" with
- * something that blocks it, "unread" with a warning. Submit takes no Idempotency-Key, so after a lost response or a 409
- * the change itself says whether it already went.
+ * something that blocks it, "unread" with a warning. "busy": other work kept it from being checked or sent, and the draft
+ * is there to be sent again. Submit takes no Idempotency-Key, so after a lost response or a 409 the change itself says
+ * whether it already went.
  */
-export async function submitDraft(id: string): Promise<"sent" | "unsent" | "unread"> {
-  const { preflight: check } = await unwrap(api.POST("/api/v1/org-changes/{id}/preflight", { params: at(id) }));
-  if (check?.blockers.length) return "unsent";
-  if (!check || check.warnings.some((x) => !INFORMS.includes(x.code))) return "unread";
+export async function submitDraft(id: string): Promise<"sent" | "unsent" | "unread" | "busy"> {
   try {
+    const { preflight: check } = await unwrap(api.POST("/api/v1/org-changes/{id}/preflight", { params: at(id) }));
+    if (check?.blockers.length) return "unsent";
+    if (!check || check.warnings.some((x) => !INFORMS.includes(x.code))) return "unread";
     await landed(
       () => unwrap(api.POST("/api/v1/org-changes/{id}/submit", { params: at(id), body: { receipt: check.receipt ?? "", acknowledged: [] } })),
       () => readChange(id),
@@ -97,11 +99,12 @@ export async function submitDraft(id: string): Promise<"sent" | "unsent" | "unre
   } catch (e) {
     if (e instanceof ApiError && e.code === "preflight_blocked") return "unsent";
     if (e instanceof ApiError && UNREAD.includes(e.code)) return "unread";
+    if (e instanceof ApiError && REFUSED_BEFORE_WRITE.has(e.code)) return "busy";
     throw e;
   }
 }
 /** What the page of a draft that stayed a draft is told on arrival. */
-export const STAYED = { saved: { done: "drafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" }, access: { done: "access" } } as const;
+export const STAYED = { saved: { done: "drafted" }, unsent: { done: "drafted", unsent: true }, unread: { done: "unread" }, busy: { done: "busy" }, access: { done: "access" } } as const;
 
 /**
  * One proposal for a structure change after go-live: drafted with its ops, date and reason, then submitted unless

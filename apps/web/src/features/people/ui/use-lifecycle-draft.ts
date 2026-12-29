@@ -5,6 +5,9 @@ import type { Seniority, Settle } from "../../../reference/group-transfer/domain
 export type Draft = {
   date: string;
   unit: string;
+  /** The recorded place of work after a transfer and its address (empty: as it is). */
+  worksite: string;
+  worksiteAddress: string;
   position: string;
   leaveType: string | null;
   returnDate: string;
@@ -35,7 +38,7 @@ export type Draft = {
   successionRef: string;
   groupStart: string;
 };
-export const EMPTY: Draft = { date: "", unit: "", position: "", leaveType: null, returnDate: "", endDate: "", comment: "", reasonCode: null, titleId: "", gradeId: "", voidCode: null, voidNote: "", roleId: "", jobId: "", familyId: "", toType: null, workplaceId: "", severance: null, annualLeave: null, seniority: null, consentDate: "", consentRef: "", successionRef: "", groupStart: "" };
+export const EMPTY: Draft = { date: "", unit: "", worksite: "", worksiteAddress: "", position: "", leaveType: null, returnDate: "", endDate: "", comment: "", reasonCode: null, titleId: "", gradeId: "", voidCode: null, voidNote: "", roleId: "", jobId: "", familyId: "", toType: null, workplaceId: "", severance: null, annualLeave: null, seniority: null, consentDate: "", consentRef: "", successionRef: "", groupStart: "" };
 
 // One draft per (employee, act) for this page session, so a sheet closed by Back, by a refusal's
 // "cancel that reservation" detour or by a re-render keeps what was typed (challenge C3, C11). Never stored: a reload drops it.

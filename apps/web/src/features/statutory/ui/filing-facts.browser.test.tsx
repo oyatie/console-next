@@ -60,7 +60,7 @@ const fact = (key: string) => page.evaluate(k => (window as unknown as { facts: 
 
 test.each(["monthly_hours", "monthly_income_won"])("a keystroke %s cannot read keeps the typed text, says why and leaves the fact empty until it reads", async key => {
   await page.goto(`${server.resolvedUrls!.local[0]}filing-facts-test`);
-  const field = page.getByRole("spinbutton", { name: filingLabel(key) });
+  const field = page.getByLabel(filingLabel(key));
   await field.pressSequentially("40");
   expect(await fact(key)).toBe(40);
   await field.press("x");

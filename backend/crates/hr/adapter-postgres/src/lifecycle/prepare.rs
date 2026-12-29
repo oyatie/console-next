@@ -16,15 +16,13 @@ use uuid::Uuid;
 
 use super::classification::fill_classification;
 use super::late::{KeptValue, head_met};
-use super::placement::{
-    WorkplaceMove, lifecycle_change_mode, receiving_label, resolve_workplace_move,
-};
+use super::lookups::Lookups;
+use super::placement::{WorkplaceMove, receiving_label, resolve_workplace_move};
 use super::rules::validate_lifecycle_transition;
 use super::schedule_sql::replay_lifecycle_schedule;
 use super::store::load_employee_for_lifecycle;
 use super::title_reason::{fill_promote_title, promote_target_title};
 use crate::HrError;
-use crate::directory::create::require_assignable_org_unit;
 
 /// A lifecycle event validated against the head it will meet, ready to record.
 /// `scheduled` is decided once, by the caller's single read of today (KST), so
@@ -64,8 +62,17 @@ pub async fn prepare_lifecycle_event(
     transition: NormalizedEmployeeLifecycleTransition,
     today: Date,
 ) -> Result<PreparedLifecycleEvent, HrError> {
-    prepare_lifecycle_event_with_context(tx, org_uuid, employee_id, transition, today, None, None)
-        .await
+    let lookups = &mut Lookups::default();
+    prepare_lifecycle_event_with_context(
+        tx,
+        org_uuid,
+        employee_id,
+        transition,
+        today,
+        None,
+        lookups,
+    )
+    .await
 }
 
 pub(crate) async fn prepare_lifecycle_event_with_context(
@@ -78,10 +85,11 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
         Option<&EmployeeForLifecycle>,
         &[console_hr_domain::lifecycle::schedule::ScheduledLifecycleRow],
     )>,
-    // The recorded event that this one takes the place of.
-    replaced: Option<Uuid>,
+    lookups: &mut Lookups,
 ) -> Result<PreparedLifecycleEvent, HrError> {
-    let change_mode = lifecycle_change_mode(tx, org_uuid, &transition.event_type).await?;
+    let change_mode = lookups
+        .change_mode(tx, org_uuid, &transition.event_type)
+        .await?;
     let live = match context {
         Some((head, _)) => head.cloned().ok_or_else(|| {
             HrError::from_kernel(console_kernel_core::KernelError::not_found(
@@ -111,7 +119,7 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
             None => replay_lifecycle_schedule(tx, org_uuid, employee_id, &live, change).await?,
         };
         let target =
-            resolve_lifecycle_target(tx, org_uuid, employee_id, &current, &transition).await?;
+            resolve_with(tx, org_uuid, employee_id, &current, &transition, lookups).await?;
         return Ok(PreparedLifecycleEvent {
             current,
             transition,
@@ -126,7 +134,15 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
     if transition.to_status.is_empty() {
         transition.to_status = normalize_enum_text(live.employment_status.clone());
     }
-    let (current, late) = head_met(tx, org_uuid, employee_id, &live, &transition, replaced).await?;
+    let (current, late) = head_met(
+        tx,
+        org_uuid,
+        employee_id,
+        &live,
+        &transition,
+        lookups.replaced,
+    )
+    .await?;
     validate_lifecycle_transition(&current, &transition)?;
     super::store::require_issued_id_for_onboard(
         tx,
@@ -137,7 +153,7 @@ pub(crate) async fn prepare_lifecycle_event_with_context(
     )
     .await?;
     let mut target =
-        resolve_lifecycle_target(tx, org_uuid, employee_id, &current, &transition).await?;
+        resolve_with(tx, org_uuid, employee_id, &current, &transition, lookups).await?;
     if late {
         target.keep_present(&live)?;
     }
@@ -197,12 +213,24 @@ pub async fn resolve_lifecycle_target(
     current: &EmployeeForLifecycle,
     transition: &NormalizedEmployeeLifecycleTransition,
 ) -> Result<LifecycleTarget, HrError> {
+    let lookups = &mut Lookups::default();
+    resolve_with(tx, org_uuid, employee_id, current, transition, lookups).await
+}
+
+async fn resolve_with(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org_uuid: Uuid,
+    employee_id: Uuid,
+    current: &EmployeeForLifecycle,
+    transition: &NormalizedEmployeeLifecycleTransition,
+    lookups: &mut Lookups,
+) -> Result<LifecycleTarget, HrError> {
     // Binding change: a unit id rebinds (name projected into the text
     // column); a free-text-only org change drops a now-stale binding;
     // anything else keeps the current binding.
     let (org_unit, rebind) = match transition.to_org_unit_id {
         Some(org_unit_id) => {
-            let name = require_assignable_org_unit(tx, org_uuid, org_unit_id).await?;
+            let name = lookups.unit_name(tx, org_uuid, org_unit_id).await?;
             (Some(name), Some(Some(org_unit_id)))
         }
         None if transition.to_org_unit.is_some() => (transition.to_org_unit.clone(), Some(None)),
@@ -215,14 +243,17 @@ pub async fn resolve_lifecycle_target(
         employee_id,
         transition,
         transition.to_org_unit_id,
+        lookups,
     )
     .await?;
-    // A transfer asked for where the employee already works, with no unit change.
+    let classification = classification_after(current, transition);
+    // A transfer asked for where the employee already works, with no unit or recorded place change.
     if transition.to_workplace_id.is_some()
         && workplace.is_none()
         && transition
             .to_org_unit_id
             .is_none_or(|unit| current.org_unit_id == Some(unit))
+        && classification == current.classification
     {
         return Err(HrError::lifecycle_noop(&transition.event_type));
     }
@@ -249,7 +280,7 @@ pub async fn resolve_lifecycle_target(
         job_title_id,
         rebind,
         workplace,
-        classification: classification_after(current, transition),
+        classification,
         employment: employment_window_after(transition),
     })
 }

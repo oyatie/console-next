@@ -121,7 +121,7 @@ const fixturePlugin: Plugin = {
     return undefined;
   },
   load(spec) {
-    if (spec === "\0cmd") return "export const useCommand = () => ({ isPending: false, error: null, mutate: () => {} });";
+    if (spec === "\0cmd") return "export const useCommand = () => ({ isPending: false, error: null, mutate: () => {} }); export const REFUSED_BEFORE_WRITE = new Set();";
     return spec === "\0entry" ? ENTRY_SRC : undefined;
   },
   configureServer(dev) {

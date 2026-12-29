@@ -249,3 +249,31 @@ async fn a_former_employee_on_the_roster_is_neither_opened_nor_placed(pool: PgPo
     assert_eq!(effects(&i, "employment_opened").await, 1);
     assert_eq!(effects(&i, "placed").await, 1);
 }
+
+/// Whoever starts after go-live also gets the hiring event, its tasks and filings: recorded for the
+/// chunk together.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_settle_chunk_records_the_starts_after_go_live_without_a_round_trip_per_person(
+    pool: PgPool,
+) {
+    let i = importer(pool).await;
+    shared::setup_headquarters(&i, i.f.branch).await;
+    crate::import_hires::live(&i).await;
+    for (sheet, on) in [("NOW", -1), ("SOON", 5)] {
+        let day = crate::import_hires::day(on);
+        let mut ran = Vec::new();
+        // 110 people are two chunks: the starts of both are recorded with the last.
+        for people in [10, 110] {
+            let hired = vec![day.as_str(); people];
+            let run = start(&i, staged(&i, &format!("{sheet}{people}"), &hired).await).await;
+            ran.push(drive(&i, run).await);
+        }
+        let per_person = (ran[1] - ran[0]) as f64 / 100.0;
+        eprintln!("settle statements, first day {on:+}: {ran:?} ({per_person:.2} per person)");
+        // As above, the three that check what of the hire is already on file, and the second chunk's own.
+        assert!(per_person <= 6.0, "{per_person:.2} statements per person");
+    }
+    let started = "SELECT count(*) FROM employee_lifecycle_events WHERE org_id = $1 \
+                     AND event_type = 'ONBOARD'";
+    assert_eq!(i.count(started).await, 240);
+}

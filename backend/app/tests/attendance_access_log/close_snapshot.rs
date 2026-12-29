@@ -150,6 +150,15 @@ async fn snapshot(pool: PgPool, workplace: bool, filtered: bool) {
             .unwrap();
         assert_eq!(check["note"], count);
     }
+    let name: String = sqlx::query_scalar("SELECT name FROM employees WHERE id=$1")
+        .bind(Uuid::parse_str(&people[0]).unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        live["undecided_leave"],
+        json!([{"name": name, "start_date": "2026-10-06", "end_date": "2026-10-06"}])
+    );
     let (status, after) = read(&admin, &path, &admin.token).await;
     assert_eq!(status, StatusCode::OK, "{after}");
     assert_eq!(

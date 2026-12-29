@@ -95,8 +95,8 @@ Detector fixtures retain historical defects after the product fixes them.
 | BranchScope | backend/crates/kernel/core/src/branch.rs | reference | 2 |
 | BranchScope | backend/crates/kernel/core/src/lib.rs | reference | 1 |
 | BranchScope | backend/crates/leave/adapter-postgres/src/lib.rs | reference | 6 |
-| BranchScope | backend/crates/leave/application/src/lib.rs | reference | 3 |
-| BranchScope | backend/crates/leave/rest/src/lib.rs | reference | 8 |
+| BranchScope | backend/crates/leave/application/src/lib.rs | reference | 2 |
+| BranchScope | backend/crates/leave/rest/src/lib.rs | reference | 7 |
 | BranchScope | backend/crates/logistics/rest/src/lib.rs | reference | 4 |
 | BranchScope | backend/crates/messenger/adapter-postgres/src/lib.rs | reference | 23 |
 | BranchScope | backend/crates/messenger/application/src/lib.rs | reference | 15 |

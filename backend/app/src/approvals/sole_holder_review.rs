@@ -147,13 +147,18 @@ pub(super) async fn record(
     Ok((done, vec![event]))
 }
 
-/// The inbox items `principal` may review, consumed by `as_of`, from every source.
+/// The inbox items `principal` may review, consumed by `as_of`, from every source. A review of leave waits
+/// while leave approval is not released: the leave it is about does not open then.
 pub(crate) async fn items(
     tx: &mut Tx<'_>,
     principal: &Principal,
     as_of: OffsetDateTime,
+    leave_released: bool,
 ) -> Result<Vec<console_action_inbox_application::ActionInboxSourceItem>, KernelError> {
     let mut items = super::bank_account_review::items(tx, principal, as_of).await?;
+    if leave_released {
+        items.extend(super::leave_sole_review::items(tx, principal, as_of).await?);
+    }
     #[cfg(feature = "payroll")]
     items.extend(super::payroll_run_review::items(tx, principal, as_of).await?);
     items.sort_by_key(|item| item.created_at);
@@ -185,6 +190,11 @@ pub(super) async fn acknowledge(
     let Json(body) = body.unwrap_or_default();
     if let Some(raw) = key.strip_prefix("bank_account_confirm:") {
         return super::bank_account_review::acknowledge(&state, principal, raw, body.step_up)
+            .await
+            .into_response();
+    }
+    if let Some(raw) = key.strip_prefix("leave_sole_holder:") {
+        return super::leave_sole_review::acknowledge(&state, principal, raw, body.step_up)
             .await
             .into_response();
     }

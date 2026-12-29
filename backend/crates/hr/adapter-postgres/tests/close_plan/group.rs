@@ -19,7 +19,7 @@ use crate::common::{certificate, cmd, corporation, port, workplace_from};
 use crate::fixture::*;
 
 /// "Nara Co., Ltd." and its logistics center: `(workplace, its own unit)`.
-async fn other_entity(w: &World) -> (Uuid, Uuid) {
+pub async fn other_entity(w: &World) -> (Uuid, Uuid) {
     let entity = w
         .store
         .create_entity(
@@ -51,7 +51,7 @@ async fn other_entity(w: &World) -> (Uuid, Uuid) {
     (wp.id, wp.org_unit_id.unwrap())
 }
 
-fn facts() -> Value {
+pub fn facts() -> Value {
     json!({
         "continuity": "SETTLED", "annual_leave_continuity": "SETTLED", "seniority_continuity": "RESTART",
         "group_service_start_date": "2026-01-02", "consent_date": today().to_string(),

@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::import::apply::apply_support_reference;
+use crate::import::apply_report::held_rows;
 use crate::import::caps::settings_in_tx;
 use crate::import::types::EmployeeImportReport;
 
@@ -153,7 +154,8 @@ impl ApplyJob {
     }
 }
 
-/// The run's job, if one was ever started.
+/// The run's job, if one was ever started, its report with the [`held_rows`]: every answer that
+/// carries a report has it from here, so none leaves out what the import did not write.
 pub async fn read_job(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
@@ -166,9 +168,14 @@ pub async fn read_job(
             .fetch_optional(tx.as_mut())
             .await?
             .flatten();
-    job.map(serde_json::from_value)
+    let mut job: Option<ApplyJob> = job
+        .map(serde_json::from_value)
         .transpose()
-        .map_err(|_| HrError::internal("stored import apply job is unreadable"))
+        .map_err(|_| HrError::internal("stored import apply job is unreadable"))?;
+    if let Some(report) = job.as_mut().and_then(|job| job.report.as_mut()) {
+        report.held_rows = held_rows(tx, org, run).await?;
+    }
+    Ok(job)
 }
 
 /// Stores `job` and stamps the heartbeat.
@@ -217,6 +224,22 @@ pub fn progress_audit(org: OrgId, job: &ApplyJob) -> Result<AuditEvent, HrError>
     ))
 }
 
+/// Current people one run applies for this tenant (`import.apply.max_rows`).
+///
+/// # Errors
+/// Internal when the setting does not resolve; a database fault.
+pub async fn current_people_limit(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<i64, HrError> {
+    let key = SettingKey::ImportApplyMaxRows;
+    settings_in_tx(tx, org, &[key])
+        .await?
+        .get(&key)
+        .and_then(|v| v.as_int())
+        .ok_or_else(|| HrError::internal("import.apply.max_rows did not resolve"))
+}
+
 /// 422 `import_row_limit` when the run has more candidate rows than
 /// `import.apply.max_rows` (#28: work per run is bounded).
 ///
@@ -240,12 +263,19 @@ pub async fn require_row_limit(
     .bind(run)
     .fetch_one(tx.as_mut())
     .await?;
-    let key = SettingKey::ImportApplyMaxRows;
-    let max = settings_in_tx(tx, org, &[key])
-        .await?
-        .get(&key)
-        .and_then(|v| v.as_int())
-        .ok_or_else(|| HrError::internal("import.apply.max_rows did not resolve"))?;
+    within_row_limit(tx, org, rows).await
+}
+
+/// The same limit on `rows` current people, as a run's answers leave them.
+///
+/// # Errors
+/// `import_row_limit` with `{max, rows}`.
+pub async fn within_row_limit(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    org: Uuid,
+    rows: i64,
+) -> Result<(), HrError> {
+    let max = current_people_limit(tx, org).await?;
     if rows > max {
         return Err(HrError {
             errors: None,

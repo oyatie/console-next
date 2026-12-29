@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags:
+  - leave
+operationId: askLeaveOtherDays
+summary: Ask the applicant whether another day would do
+description: >-
+  For whoever may decide the request, once, while it waits and its first day has not passed. It decides nothing
+  and refuses nothing; the applicant answers with keep-days or move. Suggested days are checked as filing them
+  would be.
+security:
+  - bearerAuth: []
+parameters:
+- name: id
+  in: path
+  required: true
+  schema:
+    $ref: '#/components/schemas/Uuid'
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: '#/components/schemas/LeaveAskOtherDaysRequest'
+responses:
+  '204':
+    description: The applicant is asked.
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'
+  '404':
+    $ref: '#/components/responses/NotFound'
+  '409':
+    description: >-
+      The request changed since it was shown (`leave_concurrent_modification`), was asked about before
+      (`leave_other_days_already_asked`), has begun (`leave_other_days_first_day_passed`), or its applicant has no
+      account that could answer (`leave_other_days_nobody_to_answer`). The suggested days are over
+      (`leave_other_days_past`) or cannot be filed: `leave_overlapping_request`, `leave_period_closed`,
+      `leave_other_days_same`.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '422':
+    description: >-
+      The days are not valid, hold no workday (`leave_no_scheduled_workdays`) or take more than is left
+      (`leave_balance_insufficient`).
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'
+  '503':
+    description: The separately credentialed leave command database is not configured or unavailable.
+    content:
+      application/json:
+        schema:
+          $ref: '#/components/schemas/ErrorBody'

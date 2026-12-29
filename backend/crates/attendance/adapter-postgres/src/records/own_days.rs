@@ -5,7 +5,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::UncountedDay;
-use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnMonthDay};
+use console_attendance_application::own_month::{OwnClock, OwnEntry, OwnKept, OwnMonthDay};
 use console_attendance_application::records_read::EntryRead;
 use console_attendance_domain::records::{EntryKind, Mark, OpenClockIn, evaluate_with_decisions};
 use sqlx::{Postgres, Transaction};
@@ -16,10 +16,11 @@ use super::clocks::{Clocks, clocks, kst};
 use super::day::{Evaluated, as_shown, counted, plan_read, stands};
 use super::decisions::{DayDecisions, DayRecords};
 use super::half_leave::covered;
+use super::late_clocks::{LateDay, LateDays, late_days};
 use super::own_decisions::waiting;
 use super::roster::Member;
 use super::thresholds::RecordSettings;
-use super::weekly_limit::{FirstRuleMonths, PartTime, PersonDay, lead, person_days};
+use super::weekly_limit::{FirstRuleMonths, PartTime, PersonDay, lead, person_days, weeks};
 use crate::AttendanceStoreError;
 use crate::schedule::ScheduleStoreError;
 use crate::schedule::org::{OrgModel, Person};
@@ -34,6 +35,8 @@ pub(crate) struct DaySource {
     pub(crate) part_time: PartTime,
     /// Clock events by the date they belong to.
     clocks: HashMap<Uuid, Clocks>,
+    /// Those of the days clocked after a close that no record has taken in.
+    late: HashMap<Uuid, LateDays>,
     range: (Date, Date),
     pub(crate) today: Date,
     /// The minute of today it is now.
@@ -54,7 +57,7 @@ pub(crate) struct OwnDays {
 }
 
 impl DaySource {
-    /// `members`: the people of `ids` who are placed, from [`lead`] of the first day on.
+    /// `members`: the people of `ids` who are placed, over the [`weeks`] of the days.
     pub async fn load<'m>(
         tx: &mut Transaction<'_, Postgres>,
         org: Uuid,
@@ -63,17 +66,19 @@ impl DaySource {
         members: impl Iterator<Item = &'m Member>,
         (from, to): (Date, Date),
     ) -> Result<Self, AttendanceStoreError> {
-        let lead = lead(from);
+        let (lead, end) = weeks(from, to);
         // The company's own settings too, for a day the person was placed nowhere.
-        let entities: Vec<_> = members
-            .flat_map(Member::setting_entities)
-            .chain([None])
-            .collect();
+        let members: Vec<_> = members.collect();
+        let entities = members.iter().flat_map(|m| m.setting_entities());
+        let entities: Vec<_> = entities.chain([None]).collect();
         let (today, minute) = kst(OffsetDateTime::now_utc());
+        let universe = Universe::load(tx, model, (lead.year(), end.year())).await?;
+        let mut settings = RecordSettings::load(tx, org, entities).await?;
         Ok(Self {
-            universe: Universe::load(tx, model, (lead.year(), to.year())).await?,
+            late: late_days(tx, org, &universe, &members, (from, to), &mut settings).await?,
+            universe,
             records: DayRecords::load(tx, org, lead, to, ids).await?,
-            settings: RecordSettings::load(tx, org, entities).await?,
+            settings,
             rules: FirstRuleMonths::load(tx).await?,
             part_time: PartTime::load(tx, ids, lead, to).await?,
             clocks: clocks(tx, ids, from, to).await?,
@@ -106,6 +111,7 @@ impl DaySource {
             own.evaluated.retain(|(date, ..)| *date >= from);
         }
         let mut clocks = self.clocks.remove(&id).unwrap_or_default();
+        let late = self.late.remove(&id).unwrap_or_default();
         let live = |e: &&EntryRead| e.kind != EntryKind::Void;
         let mut overtime = None;
         for (date, person, day, entry) in &own.evaluated {
@@ -113,11 +119,15 @@ impl DaySource {
                 continue;
             };
             clocks.remove(date);
+            let left = late.get(date).map(|l| l.clock);
+            let left = left.filter(|c| c.out_minutes.is_some());
             let mark = if entry.kind == EntryKind::Absent || counted(day, entry) {
                 *overtime.get_or_insert(0) += day.planned_vs_actual.overtime_minutes;
                 continue;
             } else if entry.kind != EntryKind::ClockInOnly {
                 Mark::NoSchedule
+            } else if left.is_some() {
+                Mark::NoRecord
             } else {
                 let clock_in = entry.segments.first().map_or(0, |s| s.start);
                 match self.stands(id, *date, Some((person, day)), clock_in)? {
@@ -127,8 +137,8 @@ impl DaySource {
                     _ => Mark::MissingOut,
                 }
             };
-            own.uncounted
-                .insert(*date, uncounted(*date, mark, recorded_clock(entry)));
+            let clock = left.unwrap_or_else(|| recorded_clock(entry));
+            own.uncounted.insert(*date, uncounted(*date, mark, clock));
         }
         // What is left was recorded on a day the person was placed nowhere.
         for date in from.to_julian_day()..=to.to_julian_day() {
@@ -164,10 +174,18 @@ impl DaySource {
         let none = DayDecisions::default();
         let shown = own.evaluated.iter().map(|(date, _, day, entry)| {
             let decisions = self.records.decisions.get(&(id, *date)).unwrap_or(&none);
-            let clock = clocks.get(date).copied();
+            let late = late.get(date);
+            let clock = clocks.get(date).copied().or(late.map(|l| l.clock));
             let missing_out = own.uncounted.get(date).map(|d| d.mark) == Some(Mark::MissingOut);
+            let stands = late.and_then(LateDay::waiting);
+            let stands = stands.filter(|late| !late.owed && late.entry_id.is_some());
             OwnMonthDay {
                 missing_out,
+                waits_for_hr: late.is_some_and(LateDay::owed),
+                kept: late.and_then(|l| l.kept.as_ref()).map(|kept| OwnKept {
+                    left_out_minutes: kept.left_out_minutes,
+                }),
+                left_out_minutes: stands.map(|late| late.left_out_minutes.unwrap_or(0)),
                 ..own_day(*date, day, entry.clone(), clock, decisions, today)
             }
         });
@@ -258,6 +276,9 @@ fn own_day(
         waiting_minutes: waiting(date, day, decisions).map_or(0, |w| w.minutes),
         marks: day.marks.clone(),
         missing_out: false,
+        waits_for_hr: false,
+        kept: None,
+        left_out_minutes: None,
         off_work: day.off_work,
         half_leave: day.half_leave.clone(),
     }

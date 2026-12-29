@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiError } from "@console/api";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtDateTime, fmtMinutes } from "@console/i18n/format";
 import type { Day } from "../api";
 import { SidePanelReadContext } from "../../../ui/side-panel/read-context";
 import { queryPath } from "../../../lib/query";
@@ -25,6 +26,7 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
   data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: state.closed ? { state: "CLOSED", lock_id: "lock" } : { state: "OPEN" } } : undefined,
 } }));
+vi.mock("../../../lib/react/command", async original => ({ ...await original<typeof import("../../../lib/react/command")>(), useCommand: () => ({ isPending: false, error: null, mutate: () => {} }) }));
 vi.mock("./hours-form", () => ({ HoursForm: ({ entry }: { entry: { id: string } | null }) => <output data-hours-form={entry?.id ?? "new"} /> }));
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-declared-hours" && state.hours }));
 vi.mock("@tanstack/react-router", async original => ({
@@ -33,7 +35,7 @@ vi.mock("@tanstack/react-router", async original => ({
 }));
 let shut = "";
 beforeAll(async () => { await loadCatalog("ko"); shut = t("attendanceRecords.card.closed", { month: monthText("2026-10") }); });
-beforeEach(() => { state.load = "ready"; state.missingDay = false; state.writer = true; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; delete day.month_state; day.marks = []; });
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.writer = true; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.clock; delete day.clock_difference; delete day.kept; delete day.intervals; delete day.month_state; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
 function reasonOf(html: string, label: string) {
@@ -42,6 +44,31 @@ function reasonOf(html: string, label: string) {
   const id = button![1]!.match(/aria-describedby="([^"]+)"/)?.[1];
   return id === undefined ? undefined : html.match(new RegExp(`id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">([^<]*)<`))?.[1];
 }
+
+test("clock times after the close say whether they need a decision, and the record can be kept with what it leaves out on screen", () => {
+  day.clock = { in_minutes: 540, out_minutes: 1260 };
+  const waiting = t("me.attendance.desk.state.UNCOUNTED");
+  expect(render()).toContain(waiting);
+  day.clock_difference = { owed: false, clocked_at: "2026-10-06T12:00:00Z" };
+  expect(render()).toContain(t("attendanceClose.after.scheduled"));
+  day.clock_difference = { ...day.clock_difference, left_out_minutes: 23 };
+  expect(render()).toContain(`${t("attendanceClose.after.scheduled")} · ${t("attendanceClose.after.unpaid", { time: fmtMinutes(23) })}`);
+  day.clock_difference = { owed: true, clocked_at: "2026-10-06T12:00:00Z", short_minutes: 300 };
+  expect(render()).toContain(`${t("attendanceClose.after.owed")} · ${t("attendanceClose.after.short", { time: fmtMinutes(300) })}`);
+  day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1080 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T00:30:00Z", created_by_name: "Clerk" };
+  day.clock_difference = { owed: true, clocked_at: "2026-10-06T12:00:00Z", entry_id: "entry", left_out_minutes: 180, time_missing: true };
+  state.closed = true;
+  const keep = [t("attendanceClose.keep.action", { count: 1 }), t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) }), t("attendanceClose.keep.unknown", { count: 1 })].join(" · ");
+  expect(render()).toContain(t("attendanceClose.after.owed"));
+  expect(render()).not.toContain(waiting);
+  expect(reasonOf(render(), keep)).toBeUndefined();
+  expect(render(true)).not.toContain(keep);
+  day.kept = { by_name: "Clerk", at: "2026-10-07T00:30:00Z", clocked_at: day.clock_difference.clocked_at, left_out_minutes: 180 };
+  delete day.clock_difference;
+  expect(render()).toContain(`Clerk · ${fmtDateTime(day.kept.at)} · ${t("attendanceClose.keep.leftOut", { time: fmtMinutes(180) })}`);
+  expect(render()).not.toContain(keep);
+  expect(reasonOf(render(), t("uiReceipt.undoApplied"))).toBeUndefined();
+});
 
 test.each(["DECLARED", "TIMES"] as const)("the open minutes of a %s day are offered for approval only to an approver of someone else's row in an open month", kind => {
   day.entry = { id: "entry", batch_id: "batch", kind, segments: [], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };

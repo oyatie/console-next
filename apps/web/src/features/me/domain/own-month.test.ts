@@ -78,6 +78,19 @@ test("clock times with no record say so, and a clock-in alone is at work until i
   const clock = { in_minutes: 475, out_minutes: 1148 };
   expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"] }))).toBe("UNCOUNTED");
   expect(dayState(day("2026-11-09", { clock: { out_minutes: 1148 }, marks: ["NO_RECORD"] }))).toBe("UNCOUNTED");
+  expect(dayState(day("2026-11-09", { clock, marks: ["NO_RECORD"], waits_for_hr: true }))).toBe("WITH_HR");
+  // Closed with the clock-in alone recorded, then clocked out.
+  const entry = { kind: "CLOCK_IN_ONLY", segments: [{ start: 475, end: 476 }] } as OwnDay["entry"];
+  expect(dayState(day("2026-11-09", { entry, clock, marks: [], waits_for_hr: true }))).toBe("WITH_HR");
+  // HR kept the record beside what was clocked after it.
+  const recorded = { kind: "TIMES", segments: [{ start: 540, end: 1080 }] } as OwnDay["entry"];
+  expect(dayState(day("2026-11-09", { entry: recorded, clock, marks: [], kept: {} }))).toBe("KEPT");
+  // Five minutes early beside a record that stands: the day is what was recorded, its late mark too.
+  const stands = { entry: recorded, clock, left_out_minutes: 5 };
+  expect(dayState(day("2026-11-09", { ...stands, marks: [] }))).toBe("DONE");
+  // Only a clock time is missing beside it.
+  expect(dayState(day("2026-11-09", { ...stands, clock: { in_minutes: 535 }, left_out_minutes: 0, marks: [] }))).toBe("DONE");
+  expect(dayState(day("2026-11-09", { ...stands, marks: ["LATE"] }))).toBe("LATE");
   // A night shift is still at work on the date after its own.
   expect(dayState(day("2026-11-09", { clock: { in_minutes: 1320 } }))).toBe("WORKING");
   expect(dayState(day("2026-11-10", { clock: { in_minutes: 472 }, missing_out: true, expected_minutes: 480 }))).toBe("MISSING_OUT");

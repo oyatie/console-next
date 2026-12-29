@@ -103,8 +103,8 @@ async fn planted_secrets_and_their_unkeyed_digest_reach_no_stored_column(pool: P
     assert_eq!(replay.status(), StatusCode::OK);
     let replayed = body(replay).await;
     assert_eq!(replayed["value"], "v");
-    for secret in ["rrn", "account_number", "step_up"] {
-        assert!(replayed.get(secret).is_none(), "{secret} was replayed");
+    for field in ["rrn", "account_number", "step_up"] {
+        assert!(replayed.get(field).is_none(), "{field} was replayed");
     }
 }
 

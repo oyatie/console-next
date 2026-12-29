@@ -18,6 +18,7 @@ import {
 import type { ApprovalDocument } from "../api";
 import { approvalRouteSteps, proposalDiffs, relatedApprovalLinks } from "../present";
 import { ApprovalFactsContent } from "./approval-viewer";
+import { LeaveDays, LeaveOthers } from "./leave-document";
 import s from "./approvals-page.module.css";
 
 export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDocument }) {
@@ -69,6 +70,18 @@ export function ConsoleApprovalSideView({ document: d }: { document: ApprovalDoc
       <WorklistSection padded>
         <ApprovalFactsContent document={d} dense includeDocNo={false} columns={2} />
       </WorklistSection>
+      {d.leave && (
+        <WorklistSection>
+          <PaneHead title={t("approvals.leave.days")} level={3} />
+          <LeaveDays leave={d.leave} />
+        </WorklistSection>
+      )}
+      {d.leave?.others?.length ? (
+        <WorklistSection>
+          <PaneHead title={t("approvals.leave.others")} level={3} />
+          <LeaveOthers leave={d.leave} />
+        </WorklistSection>
+      ) : null}
       {diffs.length > 0 && (
         <WorklistSection>
           <PaneHead title={t("approvals.field.proposal")} level={3} />

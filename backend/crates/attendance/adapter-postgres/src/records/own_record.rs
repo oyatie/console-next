@@ -37,9 +37,9 @@ pub(crate) async fn records_alone(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
     own: Option<&Member>,
-    days: impl IntoIterator<Item = Date>,
+    days: &[Date],
 ) -> Result<bool, ScheduleStoreError> {
-    let places = days.into_iter().filter_map(|day| own?.on(day));
+    let places = days.iter().filter_map(|day| own?.on(*day));
     let places: HashSet<_> = places.map(|p| (p.workplace_id, p.unit)).collect();
     if places.is_empty() {
         return Ok(false);
@@ -87,7 +87,7 @@ pub(crate) async fn records_alone(
 pub(crate) async fn recorded_alone(
     tx: &mut Transaction<'_, Postgres>,
     caller: &CallerScope,
-    batch: Uuid,
+    batch: Option<Uuid>,
     days: &[(Uuid, Date)],
 ) -> Result<Option<AuditEvent>, ScheduleStoreError> {
     let Some(own) = own_employee(tx, caller.user_id).await? else {

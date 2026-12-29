@@ -117,6 +117,13 @@ pub enum IntervalReason {
     ScheduleMissing,
 }
 
+#[cfg(debug_assertions)]
+thread_local! {
+    /// Lists of intervals built on this thread: each goes through its day minute by minute, so a
+    /// test can bound what a read of many people builds.
+    pub static INTERVAL_LISTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct RecognitionInterval {
     pub start: u16,
@@ -170,6 +177,8 @@ fn intervals(
     if r.count() == 0 {
         return Vec::new();
     }
+    #[cfg(debug_assertions)]
+    INTERVAL_LISTS.set(INTERVAL_LISTS.get() + 1);
     let prior = Minutes::of(prior_windows);
     let post = Minutes::of(post_windows);
     let scheduled = shift

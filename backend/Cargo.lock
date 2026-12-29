@@ -3683,6 +3683,7 @@ dependencies = [
  "sqlx 0.9.0",
  "time",
  "tokio",
+ "tracing",
  "url",
  "uuid",
  "webauthn-authenticator-rs",

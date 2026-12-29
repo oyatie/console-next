@@ -14,6 +14,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
             hr_state
                 .with_leave_command_store(deps.leave_store.clone())
                 .with_passkey_step_up(state.policy_step_up.clone())
+                .with_release_toggles(&state.config.release_toggles)
         }))
         .merge(console_platform_request_context::with_request_context(
             console_hr_rest::cases::router_with_passkeys(

@@ -108,9 +108,8 @@ const refusals = [
   ["idempotency_key_reused", new ApiError(409, "idempotency_key_reused", "changed inputs")],
   ["command_settled", new ApiError(409, "command_settled", "terminal")],
   ["command_expired", new ApiError(409, "command_expired", "expired")],
-  ["503 import_apply_busy (shed before writing)", new ApiError(503, "import_apply_busy", "busy")],
-  ["503 rrn_vault_unavailable (vault unreachable before writing)", new ApiError(503, "rrn_vault_unavailable", "unavailable")],
-  ["503 bank_account_vault_unavailable (vault unreachable before sealing)", new ApiError(503, "bank_account_vault_unavailable", "unavailable")],
+  // Refused before anything was written: no room, a vault out of reach, or other work on the month or period.
+  ...["import_apply_busy", "rrn_vault_unavailable", "bank_account_vault_unavailable", "payroll_busy", "period_busy"].map((code) => [`503 ${code}`, new ApiError(503, code, "busy")] as const),
   ["local preview Refused", new Error("preview_has_refusals")],
   ["passkey DOMException", new DOMException("prompt cancelled", "NotAllowedError")],
 ] as const;

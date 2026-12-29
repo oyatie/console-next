@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
 import { LEAVE_TYPE } from "../../../lib/labels";
 import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { changeLine, changeText, factText, fieldLabel, heldAsOwn, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { heldTasks, rowOutcome, stagedOnly } from "../domain/changes";
+import { changedTo, changeLine, factText, fieldLabel, heldAsOwn, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -13,18 +15,19 @@ import s from "./import.module.css";
  */
 export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?: ReactNode; toCreate?: boolean }) {
   const leave = r.new_person?.leave;
+  const tasks = heldTasks(r);
+  // The own line of whoever made this import is held whole: said once, then its fields.
+  const own = tasks.filter((h) => heldAsOwn(h.route));
+  const other = tasks.filter((h) => !heldAsOwn(h.route));
   // The roster facts the row records (nationality, visa status, dates, codes, qualifications), and the ones whose cell
   // the import could not read, which stay empty for a later fill.
   const facts = r.facts ?? [];
   const unread = r.facts_unread ?? [];
   // The home address, personal email and note: named, their values never sent.
-  const staged = (r.staged_facts ?? []).filter((field) => !facts.some((c) => c.field === field));
-  // The own line of whoever made this import is held whole: said once, then its fields.
-  const own = (r.deferred ?? []).filter((h) => heldAsOwn(h.route));
-  const other = (r.deferred ?? []).filter((h) => !heldAsOwn(h.route));
+  const staged = stagedOnly(r);
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
-      <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>
+      <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(rowOutcome(r))}</h3>
       {extra}
       {r.outcome === "refused" && r.refusal_code && (
         <p className={s.issue}>{r.refusal_field ? t("import.rows.refused", { field: fieldLabel(r.refusal_field), why: refusalLabel(r.refusal_code) }) : refusalLabel(r.refusal_code)}</p>
@@ -36,18 +39,19 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
       )}
       {facts.length + unread.length + staged.length > 0 && (
         <ul className={s.lines}>
-          {facts.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: factText(c.field, c.to) })}</li>)}
+          {facts.map((c) => <li key={c.field}>{t("import.rows.change", { field: fieldLabel(c.field), before: factText(c.field, c.from), after: changedTo(c) })}</li>)}
           {staged.map((field) => <li key={field}>{t("import.rows.staged", { field: fieldLabel(field) })}</li>)}
           {unread.map((field) => <li key={field} className={s.held}>{t("import.rows.factUnread", { field: fieldLabel(field) })}</li>)}
         </ul>
       )}
-      {(r.deferred?.length ?? 0) > 0 && (
+      {tasks.length > 0 && (
         <ul className={s.lines}>
           {own.length > 0 && <li className={s.held}>{routeLabel(own[0]!.route)}</li>}
           {own.map((h) => <li key={h.field}>{changeLine(h)}</li>)}
-          {other.map((h) => (
-            <li key={h.field} className={s.held}>{t("import.rows.held", { field: fieldLabel(h.field), before: changeText(h, "from"), after: changeText(h, "to"), route: routeLabel(h.route) })}</li>
+          {other.map((h, at) => (
+            <li key={at} className={s.held}>{changeLine(h)} · {routeLabel(h.route)}</li>
           ))}
+          {r.employee_id && <li><Link to="/people/$id" params={{ id: r.employee_id }} target="_blank" rel="noopener noreferrer" className="link">{t("importChanges.openPerson")}</Link></li>}
         </ul>
       )}
       {leave && (

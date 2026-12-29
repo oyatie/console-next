@@ -2,7 +2,8 @@
 //! Bulk approval decisions: enforces tenant bulk/step-up policy per item,
 //! refuses ineligible items without aborting valid items, and reuses the single
 //! document decision path for each valid document.
-use super::decision::{Decision, DecisionRequest, decide_for_bulk};
+use super::decision::decide_for_bulk;
+use super::decision_request::{Decision, DecisionRequest};
 use super::document::{SourceKey, read, source_key};
 use super::*;
 use console_orgchange_adapter_postgres::sole_holder_eligibility_in_tx;
@@ -24,15 +25,22 @@ struct BulkDecisionItem {
     id: String,
     revision: i64,
     decision: Decision,
-    #[serde(default)]
     reason_code: Option<String>,
-    #[serde(default)]
     comment: Option<String>,
+    /// What the list said a leave request costs; it is approved at no other charge.
+    charge_units: Option<String>,
 }
 
 enum Precheck {
     Ready { fingerprint: String },
     Refused { code: String, message: String },
+}
+
+fn needs_step_up() -> Precheck {
+    Precheck::Refused {
+        code: "step_up_required".into(),
+        message: "step-up verification is required; decide this document individually".into(),
+    }
 }
 
 fn refused_json(id: &str, code: &str, message: &str) -> Value {
@@ -59,13 +67,30 @@ pub(super) async fn post(
     // see that and flags a capacity read from the request.
     let mut results = Vec::new();
     for item in body.items {
-        let outcome = process_item(&state, &principal, item).await;
+        // An item that met somebody else's work says so itself, and nothing about the request:
+        // others are saved. Boxed: by value every layer above holds the whole decision on the stack.
+        let decided = Box::pin(process_item(&state, &principal, item));
+        let (mut outcome, busy) = console_platform_db::watch_busy(decided).await;
+        if let Some(code) = busy.filter(|_| outcome["status"] == "REFUSED") {
+            outcome["error_code"] = json!(code);
+        }
         results.push(outcome);
     }
     Ok(Json(json!({ "results": results })))
 }
 
 async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisionItem) -> Value {
+    if let Some(id) = leave::key(&item.id) {
+        return process_leave(state, principal, id, item).await;
+    }
+    // The route is open for either release; deciding these sources in bulk ships with returns.
+    if !state.org_changes.releases().returns {
+        return refused_json(
+            &item.id,
+            "bulk_decision_disabled",
+            "bulk approval is not released",
+        );
+    }
     let Some(target) = source_key(&item.id) else {
         return refused_json(&item.id, "not_found", "approval document not found");
     };
@@ -146,6 +171,44 @@ async fn process_item(state: &Approvals, principal: &Principal, item: BulkDecisi
     }
 }
 
+async fn process_leave(
+    state: &Approvals,
+    principal: &Principal,
+    id: Uuid,
+    item: BulkDecisionItem,
+) -> Value {
+    let decided = match &state.leave {
+        None => Err(super::document::missing()),
+        Some(_) if item.decision != Decision::Approve => {
+            Err(KernelError::conflict("leave is only approved in bulk")
+                .with_code("approval_decision_unavailable"))
+        }
+        Some(store) => {
+            let shown = (item.revision, item.charge_units, item.comment);
+            super::leave_decision::approve_listed(state, store, principal, id, shown).await
+        }
+    };
+    match decided {
+        Ok(receipt) => json!({
+            "id": item.id,
+            "status": "DECIDED",
+            "decision": receipt["decision"],
+            "document_status": receipt["status"],
+        }),
+        Err(error) => refused_json(
+            &item.id,
+            error
+                .code
+                .unwrap_or(if error.kind == console_kernel_core::ErrorKind::NotFound {
+                    "not_found"
+                } else {
+                    "approval_decision_unavailable"
+                }),
+            &error.message,
+        ),
+    }
+}
+
 async fn precheck_item(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     principal: &Principal,
@@ -191,11 +254,7 @@ async fn precheck_item(
                     .map_err(db)?
                     .is_some();
             if step_up || sole_holder {
-                return Ok(Precheck::Refused {
-                    code: "step_up_required".into(),
-                    message: "step-up verification is required; decide this document individually"
-                        .into(),
-                });
+                return Ok(needs_step_up());
             }
         }
         SourceKey::PayrollRun(_) => {
@@ -226,11 +285,7 @@ async fn precheck_item(
                 Some(Ok(v)) if matches!(v.value, SettingValue::Bool(true))
             );
             if step_up {
-                return Ok(Precheck::Refused {
-                    code: "step_up_required".into(),
-                    message: "step-up verification is required; decide this document individually"
-                        .into(),
-                });
+                return Ok(needs_step_up());
             }
         }
     }
@@ -243,10 +298,7 @@ async fn precheck_item(
     };
     if decision == Decision::Approve && loaded.document["step_up_required"].as_bool() == Some(true)
     {
-        return Ok(Precheck::Refused {
-            code: "step_up_required".into(),
-            message: "step-up verification is required; decide this document individually".into(),
-        });
+        return Ok(needs_step_up());
     }
     if loaded.document["revision"].as_i64() != Some(expected_revision) {
         return Ok(Precheck::Refused {

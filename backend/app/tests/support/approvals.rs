@@ -97,9 +97,22 @@ pub async fn released(
     session: Option<&'static str>,
     toggles: &str,
 ) -> http::Ctx {
+    configured(pool, org, user, roles, session, toggles, None).await
+}
+
+/// As [`released`], with one more setting of the application.
+pub async fn configured(
+    pool: &PgPool,
+    org: Uuid,
+    user: UserId,
+    roles: &[&str],
+    session: Option<&'static str>,
+    toggles: &str,
+    more: Option<(&'static str, &str)>,
+) -> http::Ctx {
     let mut ctx = http::ctx(pool, org, user, roles, session).await;
     let keys = http::keys();
-    let config = console_app::AppConfig::from_pairs([
+    let settings = [
         ("CONSOLE_JWT_PUBLIC_KEY_PEM", keys.1.clone()),
         ("CONSOLE_JWT_ISSUER", "console-platform-auth".into()),
         ("CONSOLE_JWT_AUDIENCE", "console-api".into()),
@@ -111,8 +124,9 @@ pub async fn released(
             "CONSOLE_WEBAUTHN_RP_ORIGIN",
             "https://auth.example.com".into(),
         ),
-    ])
-    .unwrap();
+    ];
+    let more = more.map(|(name, value)| (name, value.to_owned()));
+    let config = console_app::AppConfig::from_pairs(settings.into_iter().chain(more)).unwrap();
     ctx.token = http::token(pool, &keys, org, user, roles).await;
     ctx.service = console_app::build_router(
         console_app::AppState::new(

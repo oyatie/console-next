@@ -18,17 +18,43 @@ pub(super) async fn seed_override(
     value: i64,
     future: bool,
 ) {
+    // In force since long before the days of the tests, and each one after those before it.
+    let since = "date '2026-01-01' + (SELECT count(*) FROM tenant_setting_overrides)::int";
+    let from = if future {
+        "now() + interval '1 day'"
+    } else {
+        since
+    };
+    seed_override_from(w, key, scope, value, from).await;
+}
+
+/// `from` is the SQL of the time from which the value holds.
+pub(super) async fn seed_override_from(
+    w: &World,
+    key: &str,
+    scope: Option<Uuid>,
+    value: i64,
+    from: &str,
+) {
     let mut tx = w.owner.begin().await.unwrap();
     // Seed the resolver fixture independently of the already-tested change governance.
     sqlx::query("SET LOCAL session_replication_role = replica")
         .execute(tx.as_mut())
         .await
         .unwrap();
-    sqlx::query("INSERT INTO tenant_setting_overrides
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO tenant_setting_overrides
         (org_id,key,scope_entity_id,value,effective_from,set_by,reason_code,direction)
-        VALUES ($1,$2,$3,$4,now() + CASE WHEN $6 THEN interval '1 day' ELSE interval '0' END,$5,'X','tighten')")
-        .bind(w.org).bind(key).bind(scope).bind(serde_json::json!(value)).bind(w.admin).bind(future)
-        .execute(tx.as_mut()).await.unwrap();
+        VALUES ($1,$2,$3,$4,{from},$5,'X','tighten')"
+    )))
+    .bind(w.org)
+    .bind(key)
+    .bind(scope)
+    .bind(serde_json::json!(value))
+    .bind(w.admin)
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 }
 

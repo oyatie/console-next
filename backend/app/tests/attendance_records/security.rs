@@ -141,6 +141,15 @@ async fn all_record_routes_refuse_different_tenant_and_lower_grant_with_audit(po
         ),
         (
             "POST",
+            "/api/v1/attendance/entries/keep".into(),
+            Some(
+                json!({"days":[{"entry_id":entry,"clocked_at":"2026-10-06T12:00:00Z"}],"keep":true}),
+            ),
+            StatusCode::NOT_FOUND,
+            "entry_not_found",
+        ),
+        (
+            "POST",
             format!("/api/v1/attendance/entries/{entry}/correct"),
             Some(json!({"value":"9-17","reason":"scope test","evidence":{"kind":"PAPER_SHEET"}})),
             StatusCode::NOT_FOUND,

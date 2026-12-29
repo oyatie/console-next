@@ -54,6 +54,7 @@ fn fix(value: &str, approves_minutes: u32) -> CorrectInput {
         evidence: paper(),
         hours: None,
         approves_minutes,
+        clocked_at: None,
     }
 }
 

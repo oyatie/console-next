@@ -95,6 +95,7 @@ rules! {
     PayrollRunSoleHolder => "PAYROLL_RUN_SOLE_HOLDER", High, SoftRule;
     // The only Bank edit holder confirms a salary account they entered for an employee with no login.
     BankAccountSoleHolder => "BANK_ACCOUNT_SOLE_HOLDER", High, SoftRule;
+    LeaveSoleHolder => "LEAVE_SOLE_HOLDER", High, SoftRule;
     FixedTermOverTwoYears => "FIXED_TERM_OVER_TWO_YEARS", High, SoftRule;
     SettlementWageDeviation => "SETTLEMENT_WAGE_DEVIATION", High, SoftRule;
     ElevatedRoleSingleAdmin => "ELEVATED_ROLE_SINGLE_ADMIN", High, SoftRule;
@@ -141,6 +142,7 @@ pub enum SubjectType {
     PeriodLock,
     /// A lifecycle case item's attestation or waiver (lifecycle-events §6.2).
     LifecycleCaseItem,
+    LeaveRequest,
 }
 
 impl SubjectType {
@@ -157,6 +159,7 @@ impl SubjectType {
         Self::BusinessRegistration,
         Self::PeriodLock,
         Self::LifecycleCaseItem,
+        Self::LeaveRequest,
     ];
 
     #[must_use]
@@ -174,6 +177,7 @@ impl SubjectType {
             Self::BusinessRegistration => "BUSINESS_REGISTRATION",
             Self::PeriodLock => "PERIOD_LOCK",
             Self::LifecycleCaseItem => "LIFECYCLE_CASE_ITEM",
+            Self::LeaveRequest => "LEAVE_REQUEST",
         }
     }
 

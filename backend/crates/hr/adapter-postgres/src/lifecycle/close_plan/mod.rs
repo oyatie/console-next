@@ -23,9 +23,11 @@ mod exits;
 mod group;
 mod rows;
 mod tick;
+mod transfers;
 pub mod types;
 mod validate;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use console_entity_adapter_postgres::OrgUnitSetupWritePort;
@@ -42,7 +44,7 @@ use self::apply::{Advanced, advance};
 use self::rows::{NewJob, NewLine};
 use self::types::{
     CloseJob, OpenExitCase, WorkplaceClosePlanRequest, WorkplaceClosePlanView, conflict,
-    entity_error, field,
+    entity_error, field, locked_periods, plan_refused,
 };
 use self::validate::{Holdings, check};
 use crate::clock::today_kst;
@@ -170,7 +172,17 @@ impl HrService {
                 let people = entity::people_at(tx, workplace, &ids, today).await.map_err(entity_error)?;
                 let at = Holdings { scope: &scope, units: &units, people: &people };
                 let mut lines = check(tx, &who, &at, &body).await?;
-                let mut events = open_exits(tx, &who, on, &mut lines).await?;
+                let (mut events, joined) = open_exits(tx, &who, on, &mut lines).await?;
+                // A new exit is dated the day before the closing day, on which the others move.
+                let mut days: BTreeSet<Date> = on.previous_day().filter(|_| !events.is_empty()).into_iter().collect();
+                if lines.iter().any(|l| matches!(l.action, "TRANSFER" | "GROUP_TRANSFER")) {
+                    days.insert(on);
+                }
+                let mut locked = locked_periods(tx, &days).await?;
+                locked.extend(exits::locked_exits(tx, &joined).await?);
+                if !locked.is_empty() {
+                    return Err(plan_refused("close_plan_refused", locked));
+                }
                 events.extend(group::record_group_transfers(tx, &who, on, today, &mut lines).await?);
                 let job = NewJob { id: Uuid::new_v4(), workplace_id: workplace, legal_entity_id: scope.legal_entity_id, closed_on: on,
                     reason_code: body.reason_code.as_deref(), actor_id: *who.user.as_uuid(), command_id: who.command };
@@ -270,14 +282,14 @@ async fn open_job(
 }
 
 /// Open (or join) each exit line's exit case; any person who cannot leave
-/// that day refuses the plan.
+/// that day refuses the plan. Returns the audit events of the cases it opened, and the cases it joined.
 async fn open_exits(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     who: &Planner,
     on: Date,
     lines: &mut [NewLine],
-) -> Result<Vec<AuditEvent>, HrError> {
-    let (mut events, mut refusals) = (Vec::new(), Vec::new());
+) -> Result<(Vec<AuditEvent>, Vec<Uuid>), HrError> {
+    let (mut events, mut joined, mut refusals) = (Vec::new(), Vec::new(), Vec::new());
     for line in lines.iter_mut().filter(|l| l.action == "EXIT") {
         let (employee, reason) = (
             line.employee_id.unwrap_or_default(),
@@ -286,14 +298,17 @@ async fn open_exits(
         match exits::open_for_close(tx, who.org, who.user, employee, on, &reason).await? {
             Ok((case, event)) => {
                 line.exit_case_id = Some(case);
+                if event.is_none() {
+                    joined.push(case);
+                }
                 events.extend(event);
             }
             Err(r) => refusals.push(r),
         }
     }
     if refusals.is_empty() {
-        Ok(events)
+        Ok((events, joined))
     } else {
-        Err(types::plan_refused("close_plan_refused", refusals))
+        Err(plan_refused("close_plan_refused", refusals))
     }
 }

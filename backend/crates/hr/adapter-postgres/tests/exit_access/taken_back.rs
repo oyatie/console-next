@@ -177,7 +177,7 @@ async fn what_somebody_else_decided_since_stays(pool: PgPool) {
     .await;
     w.run(
         "INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, valid_from, valid_to, change_mode, reason_code, granted_by) \
-         SELECT org_id, account_id, role_id, scope_kind, now() + interval '1 hour', '2027-02-01', change_mode, reason_code, granted_by \
+         SELECT org_id, account_id, role_id, scope_kind, now() + interval '1 hour', now() + interval '1 month', change_mode, reason_code, granted_by \
            FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE'",
         account,
     )

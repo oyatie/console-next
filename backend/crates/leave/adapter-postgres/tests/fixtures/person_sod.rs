@@ -38,12 +38,9 @@ async fn same_person_accounts_cannot_decide_leave(owner_pool: PgPool) {
     let unknown = console_kernel_core::UserId::new();
     for checker in [maker, same, same_person_alias, unknown] {
         for decision in [LeaveDecision::Approve, LeaveDecision::TimeChange] {
-            let err = scope_org(
-                org,
-                store.decide(decide_cmd(request.id, checker, BranchScope::All, decision)),
-            )
-            .await
-            .unwrap_err();
+            let err = scope_org(org, store.decide(decide_cmd(request.id, checker, decision)))
+                .await
+                .unwrap_err();
             assert_eq!(err.kind(), ErrorKind::Forbidden);
             // Unknown accounts are refused before record-specific identity checks.
             let code = (checker != unknown).then_some("leave_decide_requester_forbidden");
@@ -74,12 +71,7 @@ async fn same_person_accounts_cannot_decide_leave(owner_pool: PgPool) {
         identity.commit().await.unwrap();
         let error = scope_org(
             org,
-            store.decide(decide_cmd(
-                request.id,
-                checker,
-                BranchScope::All,
-                LeaveDecision::Approve,
-            )),
+            store.decide(decide_cmd(request.id, checker, LeaveDecision::Approve)),
         )
         .await
         .unwrap_err();

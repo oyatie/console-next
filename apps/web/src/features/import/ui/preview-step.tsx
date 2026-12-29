@@ -18,13 +18,31 @@ import { lastMonth, monthPeriod, periodMissing } from "../domain/period";
 import { classLabel, fieldLabel, importError, sourceLabel } from "../present";
 import { IMPORT_CLASSIFICATION, labeled } from "../../../lib/labels";
 import { ColumnLabel } from "./column-label";
+import { ReadButton } from "./read-button";
 import { SheetsPanel } from "./sheets-panel";
 import { useExpiry } from "./use-expiry";
+import { Reading, useSheetAnswers } from "./use-sheet-answers";
 import s from "./import.module.css";
 
 type Sample = ImportPreview["sample_rows"][number];
 /** A sample cell as text: the server sends JSON values (numbers and dates included), masked where it must. */
 const cell = (v: unknown) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+
+/** What happened comes into view once, as it appears: on a phone the bar that holds it is not docked. */
+const intoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: "nearest" });
+
+/** Why the rows of a reading cannot be checked yet, or nothing. */
+function blocked({ sheets, candidate_rows }: ImportPreview): string | null {
+  const toMap = sheetsToMap(sheets);
+  const unmapped = toMap.filter((x) => !x.needs_confirmation).length;
+  const skipped = sheets.filter((x) => x.status === "skipped");
+  return unmapped > 0 ? t("import.block.sheets", { count: unmapped })
+    : toMap.length > 0 ? t("import.block.confirmation", { count: toMap.length })
+    : candidate_rows > 0 ? null
+    // Rows held by a skipped sheet are not "no named rows"; the sheet is named with its way back.
+    : skipped.length > 0 ? t("import.block.skipped", { names: skipped.map((x) => x.name).join(", ") })
+    : t("import.block.empty");
+}
 
 export type PreviewConsoleParts = {
   body: ReactNode;
@@ -37,15 +55,23 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, signal, onRemap, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, reading = rereading, remapError, signal, onAnswer, onReread, onCurrent, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
+  /** The file is to be read again and the answer is not known yet: nothing on the page changes. */
   rereading: boolean;
+  /** The request is under way. After a lost one the page waits, and nothing is read. */
+  reading?: boolean;
   remapError?: unknown;
   /** Ends the check when the user leaves this page. */
   signal?: AbortSignal;
-  onRemap: (m: Mapping) => void;
+  /** An exit column was answered: kept in the mapping for the next reading. */
+  onAnswer: (m: Mapping) => void;
+  /** Reads the file again with this mapping. */
+  onReread: (m: Mapping) => Promise<ImportPreview>;
+  /** Nothing is left to read: what the last reading was refused for no longer matters. */
+  onCurrent?: () => void;
   /** Reads the file again with the pay period its days and hours worked belong to. */
   onPeriod?: (period: { start: string; end: string }) => void;
   onDryRun: (d: ImportDryRun) => void;
@@ -55,18 +81,21 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
   restartLabel?: string;
   consoleShell?: (parts: PreviewConsoleParts) => ReactNode;
 }) {
-  const dry = useCommand({
-    run: () => dryRun(preview.run_id, picks, signal),
-    onSuccess: onDryRun,
-  });
+  const dry = useCommand({ run: (runId: string) => dryRun(runId, picks, signal), onSuccess: onDryRun });
+  const busy = rereading || dry.isPending;
+  const answers = useSheetAnswers(preview, mapping, onReread);
+  // The rows come from the answers on screen: any changed since the file was read has it read again first. What an earlier
+  // check was refused for goes. A reading that asks something is not checked: it stands on the page.
+  const check = () => {
+    dry.reset();
+    const read = answers.settled();
+    if (read === preview) onCurrent?.();
+    void Promise.resolve(read).then((p) => { if (p && blocked(p) === null) dry.mutate(p.run_id); });
+    return read instanceof Promise;
+  };
   const shown = preview.columns.filter((c) => c.preview_allowed);
   const toMap = sheetsToMap(preview.sheets).length;
-  const reason =
-    toMap > 0 ? t(preview.sheets.some((sheet) => sheet.status === "needs_mapping") ? "import.block.sheets" : "import.block.confirmation", { count: toMap })
-    // r3:hire-18: rows held by a skipped sheet are not "no named rows"; the sheet is named with its way back.
-    : preview.candidate_rows === 0 && preview.sheets.some((x) => x.status === "skipped") ? t("import.block.skipped", { names: preview.sheets.filter((x) => x.status === "skipped").map((x) => x.name).join(", ") })
-    : preview.candidate_rows === 0 ? t("import.block.empty")
-    : null;
+  const reason = blocked(preview);
   useExpiry(dry.error, onExpired);
   // How each column was matched, from the sheet that read it: by its letter, since a header can repeat (a run read
   // before columns carried a letter: by its header).
@@ -84,7 +113,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
     <Card titleId="import-period" title={t("importReview.reason.work_period_missing")}>
       <div className={s.periodRow}>
         <PeriodStepper unit="month" variant="boxed" label={t("import.period.label")} value={period.start.slice(0, 7)} onChange={(month) => setPeriod(monthPeriod(month))} />
-        <Button disabled={rereading} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</Button>
+        <ReadButton busy={busy} onClick={() => onPeriod({ start: period.start, end: period.end })}>{t("import.period.reread")}</ReadButton>
       </div>
     </Card>
   );
@@ -93,7 +122,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
   // sheet's controls stay put.
   const mainPane = (
     <div className={s.pane}>
-      <SheetsPanel key={preview.run_id} preview={preview} mapping={mapping} busy={rereading} remapError={remapError} onRemap={onRemap} />
+      <SheetsPanel preview={preview} mapping={mapping} busy={busy} answers={answers} onAnswer={onAnswer} />
       {periodCard}
       {summaryStats}
       {preview.sample_rows.length > 0 && (
@@ -139,8 +168,13 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
       />
     </Card>
   ) : null;
-  const notice = !runExpired(dry.error) ? (
-    <CommandError error={dry.error} own={(code) => (rowLimitOf(dry.error) ? t("import.error.rowLimit", rowLimitOf(dry.error)!) : importError(code))} />
+  // Beside the check, whichever sheet's button was pressed.
+  const refused = dry.error != null && !runExpired(dry.error);
+  const notice = remapError != null || refused ? (
+    <div>
+      {remapError != null && <div ref={intoView}><CommandError error={remapError} own={importError} /></div>}
+      {refused && <div ref={intoView}><CommandError error={dry.error} own={(code) => (rowLimitOf(dry.error) ? t("import.error.rowLimit", rowLimitOf(dry.error)!) : importError(code))} /></div>}
+    </div>
   ) : null;
   const actionButtons = (
     <>
@@ -148,24 +182,24 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
       {reason ? (
         <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.dryRun")}</Button>} reason={reason} />
       ) : (
-        <Button variant="primary" disabled={dry.isPending || rereading} onClick={() => dry.mutate(undefined)}>{t("import.dryRun")}</Button>
+        <ReadButton variant="primary" busy={busy} onClick={check}>{t("import.dryRun")}</ReadButton>
       )}
     </>
   );
   if (consoleShell) {
     return (
-      <>
+      <Reading value={reading}>
         {consoleShell({
           body: mainPane,
           aside: <>{orderCard}{columnsCard}</>,
           notice,
           actions: actionButtons,
         })}
-      </>
+      </Reading>
     );
   }
   return (
-    <>
+    <Reading value={reading}>
       {/* The workspace (spec E7-columns): the file as read on the left, the column links on the right. */}
       <div className={s.workspace}>
         {mainPane}
@@ -175,6 +209,6 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, si
       <div className="form__actions">
         {actionButtons}
       </div>
-    </>
+    </Reading>
   );
 }

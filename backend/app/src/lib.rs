@@ -27,6 +27,7 @@ mod error_i18n;
 #[cfg(feature = "facilities")]
 mod facilities_schedule;
 mod hr;
+mod import_resume_schedule;
 pub mod lifecycle;
 mod lifecycle_schedule;
 /// Scheduled org changes, `pub` for the clock-injected tests (org-02).
@@ -37,6 +38,7 @@ pub(crate) mod rrn_vault_tenant;
 pub use hr::apply_due_lifecycle_events;
 pub use hr::rrn_vault::EnvRrnVault;
 pub use wiring::bank_sole_holder::PgBankSoleHolderPort;
+pub use wiring::realtime::realtime_hub;
 mod audit_api;
 mod config;
 mod error;

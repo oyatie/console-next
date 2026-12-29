@@ -3,7 +3,6 @@
 
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Row, postgres::PgRow};
 use time::{Duration, OffsetDateTime};
@@ -21,74 +20,17 @@ mod page;
 mod policy;
 #[path = "run_scoped.rs"]
 mod scoped;
+#[path = "run_sheets.rs"]
+pub(super) mod sheets;
+#[path = "run_types.rs"]
+mod types;
 use policy::{ReadPolicy, policy_in_tx};
+pub use types::{
+    EmployeeImportRun, EmployeeImportRunPage, PendingRollback, RunActor, RunListQuery, RunRollback,
+};
 
 const DEFAULT_PAGE: i64 = 20;
 const MAX_PAGE: i64 = 100;
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RunListQuery {
-    pub limit: Option<i64>,
-    pub after: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RunActor {
-    pub id: Uuid,
-    pub name: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct EmployeeImportRun {
-    pub id: Uuid,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub scope_limited: bool,
-    pub source_filename: String,
-    pub status: String,
-    pub apply_job_state: Option<String>,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub applied_at: Option<OffsetDateTime>,
-    pub applied_by: Option<RunActor>,
-    pub apply_summary: Option<Value>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub rolled_back_at: Option<OffsetDateTime>,
-    pub rolled_back_by: Option<RunActor>,
-    pub rollback_reason_code: Option<String>,
-    pub rollback_note: Option<String>,
-    pub rollback: RunRollback,
-    pub allowed: Vec<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RunRollback {
-    pub refusal_code: Option<&'static str>,
-    pub mode: &'static str,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub window_until: Option<OffsetDateTime>,
-    pub window_days: i64,
-    pub pending_request: Option<PendingRollback>,
-    pub job: Option<super::rollback::job::RollbackJobStatus>,
-    /// Whose own line stayed when the run was undone; somebody else changes it.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub left: Vec<RunActor>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct PendingRollback {
-    pub id: Uuid,
-    pub requested_by: Uuid,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-}
-
-#[derive(Debug, Serialize)]
-pub struct EmployeeImportRunPage {
-    pub items: Vec<EmployeeImportRun>,
-    pub next_cursor: Option<String>,
-}
 
 macro_rules! record_select {
     () => {
@@ -99,8 +41,8 @@ macro_rules! record_select {
          r.rollback_reason_code, r.rollback_note, r.rollback_ledger_complete, r.rollback_job, \
          pending.id AS pending_id, pending.requested_by AS pending_requested_by, pending.created_at AS pending_created_at \
          FROM data_import_runs r \
-         LEFT JOIN users a ON a.org_id = r.org_id AND a.id = r.applied_by \
-         LEFT JOIN users b ON b.org_id = r.org_id AND b.id = r.rolled_back_by \
+         LEFT JOIN person_accounts_current a ON a.org_id = r.org_id AND a.id = r.applied_by \
+         LEFT JOIN person_accounts_current b ON b.org_id = r.org_id AND b.id = r.rolled_back_by \
          LEFT JOIN LATERAL (SELECT c.id, c.requested_by, c.created_at FROM change_requests c \
            WHERE c.org_id = r.org_id AND c.subject_type = 'DATA_IMPORT_RUN' AND c.subject_id = r.id \
              AND c.kind = 'IMPORT_ROLLBACK' AND c.status = 'OPEN' \
@@ -197,6 +139,7 @@ fn record(row: PgRow, policy: &ReadPolicy) -> Result<EmployeeImportRun, HrError>
         applied_at,
         applied_by: actor("applied_by", "applied_by_name")?,
         apply_summary: row.try_get("apply_summary")?,
+        sheets: None,
         rolled_back_at: row.try_get("rolled_back_at")?,
         rolled_back_by: actor("rolled_back_by", "rolled_back_by_name")?,
         rollback_reason_code: row.try_get("rollback_reason_code")?,
@@ -240,12 +183,18 @@ impl HrService {
                     .fetch_optional(tx.as_mut())
                     .await?
                     .ok_or_else(not_found)?;
-                let policy = policy_in_tx(tx, org).await?;
-                let mut run = record(row, &policy)?;
-                left::name(tx, org, &mut run).await?;
-                let one = std::slice::from_mut(&mut run);
-                count_as_told(tx, org, one).await?;
-                Ok(run)
+                let mut whole = record(row, &policy_in_tx(tx, org).await?)?;
+                whole.sheets = sheets::read(tx, org, run).await?;
+                if let Some(Value::Object(summary)) = &mut whole.apply_summary {
+                    let held = super::apply_report::held_rows(tx, org, run).await?;
+                    let changes: usize = held.iter().map(|row| row.deferred.len()).sum();
+                    if changes > 0 {
+                        summary.insert("held_changes".to_owned(), changes.into());
+                    }
+                }
+                left::name(tx, org, &mut whole).await?;
+                count_as_told(tx, org, std::slice::from_mut(&mut whole)).await?;
+                Ok(whole)
             })
         })
         .await

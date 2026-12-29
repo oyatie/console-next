@@ -49,9 +49,7 @@ fn reads_by_source(logs: &Logs) -> [(usize, usize); 2] {
         let statements: Vec<&Value> = events
             .iter()
             .filter(|event| {
-                // A connection the pool opens runs `SET ROLE` in whichever read lands on it.
                 event["target"] == "sqlx::query"
-                    && event["fields"]["summary"] != "SET ROLE console_rt"
                     && event["spans"]
                         .as_array()
                         .is_some_and(|spans| spans.iter().any(|span| span["source"] == source))

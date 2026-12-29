@@ -51,6 +51,8 @@ pub struct HeldImportRow {
     pub source_key: String,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub employee_number: Option<String>,
     pub outcome: String,
     pub deferred: Vec<HeldImportChange>,
@@ -76,6 +78,9 @@ pub struct SkippedImportRow {
     pub outcome: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason_code: Option<String>,
+    /// The field whose cell the refusal is about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusal_field: Option<String>,
 }
 
 /// New people of the run missing each register item (the exit reason: former
@@ -263,8 +268,8 @@ pub struct EmployeeImportDryRunSummary {
     /// Rows without a name: never planned, left out by the apply.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub nameless_rows: Vec<SkippedImportRow>,
-    /// W12: rows whose mobile phone is not stored: a person on file, whose
-    /// phone is changed on the personnel card (a new person's phone is kept).
+    /// W12: rows whose mobile phone is not stored: the uploader's own, which an import never
+    /// changes.
     pub phone_unstored_rows: usize,
     /// Rows of people on file with leave numbers: the apply writes a balance for a new person only.
     pub leave_unstored_rows: usize,

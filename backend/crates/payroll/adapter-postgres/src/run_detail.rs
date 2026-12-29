@@ -8,6 +8,7 @@ use uuid::Uuid;
 mod earnings;
 #[path = "run_detail_rows.rs"]
 mod rows;
+pub use rows::LinesCalcSummary;
 pub(crate) use rows::fetch_run_row;
 use rows::{escape_like, fetch_filtered_lines_in_tx, filtered_totals_in_tx};
 
@@ -50,6 +51,8 @@ pub struct PayrollRunDetail {
     pub missing_bank_account_count: i64,
     pub exceptions_open: i64,
     pub exceptions_total: i64,
+    /// Overtime that was confirmed and that the run's last calculation pays nothing for.
+    pub overtime_without_pay: Option<lifecycle::overtime_pay::OvertimeWithoutPay>,
     /// Every line the reader may see, whatever the filters keep: what a decision reads.
     pub calculation: Option<lifecycle::RunCalcSummary>,
     /// Exactly the lines of `lines_total`. Follows the filters, so never a decision's figure.
@@ -64,16 +67,6 @@ pub struct PayrollRunDetail {
     pub can_export: bool,
     /// The run goes back to calculation (see `withdraw_refusal_in_tx`).
     pub can_withdraw: bool,
-}
-
-/// Totals are `None` unless every one of the lines calculated, as in `RunCalcSummary`.
-#[derive(Debug, Clone, Serialize)]
-pub struct LinesCalcSummary {
-    pub calculated_lines: i64,
-    pub blocked_lines: i64,
-    pub total_gross_won: Option<i64>,
-    pub total_deductions_won: Option<i64>,
-    pub total_net_won: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -328,6 +321,11 @@ pub async fn get_run_with_filter_in_tx(
         missing_bank_account_count,
         exceptions_open,
         exceptions_total,
+        overtime_without_pay: if scoped {
+            None
+        } else {
+            lifecycle::overtime_pay::without_pay_in_tx(tx, run_id).await?
+        },
         calculation,
         lines_calculation,
         disbursement,

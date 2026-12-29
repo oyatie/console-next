@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use console_hr_domain::import::facts::read_facts;
+use console_hr_domain::import::names::answer_key;
 use console_hr_domain::import::plan::{Decisions, ImportRow, OnFile, PlanFacts, PlannedRow};
 use console_hr_domain::import::plan_rows::plan_rows;
 use console_hr_domain::import::rrn_value::RrnVault;
@@ -17,8 +18,10 @@ use crate::HrError;
 use crate::clock::today_kst;
 use crate::employee_number::facts::numbering;
 use crate::import::apply::active_org_units_by_name;
+use crate::import::apply_rows::number_alone;
 use crate::import::fact_catalogs::fact_catalogs;
 use crate::import::identities;
+use crate::import::memory::remembered_values;
 use crate::import::own_lines::{OwnLines, makers, own_lines};
 use crate::import::plan_facts::{
     former_load_open, import_row, in_setup, people_for_rows, placement_facts, units_named,
@@ -70,16 +73,28 @@ pub async fn plan_run(
     if setup {
         super::setup_create::formal_names(&stored, &mut rows);
     }
+    let before = remembered_values(tx, org_uuid).await?;
+    for row in &mut rows {
+        let chosen = |text: &Option<String>, answers: &BTreeMap<String, Option<Uuid>>, unit| {
+            let key = answer_key(row, text.as_ref()?, unit);
+            answers.get(&key).copied().flatten()
+        };
+        let unit = chosen(&row.org_unit, &before.unit_map, true);
+        let workplace = chosen(&row.workplace, &before.workplace_map, false);
+        (row.chosen_unit, row.chosen_workplace) = (unit, workplace);
+    }
     let people = people_for_rows(tx, org_uuid, &mut rows).await?;
     let units = units_named(active_org_units_by_name(tx).await?, &rows);
     let unit_paths = crate::import::unit_paths::unit_paths_named(tx, &rows).await?;
     let bindable: Vec<Uuid> = (units.values().chain(unit_paths.values()).flatten())
         .chain(decisions.unit_map.values().flatten())
         .copied()
+        // The department someone unplaced is in already says where they are.
+        .chain(people.iter().filter_map(|p| p.org_unit_id))
         .collect();
     let (unit_workplaces, workplaces) = placement_facts(tx, org_uuid, bindable.into_iter()).await?;
     let numbering = numbering(tx, org_uuid).await?;
-    let company_workplaces =
+    let (company_workplaces, entity_names) =
         crate::import::company::company_places(tx, org_uuid, decisions).await?;
     let facts = PlanFacts {
         company_workplaces: &company_workplaces,
@@ -87,6 +102,7 @@ pub async fn plan_run(
         units: &units,
         unit_paths: &unit_paths,
         unit_workplaces: &unit_workplaces,
+        entity_names: &entity_names,
         workplaces: &workplaces,
         today: today_kst(),
         former_load_open: former_load_open(tx, org_uuid).await?,
@@ -104,7 +120,7 @@ pub async fn plan_run(
         )
     };
     let mut plan = plan;
-    crate::import::plan_staged::weigh(tx, org_uuid, &mut plan, &staged).await?;
+    crate::import::plan_staged::weigh(tx, (org_uuid, run_id), &mut plan, &staged).await?;
     let numbered: BTreeSet<Uuid> = (people.iter())
         .filter(|person| person.rrn_hmac.is_some() || person.rrn_hmac_v2.is_some())
         .map(|person| person.id)
@@ -118,6 +134,9 @@ pub async fn plan_run(
     let who = (OrgId::from_uuid(org_uuid), run_id, actor);
     let twins = second_records(&rows, &plan, &people);
     let flagged = leave_own_records(tx, who, &mut plan, (&brings_number, &twins)).await?;
+    for row in plan.iter_mut().filter(|row| number_alone(row)) {
+        row.observed = None;
+    }
     Ok(RunPlan {
         stored,
         rows,
@@ -128,7 +147,9 @@ pub async fn plan_run(
     })
 }
 
-/// The people on file a new person's line names again: the same name and date of birth, by the line's key.
+/// The people on file a new person's line names again: the same name and date of birth, by the line's key. A line
+/// whose employee number nobody has asks whether it is one of them; about their own record nobody is asked, unless the
+/// name is all that agrees: that may well be a colleague.
 fn second_records<'a>(
     rows: &[ImportRow],
     plan: &[PlannedRow],
@@ -141,11 +162,20 @@ fn second_records<'a>(
             .and_then(|new| new.birth_date.clone());
         (people.iter())
             .filter(|person| person.name_key == row.name_key)
-            .filter(|person| born.is_some() && person.birth_date.map(|on| on.to_string()) == born)
+            .filter(|person| match planned.outcome {
+                "insert" => born.is_some() && person.birth_date.map(|on| on.to_string()) == born,
+                _ => (planned.candidates.iter()).any(|asked| {
+                    asked.employee_id == person.id && asked.basis == "name_birth_date"
+                }),
+            })
             .collect()
     };
     (rows.iter().zip(plan))
-        .filter(|(_, planned)| planned.outcome == "insert")
+        .filter(|(row, planned)| match planned.outcome {
+            "insert" => true,
+            "unresolved_identity" => row.employee_number.is_some(),
+            _ => false,
+        })
         .map(|(row, planned)| (planned.source_key.clone(), same(row, planned)))
         .filter(|(_, people)| !people.is_empty())
         .collect()

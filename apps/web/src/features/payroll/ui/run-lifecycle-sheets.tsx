@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
@@ -34,7 +34,6 @@ import type { PayrollRunDetail } from "../domain/run-register";
 import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
-import { LockRunPeriod } from "./run-period-lock";
 import { PreflightFinding } from "./preflight-finding";
 import { usePaymentStep } from "./use-payment-step";
 import s from "./payroll-console.module.css";
@@ -71,6 +70,7 @@ export function RunLifecycleSheet({
   const [disbursementReason, setDisbursementReason] = useState("");
   // Whom the bank file leaves unpaid, shown before anyone attests it paid.
   const unpaid = unpaidByBankFile(detail.bank_transfer);
+  const unpaidHours = detail.overtime_without_pay;
 
   const preflight = useQuery({
     ...payrollClosePreflightQuery(detail.run.id),
@@ -138,26 +138,7 @@ export function RunLifecycleSheet({
   // With every line held it sends no calculation, though the run stays calculated.
   const heldLines = detail.calculation?.blocked_lines ?? (detail.run.status === "CALCULATED" ? runHeadcount : 0);
   const attention = Math.max(detail.exceptions_open, heldLines);
-  const title = (() => {
-    switch (kind) {
-      case "closeAttendance":
-        return t("payrollRun.cta.closeAttendance");
-      case "calculate":
-        return t("payrollRun.cta.calculate");
-      case "submit":
-        return t("payroll.run.submitSheetTitle");
-      case "decide":
-        return t("payrollRun.cta.decide");
-      case "withdraw":
-        return t("payrollRun.cta.withdraw");
-      case "scheduleDisbursement":
-        return t("payrollRun.cta.scheduleDisbursement");
-      case "attestDisbursement":
-        return t("payrollRun.cta.attestDisbursement");
-      case "issuePayslips":
-        return t("payrollRun.cta.issuePayslips");
-    }
-  })();
+  const title = kind === "submit" ? t("payroll.run.submitSheetTitle") : t(`payrollRun.cta.${kind}`);
 
   const actionMode = {
     calculate: "calculate", submit: "request", withdraw: "withdraw", scheduleDisbursement: "schedule",
@@ -238,6 +219,8 @@ export function RunLifecycleSheet({
                   ? t("payroll.run.attentionChip", { count: attention })
                   : t("payroll.run.bankRegistered"),
           },
+          ...(unpaidHours ? [{ key: "overtime", label: t("approvals.payrollFact.overtime_without_pay"),
+            value: t("payrollRun.overtime.summary", { count: unpaidHours.people, hours: fmtMinutes(unpaidHours.minutes) }) }] : []),
         ]}
       />
 
@@ -260,13 +243,12 @@ export function RunLifecycleSheet({
                 label: preflightLabel(c),
                 value: (
                   <div className={s.headActions}>
-                    <PreflightFinding check={c} />
+                    <PreflightFinding check={c} run={detail.run} />
                     {c.key === "attendance_material" && c.note?.startsWith("attendance_missing:") && (
                       <Link to="/attendance" search={{ tab: "close", month: (detail.run.variable_period_start ?? detail.run.period_start).slice(0, 7) }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("attendance.tab.close")}
                       </Link>
                     )}
-                    {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
                   </div>
                 ),
               }))}

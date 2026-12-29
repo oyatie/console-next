@@ -37,6 +37,7 @@ async fn work_output_is_kept_on_save_correction_void_and_history(owner: PgPool) 
                 evidence: work_output(),
                 hours: None,
                 approves_minutes: 0,
+                clocked_at: None,
             },
         )
         .await

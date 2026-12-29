@@ -7,9 +7,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use console_kernel_core::{KernelError, OrgId, Timestamp};
+use console_kernel_core::{KernelError, OrgId};
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
+
+#[path = "visible_account.rs"]
+mod account;
+use account::account_facts;
 
 #[path = "visible_employee.rs"]
 mod employee;
@@ -27,8 +31,7 @@ mod payroll_module;
 pub use payroll_module::{PayrollModuleFactLoader, require_payroll_module};
 
 use crate::access::{
-    AccessEngineError, AccessSlice, AccessSnapshot, NodeKind, NodePath, NodeRef,
-    load_access_subject, scope_path,
+    AccessEngineError, AccessSlice, AccessSnapshot, NodeKind, NodePath, NodeRef, scope_path,
 };
 
 use crate::access::load::dept_paths;
@@ -276,25 +279,7 @@ pub async fn load_facts_with_access(
     if !armed {
         return Err(KernelError::forbidden("Cedar facts require tenant RLS"));
     }
-    let account: Option<(Vec<String>, Option<Uuid>)> = sqlx::query_as(
-        "SELECT u.roles, e.id FROM users u
-         LEFT JOIN employees e ON e.org_id = u.org_id AND e.id = u.employee_id
-         WHERE u.org_id = $1 AND u.id = $2 AND u.is_active",
-    )
-    .bind(org.as_uuid())
-    .bind(actor)
-    .fetch_optional(tx.as_mut())
-    .await
-    .map_err(db)?;
-    let (roles, employee_id) =
-        account.ok_or_else(|| KernelError::forbidden("Cedar facts require an active account"))?;
-    let access = match access {
-        Some(access) => access,
-        None => Arc::new(AccessSnapshot::new(
-            load_access_subject(tx, org, actor, Timestamp::now_utc()).await?,
-        )),
-    };
-    access.permissions(org, actor)?;
+    let (roles, employee_id, access) = account_facts(tx, org, actor, access).await?;
     let tenant = NodePath::tenant(org);
     let mut paths = BTreeMap::from([(
         NodeRef {

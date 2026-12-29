@@ -12,7 +12,7 @@ import { MEASUREMENTS, hasItsLimit } from "./backend-measurements.mjs";
 import * as backendTests from "./backend-tests.mjs";
 import { checkPayrollEvidence, checkPayrollSources, checkRequiredCaseSource, requiredPayrollCases } from "./check-payroll-release-gate.mjs";
 
-const { classifyTests, databaseOnly, databaseOnlyTargets, databaseTests, verifyJUnit } = backendTests;
+const { exactFilters, filterArguments, classifyTests, databaseOnly, databaseOnlyTargets, databaseTests, verifyJUnit } = backendTests;
 const workflow = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const suite = (names) => ({ "binary-id": "example::mixed", "package-id": "example", "package-name": "example", status: "listed", testcases: Object.fromEntries(names.map((name) => [name, { ignored: false }])) });
 const listing = (...suites) => ({ "rust-suites": Object.fromEntries(suites.map((s) => [s["binary-id"], s])) });
@@ -90,7 +90,18 @@ test("exact filters escape punctuation in binary and test names", () => {
   const result = classifyTests(listing(s), new Map([["example", new Set(["db),\\name"])]]));
   assert.equal(result.filter, "not ((binary_id(=binary\\)\\,\\\\name) & (test(=db\\)\\,\\\\name))))");
   const huge = { ...s, "binary-id": "x".repeat(128 * 1024) };
-  assert.throws(() => classifyTests(listing(huge), new Map([["example", new Set(["db),\\name"])]])), /single-argument limit/);
+  // The database job reads the listing too, but never passes this filter, so only passing it checks its length.
+  const { filter } = classifyTests(listing(huge), new Map([["example", new Set(["db),\\name"])]]));
+  assert.throws(() => filterArguments([filter]), /single-argument limit/);
+});
+
+test("a shard passes one filter for each test binary, so its number of tests has no limit", () => {
+  const names = Array.from({ length: 900 }, (_, index) => `${"a".repeat(80)}_${index}`);
+  const filters = exactFilters(["example::first", "example::second"].flatMap((binary) => names.map((name) => [binary, name])));
+  assert.deepEqual(filters.map((filter) => filter.slice(0, 35)), ["(binary_id(=example::first) & (test", "(binary_id(=example::second) & (tes"]);
+  assert.ok(Buffer.byteLength(filters.join("")) > 128 * 1024 && filters.every((filter) => Buffer.byteLength(filter) < 128 * 1024));
+  assert.deepEqual(filterArguments(filters), ["-E", filters[0], "-E", filters[1]]);
+  assert.throws(() => filterArguments(exactFilters([["example::first", "a".repeat(128 * 1024)]])), /single-argument limit/);
 });
 
 test("database declarations behind disabled features remain visible as deferred", () => {
@@ -372,8 +383,9 @@ else {
     assert.match(defaultArgs.at(-1), /test\(=default_database\)/);
     assert.equal(dbArgs[dbArgs.indexOf("--features") + 1], "test-postgres,console-app/full,console-app/e2e-test-support,console-app/dev-auth,console-docs-rest/test-seaweedfs");
     assert.equal(dbArgs[dbArgs.indexOf("--run-ignored") + 1], "default");
-    for (const name of ["database", "feature_database", "feature_ordinary"]) assert.ok(dbArgs.at(-1).includes(name));
-    for (const name of ["ordinary", "tooling", "ignored_database", "alike_ordinary"]) assert.ok(!dbArgs.at(-1).includes(`test(=${name})`));
+    const dbFilters = dbArgs.filter((_, i) => dbArgs[i - 1] === "-E").join(" ");
+    for (const name of ["database", "feature_database", "feature_ordinary", "alike_database"]) assert.ok(dbFilters.includes(`test(=${name})`));
+    for (const name of ["ordinary", "tooling", "ignored_database", "alike_ordinary"]) assert.ok(!dbFilters.includes(`test(=${name})`));
     const dbInventory = JSON.parse(readFileSync(path.join(root, "target/nextest/ci/inventory.json"), "utf8"));
     assert.deepEqual(dbInventory.ignoredDatabase, [["example::mixed", "ignored_database"]]);
     assert.deepEqual(dbInventory.featureOnlyNonDatabase, [["example::mixed", "feature_ordinary"]]);

@@ -36,6 +36,7 @@ pub(super) fn source_of(value: &str) -> Option<S> {
         "support_access" => S::SupportAccess,
         "privacy_request" => S::PrivacyRequests,
         "account_binding_review" => S::AccountBindingReview,
+        "leave" | "leave_other_days" | "leave_waiting" => S::Leave,
         "sole_holder_review" => S::SoleHolderReview,
         "access_move" => S::AccessMoves,
         "setting_planned" => S::PlannedSettings,
@@ -87,6 +88,15 @@ mod tests {
             "insurance_filing_ACQUIRE_NPS_extra:00000000-0000-0000-0000-000000000001",
         ] {
             assert!(!valid_namespaced_id(value));
+        }
+    }
+
+    #[test]
+    fn a_decision_a_question_and_a_wait_on_leave_name_one_source() {
+        use super::{S, source_of};
+        for kind in ["leave", "leave_other_days", "leave_waiting"] {
+            let id = format!("{kind}:00000000-0000-0000-0000-000000000001");
+            assert_eq!(source_of(&id), Some(S::Leave), "{id}");
         }
     }
 

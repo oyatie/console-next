@@ -202,7 +202,7 @@ test("a dashboard holds changes from elsewhere behind its notice until pressed; 
   await vi.advanceTimersByTimeAsync(250);
   frame("change", { type: "org_change", id: "c1" });
   await vi.advanceTimersByTimeAsync(250);
-  expect(liveHeld.get()).toBe(2);
+  expect(liveHeld.get()).toBe(1); // nothing shown here reads the org change
   sheet(); // a sheet closing on a dashboard applies nothing
   await vi.advanceTimersByTimeAsync(0);
   expect(read).not.toHaveBeenCalled();
@@ -287,12 +287,12 @@ test("an own write refreshes the inbox while record snapshots keep their echo ho
   off();
 });
 
-test("a second person's correction decision survives this tab's recent-write window", async () => {
+test.each([["identifier_correction", "/api/v1/entity-identifier-corrections/{id}"], ["leave", "/api/v1/approvals/{id}"]] as const)("another person's %s decision survives this tab's recent-write window", async (type, path) => {
   const mine = get("/api/v1/me/action-inbox");
-  const detail = get("/api/v1/entity-identifier-corrections/{id}", { params: { path: { id: "case" } } });
+  const detail = get(path, { params: { path: { id: "case" } } });
   await load(mine, detail);
   await qc.getMutationCache().build(qc, { mutationFn: async () => 1 }).execute(undefined);
-  frame("change", { type: "identifier_correction", id: "case" });
+  frame("change", { type, id: "case" });
   await vi.advanceTimersByTimeAsync(250);
   expect(isInvalidated(qc, mine)).toBe(true);
   expect(isInvalidated(qc, detail)).toBe(true);

@@ -81,8 +81,10 @@ pub(crate) async fn apply(
            WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
          JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND (t.item_key=i.item_key \
            OR (i.source='AD_HOC' AND i.kind='FIL' AND t.kind='FIL' AND t.due_register_code=i.due_rule_ref)) \
-         JOIN person_employees_current e ON e.org_id=c.org_id AND e.id=c.employee_id \
-         LEFT JOIN employee_employment_profiles p ON p.org_id=e.org_id AND p.employee_id=e.id \
+         CROSS JOIN LATERAL (SELECT e.org_id,e.id,e.hire_on,e.birth_date FROM person_employees_current e \
+           WHERE e.org_id=c.org_id AND e.id=c.employee_id OFFSET 0) e \
+         LEFT JOIN LATERAL (SELECT p.employment_type FROM employee_employment_profiles p \
+           WHERE p.org_id=c.org_id AND p.employee_id=c.employee_id OFFSET 0) p ON true \
          LEFT JOIN employee_personal_facts f ON f.org_id=e.org_id AND f.employee_id=e.id \
          LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
          CROSS JOIN LATERAL (SELECT COALESCE(x.exit_lifecycle_event_id,c.trigger_id) AS event_id OFFSET 0) trigger_event \

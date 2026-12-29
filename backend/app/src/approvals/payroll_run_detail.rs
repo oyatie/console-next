@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Payroll approval document builder, detail snapshot, and tenant policy resolution.
 use super::document::{Loaded, OPINION_MAX};
+use super::payroll_run_facts::facts;
 use super::payroll_run_offer::{Offer, ask_to_link, sole_holder_consent, sole_holder_offer};
 use super::sources::ProjectedItem;
 use super::*;
@@ -78,18 +79,12 @@ pub(super) fn build_projected_item(
     let run_status: String = row.try_get("status").map_err(db)?;
     let submitted_by: Uuid = row.try_get("submitted_by").map_err(db)?;
     let period_start: Date = row.try_get("period_start").map_err(db)?;
-    let period_end: Date = row.try_get("period_end").map_err(db)?;
     let pay_date: Option<Date> = row.try_get("pay_date").map_err(db)?;
     let attribution_month: Option<String> = row.try_get("attribution_month").map_err(db)?;
     let title: String = row.try_get("source_label").map_err(db)?;
     let submitter_name: String = row.try_get("submitter_name").map_err(db)?;
     let sort_at: OffsetDateTime = row.try_get("sort_at").map_err(db)?;
     let summary: String = row.try_get("summary").map_err(db)?;
-    let headcount: i64 = row.try_get("headcount").map_err(db)?;
-    let gross_sum: Option<i64> = row.try_get("gross_sum").map_err(db)?;
-    let deductions_sum: Option<i64> = row.try_get("deductions_sum").map_err(db)?;
-    let net_sum: Option<i64> = row.try_get("net_sum").map_err(db)?;
-    let provisional_lines: Option<i64> = row.try_get("provisional_lines").map_err(db)?;
     let due_at: Option<OffsetDateTime> = row.try_get("due_at").map_err(db)?;
     let revision: i64 = row.try_get("revision").map_err(db)?;
     let submission: i32 = row.try_get("submission").map_err(db)?;
@@ -120,29 +115,7 @@ pub(super) fn build_projected_item(
         id.simple().to_string()[..6].to_uppercase(),
     );
     let mapped_status = map_payroll_status(&run_status, last_decision.as_deref());
-    let mut facts = vec![
-        json!({ "key": "pay_period", "label": "Pay period", "value": format!("{period_start} ~ {period_end}") }),
-        json!({ "key": "headcount", "label": "Headcount", "value": headcount.to_string() }),
-    ];
-    if let Some(d) = pay_date {
-        facts.push(json!({ "key": "pay_date", "label": "Pay date", "value": d.to_string() }));
-    }
-    if let Some(g) = gross_sum {
-        facts.push(json!({ "key": "gross_total", "label": "Gross pay", "value": g.to_string() }));
-    }
-    if let Some(ded) = deductions_sum {
-        facts.push(
-            json!({ "key": "deductions_total", "label": "Deductions", "value": ded.to_string() }),
-        );
-    }
-    if let Some(net) = net_sum {
-        facts.push(json!({ "key": "net_total", "label": "Net pay", "value": net.to_string() }));
-    }
-    // Read from the stored calculations: confirming a rate later never clears it.
-    if let Some(n) = provisional_lines.filter(|n| *n > 0) {
-        facts.push(json!({ "key": "provisional_lines", "label": "Provisional lines", "value": n.to_string() }));
-    }
-    facts.push(json!({ "key": "payroll_status", "label": "Payroll status", "value": run_status }));
+    let facts = facts(row, &run_status)?;
 
     let due_iso = due_at.map(|ts| {
         ts.format(&time::format_description::well_known::Rfc3339)

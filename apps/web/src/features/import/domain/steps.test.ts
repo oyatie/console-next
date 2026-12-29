@@ -105,13 +105,18 @@ describe("rows", () => {
     row({ row: 5, unit_name: "x" }),
     row({ row: 6, outcome: "unresolved_identity" }),
     row({ row: 7, new_person: { status: "ON_LEAVE", hire_date: "2020-01-01", migrated_former: false, employee_number: null } }),
+    row({ row: 8, outcome: "unchanged" }),
+    row({ row: 9, outcome: "unchanged", deferred: [{ field: "exit_date", to: "2026-06-30", route: "exit_case" }] }),
+    row({ row: 10, outcome: "unchanged", deferred: [{ field: "exit_date", route: "not_exit" }] }),
   ];
-  it("counts every outcome, zero included", () => {
-    expect(tally(rows)).toEqual({ insert: 3, update: 1, unchanged: 0, excluded: 0, refused: 1, unresolved_identity: 1 });
+  it("counts every outcome, zero included, and a row with a change left out apart from the unchanged ones", () => {
+    expect(tally(rows)).toEqual({ insert: 3, update: 1, held: 1, unchanged: 2, excluded: 0, refused: 1, unresolved_identity: 1 });
   });
   it("attention holds rows to settle first, then deferred differences, unplaced values and 사번 미부여", () => {
-    expect(filterRows(rows, "attention").map((r) => r.row)).toEqual([3, 6, 4, 5, 7]);
+    expect(filterRows(rows, "attention").map((r) => r.row)).toEqual([3, 6, 4, 5, 7, 9]);
     expect(filterRows(rows, "insert").map((r) => r.row)).toEqual([2, 5, 7]);
+    expect(filterRows(rows, "held").map((r) => r.row)).toEqual([9]);
+    expect(filterRows(rows, "unchanged").map((r) => r.row)).toEqual([8, 10]);
     expect(filterRows(rows, "on_leave").map((r) => r.row)).toEqual([7]);
   });
 });

@@ -26,6 +26,7 @@ const EXTERNAL_SCHEMAS: &[&str] = &[
     "ErrorBody",
     "FieldError",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",

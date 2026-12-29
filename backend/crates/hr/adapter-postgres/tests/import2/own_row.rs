@@ -118,6 +118,15 @@ pub(crate) async fn record(i: &Importer, employee: Uuid) -> Value {
     .unwrap()
 }
 
+/// A colleague's new position is no part of the import: their line names it for the dated order.
+pub(crate) fn position_to_order(plan: &EmployeeImportDryRunSummary, employee: Uuid) {
+    let row = (plan.rows.iter()).find(|row| row.employee_id == Some(employee));
+    assert_eq!(
+        serde_json::to_value(&row.unwrap().deferred).unwrap(),
+        json!([{"field": "position", "from": "Assistant", "to": "Manager", "route": "lifecycle_transfer"}])
+    );
+}
+
 /// The `(outcome, fields left to somebody else)` of the line of `employee`.
 pub(crate) fn line(
     plan: &EmployeeImportDryRunSummary,
@@ -158,6 +167,7 @@ async fn the_line_of_whoever_uploads_is_left_to_somebody_else(pool: PgPool) {
         ("unchanged", HELD.map(str::to_owned).to_vec())
     );
     assert_eq!(line(&plan, other), ("update", Vec::new()));
+    position_to_order(&plan, other);
     let shown = serde_json::to_value(&plan.rows[0].deferred[0]).unwrap();
     assert_eq!(
         shown,
@@ -180,7 +190,7 @@ async fn the_line_of_whoever_uploads_is_left_to_somebody_else(pool: PgPool) {
             &written["rrn"]
         ),
         (
-            &json!("Manager"),
+            &json!("Assistant"),
             &json!("REGULAR"),
             &json!("VN"),
             &json!(true)
@@ -240,7 +250,12 @@ async fn the_line_of_whoever_applies_is_checked_when_they_apply(pool: PgPool) {
         (record(&i, uploader).await, record(&i, applier).await),
         before
     );
-    assert_eq!(record(&i, other).await["position"], "Manager");
+    position_to_order(&again, other);
+    let written = record(&i, other).await;
+    assert_eq!(
+        (&written["position"], &written["nationality"]),
+        (&json!("Assistant"), &json!("VN"))
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

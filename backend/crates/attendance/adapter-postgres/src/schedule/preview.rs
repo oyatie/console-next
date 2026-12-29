@@ -39,6 +39,17 @@ pub(crate) fn branch_of(u: &Universe, p: &Person) -> Option<Uuid> {
         .and_then(|w| w.branch_id)
 }
 
+/// The branches of the people the scope reaches, one for each person.
+pub(crate) fn reached_branches(
+    u: &Universe,
+    roster: &[Person],
+    level: Level,
+    id: Uuid,
+) -> Vec<Option<Uuid>> {
+    let reached = roster.iter().filter(|p| reach(u, p, level, id).is_some());
+    reached.map(|p| branch_of(u, p)).collect()
+}
+
 pub(crate) fn visible(caller: &CallerScope, u: &Universe, p: &Person) -> bool {
     caller.org_wide || caller.permits_branch(branch_of(u, p))
 }
@@ -159,6 +170,7 @@ pub(crate) fn preview(
                     version: i32::MAX,
                     rotation_start: t.rotation_start,
                     start_choice: t.start_choice,
+                    temporary: reason.is_temporary(),
                 });
             }
         }

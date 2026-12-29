@@ -7,10 +7,10 @@ use console_attendance_application::records::{
 use console_attendance_application::records_read::{MarkCounts, SaveReceipt};
 use console_attendance_domain::records::Declared;
 use console_kernel_core::OrgId;
-use console_platform_db::with_audits;
+use console_platform_db::{AttendanceQueue, queue_attendance_change, with_audits};
 use serde_json::json;
 use sqlx::{Postgres, Transaction};
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
@@ -62,6 +62,7 @@ impl PgAttendanceStore {
         key: &str,
         id: Uuid,
         value: Option<(String, bool, Option<Declared>, u32)>,
+        clocked_at: Option<OffsetDateTime>,
         reason: String,
         evidence: Evidence,
         approve: F,
@@ -92,6 +93,12 @@ impl PgAttendanceStore {
                 .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
                 .push(json!(true));
         }
+        if let Some(at) = clocked_at {
+            intent
+                .as_array_mut()
+                .ok_or(ScheduleStoreError::Corrupt("amend intent"))?
+                .push(json!({ "clocked_at": at.unix_timestamp_nanos().to_string() }));
+        }
         let print = fingerprint(&intent);
         let (caller, key) = (caller.clone(), key.to_owned());
         let hours = self.declared_hours;
@@ -109,11 +116,11 @@ impl PgAttendanceStore {
                     let receipt = SaveReceipt { batch_id: batch, saved: 1, unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
                     return Ok(((receipt, false), vec![]));
                 }
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7320))").bind(caller.org_id).execute(tx.as_mut()).await?;
+                queue_attendance_change(tx, caller.org_id, AttendanceQueue::Records).await?;
                 // Before the entry is looked for: who may write nobody's hours learns nothing of it.
                 WriteReach::load(tx, &caller).await?;
                 let (employee, date) = current_entry(tx, id).await?;
-                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3) };
+                let cell = CellInput { employee_id: employee, work_date: date, value: value.as_ref().map(|v| v.0.clone()).unwrap_or_default(), long_span_confirmed: value.as_ref().is_some_and(|v| v.1), base_entry_id: Some(id), hours: value.as_ref().and_then(|v| v.2), approves_minutes: value.as_ref().map_or(0, |v| v.3), clocked_at };
                 let judged = judge(tx, &caller, vec![cell], if value.is_none() { Judging::Void } else { Judging::Save }, hours).await?;
                 // Asked for by its id: whose day it is stays unsaid.
                 if !caller.org_wide && matches!(judged[0].outcome, Outcome::Refused(codes::NOT_ON_ROSTER)) {
@@ -172,6 +179,7 @@ impl PgAttendanceStore {
                 input.hours,
                 input.approves_minutes,
             )),
+            input.clocked_at,
             input.reason,
             input.evidence,
             approve,
@@ -186,9 +194,16 @@ impl PgAttendanceStore {
         id: Uuid,
         input: VoidInput,
     ) -> Result<(SaveReceipt, bool), ScheduleStoreError> {
-        self.amend(caller, key, id, None, input.reason, input.evidence, |_| {
-            Box::pin(async { Err(ScheduleStoreError::Forbidden) })
-        })
+        self.amend(
+            caller,
+            key,
+            id,
+            None,
+            None,
+            input.reason,
+            input.evidence,
+            |_| Box::pin(async { Err(ScheduleStoreError::Forbidden) }),
+        )
         .await
     }
 
@@ -233,9 +248,9 @@ impl PgAttendanceStore {
                     branches.push(p.as_ref().and_then(|p| branch_of(&u, p)));
                 }
                 if let Some(own) = own_employee(tx, caller.user_id).await?.filter(|own| ids.contains(own)) {
-                    let dates = days.iter().filter(|(who, _)| *who == own).map(|(_, date)| *date);
+                    let dates: Vec<_> = days.iter().filter(|(who, _)| *who == own).map(|(_, date)| *date).collect();
                     let mine = members.iter().find(|m| m.id == own);
-                    if !records_alone(tx, &caller, mine, dates).await? {
+                    if !records_alone(tx, &caller, mine, &dates).await? {
                         return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
                     }
                 }
@@ -251,7 +266,7 @@ impl PgAttendanceStore {
                     .execute(tx.as_mut())
                     .await?;
                 retire_next_month(tx, &days).await?;
-                let own = recorded_alone(tx, &caller, batch, &days).await?;
+                let own = recorded_alone(tx, &caller, Some(batch), &days).await?;
                 let event = audit(&caller, "attendance.entries.undo", "attendance_batch", batch, json!({"reason": reason}))?;
                 let receipt = SaveReceipt { batch_id: batch, saved: i64::from(cells), unchanged: 0, closes: MarkCounts::default(), opens: MarkCounts::default(), adjusted: Vec::new() };
                 Ok((receipt, [event].into_iter().chain(own).collect()))

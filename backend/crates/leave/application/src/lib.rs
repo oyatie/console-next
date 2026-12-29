@@ -148,7 +148,6 @@ pub struct ListLeaveRequestsQuery {
 pub struct DecideLeaveRequestCommand {
     pub request_id: LeaveRequestId,
     pub decider: UserId,
-    pub branch_scope: BranchScope,
     /// Optimistic precondition for the mutable request workflow row. This is
     /// compared with `LeaveRequestView::request_version`, never with the
     /// immutable charge-evidence revision. `None` preserves the deployed v1
@@ -306,11 +305,25 @@ pub struct LeaveRequestView {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[serde(with = "time::serde::rfc3339::option")]
     pub alternate_proposed_at: Option<Timestamp>,
+    /// What an approver asked of the applicant while the request waits; absent until one does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_days: Option<OtherDaysAsked>,
     /// The engine AP- run started for a statutory push, when one exists.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ap_run_id: Option<Uuid>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: Timestamp,
+}
+
+/// Whether another day would do, as an approver asked it: the days they suggested, if any, and the
+/// applicant's answer that theirs stay.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OtherDaysAsked {
+    pub asked_by: Option<String>,
+    pub start_date: Option<String>,
+    pub end_date: Option<String>,
+    pub message: Option<String>,
+    pub kept: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -23,6 +23,7 @@ pub mod employment_end;
 pub mod employment_hire;
 pub mod employment_hire_date;
 pub mod employment_moves;
+pub mod employment_moves_many;
 mod employment_rows;
 mod entity_batch;
 mod entity_batch_check;
@@ -119,12 +120,12 @@ pub use head_appointments::{appoint_head_in_tx, end_head_in_tx, list_heads_in_tx
 pub use history::Record;
 pub use insured_at::{InsuredAt, insured_at_in_tx};
 pub use org_batch_tx::org_setup_batch_in_tx;
-pub use org_batch_undo::undo_org_setup_batch_in_tx;
+pub use org_batch_undo::{org_setup_batch_changed_in_tx, undo_org_setup_batch_in_tx};
 pub use org_end::{EndOffer, OrgUnitEndOptions, OrgUnitErased};
 pub use org_units::{OrgUnitSetupFuture, OrgUnitSetupWritePort, RoutedFuture};
 pub use record_end::{OpenExitCase, RecordEndOptions};
 pub use registration_end::RegistrationEndOptions;
-pub use setup_draft::{Draft, create_drafts_in_tx, void_drafts_in_tx};
+pub use setup_draft::{Draft, create_drafts_in_tx, draft_name, void_drafts_in_tx};
 
 use console_entity_application::{Actor, Revision};
 use console_entity_domain::Refusal;

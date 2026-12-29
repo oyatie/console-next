@@ -7,8 +7,8 @@ use sqlx::{Connection, PgConnection, PgPool};
 use crate::config::AppConfig;
 use crate::error::AppError;
 use crate::state::db::serving::{
-    reset_serving_database_connection, validate_database_connection_identity,
-    validate_database_pool_identity,
+    reset_serving_database_connection, serving_connect_options,
+    validate_database_connection_identity, validate_database_pool_identity,
 };
 
 /// Postgres's `max_connections`, read over one short-lived connection so the
@@ -47,7 +47,8 @@ pub(crate) async fn connect_runtime_pool(
         // future path ever set a *session*-level GUC, this clears it
         // before the pooled connection is reused, so a tenant's
         // `app.current_org` can never bleed into the next request.
-        // (RESET ALL keeps prepared statements, unlike DISCARD ALL.)
+        // (Prepared statements stay, unlike with DISCARD ALL; only their
+        // plans are dropped, since they were made for that tenant.)
         .after_connect(|conn, _meta| {
             Box::pin(async move {
                 validate_database_connection_identity(conn, "DATABASE_URL", "console_rt").await
@@ -60,7 +61,7 @@ pub(crate) async fn connect_runtime_pool(
                 "console_rt",
             ))
         })
-        .connect(url)
+        .connect_with(serving_connect_options(url)?)
         .await
         .map_err(AppError::Database)?;
     validate_database_pool_identity(&pool, "DATABASE_URL", "console_rt").await?;

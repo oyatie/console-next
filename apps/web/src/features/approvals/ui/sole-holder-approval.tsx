@@ -9,6 +9,7 @@ import { Button, Check } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
 import { OverrideSheet } from "../../../ui/override-sheet/override-sheet";
 import { decideAsSoleHolder, type ApprovalDocument, type SoleHolderOffer } from "../api";
+import { DECISION_READS } from "./use-approval-decision";
 
 /**
  * The server offers the only holder of a decision approval on a recorded exception: an acknowledgement and a passkey
@@ -21,7 +22,7 @@ export function SoleHolderApproval({ d, offer, onReceipt }: { d: ApprovalDocumen
   const acknowledged = acknowledgedFor === offer.payload_hash;
   const run = useCommand({
     run: (_: void, key: string) => decideAsSoleHolder(d, offer, key),
-    invalidates: ["/api/v1/approvals", "/api/v1/payroll"],
+    invalidates: [...DECISION_READS, "/api/v1/payroll"],
     settle: true,
     onSuccess: () => { setOpen(false); onReceipt?.(t("approvals.sole.recorded")); },
     announce: () => t("approvals.sole.recorded"),

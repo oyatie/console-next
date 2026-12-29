@@ -5,15 +5,17 @@ summary: Record the review a decision taken alone on a sole-holder exception is 
 security: [{bearerAuth: []}]
 description: >-
   For a decision taken alone on a governed exception, named by its inbox item: a payroll approval step its only holder
-  approved (sole_holder_review:<exception uuid>), or a salary account its only Bank holder confirmed
-  (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link). Only a holder of the grant
+  approved (sole_holder_review:<exception uuid>), a salary account its only Bank holder confirmed
+  (bank_account_confirm:<exception uuid>, from the inbox item's bank_account_confirm link), or leave its only approver
+  approved for themselves (leave_sole_holder:<exception uuid>, from its leave_sole_holder link). Only a holder of the grant
   the decision needed, as a person other than the one who took it, may record the review: for a payroll step its grant
   over the run, and never the run's submitter for that approval or anyone who decided an earlier step of its round or
-  had one decided for them; for a salary account Bank edit at the person's place. A caller without that grant, that
+  had one decided for them; for a salary account Bank edit at the person's place; for leave the grant that decides it. A caller without that grant, that
   submitter or earlier decider, an unknown exception or another id answers 404 not_found. Whoever decided, on any of
-  their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll) or
-  approvals.refuse.bank_sole_holder_review_own (salary account), and an account not linked to its person 403
-  payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account). For a payroll step,
+  their accounts, answers 403 approvals.refuse.sole_holder_review_own (payroll),
+  approvals.refuse.bank_sole_holder_review_own (salary account) or approvals.refuse.leave_sole_holder_review_own
+  (leave), and an account not linked to its person 403
+  payroll.refuse.identity_unbound (payroll) or approvals.refuse.identity_unbound (salary account, leave). For a payroll step,
   any other caller while the account of the approver, the submitter, or anyone who decided an earlier step of its round
   or had one decided for them is not linked answers 403 approvals.refuse.sole_holder_review_unbound (the item stays in
   their inbox). Recording needs a passkey step-up bound to the exception (EXCEPTION_DECIDE, object_id the exception,
@@ -21,7 +23,7 @@ description: >-
   or binds anything else 403 step_up_failed. Once recorded, a repeat records nothing more and answers the same without a
   step-up.
 parameters:
-- {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id) or bank_account_confirm:<exception uuid>.'}
+- {name: id, in: path, required: true, schema: {type: string}, description: 'sole_holder_review:<exception uuid> (the payroll inbox item id), bank_account_confirm:<exception uuid> or leave_sole_holder:<exception uuid>.'}
 requestBody:
   required: true
   content:

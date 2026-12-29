@@ -117,7 +117,7 @@ export function ProposalForm({ intent, v, set, onClose, spec }: { intent: Intent
     },
     invalidates: ORG_READS,
     announce: ({ draft, went, press, failed }) =>
-      failed ?? (went === "sent" ? sentText(draft.code) : t(press === "append" ? "orgPropose.done.appended" : went === "saved" ? "orgPropose.done.drafted" : went === "unread" ? "org_change.refuse.warning_unacknowledged" : "orgPropose.done.unsent", { code: draft.code })),
+      failed ?? (went === "sent" ? sentText(draft.code) : t(press === "append" ? "orgPropose.done.appended" : went === "saved" ? "orgPropose.done.drafted" : went === "unread" ? "org_change.refuse.warning_unacknowledged" : went === "busy" ? "orgChange.busy" : "orgPropose.done.unsent", { code: draft.code })),
     onSuccess: ({ draft, went }) =>
       void nav({ to: "/org/changes/$id", params: { id: draft.id }, search: went === "sent" ? { done: "submitted" } : STAYED[went] }),
   });

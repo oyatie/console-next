@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Card } from "../../../ui/card/card";
@@ -16,12 +17,13 @@ import { duration } from "../domain/minutes";
 import { boardGroupMeta, closedText, entryText, refusalText, shiftText, useDeclaredHours } from "../present";
 import css from "./records.module.css";
 import { MarkChip } from "./mark-chip";
-import { PastePreviewSheet, type PastePerson } from "./paste-preview";
+import type { PastePerson } from "./paste-preview";
 import { PlannedVsActualCell } from "./planned-vs-actual-badge";
 import type { useDrafts } from "./use-drafts";
 import { usePreview } from "./use-preview";
 import { usePlanKinds } from "./use-plan-kinds";
 
+const PastePreviewSheet = lazy(() => chunk(import("./paste-preview")).then((m) => ({ default: m.PastePreviewSheet })));
 type PendingPaste = { scope: string; date: string; people: PastePerson[]; plan: PasteResult; bases: (string | null)[] };
 
 /**
@@ -151,7 +153,7 @@ export function DayDetail({ board, store, grammarHintId, writes, onAssign, onNot
         {board.groups.map(g => <DetailGroup key={`${board.date}-${g.workplace_id}-${g.unit_id}`} group={g} columns={columns} query={query} meta={boardGroupMeta(g)} />)}
       </>}
 
-      {pasting && <PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.date.slice(0, 7)} onClose={() => setPasting(null)} onAccept={acceptPaste} />}
+      {pasting && <Suspense fallback={null}><PastePreviewSheet plan={pasting.plan} people={pasting.people} month={pasting.date.slice(0, 7)} onClose={() => setPasting(null)} onAccept={acceptPaste} /></Suspense>}
     </div>
   );
 }

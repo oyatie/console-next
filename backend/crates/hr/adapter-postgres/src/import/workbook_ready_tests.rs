@@ -3,6 +3,8 @@
 //! staged. Every registration number here is synthetic: a made-up birth date and serial with the
 //! check digit its seventh digit calls for.
 #![allow(clippy::unwrap_used, clippy::panic)]
+use serde_json::json;
+
 use super::*;
 use console_hr_domain::import::grid::{Cell, GridRow};
 use console_hr_domain::import::rrn_value::{Rrn, RrnVault, SealedRrn, VaultError};

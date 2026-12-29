@@ -5,8 +5,10 @@
 //! a re-import updates rather than asks (the name must still agree, else
 //! `identity_mismatch`). Namesakes are never an identity key: a namesake whose
 //! stored number differs is someone else, one with no stored number is a
-//! question for the operator. An employee number and a registration number that
-//! name two different people are a conflict for the operator, not a merge.
+//! question for the operator unless two birth dates tell them apart, whether or
+//! not the row has an employee number that nobody has. An employee number and a
+//! registration number that name two different people are a conflict for the
+//! operator, not a merge.
 
 use super::plan::{Candidate, Deferred, ImportRow, OnFile, PlanFacts, PlannedRow};
 use super::plan_people::refused;
@@ -91,10 +93,10 @@ pub(super) fn identify<'a>(
             ..refused(base, "identity_conflict", "rrn")
         })),
         (None, [person]) => Identity::Known(person, "rrn"),
-        (None, []) if row.employee_number.is_some() => Identity::New,
         (None, []) => {
             let mut waiting = unresolved(base, row, birth, facts);
-            // A namesake whose stored registration number differs from the row's is someone else.
+            // A namesake whose stored registration number differs from the row's is someone else. An
+            // employee number nobody has says nothing: the person may have been given a new one.
             waiting.candidates.retain(|c| {
                 people
                     .iter()

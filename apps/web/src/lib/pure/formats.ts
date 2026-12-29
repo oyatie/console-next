@@ -67,10 +67,10 @@ export const toDomestic = (raw: string) => {
   const d = digitsOf(raw);
   return raw.trim().startsWith("+82") || (d.startsWith("82") && d.length >= 11) ? `0${d.slice(2).replace(/^0/, "")}` : d;
 };
-/** E.164 (`+82…`) of a complete Korean number, else null. */
+/** E.164 (`+82…`) of a complete Korean number, else null. An 010 number is always eleven digits, as the server reads it. */
 export function phoneE164(raw: string) {
   const d = toDomestic(raw);
-  const ok = /^1[5-9]\d{6}$/.test(d) || /^0\d{8,10}$/.test(d);
+  const ok = /^1[5-9]\d{6}$/.test(d) || /^(010\d{8}|0(?!10)\d{8,10})$/.test(d);
   return ok ? `+82${d.replace(/^0/, "")}` : null;
 }
 

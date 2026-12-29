@@ -4,19 +4,21 @@ use console_attendance_application::CallerScope;
 use console_attendance_application::schedule::{
     AssignInput, AssignReceipt, Items, LayerRead, ReasonInput, SchedulePreview,
 };
-use console_attendance_domain::schedule::{Level, PatternSpec, ScheduleRefusal, check_cancel};
+use console_attendance_domain::schedule::{
+    Level, PatternSpec, ScheduleRefusal, check_cancel, reaches_closed,
+};
 use console_kernel_core::OrgId;
-use console_platform_db::{with_audits, with_org_conn};
+use console_platform_db::{AttendanceQueue, queue_attendance_change, with_audits, with_org_conn};
 use serde_json::json;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use super::org::{Person, load_org, load_roster};
 use super::placed::person_near;
-use super::preview::{authorize_scope, branch_of, preview, reach};
+use super::preview::{authorize_scope, preview, reached_branches};
 use super::universe::{Universe, today_kst};
 use super::{
-    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_closed_months,
+    ScheduleStoreError, audit, claim_key, closed_months, codes, fingerprint, lock_out_closes,
 };
 use crate::PgAttendanceStore;
 use crate::records::off_work::owing_no_schedule;
@@ -67,13 +69,9 @@ async fn plan(
         )?);
     }
     // A legal entity target reaches the branches of the people it reaches.
-    let reached = roster.iter().filter(|p| {
-        input
-            .targets
-            .iter()
-            .any(|t| reach(&u, p, t.scope_kind, t.scope_id).is_some())
-    });
-    branches.extend(reached.map(|p| branch_of(&u, p)));
+    for t in &input.targets {
+        branches.extend(reached_branches(&u, &roster, t.scope_kind, t.scope_id));
+    }
     let closed = closed_months(tx, &branches).await?;
     let ids: Vec<Uuid> = roster.iter().map(|p| p.id).collect();
     let excused = owing_no_schedule(tx, caller.org_id, input.effective_from, &ids).await?;
@@ -142,8 +140,8 @@ impl PgAttendanceStore {
                 let key = claim_key(tx, &caller, &key).await?;
                 let prior: Vec<(Uuid, String)> = sqlx::query_as("SELECT id, request_fingerprint FROM attendance_schedule_layers WHERE idempotency_key = $1")
                     .bind(&key).fetch_all(tx.as_mut()).await?;
-                sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 7319))").bind(caller.org_id).execute(tx.as_mut()).await?;
-                lock_closed_months(tx, caller.org_id).await?;
+                queue_attendance_change(tx, caller.org_id, AttendanceQueue::Schedules).await?;
+                lock_out_closes(tx, caller.org_id).await?;
                 let (u, preview) = plan(tx, &caller, &input).await?;
                 if let Some((_, f)) = prior.first() {
                     if *f != print {
@@ -203,18 +201,28 @@ impl PgAttendanceStore {
         let caller = caller.clone();
         with_audits::<_, _, ScheduleStoreError>(&self.pool, OrgId::from_uuid(caller.org_id), move |tx| {
             Box::pin(async move {
+                lock_out_closes(tx, caller.org_id).await?;
                 let row = sqlx::query(sqlx::AssertSqlSafe(format!("SELECT {}, status FROM attendance_schedule_layers WHERE id = $1 FOR UPDATE", super::universe::LAYER_COLUMNS)))
                     .bind(id).fetch_optional(tx.as_mut()).await?.ok_or(ScheduleStoreError::NotFound(codes::LAYER_NOT_FOUND))?;
                 let layer = super::universe::layer_from_row(&row)?;
                 let org = load_org(tx).await?;
                 let u = Universe::load(tx, org, (layer.from.year(), layer.from.year())).await?;
                 let roster = opened(tx, layer.level, layer.scope_id).await?;
-                authorize_scope(&caller, &u, &roster, layer.level, layer.scope_id)?;
+                let own = authorize_scope(&caller, &u, &roster, layer.level, layer.scope_id)?;
                 let status: String = row.try_get("status")?;
                 if status != "ACTIVE" {
                     return Err(ScheduleStoreError::Conflict(codes::LAYER_ALREADY_CANCELLED));
                 }
                 check_cancel(today_kst(), layer.from)?;
+                let planned = load_roster(tx, layer.from, None).await?;
+                let mut branches = reached_branches(&u, &planned, layer.level, layer.scope_id);
+                // Whoever comes there later has the schedule too. A person may have moved since `own` was theirs.
+                if layer.level != Level::Person {
+                    branches.push(own);
+                }
+                if reaches_closed(layer.from, layer.to, &closed_months(tx, &branches).await?) {
+                    return Err(ScheduleRefusal::MonthClosed.into());
+                }
                 sqlx::query("UPDATE attendance_schedule_layers SET status = 'CANCELLED', cancel_reason = $2, cancelled_by = $3, cancelled_at = now() WHERE id = $1")
                     .bind(id).bind(&reason).bind(caller.user_id).execute(tx.as_mut()).await?;
                 let event = audit(&caller, "attendance.schedule.cancel", "attendance_schedule_layer", id, json!({"reason": reason}))?;

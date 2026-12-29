@@ -14,7 +14,7 @@ import { SelectInput } from "../../../ui/field/select-input";
 import { StatRow } from "../../../ui/key-value/key-value";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { ListRecord } from "../../../ui/patterns/list-record";
-import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
+import { ListSummaryFooter } from "../../../ui/patterns/list-record-parts";
 import { WorklistSearchField } from "../../../ui/patterns/worklist-parts";
 import {
   teamAccessQuery,
@@ -254,8 +254,9 @@ export function TeamPage() {
           ]}
         />
       }
-      notes={noteText || moreLeaves ? <RecordBannerBand tone="warn"><bdi>{noteText}</bdi>{moreLeaves}</RecordBannerBand> : undefined}
       list={tableNode}
+      // Leave requests and contracts may answer after the rows: under them, what they say moves no row.
+      foot={noteText || moreLeaves ? <ListSummaryFooter start={<>{noteText && <strong>{noteText}</strong>}{moreLeaves}</>} /> : undefined}
       onSelect={id => go({ sel: id })}
       record={
         selectedMember

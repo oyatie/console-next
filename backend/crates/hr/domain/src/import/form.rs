@@ -38,6 +38,7 @@ impl Text {
 pub struct SpecSheets {
     pub roster: Text,
     pub instructions: Text,
+    pub example: Text,
 }
 
 #[derive(Debug, Deserialize)]
@@ -66,11 +67,35 @@ pub struct SpecColumn {
     /// Labels an earlier form wrote for this column, so a form downloaded before a rename still maps.
     #[serde(default)]
     pub formerly: Vec<String>,
-    /// Input help shown when the cell is selected.
+    /// Who an optional column is for; the guide and the cell's help say it.
+    #[serde(default)]
+    pub when: Option<Text>,
+    /// How the cell is written, when its kind alone does not say; the guide and the cell's help say it.
     #[serde(default)]
     pub prompt: Option<Text>,
+    /// What a later upload does to the value of someone already recorded; the guide says it.
+    pub again: Again,
     #[serde(default)]
     pub options: Option<SpecOptions>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Again {
+    /// The file's value replaces the recorded one.
+    Changes,
+    /// As [`Self::Changes`] before go-live, as [`Self::Once`] after it.
+    ChangesThenOnce,
+    /// As [`Self::Changes`] before go-live, as [`Self::Stays`] after it.
+    ChangesThenStays,
+    /// Saved while the record has none.
+    Once,
+    /// Saved while the person has no workplace.
+    WhileUnplaced,
+    /// Never written: the dry run lists a value that differs.
+    Stays,
+    /// A row that differs is not imported.
+    Matches,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,28 +106,13 @@ pub struct FormSpec {
     pub version: u32,
     pub sheets: SpecSheets,
     pub filename: Text,
-    /// Input help on every date column.
-    pub date_prompt: Text,
+    pub formats: SpecFormats,
     pub columns: Vec<SpecColumn>,
     pub tiers: SpecTiers,
-    pub instructions: SpecInstructions,
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SpecInstructions {
-    pub en: Vec<SpecLine>,
-    pub ko: Vec<SpecLine>,
-}
-
-/// An instruction line; the two a form writes when its department, legal entity and
-/// workplace lists all hold the console's names (`listed`) and when one is empty; or the
-/// legend the columns follow, listed by tier.
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-pub enum SpecLine {
-    Plain(String),
-    Lists { listed: String, unlisted: String },
-    Tiers { tiers: String },
+    /// The header of the column before the form's own in a file of rows an apply left out.
+    pub reason: Text,
+    pub guide: SpecGuide,
+    pub example: SpecExample,
 }
 
 static SPEC: LazyLock<FormSpec> = LazyLock::new(|| {
@@ -208,6 +218,29 @@ pub fn form_columns(ko: bool) -> Vec<FormColumn> {
         .collect()
 }
 
+/// The example people's cells in the columns' order, as a person would fill them in.
+#[must_use]
+pub fn example_rows(ko: bool) -> Vec<Vec<String>> {
+    let columns = form_columns(ko);
+    let cell = |column: &FormColumn, value: &SpecValue| {
+        let text = match value {
+            SpecValue::Same(text) => text,
+            SpecValue::Worded(text) => text.get(ko),
+        };
+        (column.options.iter())
+            .find(|o| form_option_code(column.key, &o.value) == Some(text))
+            .map_or(text, |o| &o.value)
+            .to_owned()
+    };
+    (SPEC.example.people.iter())
+        .map(|person| {
+            (columns.iter())
+                .map(|c| person.get(c.key).map_or_else(String::new, |v| cell(c, v)))
+                .collect()
+        })
+        .collect()
+}
+
 /// The code a cell names when it is one of the form's own list entries for
 /// `key`: its code, the word the Korean form writes, or its label in either
 /// language. Read exactly: our own words are not a synonym list.
@@ -275,9 +308,19 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
         .and_then(|c| known_target(&c.key))
 }
 
+#[path = "form_guide.rs"]
+mod guide;
+#[path = "form_spec.rs"]
+mod spec;
+pub use guide::{GuideKind, GuideLine, cell_help, guide_lines, tier_line};
+pub use spec::{SpecAgain, SpecExample, SpecFormats, SpecGuide, SpecGuideHead, SpecValue};
+
 #[path = "form_marker.rs"]
 mod marker;
-pub use marker::{FormMarker, is_reserved_sheet, marker_rows, read_marker};
+pub use marker::{
+    FormMarker, Unread, is_reason_heading, marker_rows, marker_rows_with_reason, own_sheet,
+    read_marker, without_own_lines,
+};
 
 #[cfg(test)]
 #[path = "form_tests.rs"]

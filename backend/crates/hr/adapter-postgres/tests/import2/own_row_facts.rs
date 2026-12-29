@@ -28,11 +28,11 @@ async fn a_recorded_fact_and_a_staged_one_are_left_to_somebody_else(pool: PgPool
     .await;
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(
-        (&row["outcome"], &row["deferred"], &row["staged_kept"]),
+        (&row["outcome"], &row["deferred"]),
         (
             &json!("unchanged"),
-            &json!([{"field": "leave_base_date", "from": "2024-03-04", "to": "2025-01-01", "route": "own_record"}]),
-            &json!(["personal_email"])
+            &json!([{"field": "personal_email", "from": null, "to": null, "route": "own_record"},
+                    {"field": "leave_base_date", "from": "2024-03-04", "to": "2025-01-01", "route": "own_record"}])
         ),
         "{row}"
     );

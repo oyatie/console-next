@@ -53,6 +53,7 @@ test("a person who comes in unplaced or flagged for backfill is a warning, so no
 test("maps invalid_date, two_digit_year, and identity/identifier refusals to explicit remediation hints", () => {
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "invalid_date" }))).toBe("importReview.hint.invalid_date");
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "two_digit_year" }))).toBe("importReview.hint.two_digit_year");
+  expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "end_before_contract_start" }))).toBe("importReview.hint.end_before_contract_start");
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "rrn_mod11_invalid" }))).toBe("importReview.hint.rrn_mod11_invalid");
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "not_issued_requires_pre_hire" }))).toBe("importReview.hint.not_issued_requires_pre_hire");
   expect(rowRemediationHintKey(mkRow({ outcome: "refused", refusal_code: "id_type_rrn_mismatch" }))).toBe("importReview.hint.id_type_rrn_mismatch");

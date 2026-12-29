@@ -16,6 +16,9 @@ import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
 import { SectionHead } from "../../../ui/card/section-head";
 import { reconcileQuery, signOff } from "../api";
+import { rowOutcome } from "../domain/changes";
+import type { ImportReport } from "../domain/contract";
+import { outcomeLabel } from "../present";
 import { ReconcileRows } from "./reconcile-rows";
 import s from "./import.module.css";
 
@@ -28,7 +31,13 @@ const own = (code: string) => (isMessageId(`importReconcile.error.${code}`) ? t(
  * went through, the people per workplace from the file against those already there and the console now, every row checked,
  * and the sign-off — honest when rows are still open (the count is recorded with it, never hidden behind a blocker).
  */
-export function ReconcilePanel({ runId }: { runId: string }) {
+export function ReconcilePanel({ runId, heldRows }: {
+  runId: string;
+  /** The rows of which the import left a change out: one that is otherwise as the record has it is not "unchanged" here. */
+  heldRows: NonNullable<ImportReport["held_rows"]>;
+}) {
+  const held = heldRows.filter((r) => rowOutcome(r) === "held");
+  const heldOf = (sheet: string) => held.filter((r) => r.sheet === sheet).length;
   const q = useQuery(reconcileQuery(runId));
   const entities = useQuery(entitiesRef).data?.items ?? [];
   const [note, setNote] = useState("");
@@ -57,9 +66,9 @@ export function ReconcilePanel({ runId }: { runId: string }) {
                     label={t("importReconcile.funnel.title")}
                     rows={r.funnels}
                     rowId={(f) => f.sheet}
-                    columns={(["sheet", "read", "preserved", "errors", "candidates", "inserted", "updated", "unchanged", "excluded"] as const).map((k) => ({
-                      header: t(`importReconcile.funnel.col.${k}`),
-                      cell: (f: (typeof r.funnels)[number]) => (k === "sheet" ? <b>{f.sheet}</b> : <span className="num">{f[k]}</span>),
+                    columns={(["sheet", "read", "preserved", "errors", "candidates", "inserted", "updated", "held", "unchanged", "excluded"] as const).filter((k) => k !== "held" || held.length > 0).map((k) => ({
+                      header: k === "held" ? outcomeLabel(k) : t(`importReconcile.funnel.col.${k}`),
+                      cell: (f: (typeof r.funnels)[number]) => (k === "sheet" ? <b>{f.sheet}</b> : num(k === "held" ? heldOf(f.sheet) : k === "unchanged" ? f[k] - heldOf(f.sheet) : f[k])),
                       fit: k !== "sheet",
                     }))}
                   />
@@ -79,7 +88,7 @@ export function ReconcilePanel({ runId }: { runId: string }) {
                   />
                 </Card>
                 <Card>
-                  <ReconcileRows runId={runId} frozen={r.signoff !== null} />
+                  <ReconcileRows runId={runId} frozen={r.signoff !== null} held={new Set(held.map((h) => h.source_key))} />
                 </Card>
               </div>
               {/* The sign-off side: a plain surface (not a second region); its h2 names the whole check above. */}

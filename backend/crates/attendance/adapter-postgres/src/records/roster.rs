@@ -170,7 +170,10 @@ async fn load(
 ) -> Result<Vec<Member>, ScheduleStoreError> {
     let only: Option<Vec<Uuid>> = only.map(<[Uuid]>::to_vec);
     let today = crate::schedule::universe::today_kst();
+    // Planned anew each time, as the departments below and the leave: from the sixth read on PostgreSQL may keep a plan
+    // that knows neither the people nor the days asked for. It took four to five times as long for 10,000 people.
     let rows = sqlx::query(PEOPLE_SQL)
+        .persistent(false)
         .bind(first)
         .bind(last)
         .bind(&only)
@@ -229,6 +232,7 @@ async fn load(
     }
     // Unassigned periods are explicit nulls.
     for r in sqlx::query(DEPARTMENTS_SQL)
+        .persistent(false)
         .bind(first)
         .bind(last)
         .bind(&only)

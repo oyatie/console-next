@@ -254,7 +254,7 @@ test("every registered operational source kind has Korean and English task and v
     HrIdentity: ["identity_review"], HrUnplaced: ["unplaced"], HrContract: ["contract_renewal"], HrContractPay: ["contract_pay"], HrResidence: ["residence_ending"], PeriodUnlock: ["period_unlock"],
     Setup: [], // Setup work is rendered by the checklist, never as selectable queue rows.
     GrantNotice: ["grant_notice", "account_security", "ops_handover", "former_job_roles"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
-    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"], LoginCodeFailed: ["login_code_failed"], LostPhone: ["lost_phone"], PlannedSettings: ["setting_planned"],
+    AccountBindingReview: ["account_binding_review"], Leave: ["leave_request", "leave_other_days", "leave_waiting", "leave_answer_waiting"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review", "leave_sole_holder_review"], AccessMoves: ["access_move"], LoginCodeFailed: ["login_code_failed"], LostPhone: ["lost_phone"], PlannedSettings: ["setting_planned"],
     // To-do requests are served only in the full build; their kinds gain labels with the ask sheet.
     TodoAssigned: [], TodoRequested: [],
   };

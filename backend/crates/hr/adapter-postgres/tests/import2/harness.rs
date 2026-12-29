@@ -173,7 +173,7 @@ impl Importer {
         .await
     }
 
-    async fn preview_unconfirmed_for(
+    pub async fn preview_unconfirmed_for(
         &self,
         file: &str,
         sheets: &[GridSheet],
@@ -329,6 +329,14 @@ pub fn confirmed(
 
 pub fn decisions() -> Decisions {
     Decisions::default()
+}
+
+/// The answer that a row naming someone like a person on file is a new person.
+pub fn as_new(source_key: &str) -> Decisions {
+    let mut answers = decisions();
+    let new = console_hr_domain::import::plan::IdentityPick { employee_id: None };
+    answers.identity.insert(source_key.into(), new);
+    answers
 }
 
 pub fn map<V: Clone>(pairs: &[(&str, V)]) -> BTreeMap<String, V> {

@@ -134,10 +134,12 @@ export function RosterConsole({
   // Until the jobs read answers, an empty roster may still be one this caller's cancel is emptying.
   const jobsUnread = cancelOffered && cancellations.isPending;
   const emptyFirst = !cancelling && !followedCancel && !r.loading && !r.list.error && !filtered && (r.status.totals.all ?? total) === 0 && !r.changed;
-  const firstRun = emptyFirst && !jobsUnread;
-  // An empty roster waits for that read in the page's loading shape: drawing the console (its rail and stats) and then
-  // the first-run panel would pull the page out from under the reader.
-  if (emptyFirst && jobsUnread) return <ReadSkeleton layout="list" />;
+  // Until the counts answer, it may also be the roster of a company that everyone has left.
+  const countsUnread = r.status.totals.all === undefined && !r.status.failed.some(Boolean);
+  // An empty roster waits for those reads in the list's loading shape: the console's rail and stats and the first-run
+  // panel start at different heights, so either one drawn before the other moves the page under the reader.
+  const undecided = emptyFirst && (jobsUnread || countsUnread);
+  const firstRun = emptyFirst && !undecided;
   const places = placeTree(entities, r.places, r.placesSeen), placesUnread = entitiesQ.isPending || r.placesUnread;
   const openPlace = (id: string) => { find("", false); setFilter({ unit: id }); };
   const chips = narrowings({ ...screen, places, hired });
@@ -174,7 +176,7 @@ export function RosterConsole({
   return (
     <ListRecord
       tabs={tabs}
-      q={r.list}
+      q={undecided ? { data: undefined, isPending: true, error: null, refetch: r.list.refetch } : r.list}
       head={{
         title: t("roster.head.title"),
         titleId: "people-title",

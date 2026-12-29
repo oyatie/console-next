@@ -5,12 +5,12 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use console_attendance_application::{DaysBeforeStart, NamedPerson};
-use console_attendance_domain::records::{Mark, Tone, at_work};
+use console_attendance_domain::records::{EntryKind, Mark, Tone, at_work};
 use sqlx::{Postgres, Transaction};
 use time::{Date, Duration};
 use uuid::Uuid;
 
-use super::day::evaluate_day;
+use super::day::{Evaluated, evaluate_day};
 use super::decisions::DayRecords;
 use super::roster::{load_members, load_unnamed};
 use super::thresholds::RecordSettings;
@@ -19,15 +19,37 @@ use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 
-/// What a month close counts of the days in its scope.
-pub(crate) struct CloseDays {
+/// What the days of a close hold, counted one by one: the preflight and the close judge them alike.
+#[derive(Clone, Default)]
+pub(crate) struct Counted {
+    /// The blocking marks, by mark.
     pub marks: BTreeMap<Mark, i64>,
     /// The marks that wait for a decision.
     pub undecided: i64,
-    /// Who is still at work, also on a shift that began on an earlier day. The sheet marks nothing, and nobody can clock
-    /// out of a closed month.
+    /// Who is still at work, also on a shift that began on an earlier day. The sheet marks nothing.
     pub still_working: i64,
-    /// The days before the company started that are without a record or a schedule, the most people first.
+    /// The days before the company started that are without a record or a schedule.
+    pub before_start: i64,
+}
+
+impl Counted {
+    pub(super) fn add(&mut self, entry: Option<EntryKind>, day: &Evaluated) {
+        self.before_start += i64::from(day.not_yet);
+        self.still_working += i64::from(at_work(entry, &day.marks));
+        for mark in &day.marks {
+            match mark.tone_on(day.declared) {
+                Tone::Blocking => *self.marks.entry(*mark).or_insert(0) += 1,
+                Tone::Decision => self.undecided += 1,
+                Tone::Info => {}
+            }
+        }
+    }
+}
+
+/// What a month close counts of the days in its scope, and whom it names.
+pub(crate) struct CloseDays {
+    pub counted: Counted,
+    /// The days before the company started, the most people first.
     pub before_start: Vec<DaysBeforeStart>,
     /// The company still sets itself up and has nothing in the whole month.
     pub nothing: bool,
@@ -52,8 +74,7 @@ pub(crate) async fn close_days(
         RecordSettings::load(tx, org, members.iter().flat_map(|m| m.setting_entities())).await?;
     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
     let records = DayRecords::load(tx, org, first, last, &ids).await?;
-    let (mut marks, mut undecided) = (BTreeMap::new(), 0);
-    let (mut still_working, mut before_start) = (0, Vec::new());
+    let (mut counted, mut before_start) = (Counted::default(), Vec::new());
     for member in &members {
         let mut early: Option<(Date, Date, i64)> = None;
         let mut day = first;
@@ -64,17 +85,10 @@ pub(crate) async fn close_days(
                 let entry = records.entries.get(&(member.id, day));
                 let thresholds = settings.for_entity(person.legal_entity_id)?;
                 let evaluated = evaluate_day(&u, &person, day, entry, &records, today, thresholds);
+                counted.add(entry.map(|e| e.kind), &evaluated);
                 if evaluated.not_yet {
                     let (from, _, days) = early.unwrap_or((day, day, 0));
                     early = Some((from, day, days + 1));
-                }
-                still_working += i64::from(at_work(entry.map(|e| e.kind), &evaluated.marks));
-                for mark in evaluated.marks {
-                    match mark.tone_on(evaluated.declared) {
-                        Tone::Blocking => *marks.entry(mark).or_insert(0) += 1,
-                        Tone::Decision => undecided += 1,
-                        Tone::Info => {}
-                    }
                 }
             }
             day += Duration::days(1);
@@ -85,11 +99,9 @@ pub(crate) async fn close_days(
     }
     before_start.sort_by_key(|s| Reverse(s.people));
     name(tx, (first, last), &mut before_start).await?;
-    let nothing = marks.is_empty() && u.beginnings.setting_up(last);
+    let nothing = counted.marks.is_empty() && u.beginnings.setting_up(last);
     Ok(CloseDays {
-        marks,
-        undecided,
-        still_working,
+        counted,
         before_start,
         nothing,
     })

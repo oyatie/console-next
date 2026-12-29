@@ -16,7 +16,11 @@ use crate::schedule::ShiftRead;
 
 time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
+mod board;
+mod clock_difference;
 mod save;
+pub use board::{BoardGroup, BoardRow, DayBoard, IssueGroup, Ledger};
+pub use clock_difference::{ClockDifference, ClockDifferenceFilter, KeptRecord, PayrollLock};
 pub use save::{AdjustmentKind, CellPreview, Conflict, SaveAdjustment, SavePreview, SaveReceipt};
 
 #[derive(Debug, Clone, Serialize)]
@@ -129,9 +133,13 @@ pub struct DayRead {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
-    /// On the person's own month: clock events no record of the day has taken in.
+    /// Clock events no record of the day has taken in, or that HR kept the record beside.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub clock: Option<OwnClock>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock_difference: Option<ClockDifference>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<KeptRecord>,
     /// On the person's month: whether the day takes writes, by the workplace they have on it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub month_state: Option<MonthState>,
@@ -145,87 +153,6 @@ pub struct MarkCounts {
     pub blocking: i64,
     pub decision: i64,
     pub info: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct BoardRow {
-    pub employee_id: Uuid,
-    pub employee_number: Option<String>,
-    pub name: String,
-    /// The reader's own row, which somebody else records.
-    pub own: bool,
-    /// The reader's own row, which nobody else may record, so the reader does.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub own_alone: bool,
-    pub day: DayRead,
-    /// Whether this person's day takes writes (see [`GridRow::month_state`]).
-    pub month_state: MonthState,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct BoardGroup {
-    pub workplace_id: Option<Uuid>,
-    pub unit_id: Option<Uuid>,
-    /// Workplace › department path.
-    pub name: String,
-    pub people: i64,
-    /// People without a mark who are not on a day off.
-    pub normal: i64,
-    pub no_schedule: i64,
-    /// People on a day off: a rest day or approved annual leave, with nothing recorded.
-    pub rest: i64,
-    pub marks: MarkCounts,
-    /// Issue rows first; clean rows only when the group is opened.
-    pub rows: Vec<BoardRow>,
-    pub hidden: i64,
-    /// Of the hidden: at work, and with nothing recorded on a day that is not over.
-    pub clocked_in: i64,
-    pub waiting: i64,
-    /// People on a leave of absence with nothing recorded: left out of the head count and of every part.
-    pub on_leave: i64,
-}
-
-/// The day's partition (G8): every person in scope lands in exactly one part, except a person on a leave of
-/// absence with nothing recorded, who is not an attendance subject that day and is counted in `on_leave` alone.
-#[derive(Debug, Clone, Copy, Serialize, Default)]
-pub struct Ledger {
-    pub people: i64,
-    pub no_schedule: i64,
-    pub rest: i64,
-    pub no_record: i64,
-    pub missing_out: i64,
-    pub absent: i64,
-    pub outside: i64,
-    pub trip: i64,
-    pub late_or_early: i64,
-    pub normal: i64,
-    /// Not over yet for the person: at work, or nothing recorded on a day that is not over.
-    pub pending: i64,
-    /// Those of `pending` who have clocked in.
-    pub clocked_in: i64,
-    pub on_leave: i64,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct IssueGroup {
-    pub kind: Mark,
-    pub count: i64,
-    #[serde(with = "iso_date")]
-    pub earliest_date: Date,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DayBoard {
-    #[serde(with = "iso_date")]
-    pub date: Date,
-    /// The day is over (KST), so it is judged.
-    pub judged: bool,
-    pub ledger: Ledger,
-    pub marks: MarkCounts,
-    /// Counts for the authorized day scope, before row filters and pagination.
-    pub issue_groups: Vec<IssueGroup>,
-    pub next_cursor: Option<Uuid>,
-    pub groups: Vec<BoardGroup>,
 }
 
 /// A grid cell: what the monthly work sheet draws; the full day is one read away.
@@ -263,6 +190,11 @@ pub struct GridCell {
     /// The halves of the day taken as approved leave: no late arrival or early leave is counted for them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub half_leave: Vec<HalfLeave>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock_difference: Option<ClockDifference>,
+    /// Clocked, with no record that holds the times: only somebody who looks at them may record it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub clocked: bool,
     /// Whether the day takes writes, by the workplace of that day: set only where it differs from
     /// the row's, after a move in mid-month.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -311,7 +243,7 @@ pub struct GridRow {
     pub month_state: MonthState,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct MonthGridSummary {
     pub scheduled_days: i64,
     pub weekday_holidays: i64,
@@ -327,6 +259,18 @@ pub struct MonthGridSummary {
     pub decision_count: i64,
     pub issue_people_count: i64,
     pub overtime_people_count: i64,
+    /// Everyone the filters reach, not this page alone, clocked after a close with money that may be
+    /// due, and those days.
+    pub clock_difference_people: i64,
+    pub clock_difference_days: i64,
+    /// The other days clocked after a close: as scheduled, or as recorded.
+    pub clock_difference_as_scheduled_days: i64,
+    /// [`ClockDifference::left_out_minutes`] of all days clocked after a close: also where a decision is
+    /// due, and where HR kept the record.
+    pub clock_difference_unpaid_minutes: i64,
+    /// Payroll locks in force alone leave some of them out: their attendance has no close.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub clock_difference_payroll_lock: Option<PayrollLock>,
 }
 
 #[derive(Debug, Clone, Serialize)]

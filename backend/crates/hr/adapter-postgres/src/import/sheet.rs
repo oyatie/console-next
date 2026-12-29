@@ -8,18 +8,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use console_hr_domain::import::classification::{
-    employee_import_column_classification, is_dropped_employee_import_header,
-    normalize_header_label,
-};
+use console_hr_domain::import::classification::is_dropped_employee_import_header;
 use console_hr_domain::import::detect::ColumnPlan;
+use console_hr_domain::import::exit_day::{self, EXIT_DATE};
 use console_hr_domain::import::facts::STAGED_FACTS;
-use console_hr_domain::import::grid::{Cell, GridRow, GridSheet, cell_ref, column_letter};
+use console_hr_domain::import::grid::{Cell, GridSheet, cell_ref};
 use console_hr_domain::import::review::Note;
 use console_hr_domain::import::roster_cells::{import_phone, is_summary_row};
+use console_hr_domain::import::rrn::is_rrn_value;
 use console_hr_domain::import::rrn_value::{RrnVault, SealedRrn};
 
-use crate::import::sheet_canonical::{DECIMAL_TARGETS, Targets, canonical};
+use crate::import::sheet_canonical::{DECIMAL_TARGETS, DatesRead, Targets, canonical};
 use crate::import::sheet_identity::extract_row_identity;
 use crate::import::staged_facts::staged_value;
 use serde_json::{Value, json};
@@ -50,6 +49,8 @@ pub struct SheetRows {
     pub phones: Vec<(String, String)>,
     /// The rows' home address, personal email and note, staged apart like the phone.
     pub staged_facts: Vec<crate::import::staged_facts::StagedFact>,
+    /// The legal entity and workplace the sheet names above its header, null without either.
+    pub place: Value,
 }
 
 /// Where the cells of one row come from.
@@ -71,38 +72,6 @@ pub fn cell_json(cell: Option<&Cell>) -> Value {
     }
 }
 
-/// The raw-row key of each column: its normalised label, made unique.
-fn keys(columns: &[ColumnPlan]) -> Vec<String> {
-    let mut seen = BTreeSet::new();
-    columns
-        .iter()
-        .map(|c| {
-            let label = normalize_header_label(&c.label);
-            let key = if label.is_empty() || seen.contains(&label) {
-                format!("{label}@{}", column_letter(c.column))
-            } else {
-                label
-            };
-            seen.insert(key.clone());
-            key
-        })
-        .collect()
-}
-
-fn column(plan: &ColumnPlan, key: &str, sheet: &GridSheet) -> EmployeeImportColumn {
-    let classification = employee_import_column_classification(key, plan.target);
-    EmployeeImportColumn {
-        source_header: plan.label.trim().to_owned(),
-        normalized_header: key.to_owned(),
-        column: Some(column_letter(plan.column)),
-        hidden: sheet.hidden_columns.binary_search(&plan.column).is_ok(),
-        target: plan.target.map(ToOwned::to_owned),
-        preview_allowed: classification == "canonical" || classification == "retained",
-        classification: classification.to_owned(),
-        notice: None,
-    }
-}
-
 /// The rows of a mapped sheet (`header_row` 0-based).
 pub fn sheet_rows(
     ctx: &SheetContext<'_>,
@@ -110,7 +79,7 @@ pub fn sheet_rows(
     header_row: u32,
     plans: &[ColumnPlan],
     source: &str,
-    two_digit_year_base: Option<time::Date>,
+    (base, exits): DatesRead<'_>,
 ) -> SheetRows {
     let plans: Vec<ColumnPlan> = plans
         .iter()
@@ -136,6 +105,7 @@ pub fn sheet_rows(
         .map(|c| c.normalized_header.as_str())
         .collect();
     let targets = Targets(&plans);
+    let today = crate::clock::today_kst();
     let mut out = SheetRows {
         columns: columns.clone(),
         ..SheetRows::default()
@@ -146,6 +116,7 @@ pub fn sheet_rows(
         sheet: sheet.name.clone(),
         row,
         cell,
+        rows: 1,
     };
     let place = crate::import::sheet_place::SheetPlace::read(
         sheet,
@@ -156,6 +127,11 @@ pub fn sheet_rows(
         ),
         &mut out.notes,
     );
+    let (company, workplace) = (&place.company, &place.workplace);
+    if company.is_some() || workplace.is_some() {
+        let text = |value: &Option<(String, String)>| value.as_ref().map(|(text, _)| text.clone());
+        out.place = json!({ "company": text(company), "workplace": text(workplace) });
+    }
     let mut unavailable = false;
     for row in sheet
         .rows
@@ -202,6 +178,15 @@ pub fn sheet_rows(
                 }
             }
         }
+        // A registration number typed in another field is never read as that field: said, not shown.
+        let misplaced = (plans.iter())
+            .filter(|p| name.is_some() && p.target.is_some_and(|t| !matches!(t, "rrn" | "name")))
+            .filter(|p| is_rrn_value(&row.text(p.column)));
+        for plan in misplaced {
+            let at = cell_ref(plan.column, row.index);
+            out.notes
+                .push(note("fact_invalid", Some(source_row), Some(at)));
+        }
         if name.is_some() {
             for target in STAGED_FACTS {
                 let cell = match (targets.column(target), targets.text(row, target)) {
@@ -233,6 +218,10 @@ pub fn sheet_rows(
             .map(|(t, c)| (t, cell_ref(c, row.index)))
             .collect();
         place.cells(&mut cells);
+        let exits = exits.cells(|column| targets.exit(row, column, base), today);
+        let shown = exit_day::shown(&exits).map(|cell| format!("{}{source_row}", cell.column));
+        cells.retain(|target, _| *target != EXIT_DATE);
+        cells.extend(shown.map(|cell| (EXIT_DATE, cell)));
         let formal = crate::import::sheet_company::formal(row, &plans, targets.column("company"));
         let extracted = extract_row_identity(
             ctx,
@@ -272,7 +261,7 @@ pub fn sheet_rows(
         out.rows.push(ParsedEmployeeImportRow {
             company,
             canonical: name.as_ref().map(|_| {
-                let mut fields = canonical(row, &targets, extracted, two_digit_year_base);
+                let mut fields = canonical(row, &targets, extracted, (base, exit_day::staged(&exits)));
                 if let Some((text, _)) = &place.workplace {
                     fields.workplace = Some(text.clone());
                 }
@@ -306,6 +295,8 @@ pub fn sheet_rows(
                 })),
                 "dropped_restricted_columns": dropped,
                 "cells": cells,
+                // The dry run reads the exit date from these.
+                "exit_cells": exits,
             }),
         });
     }
@@ -323,25 +314,9 @@ mod tests;
 #[path = "sheet_w12_tests.rs"]
 mod w12_tests;
 
-/// An emergency contact in three columns (name, relation, phone), read as its one cell.
-fn contact_columns(targets: &Targets<'_>, row: &GridRow) -> Option<(u32, String)> {
-    let (name, phone) = (
-        targets.text(row, "emergency_contact_name"),
-        targets.text(row, "emergency_contact_phone"),
-    );
-    let column = (targets.column("emergency_contact_name"))
-        .or_else(|| targets.column("emergency_contact_phone"))?;
-    (name.is_some() || phone.is_some()).then(|| {
-        let relation = targets
-            .text(row, "emergency_contact_relation")
-            .unwrap_or_default();
-        (
-            column,
-            format!(
-                "{}/{relation}/{}",
-                name.unwrap_or_default(),
-                phone.unwrap_or_default()
-            ),
-        )
-    })
-}
+#[path = "sheet_columns.rs"]
+mod columns;
+use columns::{column, keys};
+#[path = "sheet_staged.rs"]
+mod staged;
+use staged::contact_columns;

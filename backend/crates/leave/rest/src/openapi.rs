@@ -100,6 +100,46 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v2/leave/requests/{id}/keep-days",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v2__leave__requests__id__keep-days.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/move",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v2__leave__requests__id__move.post.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/other-days",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v2__leave__requests__id__other-days.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v2__leave__requests__id__other-days.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!("../openapi/paths/api__v2__leave__requests__id__withdraw.post.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v2/me/leave",
         operations: &[Operation {
             method: "get",
@@ -126,6 +166,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LeaveApprovalPreviewStep",
         body: include_str!("../openapi/schemas/LeaveApprovalPreviewStep.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveAskOtherDaysRequest",
+        body: include_str!("../openapi/schemas/LeaveAskOtherDaysRequest.yaml"),
     },
     NamedYaml {
         name: "LeaveBalanceAmount",
@@ -158,6 +202,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LeaveDecideV2Request",
         body: include_str!("../openapi/schemas/LeaveDecideV2Request.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveMoveRequest",
+        body: include_str!("../openapi/schemas/LeaveMoveRequest.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveOtherDays",
+        body: include_str!("../openapi/schemas/LeaveOtherDays.yaml"),
     },
     NamedYaml {
         name: "LeavePromotionRequest",

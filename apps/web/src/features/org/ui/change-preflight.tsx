@@ -6,6 +6,7 @@ import { isMessageId, t } from "@console/i18n";
 import { fmtClock, fmtDate } from "@console/i18n/format";
 import { RefreshCw } from "lucide-react";
 import { ORG_CHANGE_STATUS, labeled } from "../../../lib/labels";
+import { REFUSED_BEFORE_WRITE } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { OtherChanges } from "../../../reference/org/ui/other-changes";
 import { Banner } from "../../../ui/banner/banner";
@@ -53,7 +54,7 @@ export function ChangePreflight({ d, submits, report, checking, error, onRerun }
       />
       <DocRailBody>
         <div id="preflight" tabIndex={-1} className={css.next} aria-busy={checking || undefined}>
-          <CommandError error={error} />
+          <CommandError error={error} own={(code) => REFUSED_BEFORE_WRITE.has(code) ? t("orgChange.preflight.busy") : undefined} />
           {report && (
             <div className={css.bar}>
               {report.blockers.length > 0 && <Chip tone="danger">{t("orgChange.preflight.blocked", { count: report.blockers.length })}</Chip>}

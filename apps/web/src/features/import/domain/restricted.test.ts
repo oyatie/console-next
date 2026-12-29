@@ -2,6 +2,7 @@
 import { expect, test } from "vitest";
 import rules from "../../../../../../packages/i18n/src/catalogs/import-restricted-headers.json" with { type: "json" };
 import form from "../../../../../../packages/i18n/src/catalogs/employee-import-form.json" with { type: "json" };
+import catalogue from "../../../../../../backend/crates/hr/domain/data/employee.json" with { type: "json" };
 import {
   allowedRestrictedTarget,
   allowedTargetsForHeader,
@@ -141,4 +142,17 @@ test("an emergency contact header maps to the contact only, never to the employe
       expect(isAllowedTargetForHeader(header, "phone"), header).toBe(false);
     }
   }
+});
+
+test("every heading the server's catalogue knows is taken here for the same field, and a restricted one for no other", () => {
+  let headings = 0;
+  for (const { target, aliases, classification } of catalogue.fields) {
+    for (const heading of [target, ...aliases]) {
+      headings += 1;
+      expect(isAllowedTargetForHeader(heading, target), `${heading} as ${target}`).toBe(true);
+      if (classification === "restricted") expect(restrictedKind(heading), heading).toBe(target);
+      else expect([null, target], heading).toContain(restrictedKind(heading));
+    }
+  }
+  expect(headings).toBeGreaterThan(300);
 });

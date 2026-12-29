@@ -20,6 +20,7 @@ use super::cells::name_key;
 use super::company_review::{SOLE_ENTITY_KEY, company_key, workplace_entity_key};
 use super::names::bound_name;
 use super::plan::{Decisions, ImportRow, PlanFacts, PlannedRow};
+use super::plan_first_place::lands;
 use super::plan_rows::plan_rows;
 
 /// A legal entity of the tenant, certified or not: its current name, the business
@@ -164,6 +165,15 @@ pub fn setup_plan(
     }
     let first = plan_rows(rows, &org.facts(live), &answers);
     units::add_departments(&first, run, &mut org, &mut setup);
+    // A workplace planned for a text only people already placed carry is not created: no text means it.
+    let idle = |id: &Uuid| {
+        setup.workplaces.iter().any(|w| w.id == *id)
+            && !(first.iter().filter_map(lands)).any(|at| at.workplace == Some(*id))
+    };
+    org.workplaces.retain(|_, ids| {
+        ids.retain(|id| !idle(id));
+        !ids.is_empty()
+    });
     let plan = plan_rows(rows, &org.facts(live), &answers);
     units::prune(&mut setup, &plan);
     (plan, answers, setup)

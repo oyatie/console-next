@@ -193,7 +193,13 @@ async fn a_clock_in_and_an_hr_change_finish_during_a_calculation(pool: PgPool) {
     );
 }
 
+#[path = "payroll_lock_order/clock_in.rs"]
+mod clock_in;
 #[path = "payroll_lock_order/exit_settlement.rs"]
 mod exit_settlement;
 #[path = "payroll_lock_order/hr_change.rs"]
 mod hr_change;
+#[path = "payroll_lock_order/in_progress.rs"]
+mod in_progress;
+#[path = "payroll_lock_order/in_progress_bulk.rs"]
+mod in_progress_bulk;

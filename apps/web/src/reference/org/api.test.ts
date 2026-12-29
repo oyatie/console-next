@@ -30,6 +30,16 @@ test.each([
   expect(await governed("key", body, true)).toMatchObject({ id: draft.id, sent });
 });
 
+test.each(["the check", "the submission"])("other work on the period stops %s: the draft is kept and named, not drafted again", async (stopped) => {
+  const busy = new ApiError(503, "period_busy", "busy");
+  post.mockResolvedValueOnce(answer(draft));
+  if (stopped === "the submission") post.mockResolvedValueOnce(checked());
+  post.mockRejectedValueOnce(busy);
+  get.mockResolvedValue(answer(draft));
+  expect(await governed("key", body, true)).toMatchObject({ id: draft.id, code: draft.code, sent: "busy" });
+  expect(post.mock.calls.filter(([path]) => path === "/api/v1/org-changes")).toHaveLength(1);
+});
+
 test.each([
   ["unsent", { blockers: [{ code: "ORG_UNIT_ACTIVE_MEMBERS" }] }],
   ["unread", { warnings: [{ code: "ACCESS_ENDS", acknowledge: true }] }],

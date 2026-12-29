@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The standardized employee import form, behind the import's org-wide management gate:
-//! its description (what the web spreadsheet draws) and the workbook written from it.
+//! its description (what the web spreadsheet draws) and the workbook written from it. The
+//! general form, which names no company, is anyone's.
 
-use axum::extract::State;
+use axum::body::Body;
+use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use console_hr_adapter_postgres::HrService;
-use console_hr_adapter_postgres::import::form_book::{EmployeeImportForm, write_form};
+use console_hr_adapter_postgres::import::form_book::{
+    EmployeeImportForm, form_filename, general_form_workbook, write_form, write_form_with_reason,
+};
 use console_platform_authz::Principal;
 use console_platform_request_context::error_i18n::prefers_korean;
 
@@ -16,7 +20,13 @@ use crate::HrApiError;
 
 pub const IMPORT_FORM_PATH: &str = "/api/v1/employees/import/form";
 pub const IMPORT_FORM_WORKBOOK_PATH: &str = "/api/v1/employees/import/form/workbook";
-pub const IMPORT_FORM_ROUTE_PATHS: &[&str] = &[IMPORT_FORM_PATH, IMPORT_FORM_WORKBOOK_PATH];
+/// Served without a sign-in: a client prepares the file before anyone there has an account.
+pub const IMPORT_FORM_GENERAL_PATH: &str = "/api/v1/employees/import/form/general";
+pub const IMPORT_FORM_ROUTE_PATHS: &[&str] = &[
+    IMPORT_FORM_PATH,
+    IMPORT_FORM_WORKBOOK_PATH,
+    IMPORT_FORM_GENERAL_PATH,
+];
 
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
@@ -36,21 +46,43 @@ async fn form(
     Ok(Json(hr.employee_import_form(&principal, ko).await?))
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WorkbookQuery {
+    #[serde(default)]
+    reason: bool,
+}
+
 async fn workbook(
     State(hr): State<HrService>,
     Extension(principal): Extension<Principal>,
+    Query(query): Query<WorkbookQuery>,
     headers: HeaderMap,
 ) -> Result<Response, HrApiError> {
     let form = hr
         .employee_import_form(&principal, prefers_korean(&headers))
         .await?;
-    let bytes = write_form(&form)?;
+    let bytes = if query.reason {
+        write_form_with_reason(&form)?
+    } else {
+        write_form(&form)?
+    };
+    Ok(download(&form.filename, bytes))
+}
+
+/// The same writer as [`workbook`], so the form clients are given is always this release's.
+pub async fn general(headers: HeaderMap) -> Result<Response, HrApiError> {
+    let ko = prefers_korean(&headers);
+    Ok(download(form_filename(ko), general_form_workbook(ko)?))
+}
+
+fn download(filename: &str, bytes: impl Into<Body>) -> Response {
     let headers = [
         (header::CONTENT_TYPE, HeaderValue::from_static(XLSX)),
-        (header::CONTENT_DISPOSITION, attachment(&form.filename)),
+        (header::CONTENT_DISPOSITION, attachment(filename)),
         (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
     ];
-    Ok((headers, bytes).into_response())
+    (headers, bytes.into()).into_response()
 }
 
 /// RFC 6266 with an RFC 5987 `filename*`, so a Korean name survives; the plain

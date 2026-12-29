@@ -57,6 +57,7 @@ pub async fn final_report(
             outcome: row["outcome"].as_str().unwrap_or_default().to_owned(),
             // The planned row carries its refusal as `refusal_code`: the held row names why it was held.
             reason_code: row["refusal_code"].as_str().map(str::to_owned),
+            refusal_field: row["refusal_field"].as_str().map(str::to_owned),
         })
         .collect();
     // The apply counts the rows it planned; a row without a name was never one of them.
@@ -92,20 +93,6 @@ pub async fn held_rows(
             Ok(row)
         })
         .collect()
-}
-
-/// `report` with its [`held_rows`].
-pub async fn with_held(
-    pool: &PgPool,
-    org: OrgId,
-    run_id: Uuid,
-    mut report: EmployeeImportReport,
-) -> Result<EmployeeImportReport, HrError> {
-    report.held_rows = with_org_conn::<_, _, HrError>(pool, org, move |tx| {
-        Box::pin(async move { held_rows(tx, *org.as_uuid(), run_id).await })
-    })
-    .await?;
-    Ok(report)
 }
 
 /// The new people of the planned rows who come in unplaced, by reason.

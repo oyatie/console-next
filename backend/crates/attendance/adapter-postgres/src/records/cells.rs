@@ -10,15 +10,16 @@ use console_attendance_application::records_read::{
     AdjustmentKind, CellPreview, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
-    CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
+    CellRefusal, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
 };
-use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+pub(crate) use super::judged::{Judged, Judging, Outcome, Write};
+use super::late_clocks::show_left_out;
 use super::own_record::records_alone;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
@@ -29,39 +30,6 @@ use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
-
-/// What a judged cell writes.
-pub(crate) struct Write {
-    pub kind: EntryKind,
-    pub segments: Vec<Window>,
-    pub declared: Option<Declared>,
-    pub break_minutes: Option<u16>,
-}
-
-pub(crate) enum Outcome {
-    Write(Write),
-    Unchanged,
-    Refused(&'static str),
-    Conflict(Option<EntryRead>),
-}
-
-pub(crate) struct Judged {
-    pub cell: CellInput,
-    pub outcome: Outcome,
-    pub preview: CellPreview,
-    pub before: MarkCounts,
-    pub after: MarkCounts,
-    /// What the server changed in a written day, if anything.
-    pub adjusted: Vec<SaveAdjustment>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Judging {
-    Preview,
-    Save,
-    /// Record void: the value is ignored and the day goes empty.
-    Void,
-}
 
 pub(crate) async fn judge(
     tx: &mut Transaction<'_, Postgres>,
@@ -101,7 +69,8 @@ pub(crate) async fn judge(
         .collect();
     let mine = own.and_then(|id| members.get(&id));
     let days = cells.iter().filter(|c| own == Some(c.employee_id));
-    if records_alone(tx, caller, mine, days.map(|c| c.work_date)).await? {
+    let days: Vec<_> = days.map(|c| c.work_date).collect();
+    if records_alone(tx, caller, mine, &days).await? {
         own = None;
     }
     let records = DayRecords::load(tx, caller.org_id, from, last, &ids).await?;
@@ -294,6 +263,7 @@ pub(crate) async fn judge(
     }
     if mode == Judging::Preview {
         show_weekly(tx, &u, &members, records, &settings, &mut out).await?;
+        show_left_out(tx, caller.org_id, &u, &members, &settings, &mut out).await?;
     }
     closes.report();
     Ok(out)

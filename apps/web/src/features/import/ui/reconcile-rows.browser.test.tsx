@@ -62,7 +62,7 @@ beforeAll(async () => {
             const group = document.querySelector('[role="group"]');
             group?.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', bubbles: true, cancelable: true }));
           };
-          return h(QueryClientProvider, { client: qc }, h(ReconcileRows, { runId: 'run-1', frozen }));
+          return h(QueryClientProvider, { client: qc }, h(ReconcileRows, { runId: 'run-1', frozen, held: new Set() }));
         }
 
         createRoot(document.getElementById('root')).render(h(App));

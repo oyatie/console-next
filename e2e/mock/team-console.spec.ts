@@ -15,6 +15,7 @@ import {
   saeonTeamLeaveQueue,
 } from "../mock/saeon-mod5-6";
 import { mockScreen } from "../mock/screen";
+import { expectStable, recordShifts } from "../stability";
 import { teamScreen } from "../states/registry";
 
 test.beforeAll(() => loadCatalog("ko"));
@@ -210,6 +211,35 @@ test("the team can read the next page of pending leave and update the attention 
     await expect(stats).toContainText(`${t("team.stats.attention")}2`);
     await expect(page.getByText(t("team.notes.leaveOnly", { leaveCount: 2 }))).toBeVisible();
   } finally {
+    fixture.release();
+  }
+});
+
+for (const [width, height] of [[1280, 720], [390, 844]] as const) test(`leave and contracts that answer after the team move none of its rows at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await page.addInitScript(recordShifts);
+  const { fixture, empPage } = await setupSaeonTeam(page);
+  const held = Promise.withResolvers<void>();
+  await mockRoute(page, "get", "/api/v1/employees/facets", async req => {
+    if (!new URL(req.url()).searchParams.has("contract_ending_on_or_after")) return { status: 200, json: saeonTeamFacets() };
+    await held.promise;
+    return { status: 200, json: { ...saeonTeamFacets(), total: 1 } };
+  });
+  await mockRoute(page, "get", "/api/v2/leave/requests", async () => {
+    await held.promise;
+    return { status: 200, json: saeonTeamLeaveQueue(empPage.items) };
+  });
+  try {
+    await page.goto("/team");
+    await expect(page.getByText(empPage.items[0]!.name, { exact: true }).first()).toBeVisible();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    held.resolve();
+    await expect(page.getByText(t("team.notes.attention", { leaveCount: 1, contractCount: 1 }), { exact: true })).toBeVisible();
+    await expectStable(page, `/team at ${width}px`);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    held.resolve();
+    await page.close();
     fixture.release();
   }
 });

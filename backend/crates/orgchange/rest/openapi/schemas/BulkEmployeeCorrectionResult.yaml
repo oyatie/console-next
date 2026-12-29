@@ -22,6 +22,12 @@ properties:
           type: array
           items:
             type: string
+        held:
+          type: array
+          description: The fields not written because the commit carried no step_up. A row with nothing else to write is
+            REFUSED step_up_required.
+          items:
+            type: string
         pending_request_id:
           $ref: '#/components/schemas/Uuid'
         code:

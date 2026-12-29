@@ -23,7 +23,8 @@ use sqlx::PgPool;
 use tracing::instrument::WithSubscriber as _;
 use uuid::Uuid;
 
-/// Everyone paid 3,000,000 won, calculated a second time.
+/// Everyone paid 3,000,000 won, calculated a second time, with four hours of overtime that were confirmed and get
+/// nothing.
 async fn calculated_lines(pool: &PgPool, org: Uuid, run: Uuid, people: i32) {
     for statement in [
         "INSERT INTO payroll_draft_lines (org_id, run_id, employee_source_key, employee_display_name, \
@@ -35,6 +36,12 @@ async fn calculated_lines(pool: &PgPool, org: Uuid, run: Uuid, people: i32) {
            total_deductions_won, net_won, tax_table_version) \
          SELECT l.org_id, l.run_id, l.id, version, 3000000, '[]', 0, 3000000, 'NTS-2026' \
          FROM payroll_draft_lines l CROSS JOIN generate_series(1, 2) version \
+         WHERE l.org_id = $1 AND l.run_id = $2 AND $3 > 0",
+        "INSERT INTO payroll_run_exceptions (org_id, run_id, line_id, employee_display_name, kind, severity, \
+           summary_ko, detail, status, resolved_by, resolved_at) \
+         SELECT l.org_id, l.run_id, l.id, l.employee_display_name, 'OVERTIME_ALLOWANCE', 'warn', 'Check', \
+           '{\"overtime_minutes\": 240}', 'CONFIRMED', r.submitted_by, now() \
+         FROM payroll_draft_lines l JOIN payroll_draft_runs r ON r.id = l.run_id \
          WHERE l.org_id = $1 AND l.run_id = $2 AND $3 > 0",
     ] {
         sqlx::query(statement)
@@ -73,6 +80,8 @@ async fn an_approver_reads_a_run_once_however_many_it_pays(pool: PgPool) {
                 .await;
             assert_eq!(status, StatusCode::OK, "{answer}");
             assert!(answer.to_string().contains(&run.to_string()), "{answer}");
+            let nothing = format!("{people} people, {}m", people * 240);
+            assert!(answer.to_string().contains(&nothing), "{answer}");
             costs.push(cost.so_far());
         }
     }

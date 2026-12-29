@@ -2,7 +2,7 @@
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { expect as element } from "@playwright/test";
+import { expect as element, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import { loadCatalog, t } from "@console/i18n";
 import { browserEngine, browserTestOptimizeDeps, type Browser, type Page } from "../../../lib/browser-test";
@@ -109,4 +109,32 @@ test.each([1440, 390].flatMap(width => [0, 9].map(initial => ({ width, initial }
     await element(create).not.toHaveAttribute("aria-disabled", "true");
     await element(page.getByText(t("tenants.create.unavailable"), { exact: true })).toHaveCount(0);
   } finally { await page.unroute("**/api/platform/orgs"); await page.unroute("**/api/platform/ops"); await page.unroute("**/api/platform/groups"); }
+}, 60_000);
+
+test("on a phone a failed form download says so within the page, keeps its button's focus and can be pressed again", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/api/platform/orgs", route => route.fulfill({ json: [] }));
+  await page.route("**/api/platform/ops", route => route.fulfill({ json: { tenants: [], notices: [] } }));
+  await page.route("**/api/platform/groups", route => route.fulfill({ json: [] }));
+  const answers = [(r: Route) => r.fulfill({ status: 503, json: failure("service_unavailable") }), (r: Route) => r.abort("connectionreset"), (r: Route) => r.fulfill({ contentType: "application/octet-stream", body: "xlsx" })];
+  await page.route("**/api/v1/employees/import/form/general", route => answers.shift()!(route));
+  await page.goto(`${server.resolvedUrls!.local[0]}tenants-test`);
+  const form = page.getByRole("button", { name: t("tenants.employeeForm"), exact: true });
+  await element(form).toBeVisible();
+  const before = (await form.boundingBox())!.x;
+  await form.focus();
+  for (const _failure of ["503", "a dropped connection"]) {
+    const left = answers.length;
+    await page.keyboard.press("Enter");
+    await expect.poll(() => answers.length).toBe(left - 1);
+    await element(page.getByRole("main").getByRole("alert")).toBeVisible();
+    await element(form).not.toHaveAttribute("aria-disabled", "true");
+    await element(form).toBeFocused();
+    expect(await page.evaluate(() => document.scrollingElement!.scrollWidth - innerWidth)).toBe(0);
+    expect((await form.boundingBox())!.x).toBe(before);
+  }
+  const file = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  expect((await file).suggestedFilename()).toBe(t("import.form.file"));
+  await element(page.getByRole("main").getByRole("alert")).toHaveCount(0);
 }, 60_000);

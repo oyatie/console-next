@@ -61,10 +61,15 @@ pub(crate) async fn events_with_register(
     // An event's own cases are LIFECYCLE_EVENT ones (an exit case's case is keyed by the exit
     // case); naming the kind reaches them through the event-once index, where a bare trigger
     // match read every case of the tenant on each call, and a change set calls once per line.
-    sqlx::query("UPDATE lifecycle_case_items i SET status='OPEN',version=i.version+1 FROM lifecycle_cases c,employee_lifecycle_events l \
-      WHERE i.org_id=$1 AND c.org_id=i.org_id AND c.id=i.case_id AND l.org_id=c.org_id AND l.id=ANY($2) \
-      AND c.trigger_kind='LIFECYCLE_EVENT' AND c.trigger_id=l.id AND l.state='APPLIED' AND i.status='PENDING_TRIGGER' AND i.mode<>'REQUESTED' \
-      AND (i.opens_on IS NULL OR i.opens_on<=l.effective_date::date)")
+    // The cases come first, by key: joined, each item of a transaction that has just opened
+    // thousands of cases read every one of them.
+    sqlx::query("UPDATE lifecycle_case_items i SET status='OPEN',version=i.version+1 \
+      WHERE i.org_id=$1 AND i.case_id=ANY(ARRAY(SELECT c.id FROM lifecycle_cases c \
+        JOIN employee_lifecycle_events l ON l.org_id=c.org_id AND l.id=c.trigger_id \
+        WHERE c.org_id=$1 AND c.trigger_kind='LIFECYCLE_EVENT' AND c.trigger_id=ANY($2) AND l.state='APPLIED')) \
+      AND i.status='PENDING_TRIGGER' AND i.mode<>'REQUESTED' \
+      AND (i.opens_on IS NULL OR i.opens_on<=(SELECT l.effective_date::date FROM lifecycle_cases c \
+        JOIN employee_lifecycle_events l ON l.org_id=c.org_id AND l.id=c.trigger_id WHERE c.org_id=i.org_id AND c.id=i.case_id))")
         .bind(org).bind(events).execute(tx.as_mut()).await?;
     Ok(())
 }
@@ -175,9 +180,10 @@ pub(crate) async fn filings(
     register: &console_compliance_domain::statutory::StatutoryRegister,
 ) -> Result<(), HrError> {
     let rows = sqlx::query("SELECT i.id,i.due_rule_ref,c.effective_date,c.trigger_id,c.exit_case_id,x.exit_lifecycle_event_id \
-      FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
+      FROM lifecycle_case_items i CROSS JOIN LATERAL (SELECT c.org_id,c.effective_date,c.trigger_id,c.exit_case_id \
+        FROM lifecycle_cases c WHERE c.org_id=i.org_id AND c.id=i.case_id OFFSET 0) c \
       LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE i.org_id=$1 AND c.id=ANY($2) AND i.kind='FIL' AND i.filing_obligation_id IS NULL AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
+      WHERE i.org_id=$1 AND i.case_id=ANY($2) AND i.kind='FIL' AND i.filing_obligation_id IS NULL AND i.status IN ('OPEN','PENDING_TRIGGER','BLOCKED')")
         .bind(org).bind(cases).fetch_all(tx.as_mut()).await?;
     let mut links = Vec::with_capacity(rows.len());
     for row in rows {
@@ -236,7 +242,8 @@ async fn initialise_many(
     }
     let rows: Vec<(Option<String>, time::Date, time::Date)> = sqlx::query_as("SELECT DISTINCT COALESCE(i.due_rule_ref,t.due_register_code),c.effective_date, \
       (now() AT TIME ZONE lifecycle_time_zone(c.org_id,c.employee_id,c.effective_date,c.workplace_id))::date \
-      FROM lifecycle_cases c LEFT JOIN lifecycle_case_items i ON i.org_id=c.org_id AND i.case_id=c.id \
+      FROM lifecycle_cases c LEFT JOIN LATERAL (SELECT i.item_key,i.due_rule_ref FROM lifecycle_case_items i \
+        WHERE i.org_id=c.org_id AND i.case_id=c.id OFFSET 0) i ON true \
       LEFT JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \
       WHERE c.org_id=$1 AND c.id=ANY($2)")
         .bind(org).bind(cases).fetch_all(tx.as_mut()).await?;

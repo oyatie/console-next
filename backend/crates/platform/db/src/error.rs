@@ -22,6 +22,7 @@ pub enum DbError {
 
 tokio::task_local! {
     static POOL_TIMED_OUT: Cell<bool>;
+    static BUSY: Cell<Option<&'static str>>;
 }
 
 impl DbError {
@@ -74,6 +75,25 @@ pub async fn watch_pool_timeouts<F: std::future::Future>(f: F) -> (F::Output, bo
             (out, POOL_TIMED_OUT.with(Cell::get))
         })
         .await
+}
+
+/// Runs `f` and gives the code of what it gave up waiting for because somebody else is working on
+/// it, if anything: the app then answers 503 with that code, whatever the crate made of the error.
+pub async fn watch_busy<F: std::future::Future>(f: F) -> (F::Output, Option<&'static str>) {
+    BUSY.scope(Cell::new(None), async move {
+        let out = f.await;
+        (out, BUSY.with(Cell::get))
+    })
+    .await
+}
+
+/// Tells [`watch_busy`] that `code` is what was waited for, when `error` is the end of a wait
+/// (`lock_timeout`).
+pub(crate) fn mark_busy(error: &sqlx::Error, code: &'static str) {
+    if error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03") {
+        tracing::warn!(code, %error, "gave up waiting for somebody else's work");
+        let _ = BUSY.try_with(|seen| seen.set(Some(code)));
+    }
 }
 
 #[cfg(test)]

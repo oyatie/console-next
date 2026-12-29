@@ -40,7 +40,7 @@ impl InboxFilter {
             InboxFilter::Turn => source != S::TodoRequested,
             InboxFilter::Waiting => matches!(
                 source,
-                S::OrgChange | S::EntityCorrections | S::TodoRequested
+                S::OrgChange | S::EntityCorrections | S::Leave | S::TodoRequested
             ),
             InboxFilter::Scheduled => source == S::OrgChange,
             InboxFilter::Failures => source == S::HrLifecycle,
@@ -55,6 +55,7 @@ impl InboxFilter {
                     | S::SupportAccess
                     | S::EntityCorrections
                     | S::AccountBindingReview
+                    | S::Leave
                     | S::SoleHolderReview
             ),
             InboxFilter::Deadlines | InboxFilter::Today | InboxFilter::Overdue => !matches!(
@@ -332,6 +333,7 @@ mod tests {
             S::EntityCorrections,
             S::PrivacyRequests,
             S::AccountBindingReview,
+            S::Leave,
             S::SoleHolderReview,
             S::AccessMoves,
             S::PlannedSettings,
@@ -346,7 +348,12 @@ mod tests {
             (InboxFilter::Turn, &turn[..]),
             (
                 InboxFilter::Waiting,
-                &[S::OrgChange, S::EntityCorrections, S::TodoRequested][..],
+                &[
+                    S::OrgChange,
+                    S::EntityCorrections,
+                    S::Leave,
+                    S::TodoRequested,
+                ][..],
             ),
             (InboxFilter::Scheduled, &[S::OrgChange][..]),
             (InboxFilter::Failures, &[S::HrLifecycle][..]),
@@ -364,6 +371,7 @@ mod tests {
                     S::SupportAccess,
                     S::EntityCorrections,
                     S::AccountBindingReview,
+                    S::Leave,
                     S::SoleHolderReview,
                 ][..],
             ),

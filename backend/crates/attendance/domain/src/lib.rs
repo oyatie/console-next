@@ -6,6 +6,9 @@ pub mod close;
 pub mod records;
 pub mod schedule;
 
+#[cfg(debug_assertions)]
+pub use records::recognise::INTERVAL_LISTS;
+
 use serde::{Deserialize, Serialize};
 
 use time::{Date, Duration, Month};

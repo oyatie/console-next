@@ -1,11 +1,10 @@
 //! After the leave command applied a run: every person the run inserted gets
 //! what a registration gives them. A current employee opens the canonical
 //! employment (through the Employment owner; without it an org change refuses
-//! them as unbound). A pending-hire (PRE_HIRE) one gets the SCHEDULED ONBOARD
-//! the lifecycle runner applies on the first day. A former employee
-//! (migration) gets nothing: their history starts and ends before the product.
-//! Then the profile, placement and correction-ledger rows of the run (MR-7,
-//! `settle_facts`).
+//! them as unbound). Then the profile, placement and correction-ledger rows of
+//! the run (MR-7, `settle_facts`), and the ONBOARD of whoever starts from the
+//! go-live day on (`settle_hires`). A former employee (migration) gets nothing:
+//! their history starts and ends before the product.
 
 use console_hr_domain::import::rrn_value::RrnVault;
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext, UserId};
@@ -18,23 +17,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
-use crate::clock::today_kst;
-use crate::directory::create_onboard::{RegistrationOnboard, record_registration_onboard};
 use crate::import::apply_job::{ApplyJob, progress_audit, write_job};
 use crate::import::apply_report::register_gaps_in;
 use crate::import::settle_facts::{record_import_facts, recorded_json};
+use crate::import::settle_hires::{Hires, record_hires};
 use crate::import::settle_setup::record_setup_facts;
-
-type Inserted = (
-    Uuid,
-    String,
-    String,
-    Option<String>,
-    Option<Uuid>,
-    Option<String>,
-    Option<String>,
-    bool,
-);
 
 /// Rows one settle step covers inside the atomic apply transaction.
 /// a constant; a settings key if operators ever need to tune it.
@@ -97,12 +84,8 @@ pub fn settle_chunk(
                 .bind(run_id.to_string())
                 .execute(tx.as_mut())
                 .await?;
-            let people: Vec<Inserted> = sqlx::query_as(
-                "SELECT e.id, e.employment_status, e.company, e.org_unit, e.org_unit_id, \
-                        e.position, e.hire_date::TEXT, \
-                        EXISTS (SELECT 1 FROM employee_lifecycle_events l \
-                                WHERE l.org_id = e.org_id AND l.employee_id = e.id \
-                                  AND l.event_type = 'ONBOARD') \
+            let people: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
+                "SELECT e.id, e.employment_status, e.org_unit_id \
                  FROM import_run_row_snapshots s \
                  JOIN employees e ON e.org_id = s.org_id AND e.id = s.employee_id \
                  WHERE s.org_id = $1 AND s.run_id = $2 AND s.outcome = 'INSERTED' \
@@ -114,53 +97,10 @@ pub fn settle_chunk(
             .bind(&keys)
             .fetch_all(tx.as_mut())
             .await?;
-            let (mut scheduled, mut current) = (0, Vec::new());
-            for (id, status, company, unit, unit_id, position, hire, onboarded) in &people {
-                match status.as_str() {
-                    // A pending hire without a first day has nothing to schedule yet:
-                    // they wait as PRE_HIRE, flagged, until the date is filled in or
-                    // the onboarding is recorded.
-                    "PRE_HIRE" if *onboarded || hire.is_none() => {}
-                    "PRE_HIRE" => {
-                        record_registration_onboard(
-                            tx,
-                            org_uuid,
-                            *actor.as_uuid(),
-                            *id,
-                            &RegistrationOnboard {
-                                company,
-                                org_unit: unit.as_deref().unwrap_or_default(),
-                                org_unit_id: *unit_id,
-                                position: position.as_deref().unwrap_or_default(),
-                                hire_date: hire.as_deref(),
-                            },
-                            today_kst(),
-                        )
-                        .await?;
-                        let event: Uuid = sqlx::query_scalar(
-                            "SELECT id FROM employee_lifecycle_events \
-                             WHERE org_id = $1 AND employee_id = $2 \
-                               AND event_type = 'ONBOARD'",
-                        )
-                        .bind(org_uuid)
-                        .bind(id)
-                        .fetch_one(tx.as_mut())
-                        .await?;
-                        crate::import::effects::record(
-                            tx,
-                            org_uuid,
-                            run_id,
-                            *id,
-                            "onboard_scheduled",
-                            event,
-                        )
-                        .await?;
-                        scheduled += 1;
-                    }
-                    "EXITED" => {}
-                    _ => current.push(*id),
-                }
-            }
+            let current: Vec<Uuid> = (people.iter())
+                .filter(|(_, status, _)| !matches!(status.as_str(), "PRE_HIRE" | "EXITED"))
+                .map(|(id, ..)| *id)
+                .collect();
             let (opened, unappointed) = appoint(tx, org, actor, &current).await?;
             crate::import::effects::record_all(tx, org_uuid, run_id, "employment_opened", &opened)
                 .await?;
@@ -184,6 +124,11 @@ pub fn settle_chunk(
                 &keys,
             )
             .await?;
+            let hires = if last {
+                record_hires(tx, org_uuid, *actor.as_uuid(), run_id).await?
+            } else {
+                Hires::default()
+            };
             crate::import::effects::capture_heads(tx, org_uuid, run_id, &keys).await?;
             if last {
                 sqlx::query(
@@ -195,7 +140,7 @@ pub fn settle_chunk(
                 .execute(tx.as_mut())
                 .await?;
             }
-            let bound = people.iter().filter(|p| p.4.is_some()).count();
+            let bound = people.iter().filter(|p| p.2.is_some()).count();
             let audit = AuditEvent::new(
                 Some(actor),
                 AuditAction::new("employee.import.settle").map_err(HrError::from_kernel)?,
@@ -211,7 +156,8 @@ pub fn settle_chunk(
                 Some(json!({
                     "inserted": people.len(),
                     "appointed": appointed,
-                    "onboard_scheduled": scheduled,
+                    "onboard_scheduled": hires.scheduled,
+                    "onboarded": hires.started,
                     "unappointed": unappointed,
                     "org_unit_bound": bound,
                     "recorded": recorded_json(&recorded),
@@ -221,8 +167,8 @@ pub fn settle_chunk(
             );
             // The last chunk always says so: its event is the one that tells
             // the screen the job is done (r3:hire-02).
-            let wrote = appointed + scheduled + unappointed.len() + setup.leaves + setup.identities
-                > 0
+            let hired = hires.scheduled + hires.started;
+            let wrote = appointed + hired + unappointed.len() + setup.leaves + setup.identities > 0
                 || recorded.any()
                 || last;
             let mut audits = if wrote { vec![audit] } else { Vec::new() };

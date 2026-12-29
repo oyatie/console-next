@@ -17,10 +17,10 @@ function importHeaderMatchKey(header: string): string {
 const rrnKeys = new Set(rules.rrnAliases.map(importHeaderMatchKey));
 const phoneKeys = new Set(rules.phoneAliases.map(importHeaderMatchKey));
 const addressKeys = new Set(rules.addressAliases.map(importHeaderMatchKey));
-const contactKeys = new Map(Object.entries(rules.emergencyContactAliases).flatMap(([target, headers]) => headers.map((h) => [importHeaderMatchKey(h), target] as const)));
+const contactKeys = new Map(Object.entries(rules.emergencyContactAliases).flatMap(([target, headers]) => [target, ...headers].map((h) => [importHeaderMatchKey(h), target] as const)));
 // Our own form's restricted columns (identity number, mobile phone, home address, personal email, note), with or
 // without the required mark, each kept to its own target (backend `form_target_for_header`); a test keeps them equal to the form.
-const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => labels.map((l) => [importHeaderMatchKey(l), target] as const)));
+const formKeys = new Map(Object.entries(rules.formLabels).flatMap(([target, labels]) => [target, ...labels].map((l) => [importHeaderMatchKey(l), target] as const)));
 const dobKeys = new Set(rules.canonicalDobAliases.map(importHeaderMatchKey));
 // A field's own label that holds a restricted word (a home address, the severance interim-settlement date) is that
 // field's header: never dropped, and mapped to that field only.

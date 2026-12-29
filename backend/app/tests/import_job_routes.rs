@@ -26,6 +26,9 @@ mod driver_slots;
 #[path = "import_job_routes/inline_outlives.rs"]
 mod inline_outlives;
 
+#[path = "import_job_routes/left_out.rs"]
+mod left_out;
+
 #[path = "import_job_routes/fixture.rs"]
 mod fixture;
 use fixture::{Out, code, e, planned};

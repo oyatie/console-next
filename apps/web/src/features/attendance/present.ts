@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
 import { useReleaseToggle } from "../../lib/release-toggles";
 import { fmtDate, fmtDateTime, fmtMinutes, fmtMonth, fmtWeekday } from "@console/i18n/format";
 import { commitLabel } from "../../ui/composer/actions";
 import { clock, duration, nextDay, signedDuration, workMinutes, type Shift } from "./domain/minutes";
-import type { fillSchedule } from "./domain/grid";
+import type { Skipped } from "./domain/grid";
+import type { ClockDifferenceFilter } from "./domain/month-console-summary";
 import type { PageState } from "./domain/month-state";
 import type { DaySpec } from "./domain/pattern";
 import { closeBlockedOf, type AttendancePlannedVsActual, type BoardRow, type ClosePreflight, type ContractualHoliday, type DayBoard, type DeclaredHours, type Entry, type Pattern, type Week52Row } from "./api";
@@ -97,16 +99,18 @@ export function patternShape(p: Pick<Pattern, "kind" | "days" | "slots" | "start
   return t("attendancePatterns.shape.weekly", { days: working.length, span });
 }
 
-/** What recording days as scheduled did: how many it drafted, then why it left the others, only the reasons there were. */
-export function fillText({ filled, skipped }: Pick<ReturnType<typeof fillSchedule>, "filled" | "skipped">) {
-  const done = t("attendanceRecords.fill.done", { filled });
-  const reasons = Object.entries(skipped).map(([why, count]) => t("attendance.fill.left", { why, count })).join(", ");
+/** Why days were left when a value was put on many at once, only the reasons there were. */
+export const leftText = (skipped: Skipped) => Object.entries(skipped).map(([why, count]) => t("attendance.fill.left", { why, count })).join(", ");
+/** What was put on many days at once, then why the others were left. */
+export const withLeft = (done: string, skipped: Skipped) => {
+  const reasons = leftText(skipped);
   return reasons ? t("attendance.fill.skipped", { done, reasons }) : done;
-}
+};
+export const fillText = ({ filled, skipped }: { filled: number; skipped: Skipped }) => withLeft(t("attendanceRecords.fill.done", { filled }), skipped);
 
 /** The words for a server refusal this screen knows, else undefined (the generic failure text follows). */
 export const refusalText = (code: string) => {
-  const id = [`attendance.refusal.${code}`, `attendanceRecords.refusal.${code}`, `crud.refused.${code}`].find(isMessageId);
+  const id = [`attendance.refusal.${code}`, `attendanceRecords.refusal.${code}`, `attendanceClose.refusal.${code}`, `crud.refused.${code}`].find(isMessageId);
   return id ? t(id) : undefined;
 };
 
@@ -260,3 +264,28 @@ export const closeRefusal = (error: unknown) => (code: string): string | undefin
   const checks = code === "close_blocked" ? closeBlockedOf(error) : [];
   return checks.length > 0 ? t("attendanceClose.refused", { checks: checks.map(closeCheckLabel).join(", ") }) : undefined;
 };
+
+/** What an after-close filter asks about. */
+export const clockDifferenceText = (filter: ClockDifferenceFilter) => t(filter === "owed" ? "attendanceClose.after.owed" : "attendanceClose.after.scheduled");
+
+/** How far a day clocked after the close falls short of its plan. */
+export const shortText = ({ short_minutes: short }: { short_minutes?: number }) => (short ? t("attendanceClose.after.short", { time: fmtMinutes(short) }) : undefined);
+
+type Outside = { left_out_minutes?: number; time_missing?: boolean };
+
+/** The minutes clocked after a close that its record leaves out, or, without one, that are in no pay. */
+export const outsideText = ({ entry_id, ...day }: Outside & { entry_id?: string }) => leftOutText([day], entry_id ? undefined : "attendanceClose.after.unpaid");
+
+/** Why days of an open month came after a close: the payroll of the company, of some of the days or of some pay groups is locked. */
+export function payrollLockText({ whole_month, pay_groups }: NonNullable<components["schemas"]["AttendanceMonthGridSummary"]["clock_difference_payroll_lock"]>, month: string) {
+  if (whole_month) return t("attendanceClose.after.payrollLocked", { month: monthText(month) });
+  if (!pay_groups.length) return t("attendanceClose.after.payrollLockedPart", { month: monthText(month) });
+  return t("attendanceClose.after.payrollLockedGroups", { month: monthText(month), groups: pay_groups.join(", ") });
+}
+
+/** What stays out of the hours when these records are kept: said before the press that keeps them. The minutes that are known, and how many days miss a clock time beside them. */
+export function leftOutText(days: readonly Outside[], out: "attendanceClose.keep.leftOut" | "attendanceClose.after.unpaid" = "attendanceClose.keep.leftOut") {
+  const minutes = days.reduce((sum, d) => sum + (d.left_out_minutes ?? 0), 0);
+  const missing = days.filter((d) => d.time_missing).length;
+  return [minutes > 0 && t(out, { time: fmtMinutes(minutes) }), missing > 0 && t("attendanceClose.keep.unknown", { count: missing })].filter(Boolean).join(" · ");
+}

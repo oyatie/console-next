@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, expect, test } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import type { AttendanceMonthCloseItem, ClosePreflight } from "../api";
+import { leavePeriodText } from "../../../lib/leave-text";
 import { closeCheckDetail, closeCheckLabel } from "../present";
 import { CloseConsoleActions } from "./close-console-actions";
 
@@ -18,6 +19,10 @@ const preflight: ClosePreflight = {
     { key: "not_already_closed", ok: true },
     { key: "blocking_marks", ok: false, note: "3", mark: "NO_RECORD" },
     { key: "blocking_marks", ok: false, note: "22", mark: "NO_SCHEDULE" },
+  ],
+  undecided_leave: [
+    { name: "Kim", start_date: "2026-10-06", end_date: "2026-10-07" },
+    { name: "Lee", start_date: "2026-10-30", end_date: "2026-11-02" },
   ],
 };
 
@@ -43,4 +48,8 @@ test("the preflight lists each check as a row: its label, the line under it and 
   expect(list).toContain(`data-tone="warn"`);
   expect(list).toContain(t("attendance.close.warningChip"));
   expect(list!.split(t("attendance.close.blockerChip")).length - 1).toBe(2);
+  for (const leave of preflight.undecided_leave!) {
+    expect(list).toContain(leave.name);
+    expect(list).toContain(leavePeriodText(leave));
+  }
 });

@@ -7,6 +7,9 @@ properties:
   cells:
     type: object
     description: Per-row map of canonical target field names (excluding restricted columns) to repaired string values.
+      A blank value takes a repair back. exit_date with a colon and a column letter (exit_date:C) answers that one exit
+      cell of the row (its `exit_cells`) — a date is read as the same text in the file would be, not_exit says that the
+      person did not leave on it; exit_date alone gives their last working day beside the file.
     maxProperties: 5000
     additionalProperties:
       type: object

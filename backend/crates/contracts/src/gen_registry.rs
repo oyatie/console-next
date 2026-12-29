@@ -646,6 +646,15 @@ const ATTENDANCE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/entries/keep",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../attendance/rest/openapi/paths/api__v1__attendance__entries__keep.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/entries/preview",
         operations: &[Operation {
             method: "post",
@@ -989,6 +998,10 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceCellPreview.yaml"),
     },
     NamedYaml {
+        name: "AttendanceClockDifference",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceClockDifference.yaml"),
+    },
+    NamedYaml {
         name: "AttendanceCloseAmendment",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceCloseAmendment.yaml"),
     },
@@ -1071,6 +1084,18 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceDeclaredHours",
         body: include_str!("../../attendance/rest/openapi/schemas/AttendanceDeclaredHours.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceKeepInput",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceKeepInput.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceKeepReceipt",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceKeepReceipt.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceKeptRecord",
+        body: include_str!("../../attendance/rest/openapi/schemas/AttendanceKeptRecord.yaml"),
     },
     NamedYaml {
         name: "AttendanceMinuteBuckets",
@@ -6173,6 +6198,7 @@ const IDENTITY_FRAGMENT_EXTERNAL: &[&str] = &[
     "ErrorBody",
     "FieldError",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",
@@ -9852,6 +9878,50 @@ const LEAVE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v2/leave/requests/{id}/keep-days",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../leave/rest/openapi/paths/api__v2__leave__requests__id__keep-days.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/move",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../leave/rest/openapi/paths/api__v2__leave__requests__id__move.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/other-days",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../../leave/rest/openapi/paths/api__v2__leave__requests__id__other-days.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../../leave/rest/openapi/paths/api__v2__leave__requests__id__other-days.post.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
+        path: "/api/v2/leave/requests/{id}/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../leave/rest/openapi/paths/api__v2__leave__requests__id__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v2/me/leave",
         operations: &[Operation {
             method: "get",
@@ -9884,6 +9954,10 @@ const LEAVE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../leave/rest/openapi/schemas/LeaveApprovalPreviewStep.yaml"),
     },
     NamedYaml {
+        name: "LeaveAskOtherDaysRequest",
+        body: include_str!("../../leave/rest/openapi/schemas/LeaveAskOtherDaysRequest.yaml"),
+    },
+    NamedYaml {
         name: "LeaveBalanceAmount",
         body: include_str!("../../leave/rest/openapi/schemas/LeaveBalanceAmount.yaml"),
     },
@@ -9914,6 +9988,14 @@ const LEAVE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LeaveDecideV2Request",
         body: include_str!("../../leave/rest/openapi/schemas/LeaveDecideV2Request.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveMoveRequest",
+        body: include_str!("../../leave/rest/openapi/schemas/LeaveMoveRequest.yaml"),
+    },
+    NamedYaml {
+        name: "LeaveOtherDays",
+        body: include_str!("../../leave/rest/openapi/schemas/LeaveOtherDays.yaml"),
     },
     NamedYaml {
         name: "LeavePromotionRequest",
@@ -11272,6 +11354,7 @@ const ORGCHANGE_FRAGMENT_EXTERNAL: &[&str] = &[
     "FieldError",
     "GroupTransferFacts",
     "KrAddress",
+    "LeaveOtherDays",
     "MobilePasskeyStepUpBinding",
     "MobilePasskeyStepUpEnvelope",
     "MobileStepUpActionKind",
@@ -11669,6 +11752,15 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
             method: "get",
             body: include_str!(
                 "../../orgchange/rest/openapi/paths/api__v1__employees__import__form.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/import/form/general",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__import__form__general.get.yaml"
             ),
         }],
     },
@@ -12955,6 +13047,10 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ApprovalDocumentPage",
         body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalDocumentPage.yaml"),
+    },
+    NamedYaml {
+        name: "ApprovalLeave",
+        body: include_str!("../../orgchange/rest/openapi/schemas/ApprovalLeave.yaml"),
     },
     NamedYaml {
         name: "AttendanceImportApplyReport",

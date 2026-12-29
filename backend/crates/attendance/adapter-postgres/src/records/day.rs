@@ -250,6 +250,8 @@ pub(crate) fn day_read(date: Date, e: Evaluated, entry: Option<EntryRead>) -> Da
         off_work: e.off_work,
         half_leave: e.half_leave,
         clock: None,
+        clock_difference: None,
+        kept: None,
         month_state: None,
         week_elsewhere_minutes: None,
     }
@@ -284,6 +286,8 @@ pub(crate) fn grid_cell(
         marks: e.marks.clone(),
         off_work: e.off_work,
         half_leave: e.half_leave.clone(),
+        clock_difference: None,
+        clocked: false,
         month_state,
     }
 }

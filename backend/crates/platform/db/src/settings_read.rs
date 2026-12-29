@@ -2,9 +2,9 @@
 use std::collections::BTreeMap;
 
 use console_kernel_core::{KernelError, OrgId, Resolved, SettingVersionId, Timestamp};
-use console_settings_domain::{Governance, OverrideRow, SettingError, resolve_chain};
+use console_settings_domain::{Governance, SettingError, resolve_chain};
 mod overtime;
-pub use console_settings_domain::{SettingKey, SettingValue};
+pub use console_settings_domain::{OverrideRow, SettingKey, SettingValue};
 pub use overtime::{OvertimeRule, resolve_overtime_recognition_on_date_in_tx};
 use sqlx::{PgConnection, Row};
 use uuid::Uuid;

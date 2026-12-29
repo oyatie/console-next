@@ -1,9 +1,18 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 //! Attendance records (ATT S2) against Postgres with RLS, one test binary.
 
+mod after_close;
+mod after_close_early;
+mod after_close_overtime;
+mod after_close_pay;
+mod after_close_scale;
+mod after_close_sequences;
 mod beginnings;
 mod both_halves;
+mod clocked_days;
+mod close_beside;
 mod close_marks;
+mod close_reads_once;
 mod close_snapshot;
 mod close_snapshot_race;
 mod closed_month;
@@ -26,8 +35,11 @@ mod edits;
 mod evidence;
 mod filled_break;
 mod grammar;
+mod half_day_leave;
 mod half_leave;
 mod issues;
+mod kept_records;
+mod kept_with_the_save;
 mod leavers;
 mod long_spans;
 mod month_grid_summary;
