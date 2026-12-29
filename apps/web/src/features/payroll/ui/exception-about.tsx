@@ -20,6 +20,7 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
         ? t("payrollRun.exceptions.beforePlaced", { span: daySpan(days), placed: fmtDate(days.placed_from) })
         : t(days.counted_in ? "payrollRun.exceptions.uncountedEarlier" : "payrollRun.exceptions.uncountedDays",
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
+      ...exc.detail.no_pay_group ? [t("payrollRun.exceptions.noPayGroup")] : [],
     ].join(" · ");
   }
   if (exc.detail.hours_changed && exc.detail.entered_won != null) {

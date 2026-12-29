@@ -231,6 +231,11 @@ export function RunLifecyclePane({
                           {t("payroll.run.openCard")}
                         </Link>
                       )}
+                      {exc.detail.no_pay_group && (
+                        <Link to="/payroll/setup/members" className={buttonClass("ghost", { size: "sm", className: s.nowrap })}>
+                          {t("payroll.members.title")}
+                        </Link>
+                      )}
                       {exc.status === "OPEN" && (
                         <>
                           <DayLinks exc={exc} />

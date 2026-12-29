@@ -153,6 +153,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.overtimePaid": "Overtime pay in this run: {won}",
   "payrollRun.exceptions.showOvertimePaid": "Show overtime pay in this run",
   "payrollRun.exceptions.awaitedDays": "{span}: waiting for the payroll run of {group}",
+  "payrollRun.exceptions.noPayGroup": "in no pay group",
   "payrollRun.exceptions.enterDays": "Enter days in {month}",
   "payrollRun.exceptions.viewDays": "View {month} attendance",
   "payrollRun.exceptions.anotherGroup": "another pay group",

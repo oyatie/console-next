@@ -31687,13 +31687,15 @@ export interface components {
                 })[];
                 /** @description On OVERTIME_ALLOWANCE, that the run's pay source states overtime pay as one sum without the work it pays. Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay. */
                 requires_itemization?: boolean;
-                /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
+                /** @description On PRORATION, days that no payroll run lists someone of this pay group, or of no group of its legal entity, for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
                 unlisted_days?: {
                     /** Format: date */
                     from: string;
                     /** Format: date */
                     to: string;
                 }[];
+                /** @description True beside unlisted_days or awaited_days while no pay group of the legal entity, which has several, holds the person from the run's period on; absent otherwise. */
+                no_pay_group?: boolean;
                 /** @description On PRORATION, such days while the run of the person's earlier pay group that decides them has not closed. */
                 awaited_days?: {
                     /** Format: date */

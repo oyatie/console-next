@@ -14,6 +14,8 @@ mod late;
 mod moved;
 #[path = "turn_of_year/shop.rs"]
 mod shop;
+#[path = "turn_of_year/ungrouped.rs"]
+mod ungrouped;
 #[path = "turn_of_year/waiting.rs"]
 mod waiting;
 use shop::shop;
