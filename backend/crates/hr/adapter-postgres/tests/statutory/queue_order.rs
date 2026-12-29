@@ -45,7 +45,8 @@ async fn the_queue_names_the_open_filings_of_the_list_in_order_whatever_is_recor
     for event in hires {
         assert!(open.iter().any(|task| task.event_id == event));
     }
-    open.sort_by_key(inbox_position);
+    // Without a due date it comes last.
+    open.sort_by_key(|task| (task.due_date.is_none(), inbox_position(task)));
     let mut queue = Vec::new();
     let mut after = None;
     loop {
