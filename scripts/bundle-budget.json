@@ -207,7 +207,7 @@
   "wizard": {
     "budget_kb": 167,
     "css_budget_kb": 16,
-    "deferred": ["src/ui/date/date-calendar.tsx", "src/ui/period-stepper/period-picker.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-console-footer.tsx"],
+    "deferred": ["src/ui/date/date-calendar.tsx", "src/ui/period-stepper/period-picker.tsx", "src/features/import/ui/resolve-controls.tsx", "src/features/people/ui/register-console-footer.tsx", "src/features/people/ui/register-place-pick.tsx"],
     "routes": [
       "src/features/entity/ui/create-review-step.tsx",
       "src/features/entity/ui/entity-wizard-console.tsx",
