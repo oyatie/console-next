@@ -8,6 +8,7 @@ use uuid::Uuid;
 mod earnings;
 #[path = "run_detail_rows.rs"]
 mod rows;
+pub use rows::LinesCalcSummary;
 pub(crate) use rows::fetch_run_row;
 use rows::{escape_like, fetch_filtered_lines_in_tx, filtered_totals_in_tx};
 
@@ -65,16 +66,6 @@ pub struct PayrollRunDetail {
     pub can_export: bool,
     /// The run goes back to calculation (see `withdraw_refusal_in_tx`).
     pub can_withdraw: bool,
-}
-
-/// Totals are `None` unless every one of the lines calculated, as in `RunCalcSummary`.
-#[derive(Debug, Clone, Serialize)]
-pub struct LinesCalcSummary {
-    pub calculated_lines: i64,
-    pub blocked_lines: i64,
-    pub total_gross_won: Option<i64>,
-    pub total_deductions_won: Option<i64>,
-    pub total_net_won: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

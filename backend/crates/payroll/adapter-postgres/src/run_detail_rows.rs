@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use console_platform_db::DbError;
+use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
-use super::{LinesCalcSummary, PayrollLineDeduction, PayrollLineSummary, RunDetailFilter};
+use super::{PayrollLineDeduction, PayrollLineSummary, RunDetailFilter};
 use crate::PgPayrollError;
 
 pub(super) fn escape_like(value: &str) -> String {
@@ -16,6 +17,16 @@ pub(super) fn escape_like(value: &str) -> String {
         out.push(ch);
     }
     out
+}
+
+/// Totals are `None` unless every one of the lines calculated, as in `RunCalcSummary`.
+#[derive(Debug, Clone, Serialize)]
+pub struct LinesCalcSummary {
+    pub calculated_lines: i64,
+    pub blocked_lines: i64,
+    pub total_gross_won: Option<i64>,
+    pub total_deductions_won: Option<i64>,
+    pub total_net_won: Option<i64>,
 }
 
 /// The count and the figures of the lines the filter keeps, from one statement so they never disagree.

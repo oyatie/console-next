@@ -3,6 +3,7 @@
 //! Errors share `ScheduleStoreError` and its codes.
 
 mod board;
+mod board_access;
 mod board_fold;
 mod board_issues;
 mod board_ledger;
@@ -19,6 +20,7 @@ mod grid;
 mod grid_query;
 mod grid_summary;
 mod half_leave;
+mod judged;
 mod late_clocks;
 pub use late_clocks::waits_for_hr;
 pub(crate) mod next_month;

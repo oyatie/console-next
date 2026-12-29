@@ -4,6 +4,10 @@
 use crate::audit;
 #[path = "records_access.rs"]
 pub(crate) mod access;
+#[path = "records_answer.rs"]
+mod answer;
+pub(crate) use answer::refused;
+use answer::{Written, written};
 #[path = "records_keep.rs"]
 mod keep;
 #[path = "records_query.rs"]
@@ -12,11 +16,9 @@ use query::{DaysQuery, MonthQuery, PersonMonthQuery, Rows};
 
 use axum::Json;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::HeaderMap;
 use axum::routing::{get, post};
-use console_attendance_adapter_postgres::{
-    BoardQuery, Folded, GridQuery, RECORDS_PAGE_LIMIT, ScheduleStoreError,
-};
+use console_attendance_adapter_postgres::{BoardQuery, Folded, GridQuery, RECORDS_PAGE_LIMIT};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::{
     CorrectInput, PreviewInput, SaveInput, UndoInput, VoidInput,
@@ -25,7 +27,6 @@ use console_attendance_application::records_read::{
     DayBoard, MonthGrid, PersonMonth, SavePreview, SaveReceipt,
 };
 use console_platform_authz::{Feature, Principal};
-use serde_json::json;
 use uuid::Uuid;
 
 /// Whom the caller may decide overtime for: a save approves typed overtime only for them.
@@ -79,42 +80,6 @@ pub(crate) fn router() -> axum::Router<AttendanceRestState> {
         .route(BATCH_UNDO_PATH, post(undo))
         .route(ENTRY_CORRECT_PATH, post(correct))
         .route(ENTRY_VOID_PATH, post(void))
-}
-
-/// A refusal that carries its rows (409 `entry_conflict`, 422 `cells_refused`)
-/// under `error.details`, the one place the console's `ApiError` keeps them.
-pub(crate) fn refused(e: ScheduleStoreError) -> RestError {
-    let (status, code, message, details) = match e {
-        ScheduleStoreError::EntryConflict(conflicts) => (
-            StatusCode::CONFLICT,
-            "entry_conflict",
-            "someone saved these days after you read them",
-            json!({ "conflicts": conflicts }),
-        ),
-        ScheduleStoreError::CellsRefused(refused) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "cells_refused",
-            "cells that cannot be saved were sent; nothing was saved",
-            json!({ "refused": refused }),
-        ),
-        other => return RestError::schedule(other),
-    };
-    let mut error = RestError::new(status, code, message);
-    error.details = Some(details);
-    error
-}
-
-type Written = Result<(StatusCode, Json<SaveReceipt>), RestError>;
-
-fn written((v, fresh): (SaveReceipt, bool)) -> (StatusCode, Json<SaveReceipt>) {
-    (
-        if fresh {
-            StatusCode::CREATED
-        } else {
-            StatusCode::OK
-        },
-        Json(v),
-    )
 }
 
 async fn days(
@@ -332,7 +297,9 @@ async fn void(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use axum::http::StatusCode;
     use axum::response::{IntoResponse, Response};
+    use console_attendance_adapter_postgres::ScheduleStoreError;
     use console_attendance_application::records_read::{CellPreview, Conflict};
     use time::macros::date;
 

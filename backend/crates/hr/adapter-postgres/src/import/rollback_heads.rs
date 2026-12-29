@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! The people a rollback reads: everyone the run wrote on, and whose place moved after it.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
-use console_hr_domain::import::rollback::Blocker;
+use console_hr_domain::import::rollback::{Blocker, BlockerKind};
 use sqlx::{Postgres, Row, Transaction, postgres::PgRow};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::HrError;
@@ -81,4 +82,27 @@ pub(super) async fn moved_since(
     .bind(run)
     .fetch_all(tx.as_mut())
     .await?)
+}
+
+/// The people the run expected and nobody sees now: after go-live a change to hold on; in setup a
+/// registration already cancelled, with nothing left to reverse.
+pub(super) fn gone(
+    expected: Vec<Uuid>,
+    visible: &BTreeSet<Uuid>,
+    applied: OffsetDateTime,
+) -> Result<Vec<Blocker>, HrError> {
+    let since = applied
+        .format(&Rfc3339)
+        .map_err(|_| HrError::internal("rollback time"))?;
+    let hold = |id| Blocker {
+        employee_id: id,
+        employee_number: None,
+        employee_name: None,
+        kind: BlockerKind::ChangedSince,
+        field: None,
+        record: format!("/people/{id}"),
+        since: since.clone(),
+    };
+    let left = expected.into_iter().filter(|id| !visible.contains(id));
+    Ok(left.map(hold).collect())
 }

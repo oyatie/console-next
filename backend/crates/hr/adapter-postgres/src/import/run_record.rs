@@ -3,7 +3,6 @@
 
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_org_conn;
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{Row, postgres::PgRow};
 use time::{Duration, OffsetDateTime};
@@ -22,77 +21,15 @@ mod policy;
 mod scoped;
 #[path = "run_sheets.rs"]
 pub(super) mod sheets;
+#[path = "run_types.rs"]
+mod types;
 use policy::{ReadPolicy, policy_in_tx};
+pub use types::{
+    EmployeeImportRun, EmployeeImportRunPage, PendingRollback, RunActor, RunListQuery, RunRollback,
+};
 
 const DEFAULT_PAGE: i64 = 20;
 const MAX_PAGE: i64 = 100;
-
-#[derive(Debug, Default, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RunListQuery {
-    pub limit: Option<i64>,
-    pub after: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RunActor {
-    pub id: Uuid,
-    pub name: Option<String>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct EmployeeImportRun {
-    pub id: Uuid,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub scope_limited: bool,
-    pub source_filename: String,
-    pub status: String,
-    pub apply_job_state: Option<String>,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub applied_at: Option<OffsetDateTime>,
-    pub applied_by: Option<RunActor>,
-    pub apply_summary: Option<Value>,
-    /// Only where one run is read whole: what became of each sheet of its file.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sheets: Option<Value>,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub rolled_back_at: Option<OffsetDateTime>,
-    pub rolled_back_by: Option<RunActor>,
-    pub rollback_reason_code: Option<String>,
-    pub rollback_note: Option<String>,
-    pub rollback: RunRollback,
-    pub allowed: Vec<&'static str>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RunRollback {
-    pub refusal_code: Option<&'static str>,
-    pub mode: &'static str,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub window_until: Option<OffsetDateTime>,
-    pub window_days: i64,
-    pub pending_request: Option<PendingRollback>,
-    pub job: Option<super::rollback::job::RollbackJobStatus>,
-    /// Whose own line stayed when the run was undone; somebody else changes it.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub left: Vec<RunActor>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-pub struct PendingRollback {
-    pub id: Uuid,
-    pub requested_by: Uuid,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-}
-
-#[derive(Debug, Serialize)]
-pub struct EmployeeImportRunPage {
-    pub items: Vec<EmployeeImportRun>,
-    pub next_cursor: Option<String>,
-}
 
 macro_rules! record_select {
     () => {

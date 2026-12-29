@@ -7,18 +7,18 @@ use std::collections::{HashMap, HashSet};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::{
-    AdjustmentKind, CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
+    AdjustmentKind, CellPreview, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
     CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
 };
-use console_attendance_domain::schedule::Window;
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+pub(crate) use super::judged::{Judged, Judging, Outcome, Write, refusal_of};
 use super::late_clocks::show_left_out;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
@@ -29,39 +29,6 @@ use crate::schedule::org::load_org;
 use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
-
-/// What a judged cell writes.
-pub(crate) struct Write {
-    pub kind: EntryKind,
-    pub segments: Vec<Window>,
-    pub declared: Option<Declared>,
-    pub break_minutes: Option<u16>,
-}
-
-pub(crate) enum Outcome {
-    Write(Write),
-    Unchanged,
-    Refused(&'static str),
-    Conflict(Option<EntryRead>),
-}
-
-pub(crate) struct Judged {
-    pub cell: CellInput,
-    pub outcome: Outcome,
-    pub preview: CellPreview,
-    pub before: MarkCounts,
-    pub after: MarkCounts,
-    /// What the server changed in a written day, if anything.
-    pub adjusted: Vec<SaveAdjustment>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Judging {
-    Preview,
-    Save,
-    /// Record void: the value is ignored and the day goes empty.
-    Void,
-}
 
 pub(crate) async fn judge(
     tx: &mut Transaction<'_, Postgres>,
@@ -293,30 +260,4 @@ pub(crate) async fn judge(
     }
     closes.report();
     Ok(out)
-}
-
-/// The refusal a save answers when any cell cannot be written as asked.
-pub(crate) fn refusal_of(judged: &[Judged]) -> Option<ScheduleStoreError> {
-    let conflicts: Vec<Conflict> = judged
-        .iter()
-        .filter_map(|j| match &j.outcome {
-            Outcome::Conflict(current) => Some(Conflict {
-                employee_id: j.cell.employee_id,
-                work_date: j.cell.work_date,
-                base_entry_id: j.cell.base_entry_id,
-                current: current.clone(),
-                mine: j.cell.value.clone(),
-            }),
-            _ => None,
-        })
-        .collect();
-    if !conflicts.is_empty() {
-        return Some(ScheduleStoreError::EntryConflict(conflicts));
-    }
-    let refused: Vec<CellPreview> = judged
-        .iter()
-        .filter(|j| matches!(j.outcome, Outcome::Refused(_)))
-        .map(|j| j.preview.clone())
-        .collect();
-    (!refused.is_empty()).then_some(ScheduleStoreError::CellsRefused(refused))
 }

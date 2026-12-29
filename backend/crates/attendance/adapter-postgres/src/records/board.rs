@@ -2,24 +2,22 @@
 //! issue rows first, and clean rows folded where there are many. Groups follow the chart's order
 //! (workplace, then its departments in their stored order), never the name.
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    future::Future,
-    pin::Pin,
-};
+use std::collections::{BTreeMap, HashMap};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records_read::{
     BoardGroup, BoardRow, DayBoard, DayRead, IssueGroup, Ledger, MarkCounts,
 };
 use console_attendance_domain::records::{EntryKind, Mark};
-use console_attendance_domain::schedule::{DayKind, Level};
+use console_attendance_domain::schedule::DayKind;
 use console_kernel_core::OrgId;
 use console_platform_db::with_org_snapshot;
 use sqlx::{Postgres, Transaction};
 use time::Date;
 use uuid::Uuid;
 
+pub(crate) use super::board_access::once_per_target;
+pub use super::board_access::{BoardAccessFuture, BoardReadAccess, BoardReadTarget};
 use super::board_fold::{Folded, folds_into, names_everybody, place};
 use super::board_ledger::{Counted, classify};
 use super::clocks::{clocks, unrecorded};
@@ -49,44 +47,6 @@ pub struct BoardQuery {
     pub mark: Option<Mark>,
     pub cursor: Option<Uuid>,
     pub limit: Option<usize>,
-}
-
-/// Authorization port: the REST face loads Cedar facts inside this read transaction. `Position` is
-/// about the people of a unit and workplace: a part of the staff record, which hours do not open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BoardReadTarget {
-    Scope(Level, Uuid),
-    Person { workplace: Option<Uuid> },
-    Department { unit: Uuid, workplace: Uuid },
-    Position(Option<Uuid>, Option<Uuid>),
-    PeriodLocks,
-}
-pub type BoardReadAccess =
-    Box<dyn Fn(BoardReadTarget) -> Result<bool, ScheduleStoreError> + Send + Sync>;
-pub type BoardAccessFuture<'a> =
-    Pin<Box<dyn Future<Output = Result<BoardReadAccess, ScheduleStoreError>> + Send + 'a>>;
-
-/// Decides each distinct target once. A read asks per person and per day, and the answer (a
-/// Cedar evaluation in the REST face) is the same for every row that shares a target, so the
-/// cost follows the workplaces in reach rather than the tenant's people.
-pub(crate) fn once_per_target(access: BoardReadAccess) -> BoardReadAccess {
-    let decided = std::sync::Mutex::new(std::collections::HashMap::new());
-    Box::new(move |target| {
-        let known = decided
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get(&target)
-            .copied();
-        if let Some(allowed) = known {
-            return Ok(allowed);
-        }
-        let allowed = access(target)?;
-        decided
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(target, allowed);
-        Ok(allowed)
-    })
 }
 
 pub(crate) fn group_name(org: &OrgModel, p: &Person) -> String {

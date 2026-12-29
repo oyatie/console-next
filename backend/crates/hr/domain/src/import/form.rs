@@ -5,7 +5,6 @@
 //! column of its roster sheet by field key, as long as the header row still reads
 //! exactly as the marker recorded it; otherwise the sheet is detected like any other.
 
-use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -114,84 +113,6 @@ pub struct FormSpec {
     pub reason: Text,
     pub guide: SpecGuide,
     pub example: SpecExample,
-}
-
-/// How a cell is written, by the kind of its column.
-#[derive(Debug, Deserialize)]
-pub struct SpecFormats {
-    pub text: Text,
-    pub date: Text,
-    pub list: Text,
-}
-
-/// The guide sheet: its title, the rules of the whole file (`{people}` and `{rows}` are the limits
-/// the writer fills in), the head of the table that says one thing per column, and below it what
-/// only matters once people are recorded.
-#[derive(Debug, Deserialize)]
-pub struct SpecGuide {
-    pub title: Text,
-    /// The titles versions 1 to 4 opened their guide with, and how each line below it began.
-    pub formerly: Vec<String>,
-    pub former_lines: Vec<String>,
-    pub rules: Vec<Text>,
-    pub head: SpecGuideHead,
-    /// The values of a column whose list holds the tenant's own names.
-    pub listed: Text,
-    pub again: SpecAgain,
-}
-
-/// A later upload: its rules, and the table's words for [`Again`].
-#[derive(Debug, Deserialize)]
-pub struct SpecAgain {
-    pub title: Text,
-    pub rules: Vec<Text>,
-    pub changes: Text,
-    pub changes_then_once: Text,
-    pub changes_then_stays: Text,
-    pub once: Text,
-    pub while_unplaced: Text,
-    pub stays: Text,
-    pub matches: Text,
-}
-
-impl SpecAgain {
-    #[must_use]
-    pub const fn says(&self, again: Again) -> &Text {
-        match again {
-            Again::Changes => &self.changes,
-            Again::ChangesThenOnce => &self.changes_then_once,
-            Again::ChangesThenStays => &self.changes_then_stays,
-            Again::Once => &self.once,
-            Again::WhileUnplaced => &self.while_unplaced,
-            Again::Stays => &self.stays,
-            Again::Matches => &self.matches,
-        }
-    }
-}
-
-#[derive(Debug, Deserialize)]
-pub struct SpecGuideHead {
-    pub column: Text,
-    pub when: Text,
-    pub format: Text,
-    pub example: Text,
-    pub values: Text,
-    pub again: Text,
-}
-
-/// The example sheet: its title and made-up people, whose registration numbers no import takes.
-#[derive(Debug, Deserialize)]
-pub struct SpecExample {
-    pub title: Text,
-    /// Cells by field key; a list column gives its code.
-    pub people: Vec<BTreeMap<String, SpecValue>>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(untagged)]
-pub enum SpecValue {
-    Same(String),
-    Worded(Text),
 }
 
 static SPEC: LazyLock<FormSpec> = LazyLock::new(|| {
@@ -389,7 +310,10 @@ pub fn form_target_for_header(header: &str) -> Option<&'static str> {
 
 #[path = "form_guide.rs"]
 mod guide;
+#[path = "form_spec.rs"]
+mod spec;
 pub use guide::{GuideKind, GuideLine, cell_help, guide_lines, tier_line};
+pub use spec::{SpecAgain, SpecExample, SpecFormats, SpecGuide, SpecGuideHead, SpecValue};
 
 #[path = "form_marker.rs"]
 mod marker;

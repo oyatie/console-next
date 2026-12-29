@@ -13,7 +13,7 @@ use console_platform_authz::Principal;
 use console_settings_domain::SettingKey;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
-use time::{Duration, OffsetDateTime, format_description::well_known::Rfc3339};
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 pub(super) async fn load(
@@ -261,22 +261,9 @@ pub(super) async fn load(
         crate::import::rollback_dependencies::blockers(tx, (org, run, applied), setup).await?;
     blockers.extend(later);
     let visible: std::collections::BTreeSet<_> = inverse.iter().map(|r| r.employee_id).collect();
-    // A person the run expected and nobody sees now: after go-live a change to hold on; in setup
-    // a registration already cancelled, with nothing left to reverse.
-    for id in row.try_get::<Vec<Uuid>, _>("expected_people")? {
-        if !setup && !visible.contains(&id) {
-            blockers.push(Blocker {
-                employee_id: id,
-                employee_number: None,
-                employee_name: None,
-                kind: BlockerKind::ChangedSince,
-                field: None,
-                record: format!("/people/{id}"),
-                since: applied
-                    .format(&Rfc3339)
-                    .map_err(|_| HrError::internal("rollback time"))?,
-            });
-        }
+    if !setup {
+        let expected: Vec<Uuid> = row.try_get("expected_people")?;
+        blockers.extend(gone(expected, &visible, applied)?);
     }
     rollback::remove_redundant_changed_since(&mut blockers);
     name_blockers(&heads, &mut blockers)?;
@@ -323,4 +310,4 @@ pub(super) async fn load(
 
 #[path = "rollback_heads.rs"]
 mod heads;
-use heads::{locked_or_read, moved_since, name_blockers};
+use heads::{gone, locked_or_read, moved_since, name_blockers};
