@@ -99,7 +99,7 @@ export function MeWeekTable({ data, week, title, range, today, day: chosen, onDa
             cells: [
               { key: "label", emphasis: "strong", content: t("me.attendance.desk.week.total") },
               { key: "standard", span: 2, content: t("me.attendance.desk.week.scheduled", { time: fmtMinutes(scheduledMinutes(days)) }) },
-              { key: "worked", span: 2, type: "duration", emphasis: "strong", content: [t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(week.worked_minutes), projected: fmtMinutes(week.projected_minutes) }), uncountedText(week)].filter(Boolean).join(" · ") },
+              { key: "worked", span: 2, type: "duration", emphasis: "strong", content: <>{t("me.attendance.desk.week.totalValue", { worked: fmtMinutes(week.worked_minutes), projected: fmtMinutes(week.projected_minutes) })}{uncountedText(week) && <div>{uncountedText(week)}</div>}</> },
               { key: "overtime", emphasis: "strong", span: 2, content: overtime > 0 ? fmtMinutes(overtime) : "" },
             ],
           }}
