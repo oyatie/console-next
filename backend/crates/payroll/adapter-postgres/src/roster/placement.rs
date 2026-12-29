@@ -48,12 +48,22 @@ macro_rules! placement_rows {
     ) mv ON TRUE
     LEFT JOIN LATERAL (
         -- The legal entity's own record is the one source of its name; no imported label is
-        -- evidence. One set up after the period it pays goes by the first name on record.
-        SELECT x.name FROM legal_entity_revisions x
-        WHERE x.org_id = e.org_id AND x.legal_entity_id = a.legal_entity_id
-        ORDER BY x.effective_from <= r.period_end DESC,
-                 CASE WHEN x.effective_from <= r.period_end THEN x.effective_from END DESC,
-                 x.effective_from, x.version DESC
+        -- evidence. A name put right later was wrong in the period too, so the last one on
+        -- record counts, up to the first change of name from a day after the period.
+        SELECT x.name FROM (
+            SELECT n.name, n.effective_from, n.version,
+                   bool_or(n.effective_from > r.period_end AND n.name <> n.name_before
+                           AND n.reason_code NOT IN ('CORRECTION', 'CERT_ERROR_CORRECTION'))
+                       OVER (ORDER BY n.effective_from, n.version) AS renamed
+            FROM (
+                SELECT v.name, v.effective_from, v.version, v.reason_code,
+                       lag(v.name) OVER (ORDER BY v.effective_from, v.version) AS name_before
+                FROM legal_entity_revisions v
+                WHERE v.org_id = e.org_id AND v.legal_entity_id = a.legal_entity_id
+            ) n
+        ) x
+        WHERE x.renamed IS NOT TRUE
+        ORDER BY x.effective_from DESC, x.version DESC
         LIMIT 1
     ) entity ON TRUE
     WHERE dl.org_id = $1 AND dl.run_id = $2"#) };

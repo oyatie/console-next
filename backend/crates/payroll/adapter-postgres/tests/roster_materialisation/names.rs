@@ -52,13 +52,13 @@ async fn payroll_uses_the_periods_exact_certificate_spelling(pool: PgPool) {
 }
 
 /// The company one person's line prints when their legal entity has no registration
-/// certificate and was recorded under `names`, each from its day on.
-async fn printed(pool: &PgPool, names: &[(Date, &str)]) -> String {
+/// certificate and was recorded under `names`, each from its day on and for its reason.
+async fn printed(pool: &PgPool, names: &[(Date, &str, &str)]) -> String {
     let f = seed_org_and_run(pool).await;
     let company = entity(pool, f.org).await;
-    for (version, (on, name)) in (1..).zip(names) {
-        sqlx::query("INSERT INTO legal_entity_revisions (org_id,legal_entity_id,version,command_id,effective_from,name,change_mode,reason_code,payload_digest,settings_snapshot) VALUES ($1,$2,$3,gen_random_uuid(),$4,$5,'MIGRATION','CREATE',decode(repeat('00',32),'hex'),'{}')")
-            .bind(f.org).bind(company).bind(version).bind(on).bind(name).execute(pool).await.unwrap();
+    for (version, (on, name, reason)) in (1..).zip(names) {
+        sqlx::query("INSERT INTO legal_entity_revisions (org_id,legal_entity_id,version,command_id,effective_from,name,change_mode,reason_code,payload_digest,settings_snapshot) VALUES ($1,$2,$3,gen_random_uuid(),$4,$5,'MIGRATION',$6,decode(repeat('00',32),'hex'),'{}')")
+            .bind(f.org).bind(company).bind(version).bind(on).bind(name).bind(reason).execute(pool).await.unwrap();
     }
     let site = workplace(pool, f.org, company).await;
     let person = seed_employee(pool, f.org, "emp-1", "emp-1").await;
@@ -76,7 +76,10 @@ async fn printed(pool: &PgPool, names: &[(Date, &str)]) -> String {
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_company_without_a_confirmed_certificate_is_named(pool: PgPool) {
-    let names = [(LONG_AGO, "Before"), (PERIOD_START, "In force")];
+    let names = [
+        (LONG_AGO, "Before", "CREATE"),
+        (PERIOD_START, "In force", "CHANGE"),
+    ];
     assert_eq!(printed(&pool, &names).await, "In force");
 }
 
@@ -84,8 +87,37 @@ async fn a_company_without_a_confirmed_certificate_is_named(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_company_recorded_after_the_period_goes_by_its_first_name(pool: PgPool) {
     let names = [
-        (date!(2026 - 07 - 04), "First"),
-        (date!(2026 - 08 - 01), "Renamed"),
+        (date!(2026 - 07 - 04), "First", "CREATE"),
+        (date!(2026 - 08 - 01), "Renamed", "CHANGE"),
     ];
     assert_eq!(printed(&pool, &names).await, "First");
+}
+
+/// An imported name put right when the certificate was entered was wrong in the period too.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_name_put_right_after_the_period_is_printed_as_corrected(pool: PgPool) {
+    let entered = date!(2026 - 07 - 06);
+    let mut names = vec![
+        (LONG_AGO, "Imported", "CREATE"),
+        (entered, "Imported", "VAT_UNIT_DERIVED"),
+        (entered, "Corrected", "CORRECTION"),
+    ];
+    assert_eq!(printed(&pool, &names).await, "Corrected");
+    // A later change of name, itself put right, does not reach back over that.
+    names.push((date!(2026 - 08 - 01), "Renamed", "CHANGE"));
+    names.push((date!(2026 - 08 - 01), "Renamed Ltd", "CORRECTION"));
+    assert_eq!(printed(&pool, &names).await, "Corrected");
+    names[2].2 = "CERT_ERROR_CORRECTION";
+    assert_eq!(printed(&pool, &names[..3]).await, "Corrected");
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_name_changed_from_a_day_after_the_period_does_not_reach_back(pool: PgPool) {
+    for reason in ["CHANGE", "CERT_CHANGE_REPORT"] {
+        let names = [
+            (LONG_AGO, "Before", "CREATE"),
+            (date!(2026 - 08 - 01), "After", reason),
+        ];
+        assert_eq!(printed(&pool, &names).await, "Before", "{reason}");
+    }
 }
