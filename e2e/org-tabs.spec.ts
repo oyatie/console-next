@@ -125,7 +125,8 @@ for (const phase of ["OPERATING", "SETUP"] as const) test(`on a phone the chart 
   const head = page.locator("header").filter({ has: page.locator("#structure-title") });
   const views = page.getByRole("group", { name: t("structure.views"), exact: true });
   try {
-    await page.goto("/org");
+    // The page's load event can wait for the file held here.
+    await page.goto("/org", { waitUntil: "commit" });
     await expect(tabNav(page)).toBeVisible();
     await expect(views).toHaveCount(0);
     const painted = await pixelBox(head);
