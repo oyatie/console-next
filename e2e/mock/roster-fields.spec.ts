@@ -16,6 +16,7 @@ for (const width of [1440, 390]) test(`card fields are added, extended and retir
   await page.setViewportSize({ width, height: 900 });
   const fixture = await mockScreen(page, screens[0], "empty");
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess("/people/roster-fields") });
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["hr-custom-fields"] } });
   const writes: { method: string; path: string; body: unknown }[] = [];
   await mockRoute(page, "get", "/api/v1/roster-fields", { status: 200, json: { can_manage: true, active_limit: 30, items: [locker, shirt] } });
   await mockRoute(page, "post", "/api/v1/roster-fields", request => {
@@ -64,6 +65,7 @@ for (const width of [1440, 390]) test(`card fields are added, extended and retir
 test("without the right to keep them, the fields are read only", async ({ page }) => {
   const fixture = await mockScreen(page, screens[0], "empty");
   await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: screenAccess("/people/roster-fields") });
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["hr-custom-fields"] } });
   await mockRoute(page, "get", "/api/v1/roster-fields", { status: 200, json: { can_manage: false, active_limit: 30, items: [locker] } });
   await page.goto("/people/roster-fields");
   const main = page.getByRole("main");

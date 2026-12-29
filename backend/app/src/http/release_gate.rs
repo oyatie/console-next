@@ -61,6 +61,8 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "/api/v1/employees/{id}/roster-fields",
         "hr-custom-fields",
     ),
+    ("POST", "/api/v1/roster-fields", "hr-custom-fields"),
+    ("PATCH", "/api/v1/roster-fields/{id}", "hr-custom-fields"),
     (
         "POST",
         "/api/v1/integrity/findings/{id}/triage",
@@ -309,6 +311,20 @@ mod tests {
             ("POST", "/api/v1/org-heads/{appointmentId}/end"),
         ];
         let released = closed_routes(&["org-head-appointments".to_owned()]);
+        for route in routes {
+            assert!(closed_routes(&[]).contains(&route), "{route:?}");
+            assert!(!released.contains(&route), "{route:?} opens");
+        }
+    }
+
+    #[test]
+    fn a_personnel_card_field_is_neither_defined_nor_filled_until_released() {
+        let routes = [
+            ("POST", "/api/v1/roster-fields"),
+            ("PATCH", "/api/v1/roster-fields/{id}"),
+            ("PUT", "/api/v1/employees/{id}/roster-fields"),
+        ];
+        let released = closed_routes(&["hr-custom-fields".to_owned()]);
         for route in routes {
             assert!(closed_routes(&[]).contains(&route), "{route:?}");
             assert!(!released.contains(&route), "{route:?} opens");
