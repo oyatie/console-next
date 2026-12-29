@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { EXPERIENCE_KEY } from "../../apps/web/src/lib/prefs";
 import { expectAxe, fits } from "../a11y";
 import { screens } from "../states/registry";
-import { AT, authz, failure, id, user } from "./fixtures";
+import { AT, failure, id, user } from "./fixtures";
 import { setupPlatformMocks } from "./platform-console-fixtures";
 import { mockRoute } from "./route";
 import { mockScreen } from "./screen";
@@ -34,10 +34,9 @@ test("an approvals-enabled tenant can read its inbox when the build omits workfl
 test("a new approval is offered only to somebody who has a form to start", async ({ page }) => {
   const fixture = await mockScreen(page, screens[0], "populated");
   const form = { id: id(401), workflow_key: "general_expense", display_name: "General Approval", object_type: "general_request", active_version: 2, required_approval_line: true, required_payment_line: false, allow_approval_line_override: false };
-  const rights = [...authz.capabilities, { ...authz.capabilities[0]!, feature: "login" }];
-  let items: (typeof form)[] = [], capabilities = rights, reads = 0;
-  await mockRoute(page, "get", "/api/v1/me/authz", () => ({ status: 200, json: { ...authz, capabilities } }));
-  await mockRoute(page, "get", "/api/v1/workflow-studio/submittable-definitions", () => (reads++, { status: 200, json: { reviewer_role_keys: [], items } }));
+  let items: (typeof form)[] = [], refused = false, reads = 0;
+  await mockRoute(page, "get", "/api/v1/workflow-studio/submittable-definitions", () => (reads++, refused
+    ? { status: 403, json: failure("forbidden") } : { status: 200, json: { reviewer_role_keys: [], items } }));
   const offered = page.locator('a[href="/approvals/new"]');
   const list = async () => {
     await page.goto("/approvals");
@@ -52,16 +51,17 @@ test("a new approval is offered only to somebody who has a form to start", async
     await page.goto("/approvals/new");
     await expect(page.getByText(t("approvals.new.templateEmpty"))).toBeVisible();
     await expect(page.getByRole("button", { name: t("approvals.new.submit"), exact: true })).toHaveCount(0);
-    // An employee who holds no right would be refused the list of forms: it is not even asked for.
-    [capabilities, reads] = [[], 0];
+    // Somebody the server refuses the list of forms is offered nothing either.
+    [refused, reads] = [true, 0];
     await list();
-    expect(reads).toBe(0);
+    expect(reads).toBe(1);
     await expect(offered).toHaveCount(0);
-    [capabilities, items] = [rights, [form]];
+    [refused, items] = [false, [form]];
     await list();
     await expect(offered).toBeVisible();
-    // A list that cannot be read hides nothing: the page behind the button asks the server again.
-    await page.route("**/api/v1/workflow-studio/submittable-definitions", route => route.fulfill({ status: 500, json: failure("internal") }));
+    // A list that cannot be read hides nothing: the page behind the button asks the server again. A fault that says to come
+    // back later is not retried, so nothing here waits for the pauses between retries, which are partly random.
+    await page.route("**/api/v1/workflow-studio/submittable-definitions", route => route.fulfill({ status: 503, headers: { "retry-after": "60" }, json: failure("unavailable") }));
     await list();
     await expect(offered).toBeVisible();
   } finally {

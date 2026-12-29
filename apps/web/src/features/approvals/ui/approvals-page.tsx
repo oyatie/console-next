@@ -11,9 +11,9 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
+import { isAnswer } from "../../../lib/react/query-defaults";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
-import { useCan } from "../../../reference/authz/ui/use-can";
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { APPROVAL_SUBMISSION_MODULE, moduleReady } from "../../../reference/onboarding/domain/modules";
 import { Button, ToggleButton } from "../../../ui/button/button";
@@ -79,12 +79,11 @@ function useApprovalsSearch() {
   return { box, urlQuery, source, selection, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions };
 }
 
-/** Only where the reader has a form to start. Where that cannot be read it is offered: the page behind it asks the server again. */
+/** Only where the server names a form the reader may start, not where it refuses. A read that fails hides nothing: the page behind it asks again. */
 function NewApprovalLink() {
   const ready = moduleReady(useQuery(modulesQuery).data, APPROVAL_SUBMISSION_MODULE);
-  const starts = useCan()("login");
-  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready && starts });
-  return ready && starts && (forms.isError || forms.data?.items.length) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
+  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready });
+  return ready && !isAnswer(forms.error) && (forms.isError || forms.data?.items.length) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
 }
 
 export function ApprovalsPage() {
