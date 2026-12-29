@@ -747,22 +747,33 @@ test("no test outside the exclusive group signs in with the password of console_
   assert.deepEqual(files.filter(file => !group.includes(`binary(${file.match(/\/tests\/([^/.]+)\.rs$/)?.[1]})`)), []);
 });
 
+// Whoever migrates as console_app changes that role too; the job queue's own setup does not. A role with a name of its own is nobody else's.
+const changesRole = source => source.includes("sqlx") && (/\b(?:ALTER|DROP) ROLE (?:console_|%I)|\b(?:GRANT|REVOKE) console_\w+ (?:TO|FROM)\b/.test(source)
+  || (source.includes("SET SESSION AUTHORIZATION console_app") && /migrator|sqlx::migrate|migrations\//i.test(source)));
+// shortcut: one test named in the group covers its file, look at each function once a file has a second such test.
+const runsAlone = (group, file, source) => group.includes(`binary(${file.match(/\/tests\/([^/.]+)/)?.[1]})`)
+  || [...source.matchAll(/\bfn (\w+)/g)].some(([, name]) => group.includes(`test(=${name})`) || group.includes(`test(/${name}$/)`));
+
 test("no test changes a role of the server outside the exclusive group, also in a run by hand", () => {
   // Nextest looks for its settings beside the workspace; without them there is no group, and no word about it.
   const config = readFileSync(new URL("../backend/.config/nextest.toml", import.meta.url), "utf8");
   assert.equal(config, readFileSync(new URL("../.config/nextest.toml", import.meta.url), "utf8"));
   const group = config.split("[[profile.default.overrides]]")[1].split("[profile.ci]")[0];
-  // Whoever migrates as console_app changes that role too; the job queue's own setup does not. A role with a name of its own is nobody else's.
-  const changes = source => /\b(?:ALTER|DROP) ROLE (?:console_|%I)|\b(?:GRANT|REVOKE) console_\w+ (?:TO|FROM)\b/.test(source)
-    || (source.includes("SET SESSION AUTHORIZATION console_app") && /migrator|sqlx::migrate/i.test(source));
   const root = fileURLToPath(new URL("..", import.meta.url));
   const files = spawnSync("git", ["ls-files", "-z", "backend/*.rs"], { cwd: root, encoding: "utf8" }).stdout.split("\0").filter(Boolean)
-    .map(file => [file, readFileSync(path.join(root, file), "utf8")]).filter(([, source]) => source.includes("sqlx") && changes(source));
+    .map(file => [file, readFileSync(path.join(root, file), "utf8")]).filter(([, source]) => changesRole(source));
   assert.ok(files.length >= 10, "the search no longer finds the tests it is for");
-  // shortcut: one test named in the group covers its file, look at each function once a file has a second such test.
-  const outside = files.filter(([file, source]) => !group.includes(`binary(${file.match(/\/tests\/([^/.]+)/)?.[1]})`)
-    && ![...source.matchAll(/\bfn (\w+)/g)].some(([, name]) => group.includes(name)));
-  assert.deepEqual(outside.map(([file]) => file), []);
+  assert.deepEqual(files.filter(([file, source]) => !runsAlone(group, file, source)).map(([file]) => file), []);
+});
+
+test("a test that changes a role runs alone only by its own whole name", () => {
+  // The words of a comment and parts of other names are no names of tests.
+  const group = "filter = 'binary(role_suite) + test(=changes_a_role) + test(/ends_a_role$/)'\n# Roles are cluster-wide; migrations must run alone.";
+  const alone = (name, file = "backend/app/tests/other.rs") => runsAlone(group, file, `async fn ${name}(pool: PgPool) {}`);
+  assert.deepEqual(["changes_a_role", "ends_a_role", "run", "role", "changes", "a_role"].map(name => alone(name)), [true, true, false, false, false, false]);
+  assert.equal(alone("run", "backend/app/tests/role_suite.rs"), true);
+  const asApp = 'use sqlx::PgPool; "SET SESSION AUTHORIZATION console_app"; ';
+  assert.deepEqual([asApp, `${asApp}include_str!("../migrations/1_roles.sql")`, `${asApp}MIGRATOR.run()`].map(changesRole), [false, true, true]);
 });
 
 test("PostgreSQL provisioning exports matching random fixture credentials and refuses initialization failures", () => {
