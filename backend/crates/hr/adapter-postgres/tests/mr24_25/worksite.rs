@@ -95,3 +95,23 @@ async fn a_transfer_writes_the_recorded_place_of_work_and_a_rescission_restores_
     .unwrap();
     assert_eq!(met.as_deref(), Some("11 Hill Road"));
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_place_of_work_put_right_since_stays_when_its_transfer_is_taken_back(pool: PgPool) {
+    let f = fixture(pool).await;
+    let e = f.employee(None).await;
+    let put = async |place: &str| {
+        let sql = format!("UPDATE employees SET worksite_name = '{place}'");
+        let done = sqlx::raw_sql(sqlx::AssertSqlSafe(sql)).execute(&f.owner);
+        done.await.unwrap();
+    };
+    put("Plant 1").await;
+    let moved = json!({"to_worksite_name": "Plant 2"});
+    let moved = f
+        .record(e, event("TRANSFER", "2026-09-01", moved))
+        .await
+        .unwrap();
+    put("Plant 2 East").await;
+    f.rescind(e, &moved).await;
+    assert_eq!(place(&f, e).await, at("Plant 2 East", None));
+}

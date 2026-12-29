@@ -2,11 +2,14 @@
 //! keep it under the size ratchet; MR-24/25 add the classification columns).
 
 use console_hr_domain::lifecycle::classification::classification_columns;
+use console_hr_domain::lifecycle::event::{
+    EmployeeForLifecycle, NormalizedEmployeeLifecycleTransition,
+};
 use serde_json::{Value, json};
 use sqlx::Postgres;
 use uuid::Uuid;
 
-use super::prepare::PreparedLifecycleEvent;
+use super::prepare::{LifecycleTarget, PreparedLifecycleEvent};
 use super::record::promote_from_title;
 use crate::HrError;
 
@@ -118,6 +121,55 @@ pub(super) async fn insert_lifecycle_rows(
         "#,
     )
     .bind(Value::Array(values))
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
+}
+
+/// Marks a scheduled event applied. The from_ side is the head it met on its date (0246, 0266), so
+/// a rescission restores what was really there.
+pub(super) async fn mark_applied(
+    tx: &mut sqlx::Transaction<'_, Postgres>,
+    (org_uuid, event_id): (Uuid, Uuid),
+    current: &EmployeeForLifecycle,
+    transition: &NormalizedEmployeeLifecycleTransition,
+    target: &LifecycleTarget,
+) -> Result<(), HrError> {
+    let from = classification_columns(current, transition);
+    sqlx::query(
+        "UPDATE employee_lifecycle_events SET state = 'APPLIED', applied_at = now(), \
+         from_status = $3, to_status = $4, from_company = $5, to_company = $6, \
+         from_org_unit = $7, to_org_unit = $8, from_position = $9, to_position = $10, \
+         from_org_unit_id = $11, from_job_title_id = $12, from_grade_id = $13, \
+         from_position_kind_id = $14, from_job_id = $15, from_job_family_id = $16, \
+         from_job = $17, from_employment_type = $18, from_contract_start_date = $19, \
+         from_contract_end_date = CASE WHEN event_type IN \
+           ('CONTRACT_RENEWAL', 'EMPLOYMENT_TYPE_CHANGE') THEN $20 END, \
+         from_worksite_name = $21, from_worksite_address = $22 \
+         WHERE org_id = $1 AND id = $2",
+    )
+    .bind(org_uuid)
+    .bind(event_id)
+    .bind(&current.employment_status)
+    .bind(&transition.to_status)
+    .bind(&current.company)
+    .bind(&target.company)
+    .bind(current.org_unit.as_deref())
+    .bind(target.org_unit.as_deref())
+    .bind(current.position.as_deref())
+    .bind(target.position.as_deref())
+    .bind(current.org_unit_id)
+    .bind(promote_from_title(current, transition))
+    .bind(from.from_grade_id)
+    .bind(from.from_position_kind_id)
+    .bind(from.from_job_id)
+    .bind(from.from_job_family_id)
+    .bind(from.from_job)
+    .bind(from.from_employment_type)
+    .bind(from.from_contract_start_date)
+    .bind(current.contract_end_date)
+    .bind(from.from_worksite_name)
+    .bind(from.from_worksite_address)
     .execute(tx.as_mut())
     .await?;
     Ok(())

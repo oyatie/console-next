@@ -22,12 +22,12 @@ use time::Date;
 use uuid::Uuid;
 
 use super::bulk_placement::take_back_first_placement;
-use super::classification::{load_before, write_restored};
+use super::classification::load_before;
 use super::hooks::{apply_event, rescinded};
 use super::late::departments_around;
 use super::placement::undo_move;
 use super::record::load_lifecycle_event;
-use super::restored::restored_head;
+use super::restored::{restored_head, write_restored};
 use super::schedule_sql::{replay_lifecycle_schedule, scheduled_cascades};
 use super::store::load_employee_for_lifecycle;
 pub(super) use super::title_reason::check_void_reason;

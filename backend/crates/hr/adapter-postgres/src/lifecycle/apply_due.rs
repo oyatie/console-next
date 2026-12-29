@@ -4,7 +4,6 @@
 
 use std::collections::BTreeSet;
 
-use console_hr_domain::lifecycle::classification::classification_columns;
 use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_kernel_core::{AuditEvent, OrgId, UserId};
 use console_ontology_canonical_adapter_postgres::employment;
@@ -18,9 +17,10 @@ use super::audit::scheduled_lifecycle_audit;
 use super::classification::resolve_kept_status;
 use super::company_names::refresh_company_names;
 use super::hooks::LIFECYCLE_HOOKS;
+use super::insert::mark_applied;
 use super::late::head_met;
 use super::prepare::resolve_lifecycle_target;
-use super::record::{apply_lifecycle_head, promote_from_title};
+use super::record::apply_lifecycle_head;
 use super::rules::validate_lifecycle_transition;
 use super::store::load_employee_for_lifecycle;
 use crate::{HrError, HrService};
@@ -225,45 +225,7 @@ async fn apply_scheduled_lifecycle_event_tx(
     if late {
         target.keep_present(&live)?;
     }
-    // The from_ side is the head the event met on its date (0246, 0266), so
-    // a rescission restores what was really there.
-    let from = classification_columns(&current, &transition);
-    sqlx::query(
-        "UPDATE employee_lifecycle_events SET state = 'APPLIED', applied_at = now(), \
-         from_status = $3, to_status = $4, from_company = $5, to_company = $6, \
-         from_org_unit = $7, to_org_unit = $8, from_position = $9, to_position = $10, \
-         from_org_unit_id = $11, from_job_title_id = $12, from_grade_id = $13, \
-         from_position_kind_id = $14, from_job_id = $15, from_job_family_id = $16, \
-         from_job = $17, from_employment_type = $18, from_contract_start_date = $19, \
-         from_contract_end_date = CASE WHEN event_type IN \
-           ('CONTRACT_RENEWAL', 'EMPLOYMENT_TYPE_CHANGE') THEN $20 END, \
-         from_worksite_name = $21, from_worksite_address = $22 \
-         WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org_uuid)
-    .bind(event_id)
-    .bind(&current.employment_status)
-    .bind(&transition.to_status)
-    .bind(&current.company)
-    .bind(&target.company)
-    .bind(current.org_unit.as_deref())
-    .bind(target.org_unit.as_deref())
-    .bind(current.position.as_deref())
-    .bind(target.position.as_deref())
-    .bind(current.org_unit_id)
-    .bind(promote_from_title(&current, &transition))
-    .bind(from.from_grade_id)
-    .bind(from.from_position_kind_id)
-    .bind(from.from_job_id)
-    .bind(from.from_job_family_id)
-    .bind(from.from_job)
-    .bind(from.from_employment_type)
-    .bind(from.from_contract_start_date)
-    .bind(current.contract_end_date)
-    .bind(from.from_worksite_name)
-    .bind(from.from_worksite_address)
-    .execute(tx.as_mut())
-    .await?;
+    mark_applied(tx, (org_uuid, event_id), &current, &transition, &target).await?;
     apply_lifecycle_head(
         tx,
         &LIFECYCLE_HOOKS,
