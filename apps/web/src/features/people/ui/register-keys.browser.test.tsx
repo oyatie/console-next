@@ -60,9 +60,9 @@ test("in both catalogs the row save's name starts with the word it shows", async
   }
 });
 
-// The Console page registers from its action bar, so the entry row holds fields only; at the table's least width,
-// which 900 px reaches, each still fits its cell and stays above the least target size.
-const FIT_CASES = [1440, 992, 900].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
+// The Console page registers from its action bar, so the entry row holds fields only. Each fits its cell and stays above the
+// least target size, also on the narrowest screen with one line for a person (1250 px) and with two (768 px).
+const FIT_CASES = [1440, 1250, 768].flatMap(width => ["ko", "en"].flatMap(lang => ["case=run&look=console"].map(look => ({ width, at: `${look}&lang=${lang}` }))));
 test.each(FIT_CASES)("at $width px the entry row's controls fit their cells ($at)", async ({ width, at }) => {
   await page.setViewportSize({ width, height: 900 });
   await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?${at}&platform=Win32`);
@@ -87,8 +87,7 @@ test.each(FIT_CASES)("at $width px the entry row's controls fit their cells ($at
   expect(measured.saves).toBe(0);
   expect(measured.outside).toEqual([]);
   expect(measured.narrow).toEqual([]);
-  // At 900 px the frame is narrower than the table, so the columns are at their tightest.
-  if (width === 900) expect(measured.scroll).toBeGreaterThan(0);
+  expect(measured.scroll).toBe(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 }, 30_000);
 
@@ -177,6 +176,23 @@ test("Console look: the registration sheet opens with its foot actions in place"
   }
 }, 30_000);
 
+// Drawn a frame later, the receipt pushed the foot up over the fields.
+test("the registration sheet opens with the receipt of the last registration in place", async () => {
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console`);
+  await page.getByRole("dialog").waitFor();
+  const first = await page.evaluate(() => new Promise<string>(resolve => {
+    const drawn = new MutationObserver(() => {
+      const sheet = document.querySelector('[role="dialog"]');
+      if (!sheet) return;
+      drawn.disconnect();
+      resolve(sheet.textContent);
+    });
+    drawn.observe(document.body, { childList: true, subtree: true });
+    (window as unknown as { reopen: () => void }).reopen();
+  }));
+  expect(first).toContain(t("register.saved", { name: "Person 0", number: "0" }));
+});
+
 test("in both catalogs the run link and the create-more switch have different names", async () => {
   for (const lang of ["en", "ko"] as const) {
     await loadCatalog(lang);
@@ -232,5 +248,15 @@ test.each(CAP_CASES)("the wider caps fit their buttons at $width px ($at)", asyn
   expect(caps.length).toBeGreaterThan(0);
   expect(caps).not.toContain(false);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+});
+
+test.each([390, 1440])("in the sheet a number typed by hand is as wide as its field at %i px", async width => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`${server.resolvedUrls!.local[0]}register-keys-test?case=sheet&look=console&platform=Win32`);
+  const sheet = page.getByRole("dialog");
+  await sheet.getByText(t("register.number.manual"), { exact: true }).click();
+  const input = (await sheet.getByRole("textbox", { name: t("register.number.manualLabel"), exact: true }).boundingBox())!;
+  expect(input.width).toBe((await sheet.getByRole("radiogroup", { name: t("register.field.number") }).boundingBox())!.width);
   await page.setViewportSize({ width: 1280, height: 720 });
 });

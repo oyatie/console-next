@@ -6,6 +6,9 @@ required:
 - limit
 - offset
 properties:
+  decision_version:
+    type: [string, 'null']
+    description: Opaque version of the run these exceptions belong to, sent back as expected_version with a resolution.
   items:
     type: array
     items:

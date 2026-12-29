@@ -142,7 +142,7 @@ async fn a_used_department_is_dissolved_not_erased_and_the_refusals_change_nothi
     );
     assert_eq!(
         (c, remedy),
-        ("org_unit_has_members", Some("move_people_first"))
+        ("org_unit_has_members", Some("submit_org_change"))
     );
     assert_eq!(unit_head(&owner, used).await.1, "active");
     assert_eq!(audits(&owner, "org_unit.erase").await, 0);
@@ -271,4 +271,62 @@ async fn a_department_a_payroll_line_names_is_not_erased(owner: PgPool) {
             (1, 1)
         )
     );
+}
+
+/// Access given on a department would stay behind on a closed one, and nobody would be asked
+/// what becomes of it: after go-live the direct route leaves such a department to an org change.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn after_go_live_a_department_with_access_on_it_ends_by_an_org_change(owner: PgPool) {
+    let (store, actor) = tenant(&owner, ORG, "A").await;
+    let (_, [(hq, _), _]) = two_workplaces(&store, &actor).await;
+    let ops = vec![
+        under_workplace("a", "Sales", hq),
+        under_ref("b", "Sales 1", "a"),
+        under_workplace("c", "Support", hq),
+    ];
+    let units = batch(&store, &actor, ops).await;
+    let [dept, team, setup] = units[..] else {
+        panic!("{units:?}")
+    };
+    let (role, member, by) = (Uuid::new_v4(), Uuid::new_v4(), actor.user.as_uuid());
+    let access = format!(
+        "INSERT INTO access_roles (org_id, id, name_ko, status, version, created_by) \
+           VALUES ('{ORG}', '{role}', 'Reader', 'ACTIVE', 1, '{by}'); \
+         INSERT INTO access_role_versions (org_id, role_id, version, name_ko, status, change_mode, created_by) \
+           VALUES ('{ORG}', '{role}', 1, 'Reader', 'ACTIVE', 'SETUP', '{by}'); \
+         INSERT INTO users (id, org_id, display_name, roles) VALUES ('{member}', '{ORG}', 'Member', '{{MEMBER}}'); \
+         INSERT INTO access_grants (org_id, account_id, role_id, scope_kind, org_unit_id, valid_from, \
+             effective_in_setup, change_mode, reason_code, granted_by) \
+           SELECT '{ORG}', '{member}', '{role}', 'DEPARTMENT', unit, now() - interval '1 day', true, 'SETUP', \
+             'TEST', '{by}' FROM unnest(ARRAY['{team}', '{setup}']::uuid[]) unit"
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(access))
+        .execute(&owner)
+        .await
+        .unwrap();
+    let end = async |unit| {
+        let actor = cmd(&actor);
+        store.dissolve_org_unit(&actor, unit, 1, port()).await
+    };
+    // Before go-live nobody works with it yet.
+    assert_eq!(end(setup).await.unwrap().change_mode, "SETUP");
+
+    set_operating(&owner, ORG).await;
+    let options = store.org_unit_end_options(&actor, dept, port());
+    let refusal = options.await.unwrap().dissolve.refusal;
+    assert_eq!(refusal, Some("org_unit_has_access"));
+    let (c, _, remedy) = code(end(dept).await.unwrap_err());
+    assert_eq!(
+        (c, remedy),
+        ("org_unit_has_access", Some("submit_org_change"))
+    );
+    assert_eq!(unit_head(&owner, team).await.1, "active");
+
+    // Access that ended holds nothing back.
+    sqlx::query("UPDATE access_grants SET valid_to = now() WHERE org_unit_id = $1")
+        .bind(team)
+        .execute(&owner)
+        .await
+        .unwrap();
+    assert_eq!(end(dept).await.unwrap().change_mode, "GOVERNED");
 }

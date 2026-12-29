@@ -110,6 +110,16 @@ async fn an_offered_approval_is_decided_once_and_the_route_moves_on(pool: PgPool
     people::bind_user_to_distinct_person(&pool, closer).await;
     grants::grant_org_approve(&pool, closer).await;
     let last = fixtures::ctx(&pool, org, closer, &["EXECUTIVE"], None).await;
+    // The report a submission leaves; the fixture writes its change without one.
+    sqlx::query("UPDATE org_change_requests SET preflight=$2 WHERE id=$1")
+        .bind(id)
+        .bind(
+            json!({"computedAt": "2026-12-01T00:00:00Z", "stale": false, "blockers": [],
+                     "warnings": [], "headcount": 1, "dependentsTotal": 0}),
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
     let (_, seen) = last.call("GET", &uri, None).await;
     assert_eq!(seen["my_actions"]["kind"], "approve", "{seen}");
     assert_eq!(seen["consequence"], "final");
@@ -117,10 +127,12 @@ async fn an_offered_approval_is_decided_once_and_the_route_moves_on(pool: PgPool
         .call("POST", &decide, Some(decision(&seen, "APPROVE", json!({}))))
         .await;
     assert_eq!(status, StatusCode::OK, "{receipt}");
-    assert_eq!(
-        receipt,
-        json!({"decision": "APPROVED", "status": "APPROVED"})
-    );
+    assert_eq!(receipt["decision"], "APPROVED");
+    assert_eq!(receipt["status"], "APPROVED");
+    // The day it applies and what stands in the way of it are said here, or to nobody.
+    assert!(receipt["effective_date"].is_string(), "{receipt}");
+    let found = &receipt["preflight"]["warnings"][0]["code"];
+    assert_eq!(found, "CHECKED_IN_PART", "{receipt}");
 }
 
 /// The read's offer and the decision's answer come from the same rules: an

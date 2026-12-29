@@ -80,6 +80,19 @@ async fn undo_reverts_a_batch_once_last_in_first_out_and_only_in_setup(owner: Pg
     );
     assert_eq!(fields, vec![(dept.to_string(), "changed_since_batch")]);
 
+    // The rehearsal gives the undo's own answers and keeps nothing.
+    let rehearse = |batch| store.rehearse_org_setup_undo(&actor, batch, port());
+    let (code_, _, _) = code(rehearse(b1.batch_id).await.unwrap_err());
+    assert_eq!(code_, "undo_conflict");
+    assert_eq!(rehearse(b2.batch_id).await.unwrap().people, 1);
+    assert_eq!(rehearse(b2.batch_id).await.unwrap().people, 1);
+    assert_eq!(placed_at(&owner, kim).await, plant);
+    let kept: i64 = sqlx::query_scalar("SELECT count(*) FROM org_setup_batches")
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+    assert_eq!(kept, 2);
+
     // Undoing batch 2 moves the production department back, and employee Kim's workplace
     // with it.
     let undo2 = store

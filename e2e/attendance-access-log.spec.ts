@@ -88,6 +88,7 @@ test("attendance reads commit one access row naming the people returned", { tag:
     [`/org-units/${company.id}`, "org_unit.read", people.items.map(person => person.id)],
     [`/org-structure/units/${department.id}/members`, "org_unit.members_read", people.items.map(person => person.id)],
     [`/attendance/me/exceptions?month=${month}`, "attendance.own_exceptions_read", []],
+    [`/attendance/me/month?month=${month}`, "attendance.own_month_read", [ownPerson]],
     [`/attendance/me/week52?week_start=${monday.toISOString().slice(0, 10)}`, "attendance.own_week52_read", [ownPerson]],
   ] as const) {
     const before = records().length;

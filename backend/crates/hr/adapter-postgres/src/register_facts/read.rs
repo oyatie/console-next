@@ -12,9 +12,10 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::exit_reason::keep_from_leaver;
 use super::ledger_value;
 use super::store::load_in_tx;
-use crate::authz::authorize_hr_org_wide;
+use crate::authz::{HrCaseFacts, authorize_hr_org_wide};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::{HrError, HrService};
 
@@ -34,6 +35,9 @@ pub struct RegisterFactsResponse {
     pub exit_reason_code: Option<String>,
     /// The register label of the code (system label or the tenant's).
     pub exit_reason_label: Option<String>,
+    /// A reason is on record and the reader is the person it is about.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub exit_reason_withheld: bool,
     pub register_note: Option<String>,
 }
 
@@ -60,7 +64,14 @@ impl HrService {
                         "employee was not found in this organization",
                     ))
                 })?;
-                let row = load_in_tx(tx, org_uuid, employee_id).await?;
+                let mut row = load_in_tx(tx, org_uuid, employee_id).await?;
+                let people =
+                    HrCaseFacts::load(tx, *principal.user_id.as_uuid(), &[employee_id]).await?;
+                let exit_reason_withheld = keep_from_leaver(
+                    people.is_own(employee_id),
+                    &mut row.exit_reason_code,
+                    &mut row.exit_reason_label,
+                );
                 let me = actor_employee_id(tx, &principal).await?;
                 let event = access_event(
                     &principal,
@@ -80,6 +91,7 @@ impl HrService {
                     careers: ledger_value("careers", row.careers.as_deref()),
                     exit_reason_code: row.exit_reason_code,
                     exit_reason_label: row.exit_reason_label,
+                    exit_reason_withheld,
                     register_note: row.register_note,
                 };
                 Ok((response, vec![event]))

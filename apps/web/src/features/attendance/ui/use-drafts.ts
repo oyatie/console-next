@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { session } from "../api";
 import { LEGACY_ATTENDANCE_PREFIX, draftKey, registerDraft } from "../../../lib/react/draft-owner";
+import { parseEntry } from "../domain/grammar";
 import { splitKey, type Draft, type Drafts } from "../domain/grid";
 
 type People = readonly { employee_id: string; name: string }[];
@@ -54,12 +55,10 @@ export function useDrafts(scope: string, people: People) {
   }, [put, principal, people]);
   const undo = useCallback(() => setState((s) => (s.past.length ? { ...s, now: s.past.at(-1)!, past: s.past.slice(0, -1), future: [s.now, ...s.future] } : s)), []);
   const redo = useCallback(() => setState((s) => (s.future.length ? { ...s, now: s.future[0]!, past: [...s.past, s.now], future: s.future.slice(1) } : s)), []);
-  /** Drop the cells a save wrote (they are no longer drafts). */
-  const saved = useCallback((keys: readonly string[]) => setState((s) => {
-    const now = { ...s.now };
-    for (const k of keys) delete now[k];
-    return { ...s, now, past: [], future: [] };
-  }), []);
+  /** Drop the drafts a save settled. What was typed while it was on its way stays a draft. */
+  const saved = useCallback((sent: Drafts) => setState((s) => ({
+    ...s, now: Object.fromEntries(Object.entries(s.now).filter(([k, d]) => sent[k]?.value !== d.value)), past: [], future: [],
+  })), []);
   return { scope, problem: state.readProblem ?? (storage.scope === scope ? storage.problem : null), drafts: state.now, set, put, keep, undo, redo, saved };
 }
 
@@ -70,8 +69,11 @@ const key = (scope: string, principal: string) => draftKey(principal, "attendanc
 
 function registerGrid(scope: string, drafts: Drafts, principal: string, people: People = []) {
   const names = new Map(people.map(p => [p.employee_id, p.name]));
-  registerDraft(key(scope, principal), { principal, text: () => Object.entries(drafts).map(([cell, d]) => {
+  registerDraft(key(scope, principal), { principal, text: () => Object.entries(drafts).flatMap(([cell, d]) => {
     const { employee_id, work_date } = splitKey(cell);
+    // A closed account takes hours along, not a word about why somebody was away.
+    const read = parseEntry(d.value, undefined, false, { hours: true });
+    if (!read.ok || read.entry.kind === "LEAVE") return [];
     return [work_date, names.get(employee_id), d.value].filter(value => value !== undefined).join(" · ");
   }).join("\n") });
 }

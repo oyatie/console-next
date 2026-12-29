@@ -63,17 +63,17 @@ export function entityInput(e: LegalEntity, c: LegalEntity["current"] = e.curren
   };
 }
 
-/** A registration's current state as a full input (null before it has one). */
-export function registrationInput(e: LegalEntity, id: string): RegistrationInput | null {
+/** A registration's current state (or `c`, another of its states) as a full input (null before it has one). One typed in part leaves out what it does not know yet. */
+export function registrationInput(e: LegalEntity, id: string, c = registrationOf(e, id)?.current): RegistrationInput | null {
   const r = registrationOf(e, id);
-  const c = r?.current;
-  if (!r || !c || !c.opened_on || !c.business_address || c.unit_taxation == null || !c.tax_office_label || !c.tax_type) return null;
+  if (!r || !c) return null;
   return {
     ...(e.biz_kind === "INDIVIDUAL" ? { trade_name: c.trade_name } : {}),
     brn: r.brn?.value ?? null,
+    brn_pending_reason: r.brn_pending_reason ?? null,
     classification_reason: c.classification_reason,
-    opened_on: c.opened_on,
-    business_address: c.business_address,
+    opened_on: c.opened_on ?? undefined,
+    business_address: c.business_address ?? undefined,
     business_types: c.business_types.map((b) => ({ is_main: b.is_main, sector: b.sector_as_printed, item: b.item_as_printed, nts_code: b.nts_code ?? null, ksic: b.ksic ?? null })),
     production_factor: c.production_factor ?? null,
     issue_reason_kind: (c.issue_reason_kind as RegistrationInput["issue_reason_kind"]) ?? null,
@@ -81,12 +81,12 @@ export function registrationInput(e: LegalEntity, id: string): RegistrationInput
     issue_reason_as_printed: c.issue_reason_as_printed ?? null,
     co_owners: c.co_owners ?? [],
     liquor_license_no: c.liquor_license_no ?? null,
-    unit_taxation: c.unit_taxation,
+    unit_taxation: c.unit_taxation ?? undefined,
     e_invoice_email: c.e_invoice_email ?? null,
     cert_issued_on: c.cert_issued_on ?? null,
     tax_office_code: c.tax_office_code ?? null,
-    tax_office_label: c.tax_office_label,
-    tax_type: c.tax_type,
+    tax_office_label: c.tax_office_label ?? undefined,
+    tax_type: c.tax_type ?? undefined,
   };
 }
 

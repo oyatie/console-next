@@ -57,7 +57,7 @@ mod markers;
 mod statement_names;
 pub use markers::parse_markers;
 use statement_names::{
-    alter_action_is_column_neutral, read_qualified_name, renames_constraint, sets_constraint_timing,
+    alter_action_is_column_neutral, keeps_every_column, read_qualified_name, sets_constraint_timing,
 };
 mod waivers;
 pub use waivers::UNSUPPORTED_WAIVERS;
@@ -682,7 +682,7 @@ fn apply_statement(statement: &[Tok], file: &Path, schema: &mut Schema) {
         | ["drop", "function", ..]
         | ["drop", "trigger", ..]
         | ["lock", "table", ..]
-        | ["set", "local", "lock_timeout", ..]
+        | ["set", "local", "lock_timeout" | "statement_timeout", ..]
         | ["grant", ..]
         | ["revoke", ..] => {}
 
@@ -1240,7 +1240,7 @@ fn apply_alter_table(statement: &[Tok], file: &Path, schema: &mut Schema) {
             // follow the identity Postgres actually tracks. No migration uses
             // the form today; the day one does, the gate says so instead of
             // quietly reporting the old column set.
-            Some("rename") if renames_constraint(action) => {}
+            Some("rename" | "set") if keeps_every_column(action) => {}
             Some("rename") => {
                 schema.unsupported(
                     file,

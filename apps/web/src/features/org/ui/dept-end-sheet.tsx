@@ -12,6 +12,7 @@ import { Button } from "../../../ui/button/button";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Composer } from "../../../ui/composer/composer";
 import { applySetup, removePlace, setupRemovalQuery, STRUCTURE_READS } from "../../../reference/org/api";
+import { byProposal } from "../../../reference/org/domain/reader-rights";
 import { depts, descendants, direct, type Place } from "../../../reference/org/domain/structure";
 import { ownRefusal, refusalText } from "../../../reference/crud/present";
 import { deletePlan, type ChildrenChoice } from "../domain/structure-plans";
@@ -63,7 +64,8 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
   });
   // org-15: after go-live a used department ends one way, the dated dissolve sheet that settles its members, head and grants;
   // this sheet hands over to it rather than refusing with "move them first". A held one stays here to name its change.
-  const handOff = Boolean(o && o.phase === "OPERATING" && o.can_manage && !o.delete.allowed && !o.held_by);
+  // Who may propose changes only has no other way to end it.
+  const handOff = byProposal(d) || Boolean(o && o.phase === "OPERATING" && o.can_manage && !o.delete.allowed && !o.held_by);
   const handed = useRef(false);
   useEffect(() => {
     if (!handOff || handed.current) return;
@@ -154,7 +156,7 @@ export function DeptEndSheet({ place: initialPlace, setup, onClose, onDone, onPr
                       <Link to="/people" search={{ unit: d.id }}>{t("crud.unit.seeMembers", { count: o.members })}</Link>
                       {o.phase === "OPERATING" && <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.moveAndDissolve")}</Button>}
                     </span>
-                  ) : o.dissolve.refusal === "org_change_routed" ? (
+                  ) : o.dissolve.refusal === "org_change_routed" || o.dissolve.refusal === "org_unit_has_access" ? (
                     <Button variant="ghost" className="btn--sm" id="crud-unit-propose" onClick={onPropose}>{t("crud.unit.propose")}</Button>
                   ) : null
                 }

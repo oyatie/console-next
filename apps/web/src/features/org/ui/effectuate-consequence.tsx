@@ -18,13 +18,13 @@ export function EffectuateConsequence({ d }: { d: Detail }) {
   }
   if (!move) return <Muted>{t("org.change.effectuate.apply", { code: d.code })}</Muted>;
   return (
-    <span className="muted">
+    <Muted>
       {t("org.change.effectuate.reassign", {
         code: d.code,
         from: n.unit(move.fromOrgUnit) ?? "—",
         to: n.unit(move.toOrgUnit) ?? "—",
         count: d.headcount,
       })}
-    </span>
+    </Muted>
   );
 }

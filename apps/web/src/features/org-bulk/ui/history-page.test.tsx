@@ -6,7 +6,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { FeedRow } from "../domain/feed";
 import { HistoryPage } from "./history-page";
-import { UndoBatch } from "./undo-batch";
+import { UndoBatch, UndoPeople } from "./undo-batch";
 
 const command = vi.hoisted(() => ({ error: null as unknown }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ error: command.error, isPending: false, mutate: vi.fn() }) }));
@@ -16,9 +16,10 @@ vi.mock("../../../lib/query", async (importOriginal) => {
   return { ...actual, get: (...args: Parameters<typeof actual.get>) => ({ ...actual.get(...args), path: args[0] }) };
 });
 const data = new Map<string, unknown>();
+const failed = new Map<string, unknown>();
 vi.mock("@tanstack/react-query", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@tanstack/react-query")>();
-  return { ...actual, useQuery: (q: { path: string }) => ({ data: data.get(q.path), isPending: false }), useQueryClient: () => ({ getQueryState: () => undefined }) };
+  return { ...actual, useQuery: (q: { path: string }) => ({ data: data.get(q.path), error: failed.get(q.path) ?? null, isPending: false }), useQueryClient: () => ({ getQueryState: () => undefined }) };
 });
 beforeAll(() => loadCatalog("ko"));
 
@@ -104,4 +105,14 @@ test.each(["undo_conflict", "undo_unit_in_use", "record_in_use", "batch_already_
   expect(html).toContain('role="alert"');
   expect(html).toContain(t(`orgHistory.refused.${code}`));
   command.error = null;
+});
+
+test("the open batch says how many people its undo moves, or what has to go first", () => {
+  const people = (source: FeedRow["source"]) => renderToStaticMarkup(<UndoPeople source={source} batchId="batch" />);
+  data.set("/api/v1/org-structure/batches/{batchId}/undo", { people: 3 });
+  data.set("/api/v1/entity-setup/batches/{batchId}/undo", { people: 0 });
+  expect(people("org")).toBe(t("orgHistory.pane.effect.people", { count: 3 }));
+  expect(people("entity")).toBe(t("orgHistory.pane.effect.people", { count: 0 }));
+  failed.set("/api/v1/org-structure/batches/{batchId}/undo", new ApiError(409, "undo_unit_in_use", "in use"));
+  expect(people("org")).toBe(t("orgHistory.refused.undo_unit_in_use"));
 });

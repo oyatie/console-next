@@ -53,6 +53,7 @@ async function setupSettingsConsole(
   });
   await mockRoute(page, "put", "/api/v1/employee-number-rules", { status: 200, json: { scope_kind: "TENANT", scope_id: id(1), prefix: "10", width: 5, next_number: "10626" } });
   await mockRoute(page, "delete", "/api/v1/employee-number-rules", { status: 204 });
+  await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["hr-custom-fields"] } });
   await mockRoute(page, "get", "/api/v1/roster-fields", {
     status: 200,
     json: {

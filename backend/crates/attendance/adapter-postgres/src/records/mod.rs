@@ -3,11 +3,13 @@
 //! Errors share `ScheduleStoreError` and its codes.
 
 mod board;
+mod board_fold;
 mod board_issues;
 mod board_ledger;
 mod board_page;
 mod break_prefill;
 mod cells;
+mod clocks;
 pub(crate) mod close_marks;
 pub(crate) mod day;
 pub(crate) mod decisions;
@@ -15,9 +17,12 @@ mod edits;
 pub(crate) mod entries;
 mod grid;
 mod grid_summary;
+mod half_leave;
 pub(crate) mod next_month;
-mod off_work;
+pub(crate) mod off_work;
 pub(crate) mod overtime;
+mod overtime_days;
+mod overtime_days_rows;
 mod overtime_declared;
 mod overtime_holds;
 mod overtime_minutes;
@@ -28,21 +33,55 @@ pub use overtime_holds::{
 };
 mod overtime_source;
 pub use overtime_source::{verify_overtime_component, verify_overtime_source};
+pub(crate) mod own_days;
+mod own_decisions;
+pub(crate) mod own_month;
+pub use own_month::open_shift;
+mod own_record;
+mod person_month;
 mod preview_week;
 mod punch_import;
 pub(crate) mod roster;
 mod save;
 mod save_rules;
 pub(crate) mod snapshot;
-pub use snapshot::{ClosePreview, ensure_close_snapshots, preview_close_snapshots};
+pub use snapshot::{
+    ClosePreview, ensure_close_snapshots, fill_planned_minutes, preview_close_snapshots,
+};
 pub(crate) mod thresholds;
 pub(crate) mod weekly_limit;
+mod write_reach;
 
 pub(crate) use board::once_per_target;
 pub use board::{BoardAccessFuture, BoardQuery, BoardReadAccess, BoardReadTarget};
+pub use board_fold::Folded;
 pub use grid::GridQuery;
 
 pub const RECORDS_PAGE_LIMIT: usize = 200;
+
+/// Whether the range covers a person as placed on a day.
+pub(crate) fn covers(
+    access: &BoardReadAccess,
+    p: &crate::schedule::org::Person,
+) -> Result<bool, crate::schedule::ScheduleStoreError> {
+    reaches(access, p.unit, p.workplace_id)
+}
+
+/// Whether the range holds a day spent in `unit` at `workplace`: by the workplace, or by the
+/// department there.
+fn reaches(
+    access: &BoardReadAccess,
+    unit: Option<uuid::Uuid>,
+    workplace: Option<uuid::Uuid>,
+) -> Result<bool, crate::schedule::ScheduleStoreError> {
+    if access(BoardReadTarget::Person { workplace })? {
+        return Ok(true);
+    }
+    match (unit, workplace) {
+        (Some(unit), Some(workplace)) => access(BoardReadTarget::Department { unit, workplace }),
+        _ => Ok(false),
+    }
+}
 
 /// Explicit filters are resources and resolve to the board's workplace boundary.
 pub(crate) fn authorize_filters(
@@ -76,22 +115,23 @@ pub(crate) fn authorize_filters(
     }
     for (kind, id) in [(Level::Workplace, workplace), (Level::Department, unit)] {
         if let Some(id) = id {
-            let workplace = match kind {
+            let site = match kind {
                 Level::Workplace => universe.org.workplaces.contains_key(&id).then_some(id),
-                Level::Department => universe.org.workplace_of_unit(id),
-                _ => None,
+                // Its people may stand at another workplace than the one it hangs under today, or it under none.
+                _ => (universe.org.held_unit(id))
+                    .and_then(|_| workplace.or_else(|| universe.org.workplace_of_unit(id))),
             }
             .ok_or(crate::schedule::ScheduleStoreError::NotFound(
                 crate::schedule::codes::SCOPE_NOT_FOUND,
             ))?;
-            if !access(BoardReadTarget::Scope(Level::Workplace, workplace))?
+            if !access(BoardReadTarget::Scope(Level::Workplace, site))?
                 || (kind == Level::Department
                     && !access(BoardReadTarget::Person {
-                        workplace: Some(workplace),
+                        workplace: Some(site),
                     })?
                     && !access(BoardReadTarget::Department {
                         unit: id,
-                        workplace,
+                        workplace: site,
                     })?)
             {
                 return Err(crate::schedule::ScheduleStoreError::Forbidden);
@@ -110,7 +150,7 @@ mod tests {
 
     use super::*;
     use crate::schedule::ScheduleStoreError;
-    use crate::schedule::org::{OrgModel, Workplace};
+    use crate::schedule::org::{OrgModel, Unit, Workplace};
     use crate::schedule::universe::Universe;
 
     fn sample_universe(entity_a: Uuid, entity_b: Uuid, wp_a: Uuid, wp_b: Uuid) -> Universe {
@@ -141,6 +181,7 @@ mod tests {
             contractual: Vec::new(),
             loaded_years: Vec::new(),
             floors: Vec::new(),
+            beginnings: Default::default(),
         }
     }
 
@@ -173,6 +214,42 @@ mod tests {
             authorize_filters(&u, Some(entity_b), None, None, &workplace_grant),
             Err(ScheduleStoreError::Forbidden)
         ));
+    }
+
+    /// The page counts people by where they stood; opening their line must not ask about another workplace.
+    #[test]
+    fn a_department_is_judged_at_the_workplace_named_with_it() {
+        let (site, other, unit) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+        let mut u = sample_universe(Uuid::new_v4(), Uuid::new_v4(), site, other);
+        let reader = |own: Uuid| -> BoardReadAccess {
+            Box::new(move |target| match target {
+                BoardReadTarget::Scope(Level::Workplace, id)
+                | BoardReadTarget::Person {
+                    workplace: Some(id),
+                } => Ok(id == own),
+                _ => Ok(false),
+            })
+        };
+        let opened =
+            |u: &Universe, at, own| authorize_filters(u, None, at, Some(unit), &reader(own));
+        let missing = |r| matches!(r, Err(ScheduleStoreError::NotFound(_)));
+        assert!(missing(opened(&u, Some(site), site)));
+        // Under no workplace: only the one named with it says where to look.
+        u.org.units.insert(unit, Unit::default());
+        assert!(opened(&u, Some(site), site).is_ok());
+        assert!(opened(&u, Some(site), other).is_err());
+        assert!(missing(opened(&u, None, site)));
+        // Under another workplace since.
+        u.org.units.insert(
+            unit,
+            Unit {
+                is_site: true,
+                workplace: Some(other),
+                ..Default::default()
+            },
+        );
+        assert!(opened(&u, Some(site), site).is_ok());
+        assert!(opened(&u, None, site).is_err());
     }
 
     #[test]

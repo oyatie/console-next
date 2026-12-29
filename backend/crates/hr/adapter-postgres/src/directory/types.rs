@@ -177,9 +177,12 @@ pub struct EmployeeEmploymentDetail {
     /// Omitted for callers without `employee_directory_manage`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone_e164: Option<String>,
-    /// Omitted for callers without `employee_directory_manage`.
+    /// Omitted for callers without `employee_directory_manage`, or without the payroll right.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_pay: Option<String>,
+    /// A pay is recorded and the reader does not hold the payroll right: it is left out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pay_withheld: bool,
     pub currency: String,
     /// CONTRACT window (`YYYY-MM-DD`); null when not a fixed-term contract or
     /// registered before contract dates were recorded.
@@ -203,6 +206,9 @@ pub struct EmployeeDetailResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rehire_exit_case: Option<super::rehire_guard::RehireExitCase>,
     pub employee: EmployeeResponse,
+    /// The department's path below the workplace, set by the profile read for a caller who may read the units.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub org_unit_path: Option<Vec<String>>,
     /// Null when the employee has no employment profile yet (roster import
     /// rows are created without one).
     #[serde(serialize_with = "serialize_classified_employment")]
@@ -214,6 +220,10 @@ pub struct EmployeeDetailResponse {
     /// person (an import without an employment type). Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone_e164: Option<String>,
+    /// Whether the reader may state a pay for this person: none is recorded yet, or they hold the
+    /// payroll right. Absent for a caller without `employee_directory_manage`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pay_editable: Option<bool>,
     /// Lifecycle events recordable now (empty once EXITED, and for callers
     /// without `employee_directory_manage`). Exits are not listed: they go
     /// through `/api/v1/hr/exit-cases`.
@@ -256,6 +266,20 @@ impl EmployeeDetailResponse {
         self.employee.updated_at
     }
 
+    /// Leaves out the pay, and the notice that judges it.
+    pub(crate) fn withhold_pay(&mut self, recorded: bool) {
+        for employment in self
+            .employment
+            .iter_mut()
+            .chain(self.pending_employment.iter_mut())
+        {
+            employment.base_pay = None;
+            employment.pay_withheld = recorded;
+        }
+        self.warnings
+            .retain(|warning| warning.code != "pay_below_minimum_wage");
+    }
+
     /// The read-only (`employee_directory_read` without manage) view: contact
     /// and pay are omitted, and nothing is recordable.
     pub fn redact_for_reader(mut self) -> Self {
@@ -268,6 +292,7 @@ impl EmployeeDetailResponse {
             employment.base_pay = None;
         }
         self.phone_e164 = None;
+        self.pay_editable = None;
         self.allowed_events.clear();
         self.allowed_scheduled_events.clear();
         self.warnings

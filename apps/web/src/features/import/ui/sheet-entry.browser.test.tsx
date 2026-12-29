@@ -56,6 +56,7 @@ beforeAll(async () => {
       const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
       function Harness() {
         const [sheet, setSheet] = useState(null);
+        Object.assign(window, { sheet, setSheet });
         return h('main', null, h(SheetEntry, { sheet, onSheet: setSheet, onPreview: () => {} }));
       }
       createRoot(document.getElementById('root')).render(h(QueryClientProvider, { client }, h(Harness)));
@@ -67,13 +68,68 @@ afterAll(async () => {
   await mounted?.close();
 });
 
-const paste = (selector: string, text: string) => mounted.page.locator(selector).evaluate((cell, value) => {
+const paste = (selector: string, text: string) => mounted.page.locator(selector).click().then(() => mounted.page.locator(selector).evaluate((cell, value) => {
   const data = new DataTransfer();
   data.setData("text/plain", value);
   const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "clipboardData", { value: data });
   cell.dispatchEvent(event);
-}, text);
+}, text));
+
+/** Until it is drawn: a press before that would choose a row that goes away with it. */
+const putBack = async (was: unknown) => {
+  await mounted.page.evaluate((to) => (window as unknown as { setSheet: (to: unknown) => void }).setSheet(to), was);
+  await expect.poll(() => mounted.page.evaluate(() => (window as unknown as { sheet: unknown }).sheet)).toEqual(was);
+};
+
+test("a click on another cell keeps what was typed, the registration number included", async () => {
+  const { page } = mounted;
+  const [name, identity, number] = [0, 1, 3].map((c) => page.locator(`#grid-0-${c}`));
+  await name!.click();
+  await page.keyboard.type("Typed Person");
+  await identity!.click();
+  await page.keyboard.type(citizen);
+  await number!.click();
+  await page.keyboard.type("0012");
+  await name!.click();
+  await expect(name!).toHaveText("Typed Person");
+  await expect(identity!).toHaveText(MASK);
+  await expect(number!).toHaveText("0012");
+  for (const _ of [name, identity, number]) await page.getByRole("button", { name: t("importEntry.undo") }).click();
+  await expect(name!).toHaveText("");
+});
+
+test("a double click and Enter take the option shown for a pasted name in another spelling", async () => {
+  const { page } = mounted;
+  const [company, workplace] = [page.locator("#grid-0-6"), page.locator("#grid-0-7")];
+  await paste("#grid-0-6", "entity beta ltd.\thead office");
+  await expect(workplace).toHaveText("head office");
+  for (const cell of [company, workplace]) {
+    await cell.click();
+    await cell.dblclick();
+    await page.keyboard.press("Enter");
+  }
+  await expect(company).toHaveText("Entity Beta Ltd.");
+  await expect(workplace).toHaveText("Head Office");
+  for (const _ of ["workplace", "company", "paste"]) await page.getByRole("button", { name: t("importEntry.undo") }).click();
+  await expect(company).toHaveText("");
+});
+
+test("typing stays with its row when a row above it goes", async () => {
+  const { page } = mounted;
+  type Entry = { rows: { id: string }[] };
+  const before = await page.evaluate(() => (window as unknown as { sheet: Entry }).sheet);
+  await paste("#grid-0-0", ["Alpha Synthetic", "Beta Synthetic", "Gamma Synthetic"].join("\n"));
+  await page.locator("#grid-1-3").click();
+  await page.keyboard.type("E-1");
+  await page.evaluate(() => (window as unknown as { setSheet: (next: (was: Entry) => Entry) => void }).setSheet((was) => ({ ...was, rows: was.rows.slice(1) })));
+  await page.keyboard.type("02");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#grid-0-0")).toHaveText("Beta Synthetic");
+  await expect(page.locator("#grid-0-3")).toHaveText("E-102");
+  await expect(page.locator("#grid-1-3")).toHaveText("");
+  await page.evaluate((was) => (window as unknown as { setSheet: (was: Entry) => void }).setSheet(was), before);
+});
 
 test("a pasted roster grows the sheet and flags exactly the bad cell: an empty hire date is fine, a bad alien check digit is not", async () => {
   const { page } = mounted;
@@ -172,6 +228,46 @@ test("the legal entity column lists the tenant's legal entities, and the workpla
   await page.keyboard.type("Head");
   await expect(workplace.getByRole("option")).toHaveText(["Head Office"]);
   await page.keyboard.press("Escape");
+});
+
+test("pressing Remove row again removes the row below, and the focus stays on the button", async () => {
+  const { page } = mounted, remove = page.getByRole("button", { name: t("importEntry.remove") });
+  const names = ["Avery Synthetic", "Briar Synthetic", "Cleo Synthetic"], first = page.locator("#grid-0-0");
+  const before = await page.evaluate(() => (window as unknown as { sheet: unknown }).sheet);
+  await paste("#grid-0-0", names.join("\n"));
+  await first.click();
+  for (const left of names.slice(1)) {
+    await remove.focus();
+    await page.keyboard.press("Enter");
+    await expect(first).toHaveText(left);
+    await expect(remove).toBeFocused();
+  }
+  await putBack(before);
+});
+
+test("removing the last row with a problem hands the keys to Add row, and undo works from both buttons", async () => {
+  const { page } = mounted, button = (key: "add" | "remove") => page.getByRole("button", { name: t(`importEntry.${key}`) }), first = page.locator("#grid-0-0");
+  const before = await page.evaluate(() => (window as unknown as { sheet: unknown }).sheet);
+  await paste("#grid-0-0", "Avery Synthetic\nBriar Synthetic");
+  await first.click();
+  await button("remove").focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveText("Briar Synthetic");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(first).toHaveText("Avery Synthetic");
+  await expect(button("remove")).toBeFocused();
+  await page.getByRole("button", { name: t("importEntry.problems", { count: 2 }) }).click();
+  await first.click();
+  await button("remove").focus();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveText("Briar Synthetic");
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveCount(0);
+  await expect(button("add")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(first).toHaveText("Briar Synthetic");
+  await page.getByRole("button", { name: t("importEntry.all", { count: 1 }) }).click();
+  await putBack(before);
 });
 
 test("2,000 pasted people take one step and the grid draws only the rows in view", async () => {

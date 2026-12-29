@@ -2,7 +2,10 @@
 //! A confirmed overtime review stands for the hours it was confirmed at: a new close that
 //! changes them opens it again at the new hours, and nothing else does.
 use super::*;
-use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
+use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
+use console_payroll_adapter_postgres::lifecycle::{
+    exception_counts_in_tx, resolve_exceptions_in_tx,
+};
 
 /// A new close of `previous`'s month whose first day holds `overtime` minutes.
 async fn overtime_close(
@@ -69,9 +72,21 @@ async fn confirm(pool: &PgPool, f: &Fixture) {
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    resolve_exception_in_tx(&mut tx, f.run, id, actor, "CONFIRM", Some("Agreed"))
+    let version = load_payroll_decision_version_in_tx(&mut tx, f.org, f.run)
         .await
+        .unwrap()
         .unwrap();
+    resolve_exceptions_in_tx(
+        &mut tx,
+        f.run,
+        [id],
+        actor,
+        "CONFIRM",
+        Some("Agreed"),
+        &version,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
 }
 
@@ -144,6 +159,21 @@ async fn a_review_the_previous_release_recorded_opens_again_only_when_its_hours_
     }
 }
 
+/// Nor did it say that nobody had approved some of the time: a review decided there asks once more
+/// where some is open, at the same hours too.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_the_previous_release_recorded_asks_once_about_time_nobody_approved(pool: PgPool) {
+    let (f, _, snapshot) = overtime_run(&pool, 600).await;
+    open_on(&pool, snapshot, 0, 480).await;
+    review(&pool, f.run).await;
+    let old = serde_json::json!({ "overtime_hours": 10.0, "requires_itemization": false });
+    decided(&pool, &f, old, "CONFIRMED").await;
+    let (raised, status, ..) = review(&pool, f.run).await;
+    assert_eq!((raised, status.as_str()), (1, "OPEN"));
+    confirm(&pool, &f).await;
+    assert_eq!(review(&pool, f.run).await.0, 0);
+}
+
 /// A review raised for disputed time alone, or whose dispute was since settled, was decided on
 /// no hours: overtime on the line opens it.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -185,4 +215,80 @@ async fn a_review_opens_again_when_the_overtime_falls_to_none(pool: PgPool) {
     decided(&pool, &f, held, "HELD").await;
     let (raised, status, ..) = review(&pool, f.run).await;
     assert_eq!((raised, status.as_str()), (0, "HELD"));
+
+    // The register once paid overtime that it did not itemize, for someone without hours.
+    let to_itemize = serde_json::json!({ "overtime_hours": null, "requires_itemization": true });
+    decided(&pool, &f, to_itemize, "HELD").await;
+    let (raised, status, ..) = review(&pool, f.run).await;
+    assert_eq!((raised, status.as_str()), (1, "OPEN"));
+    confirm(&pool, &f).await;
+}
+
+/// Minutes closed without an approval, all on the month's first day or so many days after it.
+async fn open_on(pool: &PgPool, snapshot: Uuid, after: i32, minutes: i32) {
+    sqlx::query(
+        "UPDATE attendance_close_snapshot_days SET excess_open_minutes = $2 WHERE snapshot_id = $1 AND work_date = $3 + $4",
+    )
+    .bind(snapshot)
+    .bind(minutes)
+    .bind(JUNE.0)
+    .bind(after)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// The review says how much of the time was closed without an approval. More of it on any day asks
+/// again, less does not, and time on a holiday asks where there is no overtime at all. Once that is
+/// approved the review is about nothing and counts no more, however often the run is calculated.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_review_names_the_time_closed_without_an_approval(pool: PgPool) {
+    let (f, person, mut snapshot) = overtime_run(&pool, 600).await;
+    let open = async || -> Option<i64> {
+        sqlx::query_scalar(
+            "SELECT (detail->>'overtime_open_minutes')::bigint FROM payroll_run_exceptions WHERE run_id = $1",
+        )
+        .bind(f.run)
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    open_on(&pool, snapshot, 0, 120).await;
+    assert_eq!(review(&pool, f.run).await.0, 1);
+    assert_eq!(open().await, Some(120));
+    let counted = async || {
+        let mut tx = pool.begin().await.unwrap();
+        exception_counts_in_tx(&mut tx, f.run).await.unwrap()
+    };
+    confirm(&pool, &f).await;
+    for (overtime, day, minutes, expected) in [
+        (600, 0, 60, (0, "CONFIRMED")),
+        (600, 0, 90, (1, "OPEN")),
+        (0, 0, 480, (1, "OPEN")),
+        (0, 0, 480, (0, "CONFIRMED")),
+        (0, 8, 480, (1, "OPEN")),
+        (0, 8, 0, (0, "CONFIRMED")),
+        (0, 8, 0, (0, "CONFIRMED")),
+    ] {
+        snapshot = overtime_close(&pool, &f, person, snapshot, overtime).await;
+        open_on(&pool, snapshot, day, minutes).await;
+        let (raised, status, ..) = review(&pool, f.run).await;
+        assert_eq!((raised, status.as_str()), expected, "{day}: {minutes}");
+        let asks = overtime + i64::from(minutes) > 0;
+        assert_eq!(open().await, asks.then_some(i64::from(minutes)));
+        assert_eq!(counted().await, (raised, i64::from(asks)));
+        if raised > 0 {
+            confirm(&pool, &f).await;
+        }
+    }
+    // Asked for the first time on a line without overtime.
+    sqlx::query("DELETE FROM payroll_run_exceptions WHERE run_id = $1")
+        .bind(f.run)
+        .execute(&pool)
+        .await
+        .unwrap();
+    snapshot = overtime_close(&pool, &f, person, snapshot, 0).await;
+    open_on(&pool, snapshot, 0, 480).await;
+    assert_eq!(review(&pool, f.run).await.0, 1);
+    assert_eq!(counted().await, (1, 1));
 }

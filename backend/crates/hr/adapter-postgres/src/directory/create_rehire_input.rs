@@ -28,10 +28,10 @@ pub struct RehireEmployeeRequest {
     /// Required for CONTRACT, refused otherwise.
     #[serde(default)]
     pub contract_end_date: Option<String>,
-    /// Required contact when an imported former employee has no profile.
+    /// Required contact when an imported former employee has none on file.
     #[serde(default)]
     pub phone: Option<String>,
-    /// Required base pay when the person has no profile yet.
+    /// Required base pay when none is on file.
     #[serde(default)]
     pub base_pay_won: Option<i64>,
     #[serde(default)]

@@ -3,7 +3,7 @@
 //!
 //! Identity (decisions #6): never a legal ID and never a name alone. A
 //! candidate is the same name (spaces ignored) with the same phone or the same
-//! date of birth. A registration that names every candidate with a reason goes
+//! date of birth. A registration that names every candidate goes
 //! through as the governed exception `DUPLICATE_NAME_CONFIRMED` (low risk).
 
 use serde::{Deserialize, Serialize};
@@ -14,16 +14,31 @@ use uuid::Uuid;
 use crate::HrError;
 use crate::directory::types::NormalizedCreateEmployeeRequest;
 
+/// Recorded when the caller says only that this is a different person: the
+/// answer is the whole reason.
+const DIFFERENT_PERSON: &str = "DIFFERENT_PERSON";
+
 /// The governed override of a `duplicate_candidate` refusal: the caller names
-/// every candidate it saw and says why this is a different person (rule
-/// `DUPLICATE_NAME_CONFIRMED`, low risk; reason domain `exception`).
+/// every candidate it saw (rule `DUPLICATE_NAME_CONFIRMED`, low risk). A
+/// `reason_code` of domain `exception` is taken from clients that still ask.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct DuplicateOverride {
     pub candidate_ids: Vec<Uuid>,
-    pub reason_code: String,
+    /// Absent adds nothing to the request hash.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_code: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+}
+
+impl DuplicateOverride {
+    /// The reason the exception is recorded under.
+    pub fn recorded_reason(&self) -> &str {
+        self.reason_code
+            .as_deref()
+            .map_or(DIFFERENT_PERSON, str::trim)
+    }
 }
 
 /// One person a registration may duplicate.
@@ -117,16 +132,20 @@ pub async fn duplicate_candidates(
 /// candidate. Returns the override the registration was admitted under.
 ///
 /// # Errors
-/// 409 `duplicate_candidate` listing the candidates; 422 for an override that
-/// names no reason or a person who is not a candidate.
+/// 409 `duplicate_candidate` listing the candidates; 422 for an override with
+/// a blank reason, a note without its reason or a person who is not a candidate.
 pub fn admit_duplicates<'a>(
     candidates: &[DuplicateCandidate],
     duplicate_override: Option<&'a DuplicateOverride>,
 ) -> Result<Option<&'a DuplicateOverride>, HrError> {
     if let Some(given) = duplicate_override {
-        if given.reason_code.trim().is_empty() || given.reason_code.len() > 64 {
+        let reasoned = match given.reason_code.as_deref() {
+            Some(code) => !code.trim().is_empty() && code.len() <= 64,
+            None => given.note.is_none(),
+        };
+        if !reasoned {
             return Err(HrError::validation(
-                "duplicate_override.reason_code is required",
+                "duplicate_override.reason_code must be 1 to 64 characters, and a note needs one",
             ));
         }
         if given
@@ -169,7 +188,7 @@ pub fn override_payload(employee_id: Uuid, given: &DuplicateOverride) -> Value {
     json!({
         "employee_id": employee_id,
         "candidate_ids": candidate_ids,
-        "reason_code": given.reason_code.trim(),
+        "reason_code": given.recorded_reason(),
     })
 }
 
@@ -194,7 +213,7 @@ mod tests {
     fn cover(ids: Vec<Uuid>) -> DuplicateOverride {
         DuplicateOverride {
             candidate_ids: ids,
-            reason_code: "OTHER".to_owned(),
+            reason_code: Some("OTHER".to_owned()),
             note: Some("동명이인".to_owned()),
         }
     }
@@ -225,14 +244,18 @@ mod tests {
     }
 
     #[test]
-    fn an_override_needs_a_reason_and_real_candidates() {
+    fn an_override_takes_no_blank_reason_no_loose_note_and_only_real_candidates() {
         let one = [candidate("ACTIVE")];
         let mut blank = cover(vec![one[0].employee_id]);
-        blank.reason_code = " ".to_owned();
-        assert_eq!(
-            admit_duplicates(&one, Some(&blank)).unwrap_err().code,
-            "validation"
-        );
+        blank.reason_code = Some(" ".to_owned());
+        let mut loose = blank.clone();
+        loose.reason_code = None;
+        for given in [blank, loose] {
+            assert_eq!(
+                admit_duplicates(&one, Some(&given)).unwrap_err().code,
+                "validation"
+            );
+        }
         let stranger = cover(vec![Uuid::new_v4()]);
         assert_eq!(
             admit_duplicates(&one, Some(&stranger)).unwrap_err().code,
@@ -250,5 +273,16 @@ mod tests {
         let payload = override_payload(id, &cover(vec![id]));
         assert!(payload.get("note").is_none());
         assert_eq!(payload["reason_code"], "OTHER");
+    }
+
+    #[test]
+    fn a_different_person_needs_no_reason() {
+        let one = [candidate("ACTIVE")];
+        let id = one[0].employee_id;
+        let bare: DuplicateOverride =
+            serde_json::from_value(json!({ "candidate_ids": [id] })).unwrap();
+        assert_eq!(admit_duplicates(&one, Some(&bare)).unwrap(), Some(&bare));
+        assert_eq!(override_payload(id, &bare)["reason_code"], DIFFERENT_PERSON);
+        assert_eq!(json!(bare), json!({ "candidate_ids": [id] }));
     }
 }

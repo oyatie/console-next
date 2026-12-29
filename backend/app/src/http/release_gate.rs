@@ -12,7 +12,7 @@ use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use console_platform_access::AccessService;
-use console_platform_authz::access::Domain;
+use console_platform_authz::access::{Domain, Level};
 use console_platform_request_context::RequestContextError as E;
 use serde_json::json;
 
@@ -61,6 +61,8 @@ pub const GATED_ROUTES: &[(&str, &str, &str)] = &[
         "/api/v1/employees/{id}/roster-fields",
         "hr-custom-fields",
     ),
+    ("POST", "/api/v1/roster-fields", "hr-custom-fields"),
+    ("PATCH", "/api/v1/roster-fields/{id}", "hr-custom-fields"),
     (
         "POST",
         "/api/v1/integrity/findings/{id}/triage",
@@ -156,6 +158,13 @@ pub(crate) const GATED_DOMAINS: &[(Domain, &str)] = &[
     (Domain::Leave, "leave-approval-grants"),
 ];
 
+/// (domain, level, toggle): the lines whose every door waits for the toggle. Until then they open
+/// nothing and are not offered; a stored one keeps loading.
+const GATED_LINES: &[(Domain, Level, &str)] = &[
+    (Domain::Audit, Level::Export, "audit-export"),
+    (Domain::Pay, Level::Export, "payroll-exports"),
+];
+
 /// The gated routes none of whose toggles is on.
 pub(crate) fn closed_routes(released: &[String]) -> Vec<(&'static str, &'static str)> {
     let on = |m: &str, p: &str| {
@@ -182,7 +191,15 @@ pub(crate) fn held_domains(released: &[String]) -> Vec<Domain> {
 }
 
 pub(crate) fn hold_domains(service: AccessService, state: &AppState) -> AccessService {
-    service.with_held_domains(held_domains(&state.config.release_toggles))
+    let released = &state.config.release_toggles;
+    let lines = GATED_LINES
+        .iter()
+        .filter(|(_, _, t)| !released.iter().any(|r| r == t))
+        .map(|(domain, level, _)| (*domain, *level))
+        .collect();
+    service
+        .with_held_domains(held_domains(released))
+        .with_held_lines(lines)
 }
 
 pub(crate) fn with_release_gate(router: Router, state: &AppState) -> Router {
@@ -294,6 +311,20 @@ mod tests {
             ("POST", "/api/v1/org-heads/{appointmentId}/end"),
         ];
         let released = closed_routes(&["org-head-appointments".to_owned()]);
+        for route in routes {
+            assert!(closed_routes(&[]).contains(&route), "{route:?}");
+            assert!(!released.contains(&route), "{route:?} opens");
+        }
+    }
+
+    #[test]
+    fn a_personnel_card_field_is_neither_defined_nor_filled_until_released() {
+        let routes = [
+            ("POST", "/api/v1/roster-fields"),
+            ("PATCH", "/api/v1/roster-fields/{id}"),
+            ("PUT", "/api/v1/employees/{id}/roster-fields"),
+        ];
+        let released = closed_routes(&["hr-custom-fields".to_owned()]);
         for route in routes {
             assert!(closed_routes(&[]).contains(&route), "{route:?}");
             assert!(!released.contains(&route), "{route:?} opens");

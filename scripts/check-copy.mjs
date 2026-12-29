@@ -313,8 +313,9 @@ export function glossaryEntries(files, read) {
     let entries;
     if (file.endsWith(".json")) {
       entries = [];
+      // `formerly` holds an import form's earlier headers, which are read and never shown.
       const leaf = (value, id) => typeof value === "string" ? entries.push({ id, where: file, text: value })
-        : value && typeof value === "object" && Object.entries(value).forEach(([k, v]) => leaf(v, id ? `${id}.${k}` : k));
+        : value && typeof value === "object" && Object.entries(value).forEach(([k, v]) => k !== "formerly" && leaf(v, id ? `${id}.${k}` : k));
       leaf(JSON.parse(text), "");
     } else entries = copyEntries(file, text, /^packages\/i18n\/src\/(?:catalogs\/|gallery)/.test(file) && !/(?:\/ko\/|[/-]ko(?:-[\w-]+)?\.ts$)/.test(file));
     // A display JSON keeps its English under an `en` key; its other plain values are codes.

@@ -3,6 +3,7 @@ required:
 - run_id
 - inserted
 - skipped
+- already_applied_rows
 - error_rows
 properties:
   run_id:
@@ -13,6 +14,10 @@ properties:
   skipped:
     type: integer
     minimum: 0
+  already_applied_rows:
+    type: integer
+    minimum: 0
+    description: Rows whose day was booked before this run, with the same times.
   error_rows:
     type: integer
     minimum: 0

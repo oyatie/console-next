@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+use axum::extract::Request;
 use serde_json::Value;
 use uuid::Uuid;
 
@@ -14,6 +15,36 @@ pub fn fingerprint(bytes: &[u8]) -> Vec<u8> {
     body.sort_all_objects();
     serde_json::to_vec(&body).unwrap_or_else(|_| bytes.to_vec())
 }
+
+/// Drop every passkey proof, and keep only the last four digits of an account number: the stored
+/// fingerprint is an unkeyed digest, and the clear last four leave too few digits unknown.
+fn redact(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            object.remove("step_up");
+            if let Some(number) = object.get_mut("account_number") {
+                // Any JSON value, a number included, keeps only its last four digits.
+                let text = match number.take() {
+                    Value::String(text) => text,
+                    other => other.to_string(),
+                };
+                let digits: Vec<char> = text.chars().filter(char::is_ascii_digit).collect();
+                *number = Value::String(digits[digits.len().saturating_sub(4)..].iter().collect());
+            }
+            object.values_mut().for_each(redact);
+        }
+        Value::Array(items) => items.iter_mut().for_each(redact),
+        _ => {}
+    }
+}
+
+/// The command a key belongs to: method, path, and whether the answer is a receipt to come back for.
+pub(super) fn name(request: &Request) -> String {
+    let later = (request.headers().get("prefer")).is_some_and(|v| v.as_bytes() == b"respond-async");
+    let later = if later { " [respond-async]" } else { "" };
+    format!("{} {}{later}", request.method(), request.uri().path())
+}
+
 pub(super) fn target(path: &str) -> Option<(String, String, Option<Uuid>)> {
     let parts: Vec<_> = path.split('/').filter(|s| !s.is_empty()).collect();
     let (kind, id) = match parts.as_slice() {

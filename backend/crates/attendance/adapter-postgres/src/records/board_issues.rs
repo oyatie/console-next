@@ -32,17 +32,13 @@ pub(super) fn earliest(
                 continue;
             }
             let entry = records.entries.get(&(p.id, day));
-            if entry.is_some_and(|entry| entry.kind == EntryKind::ClockInOnly)
-                && remaining.remove(&Mark::MissingOut)
-                && let Some(group) = issues.get_mut(&Mark::MissingOut)
-            {
-                group.earliest_date = day;
-            }
             if remaining.is_empty() {
                 break;
             }
-            // Missing-out is entry-shaped; recognition cannot add it.
-            if remaining.len() == 1 && remaining.contains(&Mark::MissingOut) {
+            // Only a clock-in alone can miss its clock-out: no other day is judged for it.
+            if remaining.iter().eq([&Mark::MissingOut])
+                && entry.is_none_or(|entry| entry.kind != EntryKind::ClockInOnly)
+            {
                 continue;
             }
             let e = evaluate_day(

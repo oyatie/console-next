@@ -2,10 +2,10 @@
 import { modulesQuery } from "../../../reference/onboarding/api";
 import { moduleReady, PERSONAL_LOCATION_MODULE } from "../../../reference/onboarding/domain/modules";
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import type { components } from "@console/api/schema";
-import { Banknote, CalendarDays, ChevronRight, Clock, FileText, LayoutDashboard, LogOut, ShieldCheck } from "lucide-react";
+import { Banknote, CalendarDays, ChevronRight, Clock, FileText, LayoutDashboard, ShieldCheck } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtMonth } from "@console/i18n/format";
 import type { ReadState } from "../../../lib/react/query-view";
@@ -23,7 +23,6 @@ import {
   myAccessLogQuery,
   myLeaveSummaryQuery,
   myPayslipDocsQuery,
-  signOutHere,
   tenantRecoveryQuery,
   type InboxDocSummary,
   type Me,
@@ -40,6 +39,7 @@ import { MeCertificatesSheet } from "./me-certificates-sheet";
 import { HubIdentity } from "./me-identity";
 import { MePayslipSheet } from "./me-payslip-sheet";
 import { SelfEditableBody } from "./me-self-edit";
+import { SignOut } from "./sign-out";
 import s from "./account.module.css";
 
 function formatPayslipMeta(doc: InboxDocSummary): string {
@@ -62,7 +62,6 @@ export function MeConsole({
   locale: ReactNode;
   singleKeys: ReactNode;
 }) {
-  const nav = useNavigate();
   const c = claims();
   const vendor = Boolean(c?.platform);
   const u = me.data;
@@ -77,6 +76,12 @@ export function MeConsole({
   const accessLog = useQuery({ ...myAccessLogQuery, enabled: isLinked, retry: false });
   const modules = useQuery({ ...modulesQuery, enabled: !vendor });
   const recovery = useQuery({ ...tenantRecoveryQuery, enabled: !vendor });
+  // Each of these answers sizes a section or a row, so the page is drawn once, when all have landed. A read that failed
+  // or is asked again shows it in its own section and holds the page no longer. Once drawn the page stays: a read that
+  // starts later, as when the account is linked to an employee, must not take away what somebody is typing.
+  const [drawn, setDrawn] = useState(false);
+  const arriving = !drawn && !reads.error && [meProfile, leave, payslips, accessLog, modules, recovery].some(q => q.isLoading && !q.isFetched && !q.failureCount);
+  if (!drawn && !arriving && reads.data !== undefined) setDrawn(true);
   const passkeysUI = usePasskeysContent({
     ops: vendor ? false : u?.is_tenant_ops,
     passkeys: keys,
@@ -177,14 +182,10 @@ export function MeConsole({
     {
       key: "profile",
       title: t("account.profile"),
-      action: (
-        <Button size="sm" variant="secondary" className={s.actionBtn} onClick={async () => (await signOutHere(), nav({ to: "/login" }))}>
-          <LogOut size={16} aria-hidden /> {t("account.logout.here")}
-        </Button>
-      ),
+      action: <SignOut />,
       children: <div className={s.pad}><KeyValue items={accountItems} /></div>,
     },
-    { key: "passkeys", title: t("account.passkeys"), titleId: "acct-passkeys", action: passkeysUI.addButton, children: passkeysUI.body },
+    { key: "passkeys", title: t("account.passkeys"), titleId: "acct-passkeys", action: <div className="row">{!vendor && passkeysUI.furtherButton}{passkeysUI.addButton}</div>, children: passkeysUI.body },
     { key: "consent", title: t("account.consent.title"), children: <div className={s.pad}><ConsentBody /></div> },
     ...(!vendor
       ? [{
@@ -218,7 +219,7 @@ export function MeConsole({
 
   return (
     <PhoneHub
-      q={reads}
+      q={arriving ? { ...reads, isPending: true, data: undefined } : reads}
       head={{ title: t("shell.profile"), titleId: "account-title" }}
       identity={<HubIdentity vendor={vendor} isLinked={isLinked} u={u} profile={meProfile.data} fallbackName={c?.name} />}
       stats={stats}

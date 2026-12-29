@@ -1,7 +1,9 @@
 // The month grid's pure parts: cell keys, range selection, drafts over a selection, paste by employee number,
 // fill-as-scheduled, and the day ledger's partition. The grid component only draws what these return.
 import type { components } from "@console/api/schema";
+import { NAME_TITLES, NUMBER_TITLES } from "../../../ui/sheet-grid/titles";
 import { parseDraft, type DraftCode } from "./grammar";
+import { closed } from "./month-state";
 
 type Pos = { r: number; c: number };
 
@@ -26,17 +28,59 @@ export const draftState = (d: Draft, planKind: string | undefined, hours = false
  */
 export const baseOf = (drafts: Drafts, key: string, current: string | null) => (key in drafts ? drafts[key]!.base : current);
 
-/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). */
-export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean };
+/** What a grid cell holds for the drafting tools: its plan kind and the entry the typist sees (If-Match base). `offWork`: on leave for the whole day or half of it. */
+export type CellFacts = { key: string; planKind: string | undefined; entryId: string | null; own: boolean; closed: boolean; offWork?: boolean; unscheduled: boolean; notOver?: boolean };
 
 /** A day short of a schedule, as the server's marks judge it: a day of a leave of absence with nothing recorded owes none. */
-export const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
+const shortOfSchedule = (marks: readonly string[] | undefined) => marks?.includes("NO_SCHEDULE") ?? false;
 
-/** Column `c` of a month-grid row as the selection's actions read it: short of a schedule by its mark, never its plan. */
-export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], c: number, closed: boolean): CellFacts {
-  const cell = row.cells[c];
-  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed, offWork: Boolean(cell?.off_work), unscheduled: shortOfSchedule(cell?.marks) };
+/** A person whose month needs a schedule: a day is marked short of one, or none of it has any, which before the company's first schedule no day is marked for. */
+export const needsSchedule = (cells: components["schemas"]["AttendanceGridRow"]["cells"]) =>
+  cells.some((c) => shortOfSchedule(c.marks)) || (cells.length > 0 && cells.every((c) => c.plan_kind === "NO_SCHEDULE" && !c.off_work));
+
+const HOLIDAY = new Set(["PUBLIC_HOLIDAY", "SUBSTITUTE_HOLIDAY", "ELECTION_DAY", "LABOR_DAY", "CONTRACTUAL_HOLIDAY"]);
+const REST = new Set(["WEEKLY_HOLIDAY", "REST_DAY"]);
+/** Whether a day is a holiday or a rest day of one person's. */
+export const dayTone = (kind: string) => HOLIDAY.has(kind) ? "holiday" as const : REST.has(kind) ? "rest" as const : undefined;
+/** What a day is for everybody on the sheet, by their plans of it: a holiday of anyone's names itself. In a rotation one person's day off is another's shift, so it is a day of rest only where nobody planned works. */
+export function columnTone(kinds: readonly string[]) {
+  if (kinds.some((k) => HOLIDAY.has(k))) return "holiday" as const;
+  const planned = kinds.filter((k) => k !== "NO_SCHEDULE");
+  return planned.length > 0 && planned.every((k) => REST.has(k)) ? "rest" as const : undefined;
 }
+
+type DayRead = Partial<Pick<components["schemas"]["AttendanceDay"], "off_work" | "half_leave" | "marks" | "plan"> & Pick<components["schemas"]["AttendanceGridCell"], "plan_kind" | "shift">>;
+/** What keeps a day from being filled as scheduled, one answer for the month grid and the day board: leave, no schedule, or a planned shift still to end. */
+export const dayFacts = (date: string, day?: DayRead) => ({
+  offWork: Boolean(day?.off_work || day?.half_leave?.length),
+  unscheduled: shortOfSchedule(day?.marks) || ((day?.plan?.kind ?? day?.plan_kind) === "NO_SCHEDULE" && !day?.off_work),
+  notOver: Date.parse(`${date}T00:00:00+09:00`) + ((day?.plan?.shift ?? day?.shift)?.end ?? 0) * 60_000 > Date.now(),
+});
+
+type GridRow = Pick<components["schemas"]["AttendanceGridRow"], "cells">;
+/** A row's cell for a date. A row carries only the days its person was on the sheet (hired, left or moved mid-month), so a day is never found by its place in the row. */
+export const cellOn = (row: GridRow, date: string) => {
+  const usual = row.cells[Number(date.slice(8)) - 1];
+  return usual?.date === date ? usual : row.cells.find((cell) => cell.date === date);
+};
+
+/** Whether a day takes writes: its own state, sent only where a move in mid-month made it differ from the row's. */
+export const dayState = (row: Pick<components["schemas"]["AttendanceGridRow"], "cells" | "month_state">, date: string) => cellOn(row, date)?.month_state ?? row.month_state;
+
+/** A day's minutes outside the plan as a decision names them; none where nothing is open or the day takes no write. */
+export const undecided = (employee_id: string, work_date: string, entry_id: string | undefined, minutes: number | undefined, locked: boolean) =>
+  entry_id && minutes && !locked ? [{ employee_id, work_date, entry_id, minutes }] : [];
+
+/** A month-grid cell as the selection's actions read it. A day the person was not on the sheet takes nothing, like a closed one. */
+export function cellFacts(key: string, row: components["schemas"]["AttendanceGridRow"], closed: boolean): CellFacts {
+  const { work_date } = splitKey(key);
+  const cell = cellOn(row, work_date);
+  return { key, planKind: cell?.plan_kind, entryId: cell?.entry_id ?? null, own: row.own, closed: closed || !cell, ...dayFacts(work_date, cell) };
+}
+
+/** A day-board row's cell, as `cellFacts` gives the month grid's. */
+export const boardCell = ({ employee_id, own, day, month_state }: Pick<components["schemas"]["AttendanceBoardRow"], "employee_id" | "own" | "day" | "month_state">): CellFacts =>
+  ({ key: cellKey(employee_id, day.date), planKind: day.plan.kind, entryId: day.entry?.id ?? null, own, closed: closed(month_state), ...dayFacts(day.date, day) });
 
 /** One value into every writable cell of a selection (⌘↵, fill down); own and closed cells are skipped and counted. */
 export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts) {
@@ -49,25 +93,34 @@ export function fill(cells: readonly CellFacts[], value: string, drafts: Drafts)
   return { drafts: next, skipped };
 }
 
-/** Fill as scheduled (A3-fill): only empty work days; rest days, holidays, days off by right, saved days, own and closed cells are skipped. */
+type Skip = "locked" | "drafted" | "notOver" | "unscheduled" | "rest" | "recorded" | "leave";
+/** Fill as scheduled (A3-fill): only empty work days already over. Every other day is left and counted by its reason, except one already drafted as scheduled. */
 export function fillSchedule(cells: readonly CellFacts[], drafts: Drafts) {
   const next: Record<string, Draft> = { ...drafts };
-  const skipped = { rest: 0, leave: 0, recorded: 0, locked: 0, unscheduled: 0 };
+  const skipped: Partial<Record<Skip, number>> = {};
+  const skip = (why: Skip) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   let filled = 0;
   for (const c of cells) {
-    if (c.own || c.closed) skipped.locked += 1;
-    else if (c.unscheduled) skipped.unscheduled += 1;
-    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skipped.rest += 1;
-    else if (c.entryId) skipped.recorded += 1;
+    const drafted = drafts[c.key]?.value;
+    if (c.own || c.closed) skip("locked");
+    else if (drafted !== undefined) {
+      if (drafted !== "=") skip("drafted");
+    } else if (c.notOver) skip("notOver");
+    else if (c.unscheduled) skip("unscheduled");
+    else if (c.planKind !== "WORK" && c.planKind !== "NO_SCHEDULE") skip("rest");
+    else if (c.entryId) skip("recorded");
     // An unscheduled day without the mark is a day of a leave of absence, off work by right.
-    else if (c.offWork || c.planKind !== "WORK") skipped.leave += 1;
+    else if (c.offWork || c.planKind !== "WORK") skip("leave");
     else {
-      next[c.key] = { value: "=", base: baseOf(drafts, c.key, null) };
+      next[c.key] = { value: "=", base: null };
       filled += 1;
     }
   }
   return { drafts: next, filled, skipped };
 }
+
+/** Whether fill-as-scheduled would write the cell. */
+export const fillable = (cell: CellFacts) => fillSchedule([cell], {}).filled > 0;
 
 export type PasteRefusal = "employeeNumberHeader" | "employeeNumberRequired" | "dayHeaderRequired" | "wrongMonth" | "dayOutsideMonth" | "duplicateDay" | "unlabelledMultiRow" | "unsupportedRowType" | "clockOutOnly" | "noCells";
 export type PasteResult = {
@@ -80,8 +133,6 @@ export type PasteResult = {
 };
 
 // These are input syntax, not rendered copy; keep the Korean labels escaped like the cell grammar.
-const idAliases = ["\u{c0ac}\u{bc88}", "\u{c0ac}\u{c6d0}\u{bc88}\u{d638}", "\u{c9c1}\u{c6d0}\u{bc88}\u{d638}", "\u{c9c1}\u{c6d0}\u{cf54}\u{b4dc}", "\u{c0ac}\u{c6d0}\u{cf54}\u{b4dc}", "\u{ce74}\u{b4dc}\u{bc88}\u{d638}", "\u{c0ac}\u{c6a9}\u{c790}id", "employeeno", "employeenumber", "employeeid"];
-const nameAliases = ["\u{c131}\u{ba85}", "\u{c774}\u{b984}", "\u{c9c1}\u{c6d0}\u{ba85}", "\u{c0ac}\u{c6d0}\u{ba85}", "\u{c9c1}\u{c6d0}\u{c774}\u{b984}", "name"];
 const departmentAliases = ["\u{bd80}\u{c11c}", "\u{bd80}\u{c11c}\u{ba85}", "\u{c18c}\u{c18d}", "\u{c870}\u{c9c1}", "\u{adfc}\u{bb34}\u{bd80}\u{c11c}", "department"];
 const roleAliases = ["\u{ad6c}\u{bd84}", "\u{d56d}\u{baa9}", "\u{c720}\u{d615}", "\u{adfc}\u{d0dc}\u{ad6c}\u{bd84}", "\u{adfc}\u{bb34}\u{ad6c}\u{bd84}", "\u{cd9c}\u{d1f4}\u{adfc}\u{ad6c}\u{bd84}", "\u{ae30}\u{b85d}\u{ad6c}\u{bd84}", "rowtype"];
 const MONTH_WORD = "\u{c6d4}";
@@ -135,8 +186,8 @@ export function readPaste(text: string, numbers: readonly (string | null)[], day
   let wrongMonthHeader = false;
   for (let r = 0; r < rows.length; r += 1) {
     const row = rows[r]!;
-    const id = row.findIndex((x) => hasAlias(x, idAliases));
-    const name = row.findIndex((x) => hasAlias(x, nameAliases));
+    const id = row.findIndex((x) => hasAlias(x, NUMBER_TITLES));
+    const name = row.findIndex((x) => hasAlias(x, NAME_TITLES));
     const department = row.findIndex((x) => hasAlias(x, departmentAliases));
     const role = row.findIndex((x) => hasAlias(x, roleAliases));
     const hasIdentity = id >= 0 || name >= 0 || department >= 0;

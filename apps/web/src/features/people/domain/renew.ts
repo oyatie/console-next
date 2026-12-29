@@ -7,6 +7,9 @@ export type RenewChoice = "renew" | "convert" | "leave";
 export type RenewPerson = { id: string; end: string | null };
 export type RenewBatch = { choice: Exclude<RenewChoice, "leave">; effective: string; end?: string; ids: string[] };
 
+/** The contract end decided here: none for a person without one, or without an employment type, whom the server neither renews nor converts. */
+export const decidableEnd = (e: { contract_end_date?: string | null; employment_type?: string | null }) => (e.employment_type ? e.contract_end_date ?? null : null);
+
 /** A renewal of `months` from the day after `end`: it ends the day before the same date that many months on. */
 export const renewedEnd = (end: string, months: number) => addDays(addMonths(addDays(end, 1), months), -1);
 
@@ -27,9 +30,9 @@ export function renewBatches(people: readonly RenewPerson[], choices: Readonly<R
   return [...out.values()].sort((a, b) => (a.choice === b.choice ? a.effective.localeCompare(b.effective) : a.choice === "renew" ? -1 : 1));
 }
 
-/** How many answered each way, and how many are still to answer. */
+/** How many answered each way, and how many are still to answer: someone not decided here has nothing to answer. */
 export const tallyChoices = (people: readonly RenewPerson[], choices: Readonly<Record<string, RenewChoice>>) => {
   const n = { renew: 0, convert: 0, leave: 0, open: 0 };
-  for (const p of people) n[choices[p.id] ?? "open"]++;
+  for (const p of people) if (p.end) n[choices[p.id] ?? "open"]++;
   return n;
 };

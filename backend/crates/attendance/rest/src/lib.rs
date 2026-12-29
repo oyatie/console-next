@@ -15,8 +15,8 @@ use axum::{
 use console_attendance_adapter_postgres::PgAttendanceStore;
 use console_attendance_application::{
     AcknowledgeWeek52, AmendClose, AssignSubstitute, AttendanceEvidence, AttendanceExceptionRead,
-    AttendanceSubstitutionRead, CallerScope, CancelSubstitution, CloseMonth, ClosePreflightRead,
-    ListExceptions, ListSubstitutions, MonthCloseRead, RaiseException, ResolveException,
+    AttendanceSubstitutionRead, CallerScope, CancelSubstitution, CloseMonth, ListExceptions,
+    ListSubstitutions, MonthCloseRead, RaiseException, ResolveException,
     SubstitutionCandidateQuery, validate_week52_start,
 };
 use console_attendance_domain::{AttendanceDateRange, ExceptionKind, SubstitutionWindow};
@@ -30,6 +30,7 @@ use uuid::Uuid;
 #[path = "records_audit.rs"]
 mod audit;
 mod closes_read;
+mod own_month;
 mod read_dto;
 mod self_service;
 #[cfg(test)]
@@ -64,10 +65,8 @@ pub const ATTENDANCE_CLOSE_PREFLIGHT_PATH: &str = "/api/v1/attendance/closes/pre
 pub const ATTENDANCE_CLOSE_AMEND_PATH: &str = "/api/v1/attendance/closes/{close_id}/amendments";
 pub const ATTENDANCE_WEEK52_PATH: &str = "/api/v1/attendance/week52";
 pub const ATTENDANCE_WEEK52_ACK_PATH: &str = "/api/v1/attendance/week52/acks";
-pub const ATTENDANCE_ME_EXCEPTIONS_PATH: &str = "/api/v1/attendance/me/exceptions";
-pub const ATTENDANCE_ME_WEEK52_PATH: &str = "/api/v1/attendance/me/week52";
 mod route_paths;
-pub use route_paths::ATTENDANCE_ROUTE_PATHS;
+pub use route_paths::*;
 const READ: Feature = Feature::EmployeeDirectoryRead;
 const EXCEPTION_MANAGE: Feature = Feature::AttendanceExceptionManage;
 const SUBSTITUTION_MANAGE: Feature = Feature::AttendanceSubstitutionManage;
@@ -76,7 +75,7 @@ const ATTENDANCE_REST_READS_TOTAL: &str = "attendance_rest_reads_total";
 // Asserted by `attendance_read_surfaces_are_static_and_complete`; nothing on
 // the serving path reads it, so it does not belong in a non-test build.
 #[cfg(test)]
-const ATTENDANCE_READ_SURFACES: [&str; 8] = [
+const ATTENDANCE_READ_SURFACES: [&str; 9] = [
     "substitutions",
     "substitution_candidates",
     "exceptions",
@@ -84,6 +83,7 @@ const ATTENDANCE_READ_SURFACES: [&str; 8] = [
     "closes",
     "week52",
     "me_exceptions",
+    "me_month",
     "me_week52",
 ];
 
@@ -120,7 +120,10 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH,
             get(list_substitution_candidates),
         )
-        .route(ATTENDANCE_CLOSE_PREFLIGHT_PATH, post(close_preflight))
+        .route(
+            ATTENDANCE_CLOSE_PREFLIGHT_PATH,
+            post(closes_read::close_preflight),
+        )
         .route(
             ATTENDANCE_SUBSTITUTION_CANCEL_PATH,
             post(cancel_substitution),
@@ -140,6 +143,7 @@ pub fn router(state: AttendanceRestState) -> Router {
             ATTENDANCE_ME_WEEK52_PATH,
             get(self_service::read_own_week52),
         )
+        .route(ATTENDANCE_ME_MONTH_PATH, get(own_month::read))
         .merge(schedule::router())
         .merge(records::router())
         .merge(overtime::router())
@@ -740,7 +744,7 @@ struct AssignBody {
     from_minutes: i32,
     to_minutes: i32,
     covered_employee_id: Uuid,
-    reason_kind: String,
+    reason_kind: console_attendance_domain::SubstitutionReason,
     reason_detail: Option<String>,
     worker_employee_id: Uuid,
     exception_id: Option<Uuid>,
@@ -769,7 +773,7 @@ async fn assign_substitute(
         site: body.site,
         role: body.role,
         covered_employee_id: body.covered_employee_id,
-        reason_kind: body.reason_kind,
+        reason_kind: body.reason_kind.as_db().to_owned(),
         reason_detail: body.reason_detail,
         worker_employee_id: Some(body.worker_employee_id),
         // The store replaces these implementation-only fields from canonical
@@ -901,68 +905,12 @@ impl From<MonthCloseRead> for MonthCloseDto {
         }
     }
 }
-#[derive(Serialize)]
-struct ClosePreflightDto {
-    month: String,
-    branch_scope: String,
-    checks: Vec<CloseCheckDto>,
-    can_close: bool,
-}
-impl From<ClosePreflightRead> for ClosePreflightDto {
-    fn from(v: ClosePreflightRead) -> Self {
-        Self {
-            month: v.month.to_string(),
-            branch_scope: v
-                .branch_id
-                .map(|i| i.to_string())
-                .unwrap_or_else(|| "org".into()),
-            checks: v.checks.into_iter().map(CloseCheckDto::from).collect(),
-            can_close: v.can_close,
-        }
-    }
-}
-#[derive(Serialize)]
-struct MonthCloseItemDto {
-    branch_scope: String,
-    closed: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    close: Option<MonthCloseDto>,
-    open_exceptions: i64,
-    pending_leave: i64,
-}
-#[derive(Serialize)]
-struct MonthCloseBoardDto {
-    month: String,
-    items: Vec<MonthCloseItemDto>,
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct CloseBody {
     month: String,
     branch_scope: Option<Uuid>,
     attest: Option<bool>,
-}
-async fn close_preflight(
-    State(state): State<AttendanceRestState>,
-    headers: HeaderMap,
-    Json(body): Json<CloseBody>,
-) -> Result<Json<ClosePreflightDto>, RestError> {
-    let p = principal(&state, &headers).await?;
-    require_for_branch(&p, CLOSE, body.branch_scope)?;
-    let checks = state
-        .store
-        .close_checks(
-            &scope(&p),
-            &CloseMonth {
-                month: body.month,
-                branch_scope: body.branch_scope,
-                attest: false,
-            },
-        )
-        .await
-        .map_err(RestError::store)?;
-    Ok(Json(ClosePreflightDto::from(checks)))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1215,6 +1163,9 @@ mod tests {
         assert_invalid_query::<self_service::OwnExceptionsQuery>(
             "/api/v1/attendance/me/exceptions?branch_id=00000000-0000-0000-0000-000000000001",
         );
+        assert_invalid_query::<own_month::OwnMonthQuery>(
+            "/api/v1/attendance/me/month?employee_id=00000000-0000-0000-0000-000000000001&month=2026-07",
+        );
         assert_invalid_query::<self_service::OwnWeek52Query>(
             "/api/v1/attendance/me/week52?employee_id=00000000-0000-0000-0000-000000000001&week_start=2026-07-20",
         );
@@ -1235,6 +1186,7 @@ mod tests {
                 "closes",
                 "week52",
                 "me_exceptions",
+                "me_month",
                 "me_week52",
             ]
         );
@@ -1244,13 +1196,15 @@ mod tests {
     fn self_service_paths_extend_but_do_not_change_manager_route_inventory() {
         assert_eq!(
             ATTENDANCE_ROUTE_PATHS.len(),
-            13 + 13 + 9 + 2,
-            "13 manager paths, 13 schedule paths, 9 record/import paths, and 2 overtime decision resources"
+            14 + 13 + 9 + 3,
+            "14 manager and own paths, 13 schedule paths, 9 record/import paths, and 3 overtime decision resources"
         );
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&punch_import::BATCH_IMPORT_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DECLARED_PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&overtime::DAYS_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&schedule::ME_SCHEDULE_PATH));
+        assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_ME_MONTH_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_EXCEPTION_DETAIL_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANDIDATES_PATH));
         assert!(ATTENDANCE_ROUTE_PATHS.contains(&ATTENDANCE_SUBSTITUTION_CANCEL_PATH));
@@ -1422,7 +1376,7 @@ mod tests {
             "from_minutes": 480,
             "to_minutes": 960,
             "covered_employee_id": Uuid::new_v4(),
-            "reason_kind": "LEAVE",
+            "reason_kind": "APPROVED_LEAVE",
             "worker_employee_id": Uuid::new_v4(),
             "worker_name": "client cannot choose this"
         });

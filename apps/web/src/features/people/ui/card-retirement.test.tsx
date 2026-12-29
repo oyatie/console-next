@@ -13,7 +13,7 @@ vi.mock("./use-case-actions", () => ({ useOwnRecord: () => false }));
 vi.mock("../../../reference/payroll/ui/employee-pay-link", () => ({ EmployeePayLink: ({ employeeId }: { employeeId: string }) => <span data-payroll-employee={employeeId} /> }));
 vi.mock("./end-actions", () => ({ EndActions: () => null }));
 vi.mock("./employee-warnings", () => ({ EmployeeWarnings: () => null }));
-vi.mock("../ExitCase", () => ({ ExitCases: () => null }));
+vi.mock("./exit-block", () => ({ ExitCases: () => null }));
 beforeAll(() => loadCatalog("ko"));
 
 const card = (status: Card["e"]["status"], planned = false): Card => ({

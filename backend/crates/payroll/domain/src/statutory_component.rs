@@ -154,14 +154,14 @@ mod tests {
     }
 
     #[test]
-    fn a_december_2026_assessment_paid_in_january_2027_marks_only_employment_provisional() {
+    fn a_december_2026_assessment_paid_in_january_2027_keeps_decembers_settled_rates() {
         let draft = draft_on(date!(2027 - 01 - 05), date!(2026 - 12 - 31), 3_000_000);
         let care = part(&draft, ContributionCode::LongTermCare);
         assert_eq!(care.rate_num, Some(1_314));
         assert!(!care.provisional);
         assert!(!part(&draft, ContributionCode::HealthInsurance).provisional);
         assert!(!part(&draft, ContributionCode::NationalPension).provisional);
-        assert!(part(&draft, ContributionCode::EmploymentUnemployment).provisional);
+        assert!(!part(&draft, ContributionCode::EmploymentUnemployment).provisional);
 
         let line = crate::build_line_calculation_for_assessment(
             crate::LineCalculationInput {
@@ -178,13 +178,7 @@ mod tests {
             date!(2026 - 12 - 31),
         )
         .unwrap();
-        let provisional: Vec<_> = line
-            .lines
-            .iter()
-            .filter(|d| d.provisional)
-            .map(|d| d.code)
-            .collect();
-        assert_eq!(provisional, [crate::DeductionCode::EmploymentInsurance]);
+        assert!(line.lines.iter().all(|d| !d.provisional));
     }
 
     #[test]

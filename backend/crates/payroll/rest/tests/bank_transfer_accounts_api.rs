@@ -75,6 +75,20 @@ async fn the_preview_shows_only_the_bank_and_last_four_and_lists_who_has_no_acco
         "{batch}"
     );
     assert!(item.get("account_number").is_none(), "{batch}");
+    assert!(item.get("doubt").is_none(), "{batch}");
+    // A code that belongs to no bank stays in the file and is named on that person's line.
+    sqlx::query("UPDATE employee_bank_accounts SET bank_code = '999' WHERE employee_id = $1")
+        .bind(employee)
+        .execute(&h.pool)
+        .await
+        .unwrap();
+    let (_, batch) = call(&app, &token, "GET", &bank(with_account), None).await;
+    let item = &batch["items"][0];
+    assert_eq!(
+        (item["bank_code"].as_str(), item["doubt"].as_str()),
+        (Some("999"), Some("UNKNOWN_CODE")),
+        "{batch}"
+    );
     // Pay grants alone show who is paid what, not where: the bank and last four need a Bank grant.
     let pay_only = h.user("pay-only").await;
     pay_view::grant_pay_levels(&h.pool, h.org, pay_only, &["view", "edit", "export"]).await;
@@ -90,7 +104,9 @@ async fn the_preview_shows_only_the_bank_and_last_four_and_lists_who_has_no_acco
     let item = &batch["items"][0];
     assert_eq!(item["net_pay_won"].as_i64(), Some(2_000_000), "{batch}");
     assert!(
-        item.get("bank_name").is_none() && item.get("account_last4").is_none(),
+        ["bank_name", "account_last4", "bank_code", "doubt"]
+            .iter()
+            .all(|field| item.get(field).is_none()),
         "{batch}"
     );
 

@@ -2,9 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
 import { ko } from "../packages/i18n/src/catalogs/ko";
-import { go } from "./flows";
+import { go, gotoAndWait } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { importRows } from "./helpers/roster-import";
+import { holdRead } from "./helpers/read";
 import { expectStat, recordPane, rosterFind, rosterStat } from "./helpers/roster";
 import { SINGLE_KEYS_KEY } from "../apps/web/src/lib/prefs";
 
@@ -45,14 +46,14 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
 
   // A fresh load, as the admin opening the app after the import: the roster this page showed before it is cached
   // as empty, and in-app the change would surface only as the "list changed" banner.
-  await admin.goto("/people");
+  await gotoAndWait(admin, "/people");
   const table = admin.getByRole("grid", { name: "직원" });
   await expect(count()).toBeVisible();
   // Idle moments read ahead with no scroll: soon more than the first page is drawn behind the scrollbar.
   await expect.poll(() => table.evaluate(el => el.scrollHeight > 150 * 28), { timeout: 30_000 }).toBe(true);
   // The strip is the filter, each status with the server's total; the pressed one equals the list's count.
-  await expect(rosterStat(admin, ko["people.stat.activeViewing"]).button).toHaveAttribute("aria-pressed", "true");
-  await expectStat(admin, ko["people.stat.activeViewing"], fmt(total));
+  await expect(rosterStat(admin, ko["roster.view.current"]).button).toHaveAttribute("aria-pressed", "true");
+  await expectStat(admin, ko["roster.view.current"], fmt(total));
   await expectAccessible(admin, "roster: 3,000 people");
 
   // Select-all takes the whole filter, more than one request of any bulk command takes (500): each command sends it
@@ -93,13 +94,18 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   await (await grid)!.evaluate((el) => (el.scrollTop = 0));
 
   // A search narrows it: select-all is offered for the narrower filter, and a filter change drops that saved query.
+  // The list reads on by itself, so its next page is held: in a slow browser every match is loaded before the tick,
+  // which then takes them all and leaves nothing more to offer.
   const find = rosterFind(admin);
+  const nextPage = await holdRead(admin, /\/api\/v1\/employees\?.*\bcursor=/);
   await find.fill("김");
   const kims = Math.ceil(N / FAMILIES.length);
   await expect(count(kims)).toBeVisible();
+  await nextPage.requested;
   await pageBox.click();
   await admin.getByRole("button", { name: `필터와 일치하는 ${fmt(kims)}명 모두 선택` }).click();
   await expect(admin.getByRole("status").filter({ hasText: `필터와 일치하는 ${fmt(kims)}명 선택됨` })).toBeVisible();
+  await nextPage.release();
   await rosterStat(admin, ko["people.stat.preHire"]).button.click();
   await expect(admin.getByRole("status").filter({ hasText: "선택됨" })).toHaveCount(0);
   await rosterStat(admin, ko["people.stat.preHire"]).button.click();
@@ -107,8 +113,8 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   // J/K work only inside the table's region and beat type-to-select ("k" is not a jump to Kim).
   await find.fill("");
   await expect(count()).toBeVisible();
-  // Outside the table J/K move nothing. "/" is the shell's page key to the screen's search, so it reaches the roster's
-  // search from its heading too, and waits while this device has single keys off (WCAG 2.1.4).
+  // Outside the table J/K move nothing. "/" opens the search at the top from anywhere on the screen, and waits while this
+  // device has single keys off (WCAG 2.1.4).
   const heading = admin.getByRole("heading", { name: t("roster.head.title"), level: 1 });
   await heading.focus();
   await admin.keyboard.press("j");
@@ -118,7 +124,10 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   await expect(heading).toBeFocused();
   await admin.evaluate(key => localStorage.removeItem(key), SINGLE_KEYS_KEY);
   await admin.keyboard.press("/");
-  await expect(find).toBeFocused();
+  const search = admin.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true });
+  await expect(search).toBeVisible();
+  await admin.keyboard.press("Escape");
+  await expect(search).toBeHidden();
   await toEnd(); // the Latin names are the last rows
   await last().click(); // opens the panel
   const panel = recordPane(admin);
@@ -132,8 +141,6 @@ test("the roster at 3,000 people: virtualized paging, server counts, jump, whole
   await expectAccessible(admin, "roster: row selected, panel open");
   await admin.keyboard.press("Escape");
   await expect(panel).toBeHidden();
-  await admin.keyboard.press("/");
-  await expect(find).toBeFocused();
 
   // Enter on an exact employee number opens that person; Back returns to the same search.
   await find.fill("e-1234");

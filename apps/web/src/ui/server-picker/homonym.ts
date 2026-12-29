@@ -10,8 +10,8 @@ type Named = { id: string; name: string; code?: string };
 export const homonymOf = <O extends Named>(options: readonly O[], chosen: O | undefined): O[] =>
   chosen ? options.filter((o) => o.name.trim() === chosen.name.trim()) : [];
 
-/** The typed text equals the chosen code's last SUFFIX characters (case-insensitive, spaces ignored). */
+/** The typed text equals the chosen code's last SUFFIX characters, or a shorter code whole (case-insensitive, spaces ignored). */
 export const suffixMatches = (chosen: Named, typed: string) => {
   const want = (chosen.code ?? "").slice(-SUFFIX).toLowerCase();
-  return want.length === SUFFIX && typed.replace(/\s/g, "").toLowerCase() === want;
+  return want !== "" && typed.replace(/\s/g, "").toLowerCase() === want;
 };

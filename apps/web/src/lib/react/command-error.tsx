@@ -9,7 +9,8 @@ import { Chip } from "../../ui/chip";
 import { ErrorSummary, type ErrorSummaryItem } from "../../ui/error-summary";
 import { catalogRefusal, failureText, readFailureText } from "../refusal";
 import { SupportReference } from "./support-reference";
-import { outcomeUnknown, recoveryOf } from "./command";
+import { unfocused } from "./announce";
+import { focusStays, outcomeUnknown, recoveryOf } from "./command";
 import { OutcomeLink } from "./outcome-link";
 
 type FieldRefusal = {
@@ -78,11 +79,16 @@ export function CommandError({
   const refused = focusOnRefusal && !read && api?.status === 403 && Boolean(api.requestKey);
   const focusKey = refused ? JSON.stringify([api?.requestKey, api?.code]) : undefined;
   useEffect(() => {
-    if (!api || !focusKey || focusedKey.current === focusKey || focusedErrors.get(api) === focusKey) return;
+    if (!api || !focusKey || focusedKey.current === focusKey || focusedErrors.get(api) === focusKey || focusStays.has(api)) return;
     focusedKey.current = focusKey;
     focusedErrors.set(api, focusKey);
     refusal.current?.focus();
   }, [api, focusKey]);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The form stays closed until the outcome is known, so this is the only way on.
+    if (api && !focusStays.has(api) && unfocused()) checkButton.current?.focus();
+  }, [api]);
   if (!error) return null;
   // The transport and useCommand attach intent keys to commands; a read's operation ID is only a support reference.
   const uncertain = outcomeUnknown(error);
@@ -120,6 +126,8 @@ export function CommandError({
         errors={summaryItems}
         title={t("common.validation.title")}
         focusKey={error}
+        // oxlint-disable-next-line jsx-a11y/no-autofocus -- The summary's own switch, here to keep the focus with somebody typing elsewhere.
+        autoFocus={!(api && focusStays.has(api))}
         formId={formId}
         formFields={formFields}
         onFocusField={onFocusField}
@@ -132,7 +140,7 @@ export function CommandError({
 
   return (
     <Banner ref={refusal} tabIndex={refused ? -1 : undefined} tone={checking ? "info" : "danger"} live={live ?? (checking ? "polite" : "assertive")} title={checking ? t("requestOutcome.checking") : undefined}
-      actions={finish && <Button variant="primary" onClick={finish}>{t("requestOutcome.check")}</Button>}>
+      actions={finish && <Button ref={checkButton} variant="primary" onClick={finish}>{t("requestOutcome.check")}</Button>}>
       {readFailure ? readFailureText(error, own) : api?.status === 0 ? t("common.networkError") : failureText(error, own)}
       {checking && <p>{t("requestOutcome.remedy")}</p>}
       {change && (change.redacted ? <p>{t("requestOutcome.other")}</p> : <>

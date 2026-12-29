@@ -11,6 +11,10 @@ mod hire_many;
 mod reads;
 #[path = "placement_dates/setup_opening.rs"]
 mod setup_opening;
+#[path = "placement_dates/typed_company_opening.rs"]
+mod typed_company_opening;
+#[path = "placement_dates/typed_opening.rs"]
+mod typed_opening;
 #[path = "placement_dates/unentered_opening.rs"]
 mod unentered_opening;
 
@@ -138,6 +142,28 @@ async fn assert_hire_boundary(owner: &PgPool, entity_from: &str, workplace_from:
             .legal_entity_id,
         w.entity
     );
+}
+
+/// One placement in one employment: only one that has ended by then makes room for the next.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_second_placement_waits_for_the_end_of_the_first(owner: PgPool) {
+    let w = world(&owner, "2020-01-01", "2020-01-01").await;
+    let p = employee(&owner, &w.actor).await;
+    let from = Date::from_calendar_date(2022, Month::January, 3).unwrap();
+    let end = Date::from_calendar_date(2024, Month::February, 1).unwrap();
+    let again = async |on| hire(&owner, &w.actor, p, w.target, on).await;
+    again(from).await.unwrap();
+    let placed = Some("employee_already_placed");
+    assert_eq!(again(end).await.unwrap_err().code, placed);
+    sqlx::query("UPDATE employment_assignments SET valid_to = $2 WHERE employee_id = $1")
+        .bind(p)
+        .bind(end)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let too_early = again(end.previous_day().unwrap()).await;
+    assert_eq!(too_early.unwrap_err().code, placed);
+    again(end).await.unwrap();
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

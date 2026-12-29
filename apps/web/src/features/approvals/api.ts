@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtKrw, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtMonth, fmtNumber } from "@console/i18n/format";
+import { accessStateText, accessSummary } from "../../reference/org/domain/access-moves";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
+import { decisionReason, isOwnReason, reasonLabel, type ReasonDomain } from "../../lib/reason-codes";
+import { todayKst } from "../../lib/pure/today";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
 import type { components } from "@console/api/schema";
 import type {
@@ -40,6 +43,7 @@ export type ApprovalItem = Omit<BaseApprovalItem, "route" | "viewer"> & {
 
 export type ApprovalDocument = Omit<BaseApprovalDocument, "route" | "viewer"> &
   Pick<components["schemas"]["ApprovalDocumentDetail"], "proposal" | "proposal_names"> & {
+    submission?: number;
     step_up_required?: boolean;
     delegated_from?: ApprovalDelegateRef | null;
     route: ApprovalRouteStep[];
@@ -64,6 +68,8 @@ export type BulkApprovalDecisionResult = {
   status: "DECIDED" | "REFUSED";
   decision?: "APPROVED" | "REJECTED" | "RETURNED";
   document_status?: string;
+  effective_date?: string;
+  preflight?: components["schemas"]["OrgChangePreflightReport"];
   error_code?: string;
   message?: string;
 };
@@ -128,6 +134,20 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   })[];
   viewer?: ApprovalViewer | null;
 };
+
+/** A pay run by its own name: one made here carries only its id as the title. */
+const titleOf = ({ title, pay_run: run }: WireApprovalDocument) =>
+  run ? t("payroll.runLabel", { group: run.pay_group, month: fmtMonth(run.month), kind: codeText(`payroll.create.kind.${run.kind}`, run.kind) }) : title;
+
+type ReasonEntries = readonly components["schemas"]["ReasonCatalogEntry"][];
+const rejectionDomain = (status: string): ReasonDomain => (status === "RETURNED" ? "approval_return" : "org_change_reject");
+/** A pay run's rejection is stored as `CODE: note`; any other text is what a person wrote. */
+const summaryOf = ({ source, status, summary }: WireApprovalDocument, entries?: ReasonEntries) => {
+  const [, code, note] = (source.key === "payroll" && /^([A-Z][A-Z0-9_]*)(?:: ([^]*))?$/.exec(summary)) || [];
+  const domain = rejectionDomain(status.key);
+  if (!code || (!isOwnReason(code) && reasonLabel(domain, code) === code)) return summary;
+  return decisionReason(domain, code, note, entries?.find(entry => entry.code === code));
+};
 const presentStatus = (key: string): ApprovalItem["status"] => {
   if (key === "RETURNED") {
     return { key: "RETURNED", label: t("approvals.status.returned"), tone: "warn" };
@@ -136,17 +156,23 @@ const presentStatus = (key: string): ApprovalItem["status"] => {
   return { key, label: status.label, tone: status.tone ?? "neutral" };
 };
 
-const present = (raw: WireApprovalDocument): ApprovalItem => {
+/** An org change approved after its date takes effect on the day of its last approval. */
+const effective = ({ source, status }: WireApprovalDocument, day: string) =>
+  source.key === "org_change" && status.key === "IN_APPROVAL" && day < todayKst() ? t("approvals.effective.passed", { date: fmtDate(day) }) : fmtDate(day);
+
+const present = (raw: WireApprovalDocument, entries?: ReasonEntries): ApprovalItem => {
   const isPayroll = raw.source.key === "payroll";
   const baseFacts = isPayroll ? raw.facts.map(presentFact) : raw.facts;
   const hasPayDate = baseFacts.some(f => f.key === "pay_date");
   return {
     ...raw,
+    title: titleOf(raw),
+    summary: summaryOf(raw, entries),
     source: { ...raw.source, label: sourceLabel(raw.source) },
     facts: [
       ...baseFacts,
       ...(raw.effective_date && !hasPayDate
-        ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: fmtDate(raw.effective_date) }]
+        ? [{ key: "effective_date", label: t("approvals.field.effectiveDate"), value: effective(raw, raw.effective_date) }]
         : []),
     ],
     status: presentStatus(raw.status.key),
@@ -160,7 +186,7 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
 
 const page = async (query: ApprovalQuery, signal?: AbortSignal): Promise<ApprovalPage> => {
   const result = await unwrap(api.GET("/api/v1/approvals", { params: { query }, signal }));
-  const items = (result.items as WireApprovalDocument[]).map(present);
+  const items = (result.items as WireApprovalDocument[]).map(item => present(item));
   const focused = result.focused ? present(result.focused as WireApprovalDocument) : result.focused;
   return {
     ...result,
@@ -178,17 +204,37 @@ export const approvalPages = (query: Omit<ApprovalQuery, "cursor">) => ({
   getNextPageParam: (last: ApprovalPage) => last.next_cursor ?? undefined,
 });
 
+/** What happens to the access on the departments an organization change closes: how many in one line, then each. */
+const accessFacts = (rows: NonNullable<components["schemas"]["ApprovalDocumentDetail"]["access_moves"]>) => {
+  const units = new Set(rows.map((r) => r.unit_name)).size;
+  return rows.length
+    ? [
+        { key: "access", label: t("orgChangeAccess.title"), value: accessSummary(rows) },
+        ...rows.map((r, index) => ({
+          key: `access-${index}`,
+          label: [r.account_name, r.role_name, units > 1 && r.unit_name].filter(Boolean).join(" · "),
+          value: accessStateText({ state: r.state, code: r.code ?? undefined, to: r.to_name }),
+        })),
+      ]
+    : [];
+};
+
 const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<ApprovalDocument> => {
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
-  const presented = present(document as unknown as WireApprovalDocument);
   const isPayroll = document.source.key === "payroll";
+  // The document reads without the company's own wording rather than not at all.
+  const entries = isPayroll && isOwnReason(document.summary?.split(":")[0])
+    ? await unwrap(api.GET("/api/v1/reason-codes", { params: { query: { domain: rejectionDomain(document.status.key) } }, signal })).then(list => list.items, () => undefined)
+    : undefined;
+  const presented = present(document as unknown as WireApprovalDocument, entries);
   return {
     ...document,
     ...presented,
     viewer: presented.viewer,
     body: [
       ...(isPayroll ? document.body.map(presentFact) : document.body),
+      ...accessFacts(document.access_moves ?? []),
       ...(document.proposal ?? []).map((op, index) => ({
         key: `proposal-${index}`,
         label: t("approvals.field.proposal"),

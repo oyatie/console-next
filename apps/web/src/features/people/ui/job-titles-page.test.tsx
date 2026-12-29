@@ -7,7 +7,7 @@ import { loadCatalog } from "@console/i18n";
 import { jobTitlesQuery } from "../api";
 import { JobTitlesPage } from "./job-titles-page";
 
-const commands = vi.hoisted(() => [] as { settle?: boolean }[]);
+const commands = vi.hoisted(() => [] as { settle?: unknown }[]);
 vi.mock("../../../lib/react/command", async (original) => {
   const actual = await original<typeof import("../../../lib/react/command")>();
   return { ...actual, useCommand: (opts: Parameters<typeof actual.useCommand>[0]) => (commands.push(opts), actual.useCommand(opts)) };

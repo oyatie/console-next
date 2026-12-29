@@ -253,6 +253,7 @@ The input's box, `field__input` in `app.css`:
 | Token | Read by |
 | --- | --- |
 | `--control-border` | `border` |
+| `--danger-solid` | `border-color` |
 | `--field-h` | `height` |
 | `--field-h-toolbar` | `height` |
 | `--radius` | `border-radius` |

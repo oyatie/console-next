@@ -156,7 +156,7 @@ async fn the_drafter_or_an_org_change_administrator_withdraws_and_nobody_else(po
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn withdrawal_preserves_partial_decisions_and_rejects_empty_reason(pool: PgPool) {
+async fn a_drafter_withdraws_without_a_reason_and_partial_decisions_stay(pool: PgPool) {
     let (org, maker) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
     super::person_fixtures::bind_user_to_distinct_person(&pool, maker).await;
     let checker = org_change::actor(&pool, org).await;
@@ -175,20 +175,11 @@ async fn withdrawal_preserves_partial_decisions_and_rejects_empty_reason(pool: P
     );
     let ctx = http::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
     let before = org_change::snapshot(&pool, id).await;
-    let (status, _) = ctx
-        .call(
-            "POST",
-            &format!("/api/v1/org-changes/{id}/cancel"),
-            Some(json!({"reason":" "})),
-        )
-        .await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(org_change::snapshot(&pool, id).await, before);
     let (status, body) = ctx
         .call(
             "POST",
             &format!("/api/v1/org-changes/{id}/cancel"),
-            Some(json!({"reason":"계획 변경으로 회수"})),
+            Some(json!({"reason":" "})),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");

@@ -12,7 +12,9 @@ import { buttonClass } from "../../../ui/button/button-class";
 import { Button } from "../../../ui/button/button";
 import type { GroupInput, GroupTargets } from "../domain/group-transfer";
 import { ConsentFields, ContinuityFields, type ShowFact } from "../../../reference/group-transfer/ui/group-facts";
+import { PlaceLink } from "./place-first";
 import { UnitTarget } from "./transfer-target";
+import { useCanPlace } from "./use-can-place";
 import s from "./lifecycle.module.css";
 
 type Unit = components["schemas"]["OrgUnitHead"];
@@ -25,16 +27,17 @@ type Unit = components["schemas"]["OrgUnitHead"];
 export function GroupBlocked({ targets, onTransfer }: { targets: Exclude<GroupTargets, { kind: "ready" }>; onTransfer: () => void }) {
   const entities = useQuery(entitiesRef).data?.items ?? [];
   const name = (id: string) => { const e = entities.find((x) => x.id === id); return e ? entityNameText(e) : t("entity.name.unconfirmed"); };
+  const canPlace = useCanPlace(targets.kind === "unplaced");
   const key = targets.kind === "none" ? (targets.scoped ? "scoped" : "solo") : targets.kind;
   const links: ReactNode =
-    targets.kind === "unplaced" ? <Link to="/people/unplaced" className={buttonClass("primary")}>{t("groupTransfer.blocked.unplaced.do")}</Link>
+    targets.kind === "unplaced" ? <PlaceLink can={canPlace} primary />
     : targets.kind === "noPlace" ? targets.entities.map((e) => <Link key={e.id} to="/org/entities/$id/workplaces/new" params={{ id: e.id }} className={buttonClass("primary")}>{t("groupTransfer.blocked.noPlace.do", { entity: name(e.id) })}</Link>)
     : targets.scoped ? <Link to="/account" className={buttonClass("primary")}>{t("groupTransfer.blocked.scoped.do")}</Link>
     : <Link to="/org/entities/new" className={buttonClass("primary")}>{t("groupTransfer.blocked.solo.do")}</Link>;
   return (
     <EmptyState
       title={t(`groupTransfer.blocked.${key}`)}
-      reason={t(`groupTransfer.blocked.${key}.why`)}
+      reason={key === "unplaced" && !canPlace ? t("people.placement.ask", { who: t("people.placement.who") }) : t(`groupTransfer.blocked.${key}.why`)}
       actions={<>{links}{targets.kind !== "unplaced" && <Button onClick={onTransfer}>{t("groupTransfer.sameEntity")}</Button>}</>}
     />
   );

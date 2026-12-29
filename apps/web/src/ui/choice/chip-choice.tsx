@@ -1,5 +1,6 @@
-import { Label, Radio, RadioGroup } from "react-aria-components";
+import { Label, Radio } from "react-aria-components";
 import { Marker } from "../field/field";
+import { RadioGroup } from "./radio-group";
 import s from "../reason/reason.module.css";
 
 /**

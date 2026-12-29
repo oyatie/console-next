@@ -26,12 +26,13 @@ export function UnitTarget({ label, icon, options, units, value, onChange, error
     <div className={s.block} data-invalid={error != null || undefined}>
       <span className={s.flabel}>{label}<Marker required /></span>
       <PathPicker
-        options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))}
+        options={options.map((o) => ({ id: o.unit.id, text: placeText(units, o), name: o.unit.name, content: <PlacePath option={o} units={units} />, count: t("register.place.count", { n: o.unit.headcount }) }))}
         icon={icon}
         value={value}
         onChange={onChange}
         placeholder={t("register.place.unitPlaceholder")}
         label={label}
+        required
         openLabel={t("register.place.open")}
         invalid={error != null}
         empty={empty}

@@ -143,6 +143,7 @@ async function setupConsoleApprovals(
       currentDoc = {
         ...currentDoc,
         revision: 2,
+        submission: 2,
         fingerprint: "sha256:saeon-oc-2026-0418-r2",
         summary: `${saeonUniverse.approval.reason} (v2)`,
         ...(options.staleToNone ? { my_actions: { kind: "none" } } : {}),
@@ -247,7 +248,10 @@ for (const width of [1440, 390]) {
           expect(rowHeights.filter(r => r.bottom <= barBox!.y).length).toBeGreaterThanOrEqual(6);
           const completedTabBox = await tabs.getByRole("link", { name: new RegExp(t("approvals.box.completed")) }).boundingBox();
           expect(completedTabBox).not.toBeNull();
-          expect(completedTabBox!.x + completedTabBox!.width).toBeLessThanOrEqual(390);
+          // A face that lands after boot leaves this visit on system metrics (lib/fonts); the wider tabs then scroll.
+          const systemFace = await page.evaluate(() => "fontFallback" in document.documentElement.dataset);
+          if (systemFace) expect(await tabs.evaluate(nav => getComputedStyle(nav).overflowX)).toBe("auto");
+          else expect(completedTabBox!.x + completedTabBox!.width).toBeLessThanOrEqual(390);
         }
 
         await withFullPage(page, () => shot(page, `approvals--${width}-${theme}`));
@@ -400,7 +404,7 @@ test("Console /approvals/$approvalId supports D6 receipt focus, required reject 
       await page.getByRole("textbox", { name: new RegExp(`^${t("uiReason.memo")}`) }).fill("  checked  ");
       await expect(commit).toBeEnabled();
       await commit.click();
-      await expect(page.locator("p[role=status]", { hasText: t("approvals.receipt.rejected") })).toBeVisible();
+      await expect(page.getByRole("main").getByRole("status").filter({ hasText: t("approvals.receipt.rejected") })).toBeVisible();
       expect(decisions[0]?.body).toEqual({
         decision: "REJECT",
         seen_fingerprint: "sha256:saeon-oc-2026-0418-r1",
@@ -426,7 +430,7 @@ test("Console /approvals/$approvalId supports D6 receipt focus, required reject 
       await expect(opinionBox).toHaveValue("keep my opinion");
       await expect(page.getByText(new RegExp(t("approvals.viewer.revision", { revision: 2 })))).toBeVisible();
       await page.getByRole("button", { name: t("composer.verb.approve"), exact: true }).click();
-      await expect(page.locator("p[role=status]", { hasText: t("approvals.receipt.approvedFinal") })).toBeVisible();
+      await expect(page.getByRole("main").getByRole("status").filter({ hasText: t("approvals.receipt.approvedFinal") })).toBeVisible();
       expect(decisions).toHaveLength(2);
       expect(decisions[1]?.body).toEqual({
         decision: "APPROVE",

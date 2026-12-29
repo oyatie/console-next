@@ -5,6 +5,7 @@ import { createT } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { en } from "../../packages/i18n/src/catalogs/en";
 import { ko } from "../../packages/i18n/src/catalogs/ko";
+import { STEPS } from "../../apps/web/src/features/people/domain/data-health";
 import raw from "./saeon-universe.json" with { type: "json" };
 
 const t = createT({ en, ko });
@@ -126,6 +127,7 @@ export const saeonUniverse = {
   worklist: raw.worklist,
   approval: raw.approval,
   attendanceMonth: raw.attendanceMonth,
+  ownMonth: raw.ownMonth,
   payrollRun: {
     ...raw.payrollRun,
     entityName: entities[raw.payrollRun.entityIndex]!.name,
@@ -2935,9 +2937,65 @@ export function saeonImportDryRun(state: MockImportDryRunState = {}): S["Employe
   };
 }
 
-/** OpenAPI-typed `PeopleDataHealthResponse` (zero raw PII) for Saeon `/people/data-health`. */
-export function saeonPeopleDataHealth(options: { category?: string | null; limit?: number; canManage?: boolean } = {}): S["PeopleDataHealthResponse"] {
-  const { category = null, limit = 20, canManage = true } = options;
+type SaeonHealthOptions = { category?: string | null; limit?: number; canManage?: boolean; steps?: string | null; employeeId?: string | null };
+
+/**
+ * The work of `/people/data-health`. A record manager sees an insurer's report, two paydays, an attendance cutoff and the
+ * register; anyone else gets no visa, wage or date, as the server withholds them, and may record nothing.
+ */
+function saeonDataHealthWork(preHire: S["Employee"], { canManage, steps, employeeId }: SaeonHealthOptions): NonNullable<S["PeopleDataHealthResponse"]["work"]> {
+  type Work = NonNullable<S["PeopleDataHealthResponse"]["work"]>;
+  type Row = Work["rows"][number];
+  const roster = generateSaeonRoster();
+  const people = (from: number, count: number): Row["first"][] => roster.slice(from, from + count).map((e) => ({ employee_id: e.id, employee_number: e.employeeNumber, name: e.name }));
+  const early: Row["first"] = { employee_id: preHire.id, employee_number: preHire.employee_number ?? undefined, name: preHire.name };
+  const row = (step: string, field: string, who: Row["first"][], due: Partial<Row> = {}) => ({ step, field, who, due });
+  const pay = { pay_group: saeonPayGroups().items[0]!.name };
+  const dated = [
+    // Health insurance is reported within 14 days of the hire, before the pension's 15th of the next month.
+    row("ENROLMENT", "residence_missing", people(10, 1), { due_on: "2026-11-17", due_in_days: 7, window: "WEEK", insurer: "NHIS" }),
+    row("PAYDAY", "bank_account_missing", people(20, 2), { due_on: "2026-11-25", due_in_days: 15, window: "LATER", pay_month: "2026-10", ...pay }),
+    row("ATTENDANCE_CUTOFF", "contract_wage_missing", people(30, 1), { due_on: "2026-12-08", due_in_days: 28, window: "LATER", pay_month: "2026-11", ...pay }),
+    row("ENROLMENT", "unplaced", [early], { due_on: "2026-12-15", due_in_days: 35, window: "LATER", insurer: "NHIS" }),
+    row("PAYDAY", "bank_account_missing", people(40, 7), { due_on: "2026-12-24", due_in_days: 44, window: "LATER", pay_month: "2026-11", ...pay }),
+  ];
+  const register = [["address", 100, 353], ["career", 453, 168], ["job", 572, 74], ["contractEnd", 100, 19], ["birth", 100, 12], ["sex", 100, 12]] as const;
+  const all = [
+    ...(canManage ? dated : [row("RECORD", "bank_account_missing", [...people(20, 2), ...people(40, 7)]), row("RECORD", "unplaced", [early])]),
+    ...register.map(([field, from, count]) => row("REGISTER", field, people(from, count))),
+    row("RECORD", "rrn_missing", people(100, 12)),
+  ].map((r) => ({ ...r, who: employeeId ? r.who.filter((x) => x.employee_id === employeeId) : r.who })).filter((r) => r.who.length > 0);
+  // The server's order: dated work by its day, then the rest by step, the detail most people miss first.
+  const undated = "9999";
+  const day = (r: (typeof all)[number]) => r.due.due_on ?? undated;
+  const order = (r: (typeof all)[number]) => STEPS.findIndex((step) => step === r.step);
+  all.sort((a, b) => day(a).localeCompare(day(b)) || order(a) - order(b)
+    || (day(a) === undated ? b.who.length - a.who.length : 0) || (a.field < b.field ? -1 : 1));
+  const chosen = all.filter((r) => !steps || steps.split(",").includes(r.step));
+  const count = (rows: typeof all) => new Set(rows.flatMap((r) => r.who.map((x) => x.employee_id))).size;
+  const tally = (...windows: string[]) => {
+    const rows = chosen.filter((r) => windows.includes(r.due.window ?? "UNDATED"));
+    return { rows: rows.length, people: count(rows) };
+  };
+  const entity = saeonUniverse.entities[0]!;
+  return {
+    overdue: tally("OVERDUE"),
+    week: tally("WEEK"),
+    dated: tally("OVERDUE", "WEEK", "LATER"),
+    undated: tally("UNDATED"),
+    rows: chosen.map(({ step, field, who, due }): Row => {
+      const ids = who.slice(0, 50).map((x) => x.employee_id);
+      return { step, field, window: "UNDATED", statutory: step === "ENROLMENT" || step === "REGISTER", people_count: who.length, first: who[0]!, employee_ids: ids, recordable_ids: canManage ? ids : [], ...due };
+    }),
+    steps: STEPS.map((step) => ({ step, people: count(all.filter((r) => r.step === step)) })).filter(({ people }) => people > 0),
+    places: [{ legal_entity_id: entity.id, workplace_id: entity.workplaces[0]!.id, people: count(chosen) }],
+    complete: ["hire", "employment_type_missing", "department_missing", "identity_review", "failed_action"],
+  };
+}
+
+/** OpenAPI-typed `PeopleDataHealthResponse` for Saeon `/people/data-health`: names as the roster lists them, no other personal value. */
+export function saeonPeopleDataHealth(options: SaeonHealthOptions = {}): S["PeopleDataHealthResponse"] {
+  const { category = null, limit = 20, canManage = true, steps, employeeId } = options;
   const roster = generateSaeonRoster();
   const samples = saeonStatusSampleEmployees();
   const cappedLimit = Math.min(50, Math.max(1, limit));
@@ -3009,18 +3067,6 @@ export function saeonPeopleDataHealth(options: { category?: string | null; limit
         career: 1,
       },
     },
-    id_summary: {
-      rrn_recorded: roster.length,
-      not_issued: 1,
-      missing: 1,
-      by_type: {
-        rrn: roster.length - 4,
-        arc: 2,
-        domestic_residence: 2,
-        not_issued: 1,
-        unset: 1,
-      },
-    },
     placement_summary: {
       placed: roster.length,
       unplaced: 1,
@@ -3037,8 +3083,21 @@ export function saeonPeopleDataHealth(options: { category?: string | null; limit
       count: 1,
     },
     drilldown_items: filtered.slice(0, cappedLimit),
+    work: saeonDataHealthWork(samples.preHire, { canManage, steps, employeeId }),
     ...(canManage
       ? {
+          id_summary: {
+            rrn_recorded: roster.length,
+            not_issued: 1,
+            missing: 1,
+            by_type: {
+              rrn: roster.length - 4,
+              arc: 2,
+              domestic_residence: 2,
+              not_issued: 1,
+              unset: 1,
+            },
+          },
           latest_import: {
             run_id: SAEON_IMPORT_RUN_ID,
             status: "APPLIED",

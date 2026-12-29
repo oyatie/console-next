@@ -13,3 +13,8 @@ properties:
     oneOf:
     - $ref: '#/components/schemas/ExitSettlementInput'
     - type: 'null'
+  expected_generated_at:
+    description: The generated_at of the settlement_package on the screen, whose figures this replaces or files. Another one on record is refused with 409 settlement_changed and nothing is saved. A request that sends none is accepted as before; the next release requires it.
+    anyOf:
+    - $ref: '#/components/schemas/Timestamp'
+    - type: 'null'

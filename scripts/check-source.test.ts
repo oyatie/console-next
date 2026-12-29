@@ -21,7 +21,7 @@ function fixture() {
   };
   git("init", "--quiet");
   for (const dir of ["packages/api/src", "packages/i18n/src", "e2e"]) mkdirSync(path.join(root, dir), { recursive: true });
-  for (const file of ["account/Account", "home/Home", "org/OrgChange", "people/Accounts", "people/ExitCase", "people/People", "platform/Tenants"])
+  for (const file of ["account/Account", "home/Home", "org/OrgChange", "people/Accounts", "people/People", "platform/Tenants"])
     write(`apps/web/src/features/${file}.tsx`, "");
   for (const file of ["check-hermetic.test.mjs", "check-source.test.ts"])
     write(`scripts/${file}`, readFileSync(path.join(import.meta.dirname, file), "utf8"));
@@ -174,6 +174,56 @@ test("identifiers reuses only the canonical people privacy client and component"
   expect(run().status).toBe(0);
   write("apps/web/src/features/identifiers/ui/rrn-card.tsx", 'import { Other } from "../../people/ui/other";');
   expect(run().stderr).toContain("features never import other features");
+});
+
+test("an answer or an effect in a screen moves the focus only after asking whether somebody went on", () => {
+  const { write, git, run } = fixture();
+  const screen = "apps/web/src/features/probe/ui/screen.tsx";
+  git("add", ".");
+  for (const taking of [
+    "useCommand({ run, onSuccess: () => { close(); heading.current?.focus(); } });",
+    "useCommand({ run, onError: () => requestAnimationFrame(() => box.focus()) });",
+    "useEffect(() => { if (saved) box.current?.focus(); }, [saved]);",
+  ]) {
+    write(screen, `// Saved\n${taking}`);
+    expect(run().stderr).toContain(`${screen}:2: a save or an effect takes the focus from whoever went on`);
+  }
+  write(screen, [
+    'useCommand({ run, onSuccess: () => focusSoon("done") });',
+    "useEffect(() => { if (saved && unfocused()) box.current?.focus(); }, [saved]);",
+    "const press = () => box.current?.focus();",
+  ].join("\n"));
+  const result = run();
+  expect(result.status, result.stderr).toBe(0);
+});
+
+test("a command takes the version its form opened on, never the one read while saving", () => {
+  const { write, git, run } = fixture();
+  const screen = "apps/web/src/features/probe/ui/screen.tsx";
+  git("add", ".");
+  for (const live of [
+    "useCommand({ run: () => correct(person.id, person.updated_at, typed) });",
+    "useCommand({ run: ({ at }) => correct(person.id, at ?? card.read.updated_at, typed) });",
+    "useCommand({ run: async () => { await revise({ ...answers, expected_version: readVersion(entity) }); } });",
+    "useCommand<Typed, Person>({ run: () => correct(person.id, person.updated_at, typed) });",
+    "useCommand({ run: () => correct(card.person.id, card.at, typed) });",
+    "useCommand({ run: () => { const { updated_at } = person; return correct(person.id, updated_at, typed); } });",
+    "const run = async () => correct(person.id, person.updated_at, typed); useCommand({ run });",
+    "useCommand({ run: send }); function send() { return correct(person.id, person.updated_at, typed); }",
+  ]) {
+    write(screen, `// Saved\n${live}`);
+    expect(run().stderr, live).toContain(`${screen}:2: a command reads the version at the moment of saving`);
+  }
+  write(screen, [
+    "const [opened] = useState(person); const at = useOpenedAt(person.name, person.updated_at);",
+    "useCommand({ run: () => correct(person.id, opened.updated_at, typed) });",
+    "useCommand({ run: (row) => correct(row.id, row.updated_at, typed) });",
+    "useCommand({ run: ({ row: { updated_at }, version }) => correct(person.id, updated_at, version) });",
+    "const shown = person.updated_at;",
+    "useCommand({ run: (x) => correct(x.id, x.at, typed, list.at(-1)) });",
+  ].join("\n"));
+  const result = run();
+  expect(result.status, result.stderr).toBe(0);
 });
 
 test("permits the upstream Rollouts container mount but still refuses host paths in that manifest", () => {

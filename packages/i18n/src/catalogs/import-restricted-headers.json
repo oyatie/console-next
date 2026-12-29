@@ -1,4 +1,24 @@
 {
+  "employeeNumberTitles": [
+    "사번",
+    "사원번호",
+    "직원번호",
+    "직원코드",
+    "사원코드",
+    "카드번호",
+    "사용자id",
+    "employeeno",
+    "employeenumber",
+    "employeeid"
+  ],
+  "employeeNameTitles": [
+    "성명",
+    "이름",
+    "직원명",
+    "사원명",
+    "직원이름",
+    "name"
+  ],
   "rrnAliases": [
     "주민등록번호",
     "주민번호",
@@ -83,7 +103,7 @@
   },
   "fieldLabels": {
     "nationality": "국적",
-    "residence_status": "비자분류",
+    "residence_status": "체류자격",
     "first_hire_date": "최초입사일",
     "leave_base_date": "연차적용일",
     "leave_settlement_basis": "연차정산",

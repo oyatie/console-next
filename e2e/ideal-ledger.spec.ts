@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { inviteAccount } from "./access-flows";
 import { faultNext, sent } from "./chaos";
-import { chooseRadio, firstSignIn, go } from "./flows";
+import { chooseRadio, firstSignIn, go, reloadAndWait } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { acceptSetupTerms, setupCompany } from "./setup-flows";
 
@@ -33,7 +33,8 @@ test("BL-010 a lost go-live response checks the original APPLIED outcome without
   await expect(checking).toBeVisible();
   await expect(checking).toContainText(REMEDY);
   await expect(start).toBeDisabled();
-  await admin.keyboard.press("Enter");
+  // The cursor stands on the check: another Enter there finishes this same request.
+  await expect(checking.getByRole("button", { name: t("requestOutcome.check"), exact: true })).toBeFocused();
   expect(commands.count()).toBe(1);
   expect([...commands.keys()]).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/)]);
   await expectAccessible(admin, "BL-010 lost go-live: checking state");
@@ -55,7 +56,7 @@ test("BL-010 a lost go-live response checks the original APPLIED outcome without
   await expect(admin.getByText(outcome.id, { exact: true })).toBeVisible();
   await expect(admin.getByRole("heading", { name: "처리 결과", exact: true })).toBeVisible();
   await expectAccessible(admin, "BL-010 APPLIED go-live outcome");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("status").filter({ hasText: t("requestOutcome.APPLIED") })).toBeVisible();
   expect(commands.count()).toBe(1);
 });
@@ -93,7 +94,8 @@ test("BL-010 grant apply loses its response, preserves the receipt and is record
   await expect(checking).toBeVisible();
   await expect(checking).toContainText(REMEDY);
   await expect(apply).toBeDisabled();
-  await admin.keyboard.press("Enter");
+  // The cursor stands on the check: another Enter there finishes this same request.
+  await expect(checking.getByRole("button", { name: t("requestOutcome.check"), exact: true })).toBeFocused();
   expect(commands.count()).toBe(1);
   expect(previews.count()).toBe(1);
   await expectAccessible(admin, "BL-010 lost grant apply: checking state");

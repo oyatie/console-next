@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{
     ClosePreflight, LifecycleError, PreflightCheck, RunHead, invalid_state, json_internal, run_head,
 };
-use crate::roster::{CLOSEABLE, RosterLine, refresh_in_tx};
+use crate::roster::{CLOSEABLE, RosterLine, held_from, refresh_in_tx};
 
 #[path = "close_lock.rs"]
 mod close_lock;
@@ -20,27 +20,44 @@ const PREFLIGHT_REF_CAP: i64 = 50;
 
 /// Of the roster's lines with no imported attendance rows or events (`$2` people, `$3` line
 /// ids, `$4` companies, `$5` names), those with some day of the run's attendance period (the
-/// variable period, else the run period) within the person's employment that no current close
+/// variable period, else the run period) that attendance can hold of the person and no current close
 /// snapshot holds, in fix-link order. A read judges as the close will: `$6` are the current
 /// snapshots the close would replace or retire, and `$7`/`$8` the person-days its new snapshots
 /// would hold.
-const MISSING_ATTENDANCE_SQL: &str = "SELECT l.id \
-    FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[]) AS l(employee_id, id, company, name) \
-    JOIN payroll_draft_runs r ON r.id = $1 \
-    JOIN employees e ON e.org_id = r.org_id AND e.id = l.employee_id \
-    LEFT JOIN (SELECT p.employee_id, array_agg(p.work_date) AS dates \
-               FROM unnest($7::uuid[], $8::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id) pv \
-      ON pv.employee_id = l.employee_id \
-    WHERE EXISTS (SELECT 1 FROM generate_series( \
-            GREATEST(COALESCE(r.variable_period_start, r.period_start), e.hire_on), \
-            LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on), \
-            interval '1 day') d \
-          WHERE NOT (d::date = ANY(COALESCE(pv.dates, '{}'::date[]))) \
-            AND NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days sd \
-            JOIN attendance_close_snapshots s ON s.org_id = sd.org_id AND s.id = sd.snapshot_id \
-            WHERE s.superseded_at IS NULL AND s.id <> ALL($6::uuid[]) AND sd.org_id = r.org_id \
-              AND sd.employee_id = l.employee_id AND sd.work_date = d::date)) \
-    ORDER BY l.company, l.name";
+///
+/// Each person's held days are counted once, by person and date: asked day by day, the snapshots
+/// were read again for every one of them.
+const MISSING_ATTENDANCE_SQL: &str = concat!(
+    "WITH period AS MATERIALIZED ( \
+        SELECT org_id, COALESCE(variable_period_start, period_start) AS first, \
+               COALESCE(variable_period_end, period_end) AS last, \
+               ARRAY(SELECT id FROM attendance_close_snapshots s \
+                     WHERE s.org_id = r.org_id AND s.superseded_at IS NULL AND s.id <> ALL($6::uuid[]) \
+                       AND s.month BETWEEN COALESCE(r.variable_period_start, r.period_start) - 30 \
+                                       AND COALESCE(r.variable_period_end, r.period_end)) AS kept \
+        FROM payroll_draft_runs r WHERE id = $1 \
+    ), pending AS MATERIALIZED ( \
+        SELECT p.employee_id, array_agg(p.work_date) AS dates \
+        FROM unnest($7::uuid[], $8::date[]) AS p(employee_id, work_date) GROUP BY p.employee_id \
+    ), roster AS MATERIALIZED ( \
+        SELECT l.*, e.org_id, r.kept, pv.dates, ",
+    held_from!("r.first"),
+    " AS first, LEAST(r.last, e.exit_on) AS last \
+        FROM period r \
+        CROSS JOIN unnest($2::uuid[], $3::uuid[], $4::text[], $5::text[]) AS l(employee_id, id, company, name) \
+        JOIN employees e ON e.org_id = r.org_id AND e.id = l.employee_id \
+        LEFT JOIN pending pv ON pv.employee_id = l.employee_id \
+    ) \
+    SELECT l.id FROM roster l \
+    CROSS JOIN LATERAL (SELECT count(*) AS days FROM ( \
+        SELECT sd.work_date FROM attendance_close_snapshot_days sd \
+        WHERE sd.org_id = l.org_id AND sd.employee_id = l.employee_id \
+          AND sd.work_date BETWEEN l.first AND l.last AND sd.snapshot_id = ANY(l.kept) \
+        UNION \
+        SELECT d FROM unnest(l.dates) d WHERE d BETWEEN l.first AND l.last) held) held \
+    WHERE held.days < l.last - l.first + 1 \
+    ORDER BY l.company, l.name"
+);
 
 /// What the close would change in the attendance snapshots, worked out by a read without
 /// writing them: the months it would snapshot, the current snapshots it would replace or
@@ -105,9 +122,10 @@ async fn preflight_for(
     //    period the person was employed. Lines without any are the blocking refs
     //    (fix-links). A VOID line is someone no longer on the roster.
     let bare: Vec<&RosterLine> = roster.iter().filter(|line| !line.material).collect();
+    let people: Vec<Option<Uuid>> = bare.iter().map(|l| l.employee_id).collect();
     let missing: Vec<Option<Uuid>> = sqlx::query_scalar(MISSING_ATTENDANCE_SQL)
         .bind(run.id)
-        .bind(bare.iter().map(|l| l.employee_id).collect::<Vec<_>>())
+        .bind(&people)
         .bind(bare.iter().map(|l| l.id).collect::<Vec<_>>())
         .bind(bare.iter().map(|l| l.company.as_str()).collect::<Vec<_>>())
         .bind(bare.iter().map(|l| l.name.as_str()).collect::<Vec<_>>())
@@ -259,6 +277,25 @@ async fn preflight_for(
             blocking_refs: unclosed_branches,
         });
     }
+
+    // 5. Planned days the close holds without a record, and days before a first placement: the calculation asks about those that
+    //    have passed, and the next run about those still to come. Neither asks about fixed
+    //    monthly pay, nor about someone whose wage unit nothing says.
+    let everyone: Vec<Option<Uuid>> = roster.iter().map(|line| line.employee_id).collect();
+    let unrecorded =
+        crate::roster::unrecorded_days_in_tx(tx, run.id, &everyone, &people, &pending.retired)
+            .await?;
+    checks.extend(unrecorded.into_iter().map(|found| PreflightCheck {
+        key: "unrecorded_days",
+        label_ko: "unrecorded_days",
+        ok: true,
+        warn: found.code != "days_in_monthly_pay",
+        note: Some(format!(
+            "{}:{}:{}:{}:{}",
+            found.code, found.people, found.days, found.first, found.last
+        )),
+        blocking_refs: found.unsaid,
+    }));
 
     let can_close = checks[0].ok && checks[1].ok;
     Ok(ClosePreflight { checks, can_close })

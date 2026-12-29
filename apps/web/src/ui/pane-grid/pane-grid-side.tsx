@@ -30,9 +30,17 @@ export type SidePaneSpec = {
   closeLabel?: string;
   onClose: () => void;
   returnFocus?: () => HTMLElement | null | undefined;
+  /** A task opened from elsewhere on the page (a save), not the row the list is on: its title takes the focus, and its end gives it back. */
+  takesFocus?: boolean;
   footer?: ReactNode;
+  /**
+   * Set by the grid while the pane is open: runs a change that would put another record here, or none. With typed input
+   * in the pane the first press only says so, as Escape does, and the next one goes on.
+   */
+  leaveRef?: RefObject<LeavePane | null>;
   children: ReactNode;
 };
+export type LeavePane = (go: () => void) => void;
 
 function setSideWidth(el: HTMLElement, kind: SideKind, width?: number) {
   const prop = kind === "related" ? "--pane-related-w" : "--pane-record-w";
@@ -122,7 +130,7 @@ export function SidePane({
   full?: boolean;
   onFull?: (on: boolean) => void;
   onCloseRequest: (pane: SidePaneSpec) => void;
-  /** Escape found unsaved input here: the pane says so, and the next Escape closes it. */
+  /** Escape, or a press that leaves the record, found unsaved input here: the pane says so, and the next one goes on. */
   armed?: boolean;
 }) {
   const backRef = useRef<HTMLButtonElement>(null);
@@ -140,12 +148,13 @@ export function SidePane({
   }, [pane.id]);
 
   useMountFocus(pane.id, () => {
+    if (pane.takesFocus) return titleRef.current;
     const singleCol = centerRef.current && getComputedStyle(centerRef.current).display === "none";
     if (!singleCol && kind !== "related") return null;
     return backRef.current && getComputedStyle(backRef.current).display !== "none"
       ? backRef.current
       : titleRef.current ?? closeRef.current;
-  });
+  }, pane.takesFocus ? paneRef : undefined, pane.takesFocus ? () => pane.returnFocus?.() ?? null : undefined);
 
   // A turn of the device can stop drawing the control that has focus (the way back is drawn at one column only, the
   // close button beside the list only): the browser then drops focus to the page, so it moves to the title, drawn at every width.

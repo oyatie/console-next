@@ -27,6 +27,13 @@ export function reasonLabel(domain: ReasonDomain, code: string, entry?: Pick<Ent
   return isMessageId(id) ? t(id) : Object.hasOwn(SETUP_REASONS, code) ? t(SETUP_REASONS[code]!) : code;
 }
 
+/** A company's own code: only its row in the list has words for it. */
+export const isOwnReason = (code: string | null | undefined) => /^T_[0-9A-F]{32}$/.test(code ?? "");
+
+/** Why something was sent back: the code in words, then what the person wrote. An own code without its row is left out. */
+export const decisionReason = (domain: ReasonDomain, code: string | null | undefined, note: string | null | undefined, entry?: Entry) =>
+  [code && (entry || !isOwnReason(code)) && reasonLabel(domain, code, entry), note].filter(Boolean).join(" · ") || t("enum.unknown");
+
 /** The codes a new record may take (inactive ones stay readable in history only), in the server's order. */
 export const reasonOptions = (domain: ReasonDomain, items: readonly Entry[] | undefined): ReasonOption[] =>
   (items ?? []).filter((e) => e.active).map((e) => ({ value: e.code, label: reasonLabel(domain, e.code, e), requiresNote: e.requires_note }));

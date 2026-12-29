@@ -5,7 +5,7 @@ export const enPerson = {
   "person.readOnly": "HR staff record personnel actions.",
   "person.verb.why.onLeave": "{verbs}: not while on leave.",
   "person.verb.why.exitScheduled": "{verbs}: an exit is scheduled for {date}.",
-  "person.verb.why.noEmployment": "{verbs}: there is no employment record.",
+  "person.verb.why.noEmployment": "{verbs}: no employment type is recorded.",
   "person.verb.why.generic": "{verbs}: not available in the current state.",
   "person.act.unavailable": "This action is not available right now.",
   "person.act.unavailable.forbidden": "You do not have permission for this action. Check personnel history and request access.",

@@ -167,6 +167,9 @@
     "/api/v1/employees/lifecycle-events/bulk/{batch_id}/rescind": [
       "post"
     ],
+    "/api/v1/employees/names": [
+      "get"
+    ],
     "/api/v1/employees/register-facts/bulk": [
       "post"
     ],
@@ -419,6 +422,10 @@
     "/api/v1/org-changes/{id}/approval-steps/{stepId}/decision": [
       "post"
     ],
+    "/api/v1/org-changes/{id}/access-moves": [
+      "get",
+      "put"
+    ],
     "/api/v1/org-changes/{id}/archive": [
       "post"
     ],
@@ -523,6 +530,7 @@
     "ChangeSetDetail",
     "ChangeSetLine",
     "ChangeSetSummary",
+    "ChooseOrgChangeAccessMovesRequest",
     "CloseEmployeeExitCaseRequest",
     "CompleteLifecycleItem",
     "CompleteOrgChangeSettlementItemRequest",
@@ -587,6 +595,7 @@
     "EmployeeImportRollbackPreview",
     "EmployeeImportRollbackRemoval",
     "EmployeeImportRollbackRequest",
+    "EmployeeImportRollbackRow",
     "EmployeeImportRun",
     "EmployeeImportRunPage",
     "EmployeeImportSheetReport",
@@ -596,6 +605,8 @@
     "EmployeeLifecycleEvent",
     "EmployeeLifecycleEventPage",
     "EmployeeLifecycleSignoffs",
+    "EmployeeName",
+    "EmployeeNamePage",
     "EmployeeNextEvent",
     "EmployeeNumberChange",
     "EmployeeNumberChangeRequest",
@@ -649,6 +660,11 @@
     "LifecycleSignoffKey",
     "LifecycleTemplateItem",
     "NoticePay",
+    "OrgChangeAccessMove",
+    "OrgChangeAccessMoveState",
+    "OrgChangeAccessMoves",
+    "OrgChangeAccessNamedPlace",
+    "OrgChangeAccessPlace",
     "OrgChangeDecisionRequest",
     "OrgChangePage",
     "OrgEntitySummary",

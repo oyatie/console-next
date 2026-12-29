@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { DateField } from "../../../ui/date/date-field";
 import { datePresets } from "../../../ui/date/date-text";
 import { Field, TextInput } from "../../../ui/field/field";
 import { MaskedField } from "../../../ui/masked-field/masked-field";
+import { wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
 import { FORMATS } from "../../../lib/pure/formats";
 import { label } from "../../../lib/labels";
 import { EMPLOYMENT_TYPES, type Draft, type EmploymentType, type Gap } from "../domain/register";
@@ -33,10 +34,9 @@ export const HireField = ({ d, set, shown, today, tried, hireRefusal, quick, onU
   />
 );
 
-export const TypeField = ({ d, set, shown, look }: FieldProps & { look?: "chips" }) => (
+export const TypeField = ({ d, set, shown }: FieldProps) => (
   <ChoiceField
     label={t("register.type")} required={false}
-    look={look}
     options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: label(TYPE, v) }))}
     value={d.type}
     onChange={(v) => set("type", v as EmploymentType)}
@@ -44,8 +44,9 @@ export const TypeField = ({ d, set, shown, look }: FieldProps & { look?: "chips"
   />
 );
 
-export const ContractEndField = ({ d, set, shown, today }: FieldProps & { today: string }) => (
-  <DateField label={t("register.contractEnd")} required={false} today={today} min={d.hire || undefined} value={d.contractEnd} onChange={(v) => set("contractEnd", v)} error={shown.has("contractEnd") ? t("register.err.contractEnd") : undefined} />
+/** Optional, so only text that is no day after the start is wrong, which the field says itself. */
+export const ContractEndField = ({ d, set, today }: Omit<FieldProps, "shown"> & { today: string }) => (
+  <DateField label={t("register.contractEnd")} required={false} today={today} min={d.hire || undefined} value={d.contractEnd} onDraftChange={(v) => set("contractEnd", v)} onChange={(v) => set("contractEnd", v)} />
 );
 
 export const PhoneField = ({ d, set, shown }: FieldProps) => (
@@ -59,8 +60,8 @@ export const PositionField = ({ d, set, shown }: FieldProps) => (
 );
 
 export const PayField = ({ d, set, shown, hint, hintHeld, warning }: FieldProps & { hint?: string; hintHeld?: boolean; warning?: string }) => (
-  <Field label={t("register.pay")} required={false} hint={hint} hintHeld={hintHeld} warning={warning} error={shown.has("pay") ? t("register.err.pay") : undefined}>
-    {(p) => <TextInput {...p} className="num" inputMode="numeric" value={d.pay ? fmtNumber(Number(d.pay)) : ""} onChange={(e) => set("pay", e.target.value.replace(/[^\d]/g, ""))} />}
+  <Field label={t("register.pay")} required={false} hint={hint} hintHeld={hintHeld} warning={warning} error={shown.has("pay") ? wholeProblem(d.pay) ?? t("register.err.pay") : undefined}>
+    {(p) => <WholeInput {...p} value={d.pay} onValue={(pay) => set("pay", pay)} />}
   </Field>
 );
 
@@ -68,14 +69,14 @@ export const PayField = ({ d, set, shown, hint, hintHeld, warning }: FieldProps 
  * When and how: start date chips (no default, weekday echo, what the date makes the person), the nine employment type chips (no
  * default), and the fields the server still needs today (phone, title, base pay).
  */
-export function RegisterTerms({ d, set, shown, today, tried, hireRefusal, consoleMode }: { d: Draft; set: Set; shown: ReadonlySet<Gap>; today: string; tried: boolean; hireRefusal?: string | null; consoleMode?: boolean }) {
+export function RegisterTerms({ d, set, shown, today, tried, hireRefusal }: { d: Draft; set: Set; shown: ReadonlySet<Gap>; today: string; tried: boolean; hireRefusal?: string | null }) {
   return (
     <>
       <div className={s.termsRow}>
         <HireField quick d={d} set={set} shown={shown} today={today} tried={tried} hireRefusal={hireRefusal} />
-        <TypeField d={d} set={set} shown={shown} look={consoleMode ? undefined : "chips"} />
+        <TypeField d={d} set={set} shown={shown} />
       </div>
-      {d.type === "CONTRACT" && <ContractEndField d={d} set={set} shown={shown} today={today} />}
+      {d.type === "CONTRACT" && <ContractEndField d={d} set={set} today={today} />}
       <fieldset className={s.extra}>
         <legend className={s.flabel}>{t("register.extra.title")}</legend>
         <div className={s.extraRow}>

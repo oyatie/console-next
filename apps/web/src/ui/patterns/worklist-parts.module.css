@@ -215,6 +215,11 @@
   white-space: nowrap;
 }
 
+.clampReason[data-whole] {
+  max-width: calc(var(--space-6) * 11);
+  white-space: normal;
+}
+
 @media (--phone) {
   .clampSubject {
     flex-wrap: wrap;
@@ -261,6 +266,15 @@
     min-width: 0;
     white-space: normal;
     padding-block: var(--space-1);
+  }
+
+  /* The due mark wraps as its date does: on one line it leaves the name beside it a few letters. */
+  .opsDue data {
+    white-space: normal;
+  }
+
+  .opsDue data > svg {
+    flex: none;
   }
 
   .opsAction {
@@ -317,8 +331,9 @@
   }
 }
 
+/* Only where a clamped subject needs the room: another table with compact rows keeps its columns. */
 @container list-table (481px <= width <= 960px) {
-  :global([data-compact-rows]) :global(.wide-only) {
+  :global([data-compact-rows]):has(.clampSubject) :global(.wide-only) {
     display: none;
   }
 

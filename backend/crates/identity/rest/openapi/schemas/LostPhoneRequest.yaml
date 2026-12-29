@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+additionalProperties: false
+required:
+- identifier
+properties:
+  identifier:
+    type: string
+    description: The sign-in ID `<login>@<company domain>`.

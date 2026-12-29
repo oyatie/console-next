@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { GoLiveItem } from "@console/api/pending";
+import type { GoLiveItem, GoLivePreview } from "@console/api/pending";
 import { t } from "@console/i18n";
-import { codeText } from "../../../lib/labels";
+import { codeText } from "../../../lib/code-text";
 import { Banner } from "../../../ui/banner/banner";
 import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -12,7 +12,7 @@ import { SectionHead } from "../../../ui/card/section-head";
 import { Chip } from "../../../ui/chip";
 import { LongTable } from "../../../ui/long-table/long-table";
 import { KeyValue } from "../../../ui/key-value/key-value";
-import { signedInName } from "../api";
+import { signedInId, signedInName } from "../api";
 import { recordFix, type GoLiveRecord } from "../domain/rail";
 import { entitiesRef } from "../../../reference/entity/api";
 import { entityName } from "../../../reference/entity/domain/names";
@@ -71,14 +71,17 @@ function Fixes({ x }: { x: GoLiveItem }) {
 
 /**
  * Compact blocker rows: what blocks go-live, its disclosed refusal code, owner, and direct remedy.
- * Blockers cleared in place collapse cleanly to a single resolved row without blank space.
+ * Blockers cleared in place collapse cleanly to a single resolved row without blank space. Only `owners` can accept the
+ * service terms, so a colleague who may start operations sees who that is instead of an act the server refuses.
  */
-export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed?: string[] }) {
+export function Blockers({ items, changed = [], owners }: { items: GoLiveItem[]; changed?: string[]; owners?: GoLivePreview["owner_accounts"] }) {
   const [seen, setSeen] = useState(items);
   const fresh = items.filter((x) => !seen.some((y) => y.code === x.code));
   if (fresh.length > 0) setSeen([...seen, ...fresh]);
   if (seen.length === 0) return null;
-  const owner = t("setup.owner", { owner: signedInName() ?? t("setup.golive.you") });
+  const you = signedInName() ?? t("setup.golive.you");
+  // shortcut: a server that names no owner lets only the owner in; drop the fallback once every server sends the names.
+  const forOwner = (x: GoLiveItem) => x.remedy === "accept_terms" && owners !== undefined && !owners.some((a) => a.id === signedInId());
   return (
     <section aria-labelledby="blockers" className={s.stack}>
       <SectionHead level={2} id="blockers">{t("setup.golive.blockers")}</SectionHead>
@@ -94,8 +97,8 @@ export function Blockers({ items, changed = [] }: { items: GoLiveItem[]; changed
                   domain="onboarding"
                   code={current.code}
                   title={itemText(current)}
-                  owner={owner}
-                  actions={hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
+                  owner={t("setup.owner", { owner: forOwner(current) ? owners!.map((a) => a.name).join(", ") : you })}
+                  actions={forOwner(current) ? t("setup.terms.ownerOnly") : hasEmployeeRecords(current) ? <FixLink code={current.remedy} /> : <Fixes x={current} />}
                 >
                   {hasEmployeeRecords(current) ? <EmployeeRecords x={current} /> : undefined}
                 </BlockedPanel>

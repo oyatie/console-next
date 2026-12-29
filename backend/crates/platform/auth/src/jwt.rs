@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use crate::AuthError;
 use crate::jwt_keys::{JwtVerifier, signing_kid};
+use session::SessionKind;
 
 #[derive(Debug, Clone)]
 pub struct JwtSettings {
@@ -168,6 +169,10 @@ pub struct AccessClaims {
     /// token.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub enrollment: bool,
+    /// Unix seconds until which somebody who has left may read their own pay slips and certificates. Such a session
+    /// reaches only the routes listed for it; request validation requires this claim to match the account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub former_until: Option<i64>,
     pub alg: String,
 }
 
@@ -334,66 +339,6 @@ impl JwtIssuer {
         self.issue_access_token_with_ttl(input, self.settings.access_token_ttl)
     }
 
-    /// Mint ordinary runtime access, preserving explicit scope and bounded by
-    /// the refresh owner's deadline. Scope never replaces the home Company.
-    pub fn issue_session_access_token(
-        &self,
-        input: AccessTokenInput,
-        access_scope: Option<AccessScope>,
-        group_roles: Vec<String>,
-        family_id: Uuid,
-        deadline: time::OffsetDateTime,
-    ) -> Result<String, AuthError> {
-        self.session_access_token(input, access_scope, group_roles, family_id, deadline, false)
-    }
-
-    /// [`Self::issue_session_access_token`] for an OTP-derived enrollment
-    /// family: the token carries `enrollment = true`, which confines it to the
-    /// enrollment surface until a fresh passkey sign-in.
-    pub fn issue_enrollment_session_access_token(
-        &self,
-        input: AccessTokenInput,
-        group_roles: Vec<String>,
-        family_id: Uuid,
-        deadline: time::OffsetDateTime,
-    ) -> Result<String, AuthError> {
-        self.session_access_token(input, None, group_roles, family_id, deadline, true)
-    }
-
-    fn session_access_token(
-        &self,
-        input: AccessTokenInput,
-        access_scope: Option<AccessScope>,
-        group_roles: Vec<String>,
-        family_id: Uuid,
-        deadline: time::OffsetDateTime,
-        enrollment: bool,
-    ) -> Result<String, AuthError> {
-        let ttl = self
-            .settings
-            .access_token_ttl
-            .min(deadline - input.issued_at);
-        if (input.issued_at + ttl).unix_timestamp()
-            <= time::OffsetDateTime::now_utc().unix_timestamp()
-        {
-            return Err(AuthError::Jwt(
-                jsonwebtoken::errors::ErrorKind::ExpiredSignature.into(),
-            ));
-        }
-        self.issue_access_token_inner(
-            input,
-            ttl,
-            access_scope,
-            group_roles,
-            None,
-            None,
-            None,
-            None,
-            Some(family_id),
-            enrollment,
-        )
-    }
-
     /// Sign an unbound compatibility token that also carries group-role claims.
     ///
     /// The token remains tenant-scoped by its `org` claim; group authority is
@@ -415,7 +360,7 @@ impl JwtIssuer {
             None,
             None,
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -435,7 +380,7 @@ impl JwtIssuer {
             None,
             None,
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -460,7 +405,7 @@ impl JwtIssuer {
             Some(actor_session.home_org.to_string()),
             Some(actor_session),
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -487,7 +432,7 @@ impl JwtIssuer {
             None,
             None,
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -508,7 +453,7 @@ impl JwtIssuer {
             None,
             Some(actor_session),
             None,
-            false,
+            SessionKind::Ordinary,
         )
     }
 
@@ -524,7 +469,7 @@ impl JwtIssuer {
         actor_home_org: Option<String>,
         actor_session: Option<ActorSession>,
         session_family_id: Option<Uuid>,
-        enrollment: bool,
+        kind: SessionKind,
     ) -> Result<String, AuthError> {
         if input.support.is_some() && !group_roles.is_empty() {
             return Err(AuthError::InvalidStoredData(
@@ -601,7 +546,11 @@ impl JwtIssuer {
             authz_subject_version: input.authz_subject_version,
             authz_policy_version: input.authz_policy_version,
             session_generation: input.session_generation,
-            enrollment,
+            enrollment: matches!(kind, SessionKind::Enrollment),
+            former_until: match kind {
+                SessionKind::Former(until) => Some(until),
+                _ => None,
+            },
             alg: "ES256".to_owned(),
         };
 
@@ -615,6 +564,6 @@ impl JwtIssuer {
     }
 }
 
-#[path = "jwt/verify.rs"]
+mod session;
 mod verify;
 pub(crate) use verify::{verify_access_token, verify_support_token};

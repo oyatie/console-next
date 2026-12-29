@@ -134,6 +134,7 @@ pub(super) async fn write(
         let kind = match w.evidence_kind {
             OvertimeEvidenceKind::Decision => "DECISION",
             OvertimeEvidenceKind::ExceptionResolution => "EXCEPTION_RESOLUTION",
+            OvertimeEvidenceKind::Schedule => "SCHEDULE",
         };
         sqlx::query("INSERT INTO payroll_overtime_settlements (org_id,run_id,employee_id,revision,work_date,
             from_minutes,to_minutes,pay_component,entry_id,evidence_kind,evidence_id,imported_won,entitlement_won,prior_won,prior_id)

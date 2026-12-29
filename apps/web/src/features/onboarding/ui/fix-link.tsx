@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { codeText } from "../../../lib/labels";
+import { codeText } from "../../../lib/code-text";
 import { buttonClass } from "../../../ui/button/button-class";
 import { fixFor } from "../domain/rail";
 

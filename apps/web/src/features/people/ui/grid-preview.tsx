@@ -5,7 +5,7 @@ import { Chip } from "../../../ui/chip";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Table } from "../../../ui/table";
 import { Card } from "../../../ui/card/card";
-import { previewCounts, type GridField } from "../domain/grid";
+import { ownHeld, previewCounts, type GridField } from "../domain/grid";
 import { refusedText } from "../present";
 import s from "./grid-page.module.css";
 
@@ -34,7 +34,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
   /** How a field's value from the check reads. */
   show: (key: string, raw: string | null | undefined) => string;
   /** The grid's employee number and name for a person (a refused row carries neither). */
-  who: (id: string) => { number: string; name: string } | undefined;
+  who: (id: string) => { number: string | null; name: string } | undefined;
   reason: string | null;
   onReason: (r: string) => void;
   memo: string;
@@ -80,7 +80,7 @@ export function GridPreview({ preview, columns, label, show, who, reason, onReas
               { header: t("bulkGrid.col.number"), cell: (r) => <span className="num">{r.employee_number ?? who(r.employee_id)?.number ?? DASH}</span>, fit: true },
               { header: t("bulkGrid.col.name"), cell: (r) => r.name ?? who(r.employee_id)?.name ?? DASH, fit: true },
               { header: t("bulkGrid.preview.col.cells"), cell: (r) => r.fields.map((f) => label(f.field)).join(" · "), fit: true },
-              { header: t(shared ? "bulkGrid.preview.col.before" : "bulkGrid.preview.col.diff"), cell: (r) => r.code ? <span className={s.err}>{(r.refusals?.length ? r.refusals : [{ field: null, code: r.code }]).map((x) => `${x.field ? label(x.field) : t("bulkGrid.wholeRow")} · ${refusedText(x.code)}`).join(" / ")}</span> : r.fields.map((f) => <span key={f.field} className={s.diff}><s>{show(f.field, f.before) || t("bulkGrid.blank")}</s>{!shared && <>{ARROW}<b>{show(f.field, f.after) || DASH}</b></>}</span>) },
+              { header: t(shared ? "bulkGrid.preview.col.before" : "bulkGrid.preview.col.diff"), cell: (r) => ownHeld(r) ? t("importChanges.ownRecord") : r.code ? <span className={s.err}>{(r.refusals?.length ? r.refusals : [{ field: null, code: r.code }]).map((x) => `${x.field ? label(x.field) : t("bulkGrid.wholeRow")} · ${refusedText(x.code)}`).join(" / ")}</span> : r.fields.map((f) => <span key={f.field} className={s.diff}><s>{show(f.field, f.before) || t("bulkGrid.blank")}</s>{!shared && <>{ARROW}<b>{show(f.field, f.after) || DASH}</b></>}</span>) },
               { header: t("bulkGrid.preview.col.record"), cell: (r) => [...new Set(r.fields.map((f) => f.path))].map((p) => <Chip key={p} tone={p === "SECOND_PERSON" ? "info" : "warn"}>{t(`bulkGrid.path.${p}`)}</Chip>), fit: true },
             ]}
           />

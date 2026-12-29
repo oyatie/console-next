@@ -2,12 +2,13 @@
 //! A payslip prints the unit and title the person held at the period end, as the calculation
 //! stored them: a transfer and a unit rename between calculation and issue change nothing. A
 //! calculation an earlier release wrote, without labels, still issues, with today's labels.
+//! Whether a salary account is on file is read at issue, never from the line.
 use super::places::user;
 use super::seed::*;
 use console_payroll_adapter_postgres::lifecycle::{
     calculate_run_in_tx, issuance::calculation_labels_in_tx, load_payslip_issuance_in_tx,
 };
-use console_platform_test_support::runtime_role_pool;
+use console_platform_test_support::{bank_account::seed_bank_account, runtime_role_pool};
 use serde_json::json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -135,6 +136,18 @@ async fn a_payslip_prints_the_period_end_unit_and_title_the_calculation_stored(p
         .bind(line).bind(support).bind(lead)
         .execute(&pool).await.unwrap();
     name_unit(&pool, f.org, sales, 2, "Revenue").await;
+    let account = async |line: Uuid| {
+        let employee: Uuid =
+            sqlx::query_scalar("SELECT employee_id FROM payroll_draft_lines WHERE id = $1")
+                .bind(line)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        seed_bank_account(&pool, f.org, employee, recorder, true).await;
+        employee
+    };
+    // Their salary account is entered after the line was made without one.
+    account(line).await;
     // A line an earlier release calculated, whose calculation stored no labels.
     let older = placed_line(&pool, &f, "emp-2", (support, lead)).await;
     sqlx::query(
@@ -148,6 +161,18 @@ async fn a_payslip_prints_the_period_end_unit_and_title_the_calculation_stored(p
     sqlx::query("UPDATE payroll_draft_lines SET calculation_status = (SELECT calculation_status FROM payroll_draft_lines WHERE id = $1) WHERE id = $2")
         .bind(line).bind(older)
         .execute(&pool).await.unwrap();
+    // The other line was made with an account, which its owner has since reported as changed.
+    let employee = account(older).await;
+    sqlx::query("UPDATE employee_bank_accounts SET reported_at = now() WHERE employee_id = $1")
+        .bind(employee)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE payroll_draft_lines SET bank_account_registered = true WHERE id = $1")
+        .bind(older)
+        .execute(&pool)
+        .await
+        .unwrap();
     sqlx::query("UPDATE payroll_draft_runs SET status = 'PAID' WHERE id = $1")
         .bind(f.run)
         .execute(&pool)
@@ -170,6 +195,7 @@ async fn a_payslip_prints_the_period_end_unit_and_title_the_calculation_stored(p
                 l.org_unit.clone(),
                 l.position.clone(),
                 l.labels_as_of,
+                l.bank_account_registered,
             )
         })
         .collect();
@@ -180,12 +206,14 @@ async fn a_payslip_prints_the_period_end_unit_and_title_the_calculation_stored(p
             Some("Sales".to_owned()),
             Some("Analyst".to_owned()),
             PERIOD_END,
+            true,
         ),
         (
             older,
             Some("Support".to_owned()),
             Some("Lead".to_owned()),
             today,
+            false,
         ),
     ];
     expected.sort();

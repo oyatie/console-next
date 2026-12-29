@@ -10,6 +10,8 @@ mod coverage_tests;
 mod dates;
 mod facts;
 #[cfg(test)]
+mod income_threshold_tests;
+#[cfg(test)]
 mod validation_tests;
 pub use facts::PensionDailySector;
 pub mod resolution;

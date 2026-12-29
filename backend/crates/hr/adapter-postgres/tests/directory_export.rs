@@ -5,18 +5,26 @@
 //! search and the 409 exit_case_open for a second open case.
 
 mod support;
+#[path = "directory_export/taking.rs"]
+mod taking;
 
 use console_hr_adapter_postgres::directory::read_export::ExportPurposeQuery;
 use console_hr_adapter_postgres::exits::types::{ExitCaseListQuery, ReportEmployeeExitCaseRequest};
+use console_hr_adapter_postgres::file_passkey::FilePasskey;
+use console_hr_domain::import::form::korean_heading;
+use console_hr_domain::record::Section;
 use futures::StreamExt;
 use serde_json::json;
 use sqlx::PgPool;
+use std::time::Duration;
+use support::passkey::file_passkey;
 use support::{access_rows, employee, no_filters, principal, query, tenant, user};
+use uuid::Uuid;
 
 fn purpose(value: Option<&str>) -> ExportPurposeQuery {
     ExportPurposeQuery {
         export_purpose: value.map(str::to_owned),
-        layout: None,
+        ..Default::default()
     }
 }
 
@@ -49,10 +57,7 @@ async fn export_without_a_purpose_is_refused_and_the_refusal_is_logged(pool: PgP
     assert_eq!(logs, 0);
 }
 
-#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPool) {
-    let t = tenant(&pool).await;
-    // 10,001 ACTIVE rows (past the old LIMIT 10000) and one EXITED row.
+async fn ten_thousand_and_one(pool: &PgPool, org: Uuid, name: &str) {
     let mut tx = pool.begin().await.unwrap();
     sqlx::query("SET LOCAL session_replication_role = replica")
         .execute(tx.as_mut())
@@ -61,14 +66,22 @@ async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPo
     sqlx::query(
         "INSERT INTO employees (org_id, company, name, employee_number, employment_status, \
          source_filename, source_sheet, source_row, source_key, raw_row, source_metadata) \
-         SELECT $1, 'Test', '=SUM(A1)' || n, 'N-' || n, 'ACTIVE', 'test.xlsx', 'Sheet', n, \
+         SELECT $1, 'Test', $2 || n, 'N-' || n, 'ACTIVE', 'test.xlsx', 'Sheet', n, \
                 'key-' || n, '{}', '{}' FROM generate_series(1, 10001) n",
     )
-    .bind(t.org)
+    .bind(org)
+    .bind(name)
     .execute(tx.as_mut())
     .await
     .unwrap();
     tx.commit().await.unwrap();
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPool) {
+    let t = tenant(&pool).await;
+    // 10,001 ACTIVE rows (past the old LIMIT 10000) and one EXITED row.
+    ten_thousand_and_one(&pool, t.org, "=SUM(A1)").await;
     employee(&pool, t.org, "Gone", "X-1", "EXITED").await;
     let hr_user = user(&pool, t.org, None).await;
 
@@ -114,12 +127,13 @@ async fn export_logs_first_then_streams_every_filtered_row_with_a_bom(pool: PgPo
         .collect::<Vec<_>>()
         .await
         .concat();
-    assert!(body.starts_with("\u{feff}company,name,employee_number,"));
+    let headed = ["name", "employee_number", "company"].map(|key| korean_heading(key).unwrap());
+    assert!(body.starts_with(&format!("\u{feff}{},", headed.join(","))));
     let lines = body.trim_end().split("\r\n").collect::<Vec<_>>();
     assert_eq!(lines.len(), 1 + 10_001, "header plus every ACTIVE row");
     assert!(!body.contains("Gone"));
     // Spreadsheet formulas stay neutralised.
-    assert!(lines[1].starts_with("Test,'=SUM(A1)"), "{}", lines[1]);
+    assert!(lines[1].starts_with("'=SUM(A1)"), "{}", lines[1]);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -129,6 +143,8 @@ async fn both_export_layouts_record_exact_filtered_subjects_from_the_stream_snap
     let excluded = employee(&pool, t.org, "Excluded", "OUT-1", "EXITED").await;
     let reader = user(&pool, t.org, None).await;
     for layout in [None, Some("register")] {
+        let file = ["employees/export", "register", "INTERNAL_REVIEW"];
+        let passkey = file_passkey(&pool, t.org, reader, &file).await;
         sqlx::query("UPDATE employees SET name='Included',employment_status='ACTIVE' WHERE id=$1")
             .bind(included)
             .execute(&pool)
@@ -146,6 +162,8 @@ async fn both_export_layouts_record_exact_filtered_subjects_from_the_stream_snap
                 ExportPurposeQuery {
                     export_purpose: Some("INTERNAL_REVIEW".into()),
                     layout: layout.map(str::to_owned),
+                    passkey,
+                    ..Default::default()
                 },
             )
             .await

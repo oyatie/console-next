@@ -18,6 +18,7 @@ test("RecordPattern satisfies placement, refusal, loading, and failure contracts
         tabs={makeTabs()}
         secNav={mark("secNav")}
         notes={mark("notes")}
+        summary={mark("summary")}
         strip={mark("strip")}
         sections={mark("sections")}
         spine={mark("spine")}
@@ -26,9 +27,9 @@ test("RecordPattern satisfies placement, refusal, loading, and failure contracts
         overlays={mark("overlays")}
       />
     ),
-    placed: ["head", "asOf", "tabs", "secNav", "notes", "strip", "sections", "spine", "foot", "overlays"],
-    stripped: ["asOf", "secNav", "notes", "strip", "sections", "spine", "foot", "facts", "overlays"],
-    withheld: ["secNav", "strip", "sections", "spine"],
+    placed: ["head", "asOf", "tabs", "secNav", "summary", "notes", "strip", "sections", "spine", "foot", "overlays"],
+    stripped: ["asOf", "secNav", "summary", "notes", "strip", "sections", "spine", "foot", "facts", "overlays"],
+    withheld: ["secNav", "summary", "strip", "sections", "spine"],
   });
 
   const minimal = await renderPatternMarkup(

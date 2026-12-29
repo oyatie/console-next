@@ -4,12 +4,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
+import { todayKst } from "../../apps/web/src/lib/pure/today";
 import { expectAxe, fits } from "../a11y";
 import { rrn } from "../helpers/import-layouts";
 import { barControl } from "../shell";
 import { shot } from "../shots";
 import { clearShifts, expectStable, recordShifts } from "../stability";
-import { AT, failure, id, user } from "./fixtures";
+import { AT, authz, failure, id, user } from "./fixtures";
 import { setupConsoleSaeonPeople } from "./people-saeon";
 import { mockRoute } from "./route";
 import { SAEON_EXITED_ID, SAEON_HERO_ID, saeonAdminUser, saeonEmployeeDetail, saeonFilterEmployees, saeonLegalEntities, saeonOrgStructure, saeonOrgUnits, saeonReasonCodes } from "./saeon";
@@ -21,6 +22,8 @@ test.afterEach(() => expect(fixture.unexpected).toEqual([]));
 
 const NUMBER = rrn("1996-08-14", 2, 45678), DIGITS = NUMBER.replace("-", "");
 const NAME = "Han Seoyun", SECOND = "Jung Hana";
+// A raise every January, as from 2026 to 2027: the page names next year's floor whenever this runs.
+const hourlyIn = (year: number) => 10320 + (year - 2026) * 380, floorIn = (year: number) => hourlyIn(year) * 209;
 const LONG = "Maximiliana Alexandrovna Konstantinopolskaya-Featherstonehaugh";
 
 /**
@@ -48,7 +51,7 @@ async function desk(page: Page, width: number, { theme = "light", ops = false, o
   await mockRoute(page, "get", "/api/v1/hr/minimum-wage", async req => {
     await late;
     const on = new URL(req.url()).searchParams.get("on")!;
-    return { status: 200, json: { on, hourly_won: on < "2027" ? 10320 : 10700, floor_won: on < "2027" ? 2156880 : 2236300, pay_unit: "MONTHLY" as const, instrument: { name_ko: "Synthetic notice", promulgation_ko: "", url: "https://example.invalid", enforced_on: `${on.slice(0, 4)}-01-01` } } };
+    return { status: 200, json: { on, hourly_won: hourlyIn(Number(on.slice(0, 4))), floor_won: floorIn(Number(on.slice(0, 4))), pay_unit: "MONTHLY" as const, instrument: { name_ko: "Synthetic notice", promulgation_ko: "", url: "https://example.invalid", enforced_on: `${on.slice(0, 4)}-01-01` } } };
   });
   await mockRoute(page, "get", "/api/v1/reason-codes", req => {
     const domain = new URL(req.url()).searchParams.get("domain") ?? "";
@@ -78,6 +81,8 @@ async function desk(page: Page, width: number, { theme = "light", ops = false, o
     return { status: 201, json: { employee_id: hero.id, recorded: true, masked: "••••••-•••••••", source: "FORM" as const } };
   });
   if (ops || access) await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: { account_id: user.id, is_ops: ops, phase: "OPERATING", as_of: AT, entries: access ?? [] } });
+  // Whoever may edit access in the whole company manages its logins too, and the page offers the invite by that.
+  if (ops) await mockRoute(page, "get", "/api/v1/me/authz", { status: 200, json: { ...authz, capabilities: [...authz.capabilities, ...["employee_directory_manage", "user_manage"].map(feature => ({ feature, permission: "allow" as const, branch_scope: { kind: "all" as const }, org_wide: true, scoped: false }))] } });
   await page.goto("/people/new");
   const form = page.getByRole("region", { name: t("register.title"), exact: true });
   await expect(form.getByRole("textbox", { name: named("register.name") })).toBeFocused();
@@ -157,7 +162,9 @@ test("nothing missing is silent: the foot names the gaps, the first one takes th
 
 test("the pay says the monthly minimum wage and when it changes, and warns under it", async ({ page }) => {
   const { form } = await desk(page, 1440);
-  await form.getByRole("textbox", { name: named("register.hire") }).fill("2026-12-28");
+  const hire = form.getByRole("textbox", { name: named("register.hire") });
+  await hire.fill("2026-12-28");
+  await hire.press("Tab"); // The date counts once the field is left; until then the floor is today's.
   await expect(form.getByText(t("register.pay.floorNext", { won: 2156880, date: "2027-01-01", next: 2236300 }))).toBeVisible();
   const pay = form.getByRole("textbox", { name: named("register.pay") });
   await pay.fill("2000000");
@@ -169,7 +176,7 @@ test("the pay says the monthly minimum wage and when it changes, and warns under
   await expect(form.getByText(t("register.pay.belowFrom", { date: "2027-01-01" }))).toHaveCount(0);
 });
 
-test("a likely duplicate opens beside the form and takes the focus; a namesake is one answer, its reason already filled in", async ({ page }) => {
+test("a likely duplicate opens beside the form and takes the focus; a namesake is one answer", async ({ page }) => {
   const { form, sent, hero, receipt } = await desk(page, 1440);
   await page.keyboard.type(hero.name);
   await form.getByRole("textbox", { name: named("register.hire") }).fill("2026-12-28");
@@ -178,11 +185,9 @@ test("a likely duplicate opens beside the form and takes the focus; a namesake i
   await expect(answers.getByRole("radio").first()).toBeFocused();
   await expect(form.getByText(t("register.foot.todo", { n: 1, list: t("register.dup.choice") }))).toBeVisible();
   await answers.getByText(t("register.dup.otherLabel"), { exact: true }).click();
-  const note = form.getByRole("textbox", { name: named("people.duplicate.note") });
-  await expect(note).toHaveValue(t("register.dup.noteDefault"));
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(receipt).toContainText(hero.name);
-  expect(sent.at(-1)).toMatchObject({ duplicate_override: { candidate_ids: [hero.id], reason_code: "OTHER", note: t("register.dup.noteDefault") } });
+  expect(sent.at(-1)!.duplicate_override).toEqual({ candidate_ids: [hero.id] });
   await expect(answers).toHaveCount(0);
 });
 
@@ -424,7 +429,8 @@ for (const width of [1440, 1024])
     const drawn = await pay.boundingBox();
     reads.resolve();
     await expect(page.getByRole("region", { name: t("register.upcoming.title", { n: 26 }), exact: true })).toBeVisible();
-    await expect(form.getByText(t("register.pay.floorNext", { won: 2156880, date: "2027-01-01", next: 2236300 }))).toBeVisible();
+    const year = Number(todayKst().slice(0, 4));
+    await expect(form.getByText(t("register.pay.floorNext", { won: floorIn(year), date: `${year + 1}-01-01`, next: floorIn(year + 1) }))).toBeVisible();
     await expectStable(page, `register desk loading ${width}`);
     expect(await pay.boundingBox()).toEqual(drawn);
 

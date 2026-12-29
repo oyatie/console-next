@@ -50,6 +50,8 @@ pub struct LegalEntityView {
     pub current: Option<LegalEntityState>,
     /// Revisions dated after today (KST), oldest first.
     pub scheduled: Vec<LegalEntityState>,
+    /// The newest revision, whatever its date (0: none): the next one names it.
+    pub newest_version: i32,
     pub registrations: Vec<RegistrationView>,
     pub workplaces: Vec<WorkplaceView>,
     /// Regular employee count of the legal entity (the Labor Standards Act
@@ -123,6 +125,10 @@ pub struct RegistrationView {
     #[serde(with = "crate::iso_date::option")]
     pub closed_on: Option<time::Date>,
     pub current: Option<RegistrationState>,
+    /// Revisions dated after today (KST), oldest first.
+    pub scheduled: Vec<RegistrationState>,
+    /// The newest revision, whatever its date (0: none): the next one names it.
+    pub newest_version: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -174,9 +180,13 @@ pub struct BusinessTypeView {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct WorkplaceView {
-    /// First date both the workplace and its employer exist, shared with placement admission.
+    /// First date both the workplace and its employer exist.
     #[serde(with = "crate::iso_date::option")]
     pub placement_opens_on: Option<time::Date>,
+    /// First date a placement may start, as every placement is checked: `None` during setup while
+    /// nobody entered an opening date.
+    #[serde(with = "crate::iso_date::option")]
+    pub placement_admits_from: Option<time::Date>,
     /// What the opening date rests on: `ENTERED`, or `EARLIEST_PLACEMENT` or `NOT_ENTERED` while
     /// nobody has entered one (before and after go-live).
     pub opened_on_basis: String,
@@ -213,7 +223,13 @@ pub struct WorkplaceView {
     pub current: Option<WorkplaceState>,
     /// Revisions dated after today (KST), oldest first.
     pub scheduled: Vec<WorkplaceState>,
+    /// The newest revision, whatever its date (0: none): the next one names it.
+    pub newest_version: i32,
     pub insurance: Vec<InsuranceView>,
+    /// Insurance changes dated after the row of their insurer in `insurance`, by date.
+    pub insurance_scheduled: Vec<InsuranceView>,
+    /// The newest insurance change, whatever its date (0: none): the next one names it.
+    pub insurance_version: i32,
     pub withholding: WithholdingTarget,
     /// Active people assigned here today (KST).
     pub headcount: i64,
@@ -236,6 +252,7 @@ pub struct WorkplaceState {
     pub address: Option<KrAddress>,
     pub same_address_as_registration: bool,
     pub mail_address: Option<KrAddress>,
+    /// When the place opened, as last recorded: one date for every state, never a dated change.
     #[serde(with = "crate::iso_date::option")]
     pub opened_on: Option<time::Date>,
     pub representative_name: Option<String>,
@@ -295,6 +312,14 @@ pub struct UnmappedCompany {
     pub employees: i64,
 }
 
+/// A legal entity's names, as its own record serves them.
+#[derive(Debug, Clone, Serialize)]
+pub struct EntityNames {
+    pub name: String,
+    pub display_name: Option<String>,
+    pub english_name: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct AssignmentView {
     pub id: Uuid,
@@ -306,4 +331,9 @@ pub struct AssignmentView {
     #[serde(with = "crate::iso_date::option")]
     pub valid_to: Option<time::Date>,
     pub cause: String,
+    /// On reads: today's names, where the reader's own list of legal entities shows them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub legal_entity_names: Option<EntityNames>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workplace_name: Option<String>,
 }

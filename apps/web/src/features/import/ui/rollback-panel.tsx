@@ -15,7 +15,7 @@ import { ReasonField } from "../../../ui/reason/reason-field";
 import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import { Table } from "../../../ui/table";
 import { ApiError, assertBoundPasskey, NOTE_MAX, OTHER, rollbackPreviewQuery, requestRollback, ROLLBACK_REASONS, rollbackReasonsQuery, type ImportRun, type RollbackPreview } from "../api";
-import { fieldLabel, importError, reasonLabel, shown } from "../present";
+import { fieldLabel, importError, reasonLabel, routeLabel, shown } from "../present";
 import s from "./import.module.css";
 
 const label = (group: "effect" | "blocker", code: string) => {
@@ -30,6 +30,17 @@ function RollbackStatus({ status, run }: { status: ImportRun["status"]; run?: Im
     {run?.rolled_back_at && run.rolled_back_by && <> · {t("importRollback.completedAt", { name: run.rolled_back_by.name ?? run.rolled_back_by.id, at: fmtZonedDateTime(run.rolled_back_at) })}</>}
     {run?.rollback.pending_request && <> · {t("importRollback.requestedAt", { at: fmtZonedDateTime(run.rollback.pending_request.created_at) })}</>}
   </p>;
+}
+
+/** Whose own line stayed, for whoever has to change it. */
+export function Left({ people }: { people: ImportRun["rollback"]["left"] }) {
+  if (!people?.length) return null;
+  return <>
+    <h3>{t("importRollback.left")}</h3>
+    <ul className={s.lines}>
+      {people.map((p) => <li key={p.id}><Link to="/people/$id" params={{ id: p.id }} search={{}}>{p.name ?? p.id}</Link></li>)}
+    </ul>
+  </>;
 }
 
 /** The server's inverse plan is acknowledged before its digest is submitted. */
@@ -49,7 +60,10 @@ export function RollbackPanel({ run, onChanged, children }: { run: ImportRun; on
     <section className="card panel form" aria-labelledby="import-rollback">
       <h2 id="import-rollback" className="panel__title">{t("importRollback.title")}</h2>
       <p className="muted">{t("importRollback.kept")}</p>
-      {run.status === "ROLLED_BACK" || pending ? <RollbackStatus status={answered ?? run.status} run={run} /> : <>
+      {run.status === "ROLLED_BACK" || pending ? <>
+        <RollbackStatus status={answered ?? run.status} run={run} />
+        <Left people={run.rollback.left} />
+      </> : <>
         {(closed || run.rollback.window_until) && <p>
           {closed && t("importRollback.closed")}
           {run.rollback.window_until && <> {t("importRollback.until", { until: fmtZonedDateTime(run.rollback.window_until), days: run.rollback.window_days })}</>}
@@ -77,13 +91,27 @@ const REMOVED = [
 export function Removes({ removes }: { removes: NonNullable<RollbackPreview["removes"]> }) {
   const lines = REMOVED.filter(([kind]) => removes[kind].length > 0);
   if (lines.length === 0) return null;
-  // The server lists only records nobody else is placed in, so each line says what goes.
+  // The server lists only records nobody who stays is placed in, so each line says what goes.
   return <ul className={s.lines} aria-label={t("importRollback.removes")}>
     {lines.map(([kind, id]) => <li key={kind}>{t(id, { names: removes[kind].map((r) => r.name).join(", ") })}</li>)}
   </ul>;
 }
 
-function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
+/** One person the undo puts back; the reader's own line stays, with the values it keeps. */
+export function Restored({ row, own = false }: { row: RollbackPreview["rows"][number]; own?: boolean }) {
+  return <section aria-label={row.employee_number ?? row.employee_id}>
+    <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
+    <ul className={s.lines}>
+      {own && <li className={s.held}>{routeLabel("own_record")}</li>}
+      {row.fields.map((field) => <li key={field.field}>{own
+        ? t("importRollback.stays", { field: fieldLabel(field.field), value: value(field.current) })
+        : t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
+      {!own && row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
+    </ul>
+  </section>;
+}
+
+export function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: RollbackPreview; onChanged: () => void; onAnswered: (status: ImportRun["status"]) => void }) {
   const reasons = useQuery({ ...rollbackReasonsQuery, enabled: plan.mode !== "SETUP" });
   const [reason, setReason] = useState<Reason>({ code: null, memo: "" });
   const [acknowledged, setAcknowledged] = useState<string[]>([]);
@@ -106,12 +134,15 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
   });
   if (send.error instanceof ApiError && send.error.status === 403) return <Denied error={send.error} />;
   const blocked = plan.blockers.length > 0;
+  const allowed = plan.allowed.includes("rollback");
   const voided = plan.rows.filter((r) => r.inserted);
   const restored = plan.rows.filter((r) => !r.inserted);
+  // Nothing but one's own line: somebody else takes the import back.
+  const onlyOwn = plan.rows.length === 0 && Boolean(plan.own_rows?.length);
   const reasonMissing = plan.mode !== "SETUP" && Boolean(reasonProblem(reason, OTHER));
-  const disabled = blocked || !plan.allowed.includes("rollback") || !acknowledged.includes("acknowledged") || reasonMissing || send.isPending;
+  const disabled = !allowed || !acknowledged.includes("acknowledged") || reasonMissing || send.isPending;
   return <>
-    <h3>{t("importRollback.counts", { inserted: voided.length, updated: restored.length })}</h3>
+    {!onlyOwn && <h3>{t("importRollback.counts", { inserted: voided.length, updated: restored.length })}</h3>}
     {/* A person the run registered is voided whole: one line for all, each one listed behind it. */}
     {voided.length > 0 && <details>
       <summary>{t("importRollback.voidList", { count: voided.length })}</summary>
@@ -119,13 +150,8 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
         {voided.map((row) => <li key={row.employee_id}><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></li>)}
       </ul>
     </details>}
-    {restored.map((row) => <section key={row.employee_id} aria-label={row.employee_number ?? row.employee_id}>
-      <h4><Link to="/people/$id" params={{ id: row.employee_id }} search={{}}>{row.employee_number ?? t("import.rows.unnumbered")}</Link></h4>
-      <ul className={s.lines}>
-        {row.fields.map((field) => <li key={field.field}>{t("import.rows.change", { field: fieldLabel(field.field), before: value(field.current), after: field.field === "home_branch_id" ? t("importRollback.branchUnset") : value(field.before) })}</li>)}
-        {row.effects.filter((effect) => effect !== "ledger" && effect !== "head_settled" && effect !== "home_branch_set").map((effect) => <li key={effect}>{t("importRollback.removeEffect", { effect: label("effect", effect) })}</li>)}
-      </ul>
-    </section>)}
+    {restored.map((row) => <Restored key={row.employee_id} row={row} />)}
+    {plan.own_rows?.map((row) => <Restored key={row.employee_id} row={row} own />)}
     {plan.removes && <Removes removes={plan.removes} />}
     {blocked && <>
       <p role="alert">{t("importRollback.blocked")}</p>
@@ -135,13 +161,13 @@ function Execute({ run, plan, onChanged, onAnswered }: { run: ImportRun; plan: R
         { header: t("importRollback.since"), cell: (b) => b.since ? fmtZonedDateTime(b.since) : t("import.rows.blank") },
       ]} />
     </>}
-    {!blocked && <>
+    {allowed && <>
       {plan.mode !== "SETUP" && <QueryState q={reasons}>
         {(data) => <ReasonField label={t("importRollback.reason")} codes={data.items.filter((r) => r.active).map((r) => ({ code: r.code, label: reasonLabel(ROLLBACK_REASONS, r) }))} other={OTHER} value={reason} onChange={setReason} memoMax={NOTE_MAX} />}
       </QueryState>}
       <Checks label={t("importRollback.acknowledge")} items={[{ id: "acknowledged", label: t("importRollback.acknowledged") }]} value={acknowledged} onChange={setAcknowledged} isDisabled={send.isPending} />
     </>}
     <CommandError error={send.error} own={importError} />
-    <div className={s.bar}><Button variant="primary" disabled={disabled} onClick={() => send.mutate(undefined)}>{t(plan.basis === "SECOND_PERSON" ? "importRollback.request" : plan.basis === "STEP_UP" ? "importRollback.stepUp" : "importRollback.execute")}</Button></div>
+    {!onlyOwn && <div className={s.bar}><Button variant="primary" disabled={disabled} onClick={() => send.mutate(undefined)}>{t(plan.basis === "SECOND_PERSON" ? "importRollback.request" : plan.basis === "STEP_UP" ? "importRollback.stepUp" : "importRollback.execute")}</Button></div>}
   </>;
 }

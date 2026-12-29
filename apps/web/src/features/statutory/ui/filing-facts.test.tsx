@@ -57,6 +57,7 @@ function makeTask(overrides: Partial<FilingTask> = {}): FilingTask {
   } as FilingTask;
 }
 
+const visa = { basis: { ...makeTask().basis!, exclusions: [{ type: "FOREIGN_VISA" }] } };
 const countLabel = (html: string, key: string) => html.split(filingLabel(key)).length - 1;
 
 test("renders multiple_jobs_covered once when INCOME and pension_exceptions both apply", () => {
@@ -87,7 +88,7 @@ test("renders work_days once outside details when WORK_CONFIRMATION and days_exc
 
 test("opens additional-facts details when applicability status is UNKNOWN", () => {
   const html = renderToStaticMarkup(
-    <FilingFactsFields task={makeTask({ applicability: { status: "UNKNOWN", missing: [] } })} facts={{}} onChange={() => {}} />,
+    <FilingFactsFields task={makeTask({ ...visa, applicability: { status: "UNKNOWN", missing: [] } })} facts={{}} onChange={() => {}} />,
   );
   expect(html).toContain("<details open");
 });
@@ -95,7 +96,7 @@ test("opens additional-facts details when applicability status is UNKNOWN", () =
 test("opens additional-facts details when applicability lists a missing fact", () => {
   const html = renderToStaticMarkup(
     <FilingFactsFields
-      task={makeTask({ applicability: { status: "APPLIES", missing: ["worked_monthly_hours"] } as unknown as FilingTask["applicability"] })}
+      task={makeTask({ ...visa, applicability: { status: "APPLIES", missing: ["worked_monthly_hours"] } as unknown as FilingTask["applicability"] })}
       facts={{}}
       onChange={() => {}}
     />,
@@ -104,7 +105,12 @@ test("opens additional-facts details when applicability lists a missing fact", (
 });
 
 test("keeps additional-facts details closed when applicability is known with nothing missing", () => {
-  const html = renderToStaticMarkup(<FilingFactsFields task={makeTask()} facts={{}} onChange={() => {}} />);
+  const html = renderToStaticMarkup(<FilingFactsFields task={makeTask(visa)} facts={{}} onChange={() => {}} />);
   expect(html).toContain("<details><summary>");
   expect(html).not.toContain("<details open");
+});
+
+test("folds nothing where the rule asks nothing more about the work", () => {
+  const html = renderToStaticMarkup(<FilingFactsFields task={makeTask({ kind: "LOSE", insurer: "EI" })} facts={{}} onChange={() => {}} />);
+  expect(html).not.toContain("<details");
 });

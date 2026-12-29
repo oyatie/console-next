@@ -163,6 +163,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/change-requests/{id}/values",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__change-requests__id__values.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/change-sets",
         operations: &[
             Operation {
@@ -520,6 +527,13 @@ const PATHS: &[PathItem] = &[
             body: include_str!(
                 "../openapi/paths/api__v1__employees__lifecycle-events__bulk__batch_id__rescind.post.yaml"
             ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/names",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__names.get.yaml"),
         }],
     },
     PathItem {
@@ -1284,6 +1298,23 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/org-changes/{id}/access-moves",
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__org-changes__id__access-moves.get.yaml"
+                ),
+            },
+            Operation {
+                method: "put",
+                body: include_str!(
+                    "../openapi/paths/api__v1__org-changes__id__access-moves.put.yaml"
+                ),
+            },
+        ],
+    },
+    PathItem {
         path: "/api/v1/org-changes/{id}/archive",
         operations: &[Operation {
             method: "post",
@@ -1627,6 +1658,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/ChangeRequestCountsResponse.yaml"),
     },
     NamedYaml {
+        name: "ChangeRequestValues",
+        body: include_str!("../openapi/schemas/ChangeRequestValues.yaml"),
+    },
+    NamedYaml {
         name: "ChangeSetDetail",
         body: include_str!("../openapi/schemas/ChangeSetDetail.yaml"),
     },
@@ -1637,6 +1672,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ChangeSetSummary",
         body: include_str!("../openapi/schemas/ChangeSetSummary.yaml"),
+    },
+    NamedYaml {
+        name: "ChooseOrgChangeAccessMovesRequest",
+        body: include_str!("../openapi/schemas/ChooseOrgChangeAccessMovesRequest.yaml"),
     },
     NamedYaml {
         name: "CloseEmployeeExitCaseRequest",
@@ -1879,6 +1918,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/EmployeeImportRollbackRequest.yaml"),
     },
     NamedYaml {
+        name: "EmployeeImportRollbackRow",
+        body: include_str!("../openapi/schemas/EmployeeImportRollbackRow.yaml"),
+    },
+    NamedYaml {
         name: "EmployeeImportRun",
         body: include_str!("../openapi/schemas/EmployeeImportRun.yaml"),
     },
@@ -1913,6 +1956,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeLifecycleSignoffs",
         body: include_str!("../openapi/schemas/EmployeeLifecycleSignoffs.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeName",
+        body: include_str!("../openapi/schemas/EmployeeName.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeNamePage",
+        body: include_str!("../openapi/schemas/EmployeeNamePage.yaml"),
     },
     NamedYaml {
         name: "EmployeeNextEvent",
@@ -2141,6 +2192,26 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "NoticePay",
         body: include_str!("../openapi/schemas/NoticePay.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessMove",
+        body: include_str!("../openapi/schemas/OrgChangeAccessMove.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessMoveState",
+        body: include_str!("../openapi/schemas/OrgChangeAccessMoveState.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessMoves",
+        body: include_str!("../openapi/schemas/OrgChangeAccessMoves.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessNamedPlace",
+        body: include_str!("../openapi/schemas/OrgChangeAccessNamedPlace.yaml"),
+    },
+    NamedYaml {
+        name: "OrgChangeAccessPlace",
+        body: include_str!("../openapi/schemas/OrgChangeAccessPlace.yaml"),
     },
     NamedYaml {
         name: "OrgChangeDecisionRequest",

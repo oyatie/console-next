@@ -22,6 +22,16 @@ test.each(["fetch", "openapi", "auth"])("%s transport immediately marks a typed 
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+test("a login that only hands over says so once, keeps it over a renewal and forgets it with the account", () => {
+  session.set(pair);
+  ApiError.fromBody(new Response(null, { status: 403 }), { error: { code: "owner_handover_only", message: "Hand over" } });
+  expect(session.handover).toBe(true);
+  session.set({ ...pair });
+  expect(session.handover).toBe(true);
+  session.set({ ...pair, access_token: `h.${btoa(JSON.stringify({ sub: "other", org: "tenant" }))}.s` });
+  expect(session.handover).toBe(false);
+});
+
 test.each([[403, "forbidden"], [409, "privacy_consent_required"]])("%s %s never changes consent", (status, code) => {
   session.set(pair);
   ApiError.fromBody(new Response(null, { status }), { error: { code, message: "Refused" } });

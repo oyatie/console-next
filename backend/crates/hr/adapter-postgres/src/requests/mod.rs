@@ -8,8 +8,8 @@ pub mod decide;
 pub mod done;
 pub mod inbox;
 pub mod read;
+pub mod values;
 
-use console_hr_domain::profile::mask::RevealField;
 use http::StatusCode;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
@@ -17,6 +17,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::HrError;
+use crate::pay_right::is_pay_field;
 
 /// Convert the domain's class name at the settings boundary; unknown keys fail closed.
 pub fn approval_class(
@@ -103,17 +104,28 @@ pub struct ChangeRequestResponse {
     pub decided_at: Option<OffsetDateTime>,
 }
 
+impl ChangeRequestResponse {
+    /// Leaves out the pay asked for, and the notes, which may name it: a reviewer without the payroll
+    /// right neither reads nor decides it.
+    pub(crate) fn withhold_pay(&mut self) {
+        self.can_review = false;
+        (self.note, self.decision_note) = (None, None);
+        if let Some(changes) = (self.payload.get_mut("changes")).and_then(Value::as_object_mut) {
+            for (field, value) in changes.iter_mut() {
+                if is_pay_field(field) {
+                    *value = Value::Null;
+                }
+            }
+        }
+    }
+}
+
 /// A request names a value the reveal governs only by its mask: once applied it is the record.
 fn served_payload<S: Serializer>(payload: &Value, serializer: S) -> Result<S::Ok, S::Error> {
     let mut payload = payload.clone();
     if let Some(changes) = payload.get_mut("changes").and_then(Value::as_object_mut) {
         for (field, value) in changes.iter_mut() {
-            if let Some(reveal) = RevealField::from_column(field).filter(|_| !value.is_null()) {
-                let text = value
-                    .as_str()
-                    .map_or_else(|| value.to_string(), str::to_owned);
-                *value = Value::String(reveal.masked(&text));
-            }
+            *value = values::masked(field, value.take());
         }
     }
     payload.serialize(serializer)

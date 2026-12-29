@@ -41,6 +41,7 @@ import type { Act } from "./record-revise-sheet";
 import { RecordAside } from "./record-aside";
 import { RegistryCard } from "./record-registry-card";
 import { ReviseSheet, type FieldSpec } from "./record-revise-sheet";
+import { EntityPlanProvider } from "./entity-plan";
 import { VatCard } from "./record-vat-card";
 import { WorkplacesCard } from "./record-workplaces-card";
 import { AsOfBand } from "./asof-band";
@@ -208,6 +209,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
   const { readOnly, act, docs, counts, renderTab, overlays } = buildBodyState(e);
   return (
     <RecordLockProvider key={id} value={lock}>
+      <EntityPlanProvider e={e}>
       <Tabs label={t("entityRecord.tabs")} selected={tab} onSelect={next => setTab(next as Tab)}
         items={TABS.map(x => ({ id: x, label: t(`entityRecord.tab.${x}`), count: x === "overview" ? undefined : counts[x] }))}
         renderLayout={(list, panels) => (
@@ -244,6 +246,7 @@ export function EntityRecord({ id, workplace }: { id: string; workplace?: string
         )}>
         {selected => renderTab(selected)}
       </Tabs>
+      </EntityPlanProvider>
     </RecordLockProvider>
   );
 }

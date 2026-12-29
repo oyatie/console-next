@@ -23,19 +23,27 @@ beforeAll(async () => {
       function App() {
         const [selected, setSelected] = useState(null);
         const [restoreCalls, setRestoreCalls] = useState(0);
+        const [reading, setReading] = useState(false);
+        const [saving, setSaving] = useState(false);
+        window.read = () => setReading(false);
         const rowA = useRef(null), rowB = useRef(null);
         return React.createElement('main', { 'data-focus-race-grid': '', 'data-restore-calls': String(restoreCalls) },
           React.createElement('button', { type: 'button', 'data-outside': '' }, 'Outside'),
+          React.createElement('button', { type: 'button', onClick: () => { setSelected(null); setSaving(true); } }, 'Save'),
           React.createElement('button', { type: 'button', 'data-reset': '', onClick: () => { setSelected(null); setRestoreCalls(0); } }, 'Reset'),
           React.createElement(PaneGrid, {
             onSelect: setSelected,
             main: React.createElement('div', null,
-              React.createElement('button', { ref: rowA, type: 'button', 'data-row-id': 'a', onClick: () => setSelected('a') }, 'Row A'),
+              !reading && React.createElement('button', { ref: rowA, type: 'button', 'data-row-id': 'a', onClick: () => setSelected('a') }, 'Row A'),
               React.createElement('button', { ref: rowB, type: 'button', 'data-row-id': 'b' }, 'Row B'),
             ),
-            record: selected ? {
+            record: saving ? {
+              id: 'save', label: 'Save pane', title: 'Save 2 days', takesFocus: true, onClose: () => setSaving(false), returnFocus: () => rowB.current,
+              children: React.createElement('button', { type: 'button' }, 'Confirm'),
+            } : selected ? {
               id: selected, label: 'Record pane', title: 'Record ' + selected,
-              onClose: () => setSelected(null),
+              // The row to return to can be read again as the pane closes.
+              onClose: () => { setSelected(null); setReading(Boolean(window.late)); },
               returnFocus: () => { setRestoreCalls(c => c + 1); return rowA.current; },
               children: React.createElement('div', null,
                 React.createElement('button', { type: 'button', 'data-inside-pane': '' }, 'Inside'),
@@ -108,7 +116,29 @@ test("PaneGrid rAF returnFocus preserves intentional focus moved before rAF and 
   await page.keyboard.press("Escape");
   await expect.poll(() => page.locator('[data-pane="record"]').count()).toBe(0);
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("data-row-id") ?? null)).toBe("a");
-  expect(await main.getAttribute("data-restore-calls")).toBe("1");
+  // The call moves the focus at once; React draws its count a moment later.
+  await expect.poll(() => main.getAttribute("data-restore-calls")).toBe("1");
+});
+
+// Escape twice from a full screen unit closed it before the person's record behind it was read, and the focus went nowhere.
+test.each(["nothing", "a press beside it"])("the control to return to is waited for while it is still being read, until somebody goes on (%s)", async meanwhile => {
+  const { page } = mounted;
+  await page.locator("[data-reset]").click();
+  await page.locator('[data-row-id="a"]').click();
+  await page.locator("[data-inside-pane]").focus();
+  await page.evaluate(() => { Object.assign(window, { late: true }); });
+  await page.keyboard.press("Escape");
+  await page.locator('[data-row-id="a"]').waitFor({ state: "detached" });
+  // The first try comes a frame after the pane has closed, whatever is pressed before it.
+  await page.evaluate(async () => { for (let frames = 0; frames < 2; frames += 1) await new Promise(requestAnimationFrame); });
+  if (meanwhile !== "nothing") await page.mouse.click(700, 700);
+  const focused = await page.evaluate(async () => {
+    (window as unknown as { read(): void }).read();
+    for (let frames = 0; frames < 10; frames += 1) await new Promise(requestAnimationFrame);
+    Object.assign(window, { late: false });
+    return document.activeElement?.getAttribute("data-row-id") ?? document.activeElement?.tagName;
+  });
+  expect(focused).toBe(meanwhile === "nothing" ? "a" : "BODY");
 });
 
 test("a turn of the device keeps focus in the open record when the control it was on is not drawn at the new width", async () => {
@@ -157,4 +187,12 @@ test("Escape from an unfolded tree row closes the record pane, and an open selec
   expect(await unfolded.getAttribute("aria-expanded")).toBe("true");
   await unfolded.press("Escape");
   await expect.poll(() => record.count()).toBe(0);
+});
+
+test("a pane that is a task takes the focus as it opens and gives it back to the place it names", async () => {
+  const { page } = mounted;
+  await page.getByRole("button", { name: "Save", exact: true }).press("Enter");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Save 2 days");
+  await page.keyboard.press("Escape");
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Row B");
 });

@@ -53,6 +53,16 @@ POST /api/v1/location-consent/suspend the response property `branch_id` became o
 POST /api/v1/location-consent/resume the response property `branch_id` became optional for the status `200`
 POST /api/v1/location-consent/withdraw the response property `branch_id` became optional for the status `200`
 
+# Reviewed response change: how many people have each kind of registration number is told only to
+# whoever manages every record of the tenant, because counted over one named person it says who is a
+# foreigner. Someone who only views records, or manages those of one company or workplace, gets
+# none. The released data check screen read it and is replaced in the same release; nothing else
+# does. In a tab still open from before, both see that screen's error until they reload.
+# backend/crates/hr/rest/tests/data_health_http.rs covers a manager and a viewer, and
+# backend/app/tests/data_health_paydays.rs a manager of one company. Keep this exact line; other
+# properties and endpoints remain errors. Remove when no supported released baseline requires it.
+GET /api/v1/hr/people/data-health the response property `id_summary` became optional for the status `200`
+
 # Reviewed response widening: a planned new person's hire date is null when the
 # file gave none; the person comes in flagged missing_hire_date. Released web
 # clients never read new_person.hire_date (they show the row's cells and its
@@ -77,3 +87,48 @@ POST /api/v1/leave/refusal-notices added the new required request property `trac
 # it back; released clients ask only for the fields they know. backend/app/tests/bank_account_vault.rs
 # covers the new field. Remove when no supported released baseline declares the closed list.
 POST /api/v1/me/profile/reveal added the new `BANK_ACCOUNT` enum value to the `field` response property for the response status `200`
+
+# Reviewed OpenAPI drift correction: the reason of a substitute assignment was declared as free text,
+# but the released server has only ever stored these five codes: the check on
+# attendance_substitutions.reason_kind (migration 0188) refused every other value with a server
+# error, which is now a validation error. One request that worked is refused now: a code with blanks
+# around it, which that server trimmed. Released web clients trim it themselves, and preset a value
+# that was never stored.
+# backend/app/tests/attendance_records/substitution_reasons.rs covers the five and another value.
+# Keep this exact line; other properties and endpoints remain errors. Remove when no supported
+# released baseline declares the property as free text.
+POST /api/v1/attendance/substitutions request property `reason_kind` was restricted to a list of enum values
+
+# Reviewed response change: a contract row leaves out the wage and its unit and says `pay_withheld`,
+# for a reader without the payroll right over the person, or `pay_undetermined` while none is set; until
+# now it handed them the amount. A page opened before the release prints "NaN" in that place until it is
+# loaded again, never an amount, and its correction form refuses to send a wage it was not given, so
+# nothing is overwritten. Who reads the amount is covered
+# by backend/app/tests/scope_ax5/pay_closed.rs. Remove when no supported released baseline declares the
+# two as always present.
+GET /api/v1/employees/{id}/contracts the response property `items/items/pay_unit` became optional for the status `200`
+GET /api/v1/employees/{id}/contracts the response property `items/items/wage_won` became optional for the status `200`
+POST /api/v1/employees/{id}/contracts the response property `pay_unit` became optional for the status `200`
+POST /api/v1/employees/{id}/contracts the response property `pay_unit` became optional for the status `201`
+POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `200`
+POST /api/v1/employees/{id}/contracts the response property `wage_won` became optional for the status `201`
+
+# Reviewed response change: linking one's own account to the employee record of somebody who has left is
+# refused with a code of its own; the released server made that link. A page opened before the release
+# does not know the code and shows the server's message for it (in Korean a general sentence), with the
+# code under the reason; the name typed stays and the button can be pressed again. Pressing the button
+# on such a page is refused before the passkey is asked for. A record opened after the release is not
+# offered the link. Creating one's own record can answer the code too, when it returns a record made
+# earlier whose job is over; its list does not name it.
+# backend/crates/identity/rest/tests/org_setup/leaver_login.rs covers both paths. Remove when no
+# supported released baseline declares the list without the code.
+POST /api/v1/users/me/employee-link added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`
+POST /api/v1/users/me/employee-link/prepare added the new `account_link.refuse.employee_left` enum value to the `error/code` response property for the response status `409`
+
+# Reviewed response change: days a pay run asks about can now carry 0 planned minutes: days before a company's
+# attendance began have no schedule. Until now such days were left out of the question and paid nothing without a word.
+# Released web clients print the number as hours ("0 h") and calculate nothing with it.
+# backend/crates/payroll/rest/tests/support/unrecorded_days_start.rs covers it. Keep these two exact lines together;
+# other properties and endpoints remain errors. Remove when no supported released baseline declares minimum 1.
+GET /api/v1/payroll/runs/{id}/exceptions the `items/items/detail/uncounted_days/items/scheduled_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`
+POST /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve the `detail/uncounted_days/items/scheduled_minutes` response property's min was decreased from `1.00` to `0.00` for the response status `200`

@@ -15,7 +15,7 @@ import { EXIT_CASE_STATUS, LIFECYCLE_STATE, actor, label, labeled } from "../../
 import { useCan } from "../../../reference/authz/ui/use-can";
 import { exitCaseCountsQuery, exitCasesPagesQuery, OPEN_EXIT_STATUSES, type ExitFilter } from "../api";
 import { forwardStep } from "../domain/exits";
-import { RelDay } from "./exit-facts";
+import { RelDay } from "./rel-day";
 import s from "./exit.module.css";
 
 type Case = components["schemas"]["EmployeeExitCase"];

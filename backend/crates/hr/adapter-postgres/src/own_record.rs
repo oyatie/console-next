@@ -3,6 +3,8 @@
 //! on one employee calls [`own_record_guard`] once, after its own door and
 //! before it writes anything. Cedar decides; nothing here permits.
 
+use std::collections::BTreeSet;
+
 use console_identity_adapter_postgres::second_person::{HolderCapability, PgHolderResolver};
 use console_identity_application::holders::HolderResolver;
 use console_kernel_core::{
@@ -76,16 +78,6 @@ pub(crate) async fn own_record_decisions_many(
     Ok(decisions)
 }
 
-pub(crate) async fn record_break_glass(
-    tx: &mut Transaction<'_, Postgres>,
-    org: OrgId,
-    actor: UserId,
-    employee: Uuid,
-    feature: Feature,
-) -> Result<(), HrError> {
-    break_glass(tx, org, actor, employee, feature).await
-}
-
 /// The same Cedar guard for a batch, loading self-record facts once.
 /// Each own record retains its live holder check and review audit.
 /// # Errors
@@ -112,10 +104,30 @@ pub(crate) async fn own_record_guard_many(
         {
             OwnRecord::NotOwn => {}
             OwnRecord::Refused => return Err(own_record_forbidden()),
-            OwnRecord::SoleHolderOps => break_glass(tx, org, actor, employee, feature).await?,
+            OwnRecord::SoleHolderOps => {
+                record_break_glass(tx, org, actor, employee, feature, None).await?;
+            }
         }
     }
     Ok(())
+}
+
+/// Of `employees`, the actor's own records on which `feature` would be refused.
+pub(crate) async fn own_records_refused(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    actor: UserId,
+    employees: &[Uuid],
+    feature: Feature,
+) -> Result<Vec<Uuid>, HrError> {
+    let mut refused = Vec::new();
+    for (employee, ops, own) in own_record_facts(tx, org, actor, employees).await? {
+        let decision = decide_own_record(tx, org, actor, employee, feature, (ops, own)).await?;
+        if decision == OwnRecord::Refused {
+            refused.push(employee);
+        }
+    }
+    Ok(refused)
 }
 
 /// Cedar's answer for `actor` on `employee`, without writing anything (the
@@ -192,7 +204,8 @@ async fn decide_own_record(
         return Ok(OwnRecord::NotOwn);
     }
     let other_eligible_holders = if actor_is_ops {
-        other_holders(tx, org, actor, employee, feature).await?
+        let holders = other_holders(tx, org, actor, employee, feature).await?;
+        i64::try_from(holders.len()).unwrap_or(i64::MAX)
     } else {
         0
     };
@@ -210,13 +223,14 @@ async fn decide_own_record(
     )
 }
 
-/// The sole-holder break-glass pass (#7): logged, flagged for review.
-async fn break_glass(
+/// The sole-holder break-glass pass (#7): logged, flagged for review, naming the import that made it.
+pub(crate) async fn record_break_glass(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     actor: UserId,
     employee: Uuid,
     feature: Feature,
+    import_run: Option<Uuid>,
 ) -> Result<(), HrError> {
     let event = AuditEvent::new(
         Some(actor),
@@ -234,6 +248,7 @@ async fn break_glass(
             "feature": feature.as_str(),
             "other_eligible_holders": 0,
             "review_required": true,
+            "import_run_id": import_run,
         })),
     );
     insert_audit_event(tx, &event)
@@ -246,13 +261,13 @@ async fn break_glass(
 /// employee's home workplace (a branchless employee needs a tenant-wide grant).
 // loads each grant holder's subject (only on the ops-on-self path);
 // one SQL over the grant projection when AX-5 puts Cedar at each door.
-async fn other_holders(
+pub(crate) async fn other_holders(
     tx: &mut Transaction<'_, Postgres>,
     org: OrgId,
     actor: UserId,
     employee: Uuid,
     feature: Feature,
-) -> Result<i64, HrError> {
+) -> Result<BTreeSet<Uuid>, HrError> {
     let org_uuid = *org.as_uuid();
     let branch: Option<Uuid> =
         sqlx::query_scalar("SELECT home_branch_id FROM employees WHERE org_id = $1 AND id = $2")
@@ -261,7 +276,7 @@ async fn other_holders(
             .fetch_optional(tx.as_mut())
             .await?
             .flatten();
-    let holders = PgHolderResolver {
+    PgHolderResolver {
         tx,
         org,
         capability: HolderCapability::Feature {
@@ -275,6 +290,5 @@ async fn other_holders(
     }
     .resolve()
     .await
-    .map_err(HrError::from_kernel)?;
-    Ok(i64::try_from(holders.len()).unwrap_or(i64::MAX))
+    .map_err(HrError::from_kernel)
 }

@@ -126,7 +126,7 @@ export const koOrgPropose: Record<keyof typeof enOrgPropose, string> = {
   "orgPropose.reassignTarget": "{name} 소속 직원 전보",
   "orgPropose.done.submitted": "상신했습니다 · {code}",
   "orgPropose.done.applied": "반영했습니다 · {code}",
-  "orgPropose.done.scheduled": "예약했습니다 · {code} · {date}에 반영됩니다",
+  "orgPropose.done.scheduled": "예약했습니다 · {code} · 적용일 {date}",
   "orgPropose.done.drafted": "초안을 저장했습니다 · {code}",
   "orgPropose.append": "내 초안 {code}에 추가",
   "orgPropose.append.note": "{code}에 담으면 이 항목은 그 초안과 함께 결재합니다. 적용일({date})과 사유는 그 초안의 것을 따르고, 상신은 그 초안에서 합니다.",

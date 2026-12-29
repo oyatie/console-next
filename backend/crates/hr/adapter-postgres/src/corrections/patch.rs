@@ -16,13 +16,14 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{
-    CheckedChange, CorrectEmployeeRequest, CorrectionOutcome, FIRST_RECORD_REASON, FieldValue,
-    LedgerMeta, LockedEmployee, SecondPersonContext, apply_fields_in_tx, check_against_record,
-    check_change, in_setup, lock_employee, reason_in_phase, refusal,
+    CheckedChange, CorrectEmployeeRequest, CorrectionHolders, CorrectionOutcome,
+    FIRST_RECORD_REASON, FieldValue, LedgerMeta, LockedEmployee, apply_fields_in_tx,
+    check_against_record, check_change, in_setup, lock_employee, reason_in_phase, refusal,
 };
 use crate::authz::{authorize_hr_person, hr_reach};
 use crate::digest::sha256_hex;
 use crate::own_record::own_record_guard;
+use crate::pay_right::{guard_pay_change, is_pay_field, sensitive_among};
 use crate::requests::cedar::sole_holder_cedar;
 use crate::requests::create::{NewChangeRequest, insert_change_request_in_tx};
 use crate::requests::note;
@@ -91,8 +92,9 @@ impl HrService {
         passkeys: &PasskeyService,
         employee_id: Uuid,
         body: CorrectEmployeeRequest,
-        holders: SecondPersonContext,
+        holders: impl Into<CorrectionHolders>,
     ) -> Result<CorrectionOutcome, HrError> {
+        let holders = holders.into();
         hr_reach(&principal, Feature::EmployeeDirectoryManage)?;
         let expected = OffsetDateTime::parse(
             body.expected_updated_at.trim(),
@@ -114,6 +116,11 @@ impl HrService {
                 let head = lock_employee(tx, org_uuid, employee_id).await?;
                 let actor = UserId::from_uuid(me);
                 own_record_guard(tx, org, actor, employee_id, Feature::EmployeeDirectoryManage).await?;
+                let mut sensitive = None;
+                if checked.iter().any(|change| is_pay_field(&change.value.0)) {
+                    guard_pay_change(tx, &principal, employee_id).await?;
+                    sensitive = sensitive_among(tx, org_uuid, &[employee_id]).await?.remove(&employee_id);
+                }
                 if head.updated_at != expected {
                     return Err(HrError::from_kernel(KernelError::conflict(
                         "employee changed since it was read; reload before correcting",
@@ -131,18 +138,21 @@ impl HrService {
                 } else {
                     split(checked, &head)
                 };
-                let sole = if high.is_empty() {
-                    false
-                } else {
-                    let path = holders.path().ok_or_else(|| {
-                        refusal(
-                            StatusCode::FORBIDDEN,
-                            "employee_correction_sole_holder_refused",
-                            "no second person can approve this correction and the organization refuses sole-holder corrections",
-                        )
-                    })?;
-                    path == HighRiskPath::SoleHolderReview
-                };
+                let (mut alone, mut later) = (Vec::new(), Vec::new());
+                for change in high {
+                    match holders.of(&change.0, sensitive).path() {
+                        Some(HighRiskPath::SoleHolderReview) => alone.push(change),
+                        Some(HighRiskPath::SecondPerson) => later.push(change),
+                        None => {
+                            return Err(refusal(
+                                StatusCode::FORBIDDEN,
+                                "employee_correction_sole_holder_refused",
+                                "no second person can approve this correction and the organization refuses sole-holder corrections",
+                            ));
+                        }
+                    }
+                }
+                let sole = !alone.is_empty();
                 let mut assertion = None;
                 if sole {
                     let envelope = envelope.ok_or_else(|| {
@@ -158,7 +168,9 @@ impl HrService {
                         .map_err(|_| {
                             unauthorized("step_up_failed", "the passkey step-up did not verify")
                         })?;
-                    sole_holder_cedar(&principal, employee_id, holders)?;
+                    for (field, _) in &alone {
+                        sole_holder_cedar(&principal, employee_id, holders.of(field, sensitive))?;
+                    }
                     // review_required is the only exception-handling mark;
                     // the governed-exception row and after-the-fact review item
                     // land with BW-06/F-EXC (decisions #7 case B).
@@ -166,13 +178,12 @@ impl HrService {
                 }
                 let mut now: Vec<FieldValue> = low;
                 let mut pending_request = None;
-                if sole {
-                    now.extend(high.iter().cloned());
-                } else if !high.is_empty() {
+                now.extend(alone);
+                if !later.is_empty() {
                     // Filed only with values the second person can apply.
-                    check_against_record(tx, org_uuid, employee_id, &head, &high).await?;
+                    check_against_record(tx, org_uuid, employee_id, &head, &later).await?;
                     let changes: Map<String, Value> =
-                        high.iter().map(|(field, value)| (field.clone(), json!(value))).collect();
+                        later.iter().map(|(field, value)| (field.clone(), json!(value))).collect();
                     pending_request = Some(
                         insert_change_request_in_tx(
                             tx,
@@ -222,7 +233,7 @@ impl HrService {
                     Some(json!({
                         "classification": after,
                         "applied": &applied,
-                        "pending": high.iter().filter(|_| !sole).map(|(field, _)| field).collect::<Vec<_>>(),
+                        "pending": later.iter().map(|(field, _)| field).collect::<Vec<_>>(),
                         "review_required": sole,
                         "step_up_assertion_id": assertion,
                         "reason_code": &reason,

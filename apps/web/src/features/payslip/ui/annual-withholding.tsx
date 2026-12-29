@@ -13,7 +13,7 @@ import { KeyValue } from "../../../ui/key-value/key-value";
 import { PeriodStepper } from "../../../ui/period-stepper/period-stepper";
 import type { ShowPay } from "./hidden-pay";
 import { myAnnualWithholdingQuery, type InboxDocSummary } from "../api";
-import { payslipMonth } from "../domain/payslip";
+import { payslipYear } from "../domain/payslip";
 import s from "./payslip-page.module.css";
 
 type History = {
@@ -45,7 +45,7 @@ export function AnnualReview({ initialYear, items, pay, onSelect }: History & { 
   return (
     <div className={s.annual}>
       <PeriodStepper unit="year" label={t("payslip.annual.year")} value={year} onChange={setYear}
-        disablePrev={Number(year) <= 1000} disableNext={Number(year) >= 9998} />
+        min="1000" max="9998" />
       <QueryState q={query} compact>
         {data => {
           if (data.year !== Number(year)) {
@@ -105,7 +105,7 @@ export function AnnualReview({ initialYear, items, pay, onSelect }: History & { 
 export function AnnualWithholding({ items, activeId, pay, onSelect }: History & { activeId: string | null }) {
   const [expanded, setExpanded] = useState(false);
   const selected = items.find(item => item.id === activeId) ?? items[0];
-  const year = selected && payslipMonth(selected)?.slice(0, 4);
+  const year = selected && payslipYear(selected);
   const initialYear = year && Number(year) >= 1000 && Number(year) <= 9998 ? year : todayKst().slice(0, 4);
   return (
     <>

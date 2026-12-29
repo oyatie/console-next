@@ -7,7 +7,8 @@
 )]
 //! HTTP integration verification for `GET /api/v1/hr/people/data-health`:
 //! cross-tenant isolation, 403 Cedar refusal, branch-scope confinement,
-//! `EmployeeDirectoryManage`-gated `latest_import`, zero-PII output, and category parity.
+//! `EmployeeDirectoryManage`-gated `latest_import`, and category parity. A person is named as the
+//! directory list names them; no other personal value leaves the server.
 
 use axum::{
     Extension, Router,
@@ -39,7 +40,6 @@ async fn get_health(app: Router, uri: &str) -> (StatusCode, Value) {
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let raw = String::from_utf8_lossy(&bytes);
-    assert!(!raw.contains("SensitiveName"), "PII leaked: {raw}");
     assert!(!raw.contains("1991-04-12"), "Birth date leaked: {raw}");
     assert!(!raw.contains("910412-1"), "RRN leaked: {raw}");
     (
@@ -178,12 +178,14 @@ async fn data_health_enforces_tenant_cedar_branch_zero_pii_and_category_parity(p
         BTreeSet::from([Role::SuperAdmin]),
         BranchScope::All,
     );
-    let (s_bad, _) = get_health(
-        app(hr.clone(), p_super_a2),
-        "/api/v1/hr/people/data-health?category=invalid_cat",
-    )
-    .await;
-    assert_eq!(s_bad, StatusCode::UNPROCESSABLE_ENTITY);
+    for bad in ["category=invalid_cat", "status=RETIRED"] {
+        let (s_bad, _) = get_health(
+            app(hr.clone(), p_super_a2.clone()),
+            &format!("/api/v1/hr/people/data-health?{bad}"),
+        )
+        .await;
+        assert_eq!(s_bad, StatusCode::UNPROCESSABLE_ENTITY, "{bad}");
+    }
 
     // Cross-tenant isolation: Org B sees zero Org A employees or imports
     let p_super_b = Principal::new(
@@ -209,6 +211,15 @@ async fn data_health_enforces_tenant_cedar_branch_zero_pii_and_category_parity(p
     assert_eq!(s_br, StatusCode::OK);
     assert_eq!(b_br["cohort"]["total"], 1);
     assert_eq!(b_br["drilldown_items"][0]["employee_id"], e1.to_string());
+    // Every row names and lists only the people of that branch, whoever else has the same gap.
+    let rows = b_br["work"]["rows"].as_array().unwrap();
+    assert!(!rows.is_empty(), "{b_br}");
+    for row in rows {
+        assert_eq!(row["employee_ids"], serde_json::json!([e1]), "{row}");
+        assert_eq!(row["first"]["employee_number"], "A-01");
+        assert_eq!(row["first"]["name"], "SensitiveName");
+    }
+    assert!(!b_br.to_string().contains("A-02"));
 
     // Member without EmployeeDirectoryRead receives 403 forbidden
     let member = seed_active_user(&pool, *org_a.as_uuid(), "MEMBER", "dh-member").await;
@@ -268,9 +279,26 @@ async fn data_health_enforces_tenant_cedar_branch_zero_pii_and_category_parity(p
         BTreeSet::from([Role::Executive]),
         BranchScope::All,
     );
-    let (s_ro, b_ro) = get_health(app(hr, p_ro), "/api/v1/hr/people/data-health").await;
+    let (s_ro, b_ro) = get_health(
+        app(hr.clone(), p_ro.clone()),
+        "/api/v1/hr/people/data-health",
+    )
+    .await;
     assert_eq!(s_ro, StatusCode::OK, "{b_ro}");
     assert!(b_ro["latest_import"].is_null() && b_ro["foreign_worker"].is_null());
+    // The filing list is a record manager's, so a reader sees the gaps without a filing date.
+    assert_eq!(b_ro["work"]["dated"]["people"], 0, "{b_ro}");
+    assert!(b_ro["work"]["undated"]["people"].as_i64().unwrap() > 0);
+    // Counted over one named person, the kinds of registration number would tell who is a foreigner.
+    for person in [e1, e2] {
+        let (_, one) = get_health(
+            app(hr.clone(), p_ro.clone()),
+            &format!("/api/v1/hr/people/data-health?employee_id={person}"),
+        )
+        .await;
+        assert_eq!(one["cohort"]["total"], 1);
+        assert!(one["id_summary"].is_null(), "{one}");
+    }
 
     let audit_count: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM audit_events WHERE org_id = $1 AND action = 'employee.list_read' AND after_snap->>'surface' = 'data_health'",

@@ -5,6 +5,7 @@ import { createMemoryHistory, createRootRoute, createRoute, createRouter, Router
 import { beforeAll, expect, test, vi } from "vitest";
 import { ApiError, readEntity } from "../api";
 import { i18n, loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { EntityError } from "./entity-error";
 
 const get = vi.hoisted(() => vi.fn());
@@ -51,4 +52,12 @@ test.each([
     expect(markup).toContain(copy);
     expect(markup).not.toContain("Untranslated server message");
   } finally { await loadCatalog("ko"); i18n.set("ko"); }
+});
+
+test("a refusal because of a planned change names its day and the way out", async () => {
+  const refused = Object.assign(new ApiError(422, "validation_failed", "x"), { errors: [{ field: "effective_from", code: "workplace_change_scheduled" }] });
+  const root = createRootRoute({ component: () => createElement(EntityError, { error: refused, planned: "2027-03-01" }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ["/"] }) });
+  await router.load();
+  expect(renderToStaticMarkup(createElement(RouterProvider, { router }))).toContain(t("entityRecord.planned.first", { date: fmtDate("2027-03-01") }));
 });

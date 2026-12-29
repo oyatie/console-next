@@ -6,6 +6,9 @@ pub(super) struct CreateEmployeeAttendanceRecordRequest {
     #[serde(deserialize_with = "deserialize_enum_1")]
     pub(super) kind: String,
     pub(super) idempotency_key: String,
+    /// The person says that they clock out only now, long after the clock-in.
+    #[serde(default)]
+    pub(super) long_span_confirmed: bool,
     #[serde(default)]
     pub(super) note: Option<String>,
 }

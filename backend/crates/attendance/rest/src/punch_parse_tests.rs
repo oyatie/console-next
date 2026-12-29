@@ -11,7 +11,7 @@ fn parses_csv_with_kst_timestamps_and_overnight_shift() {
                E-101,2026-10-15,09:05,18:20\n\
                E-102,2026-10-15,2026-10-15T22:00:00+09:00,2026-10-16T06:00:00+09:00\n\
                E-103,2026-10-15,08:50,\n";
-    let (rows, errs) = parse_punch_bytes("punches.csv", csv.as_bytes()).unwrap();
+    let (rows, errs, _) = parse_punch_bytes("punches.csv", csv.as_bytes()).unwrap();
     assert!(errs.is_empty());
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[0].row_number, 2);
@@ -34,7 +34,7 @@ fn refuses_swapped_explicit_timestamps_while_wrapping_bare_overnight_hh_mm() {
                E-103,2026-10-15,2026-10-15T09:00:00+09:00,2026-10-15T09:00:00+09:00\n\
                E-104,2026-10-15,22:00,06:00\n\
                E-105,2026-10-15,22:00,06:00+\n";
-    let (rows, errs) = parse_punch_bytes("overnight.csv", csv.as_bytes()).unwrap();
+    let (rows, errs, _) = parse_punch_bytes("overnight.csv", csv.as_bytes()).unwrap();
     assert_eq!(
         errs.len(),
         3,
@@ -64,7 +64,7 @@ fn blank_line_csv_preserves_exact_1_based_physical_line_numbers() {
                E-101,2026-10-15,09:00,18:00\n\
                \n\
                E-102,not-a-date,09:00,18:00\n";
-    let (rows, errs) = parse_punch_bytes("spaced.csv", csv.as_bytes()).unwrap();
+    let (rows, errs, _) = parse_punch_bytes("spaced.csv", csv.as_bytes()).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].row_number, 4);
     assert_eq!(errs.len(), 1);
@@ -107,7 +107,7 @@ fn parses_xlsx_workbook_bytes_via_bounded_streaming_reader() {
     }
     let mut bytes = Vec::new();
     umya_spreadsheet::writer::xlsx::write_writer(&book, &mut bytes).unwrap();
-    let (rows, errs) = parse_punch_bytes("device.xlsx", &bytes).unwrap();
+    let (rows, errs, _) = parse_punch_bytes("device.xlsx", &bytes).unwrap();
     assert!(errs.is_empty());
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].row_number, 2);
@@ -143,12 +143,12 @@ fn rejects_aliased_and_non_canonical_headers() {
     for csv in aliased_cases {
         let err = parse_punch_bytes("aliased.csv", csv.as_bytes()).unwrap_err();
         assert_eq!(err.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert_eq!(err.code, "validation");
+        assert_eq!(err.code, "headings_missing");
     }
 
     let bom_canonical =
         "\u{feff}employee_number,work_date,clock_in,clock_out\nE-101,2026-10-15,09:00,18:00\n";
-    let (rows, errs) = parse_punch_bytes("canonical.csv", bom_canonical.as_bytes()).unwrap();
+    let (rows, errs, _) = parse_punch_bytes("canonical.csv", bom_canonical.as_bytes()).unwrap();
     assert!(errs.is_empty());
     assert_eq!(rows.len(), 1);
 }

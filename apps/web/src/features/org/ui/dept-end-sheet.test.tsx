@@ -61,6 +61,12 @@ test("in setup a department with people is dissolved with them: they keep their 
   expect(state.blocked).toBeUndefined();
 });
 
+test("who may only propose changes there is handed to the proposal at once", () => {
+  // The server closes this read to somebody whose rights name departments only.
+  state.end = undefined;
+  expect(render(false, { ...place, node: { ...dept, can_manage: false, can_propose: true } })).toBe("");
+});
+
 test("a transfer scheduled into it still holds it", () => {
   state.end = crowded("SETUP");
   state.people = { people: 2, former_in_register: 0, scheduled_in: 1 };
@@ -118,4 +124,12 @@ test("ending them together says what happens: erased when never used, dissolved 
   const used = together(render(true, parentOfSubs));
   expect(used).toContain(t("crud.unit.dissolveText"));
   expect(used).not.toContain(t("crud.unit.cascadeHint"));
+});
+
+test("a department with access on it says so to a reader who may not close it, and leads to the org change", () => {
+  state.end = { ...crowded("OPERATING"), can_manage: false, members: 0, dissolve: { allowed: false, refusal: "org_unit_has_access" } };
+  const html = render(false);
+  expect(html).toContain(t("crud.refused.org_unit_has_access"));
+  // The refusal holds the button's words too, so the button is found by its id.
+  expect(html).toContain('id="crud-unit-propose"');
 });

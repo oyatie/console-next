@@ -5,6 +5,9 @@
 #[allow(dead_code)]
 #[path = "emp_create/fixture.rs"]
 mod fixture;
+#[allow(dead_code)]
+#[path = "support/trail_queries.rs"]
+mod trail_queries;
 
 use std::collections::BTreeSet;
 
@@ -12,6 +15,8 @@ use console_hr_adapter_postgres::{cases::CaseItemQuery, clock::today_kst};
 use console_kernel_core::{BranchScope, UserId};
 use console_platform_authz::{EffectiveFeatureGrant, Feature, PermissionLevel, Principal, Role};
 use sqlx::PgPool;
+use tracing::instrument::WithSubscriber;
+use trail_queries::Queries;
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_small_page_does_not_wait_for_an_unrelated_case_being_completed(pool: PgPool) {
@@ -63,11 +68,19 @@ async fn case_item_page_filters_owners_and_advances_an_exclusive_cursor(pool: Pg
         body.hire_date = Some(today_kst().to_string());
         f.create(body).await.unwrap();
     }
+    let queries = Queries::default();
     let all =
         f.hr.lifecycle_case_items(f.principal.clone(), CaseItemQuery::default())
+            .with_subscriber(queries.clone())
             .await
             .unwrap();
-    assert!(all.items.len() > 1);
+    let cases: BTreeSet<_> = all.items.iter().map(|item| item.case_id).collect();
+    assert_eq!(cases.len(), 2);
+    assert_eq!(
+        queries.statutory_register_reads().len(),
+        1,
+        "the page judges its cases in one go"
+    );
     assert!(all.items.iter().all(|item| matches!(
         item.owner_line.as_deref(),
         Some("hr_basic.edit" | "access.edit")

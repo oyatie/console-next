@@ -1,4 +1,8 @@
 //! Placement counts and the unplaced queue use the same as-of assignment view.
+//!
+//! These reads are not `persistent`: the tenant is a setting of the transaction, not a parameter, so a prepared
+//! statement keeps the plan of the tenant that ran it first. The plan made for an empty company took 49 seconds
+//! for one with 1,600 people, and go-live was cut off.
 use crate::PgOnboardingError;
 use console_onboarding_domain::{Breakdown, Record, Records};
 use console_platform_authz::access::{AccessSlice, AccessSubject, NodeKind, NodePath};
@@ -23,7 +27,10 @@ pub(crate) async fn records(
         FROM reviewed WHERE no_department OR legal_entity_id IS NULL OR unplaced \
         OR (org_unit_id IS NULL AND source_metadata ? 'unresolved_org_unit') ORDER BY name, id"
     );
-    let rows = sqlx::query(sql).fetch_all(tx.as_mut()).await?;
+    let rows = sqlx::query(sql)
+        .persistent(false)
+        .fetch_all(tx.as_mut())
+        .await?;
     let mut out = Records::new();
     for r in rows {
         let entity: Option<String> = r.try_get("entity")?;
@@ -93,6 +100,7 @@ pub(crate) async fn breakdown(
         ORDER BY e_order NULLS LAST, e_created, entity, kind, w_order NULLS LAST, w_created, id"
     );
     sqlx::query(sql)
+        .persistent(false)
         .fetch_all(tx.as_mut())
         .await?
         .iter()
@@ -110,15 +118,17 @@ pub(crate) async fn breakdown(
 }
 
 /// The checklist needs counts, without preview records or personal display facts.
+/// Nobody is supervised by a workplace while no workplace has a head, and asking resolves everybody's placement again.
 pub(crate) async fn counts(
     tx: &mut Transaction<'_, Postgres>,
 ) -> Result<[i64; 4], PgOnboardingError> {
     let row: (i64,i64,i64,i64) = sqlx::query_as(concat!(current!(),
         "SELECT count(*) FILTER (WHERE unplaced), \
          count(*) FILTER (WHERE org_unit_id IS NULL AND source_metadata ? 'unresolved_org_unit'), \
-         count(*) FILTER (WHERE employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) AND id NOT IN (SELECT supervised_without_department_employee_ids())), \
+         count(*) FILTER (WHERE employed AND (org_unit_id IS NULL OR org_unit_id NOT IN (SELECT department_unit_ids())) \
+           AND (NOT EXISTS (SELECT 1 FROM workplaces WHERE head_employee_id IS NOT NULL) OR id NOT IN (SELECT supervised_without_department_employee_ids()))), \
          count(*) FILTER (WHERE employed AND legal_entity_id IS NULL) FROM people"))
-        .fetch_one(tx.as_mut()).await?;
+        .persistent(false).fetch_one(tx.as_mut()).await?;
     Ok([row.0, row.1, row.2, row.3])
 }
 
@@ -288,6 +298,7 @@ pub(crate) async fn scoped(
           ARRAY(SELECT id FROM ent) AS entity_ids, ARRAY(SELECT id FROM wp) AS workplace_ids"
     );
     let r = sqlx::query(sql)
+        .persistent(false)
         .bind(&reach.entities)
         .bind(&reach.workplaces)
         .bind(&reach.units)

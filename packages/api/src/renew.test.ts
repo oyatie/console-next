@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { authPost, configure, DEFAULT_REQUEST_TIMEOUT_MS, renewDelay, RENEW_LEAD_MS, session, type Platform, type TokenPair } from "./index";
-import { noteServerDate, serverDelay } from "./session";
+import { noteServerDate, serverDelay } from "./interaction";
 
 // The access token is renewed before it expires (so the event stream, closed by the server at expiry, reopens with a
 // fresh one and never meets a 401), on the server's clock, and only when renewing gains anything.

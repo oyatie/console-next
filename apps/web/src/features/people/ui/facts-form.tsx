@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtDateTime, fmtKrw, fmtNumber } from "@console/i18n/format";
 import type { components } from "@console/api/schema";
 import { ID_TYPE, PAY_UNIT, label } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
@@ -15,8 +15,13 @@ import { ChoiceField } from "../../../ui/choice/choice-field";
 import { ConflictPanel } from "../../../ui/conflict/field-conflict";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
+import { KeyValue } from "../../../ui/key-value/key-value";
+import { wholeOf, wholeProblem } from "../../../ui/number-field/whole-amount";
+import { WholeInput } from "../../../ui/number-field/whole-input";
+import { useFarAbove } from "../../../ui/number-field/use-far-above";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
+import { UnsavedInput } from "./unsaved-input";
 
 const KEYS = Object.keys(FACT_PATHS) as FactKey[];
 const LABEL: Record<FactKey, MessageId> = {
@@ -43,6 +48,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   const [form, setForm] = useState(() => fields(factValues(f)));
   const [seen, setSeen] = useState(f.updated_at);
   const [tried, setTried] = useState(false);
+  const [typedPay, setTypedPay] = useState("");
   const [typedBirth, setTypedBirth] = useState<FactValues[FactKey]>(null);
   if (f.updated_at !== seen) {
     // The record moved while the form was open: merge it, never reset what was typed.
@@ -53,11 +59,16 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   }
   const v = yours(form);
   const set = (k: FactKey) => (value: string | number | null) => setForm((x) => ({ ...x, [k]: edit(x[k], value === "" ? null : value) }));
+  // The form compares and sends the amount; the box shows it as typed for as long as the two agree.
+  const payOf = (text: string) => wholeOf(text) ?? (text || null);
+  const payText = payOf(typedPay) === v.base_pay_won ? typedPay : String(v.base_pay_won ?? "");
+  const recordedPay = form.base_pay_won.base as number | null;
+  const farAbove = useFarAbove(payText, recordedPay);
   const conflicts = KEYS.filter((k) => isConflict(form[k]));
   const patch = factsPatch(bases(form), v);
   const errors = {
     email: v.work_email != null && !emailOk(String(v.work_email)) ? t("facts.workEmail.invalid") : undefined,
-    pay: (v.base_pay_won == null) !== (v.pay_unit == null) ? t("facts.edit.payPair") : undefined,
+    pay: wholeProblem(payText) ?? ((v.base_pay_won == null) !== (v.pay_unit == null) ? t("facts.edit.payPair") : undefined),
     form: typedBirth != null ? t("facts.birthDate.recordedMeanwhile", { date: fmtDate(typedBirth) }) : tried && patch.length === 0 ? t("facts.edit.nothing") : undefined,
   };
   const save = useCommand({
@@ -77,7 +88,7 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
   const { ref, armed } = useDirtyEscape<HTMLDivElement>(patch.length > 0, onClose);
   const shown = (k: FactKey, x: unknown) =>
     x == null ? "" : k === "id_type" ? label(ID_TYPE, String(x)) : k === "pay_unit" ? label(PAY_UNIT, String(x)) : k === "base_pay_won" ? fmtNumber(Number(x)) : k.endsWith("date") && /^\d{4}-\d{2}-\d{2}$/.test(String(x)) ? fmtDate(x) : String(x);
-  const payRecorded = m?.pay_unit != null && form.pay_unit.base != null;
+  const payRecorded = m?.pay_withheld || (m?.pay_unit != null && form.pay_unit.base != null);
   return (
     <div ref={ref}>
       <Form className="form" aria-label={t("facts.edit")} noValidate onSubmit={press}>
@@ -103,35 +114,26 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
         />
         {m && !payRecorded && (
           <>
-            <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined}>
+            <Field label={t("facts.basePay")} required={false} unit={t("facts.won")} error={tried ? errors.pay : undefined} warning={farAbove}
+              hint={recordedPay == null || farAbove ? undefined : t("uiField.recorded", { value: fmtKrw(String(recordedPay)) })}>
               {(p) => (
-                <TextInput
-                  {...p}
-                  inputMode="numeric"
-                  className="num"
-                  value={v.base_pay_won == null ? "" : fmtNumber(Number(v.base_pay_won))}
-                  onChange={(e) => {
-                    const d = e.target.value.replace(/[^\d]/g, "");
-                    set("base_pay_won")(d === "" ? null : Number(d));
-                  }}
-                />
+                <WholeInput {...p} value={payText} onValue={(text) => { setTypedPay(text); set("base_pay_won")(payOf(text)); }} />
               )}
             </Field>
             <ChoiceField label={t("facts.payUnit")} required={false} options={PAY_UNITS.map((x) => ({ value: x, label: label(PAY_UNIT, x) }))} value={(v.pay_unit as string | null) ?? null} onChange={set("pay_unit")} />
           </>
         )}
-        {payRecorded && <p className="muted">{t("facts.basePay.locked")}</p>}
+        {m?.pay_withheld ? <KeyValue items={[{ key: "base_pay", label: t("facts.basePay"), value: t("facts.pay.withheld") }]} /> : payRecorded && <p className="muted">{t("facts.basePay.locked")}</p>}
         {m && !m.probation_confirmed_at && (
           <DateField label={t("facts.probationEnd")} required={false} value={String(v.probation_end_date ?? "")} onChange={set("probation_end_date")} today={today} />
         )}
         {m?.probation_confirmed_at && <p className="muted">{t("facts.probationEnd.locked")}</p>}
         {errors.form && <p className="alert" role="alert">{errors.form}</p>}
-        {armed && <p className="muted" role="status">{t("facts.escConfirm")}</p>}
-        <p id="facts-consequence" className="muted">{t("facts.edit.consequence")}</p>
+        <UnsavedInput armed={armed} />
         <CommandError error={isFieldConflict(save.error) ? null : save.error} />
         <div className="row">
           <Button disabled={save.isPending} onClick={onClose}>{t("common.back")}</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending || conflicts.length > 0} aria-describedby="facts-consequence">{t("facts.edit.save")}</Button>
+          <Button type="submit" variant="primary" disabled={save.isPending || conflicts.length > 0}>{t("facts.edit.save")}</Button>
         </div>
       </Form>
     </div>

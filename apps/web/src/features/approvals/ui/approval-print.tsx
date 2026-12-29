@@ -89,7 +89,7 @@ export function buildApprovalPrintHtml(document: ApprovalDocument): string {
     ...diffs.map(diff => ({
       key: diff.id,
       label: diff.subject,
-      value: `${diff.before} → ${diff.after}`,
+      value: [diff.before, diff.after].filter(Boolean).join(" → "),
     })),
     ...document.body.filter(item => !item.key.startsWith("proposal-")),
   ];

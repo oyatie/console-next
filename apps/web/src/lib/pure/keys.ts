@@ -40,9 +40,8 @@ export const KEYMAP = {
   "structure.keys": { keys: ["?"], scope: "page" },
   "registerRun.next": { keys: ["Mod+Enter"], scope: "page", inField: true, inDialog: true },
   "registerRun.finish": { keys: ["Mod+Shift+Enter"], scope: "page", inField: true, inDialog: true },
-  "registerSheet.save": { keys: ["Mod+Shift+Enter"], scope: "region", inField: true },
-  // The page form of the sheet: the sheet's own frame binds this chord itself.
-  "registerDesk.save": { keys: ["Mod+Enter"], scope: "region", inField: true },
+  // One person's form, as a page or a sheet.
+  "register.save": { keys: ["Mod+Enter"], scope: "region", inField: true },
   // From the field a day is typed in too, as the month grid's save is.
   "attendanceDay.save": { keys: ["Mod+s"], scope: "page", inField: true },
   "shell.search": { keys: ["/"], scope: "page" },
@@ -95,12 +94,12 @@ export function pick(e: KeyEventLike, ids: readonly KeyId[], at: KeyContext, map
 
 type NavigatorLike = { platform?: string; userAgent?: string; userAgentData?: { platform?: string } };
 
+/** Whether the system is Apple's. */
+export const isApple = (source?: NavigatorLike) => /mac|iphone|ipad|ipod|\bios\b/i.test(source?.userAgentData?.platform || source?.platform || source?.userAgent || "");
+
 /** Formats a `Mod` key hint for the current platform (`"⌘↵"` on Apple, `"Ctrl+↵"` elsewhere). */
 export function modChord(key: string, source?: boolean | NavigatorLike): string {
-  const apple = typeof source === "boolean"
-    ? source
-    : /mac|iphone|ipad|ipod|\bios\b/i.test(source?.userAgentData?.platform || source?.platform || source?.userAgent || "");
-  return apple ? `⌘${key}` : `Ctrl+${key}`;
+  return (typeof source === "boolean" ? source : isApple(source)) ? `⌘${key}` : `Ctrl+${key}`;
 }
 
 /** Pairs of ids on one screen that share a chord. */

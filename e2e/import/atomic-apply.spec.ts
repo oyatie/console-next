@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
-import { go, unique } from "../flows";
+import { go, unique, reloadAndWait } from "../flows";
 import { openTenant } from "../helpers/tenant";
 import { setupCompany } from "../setup-flows";
 import { apiOf, bearerOf, headcount } from "../helpers/api";
@@ -79,7 +79,7 @@ CREATE TRIGGER fail_import_settle AFTER UPDATE OF rollback_ledger_complete ON da
   await expectAccessible(admin, "completed atomic import");
   await atPhoneWidth(admin, () => fits(admin, "completed atomic import"));
   await shotSet(admin, "import-retried");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("heading", { name: "명부를 반영했습니다" })).toBeVisible();
   expect(await headcount(api)).toBe(2);
 });

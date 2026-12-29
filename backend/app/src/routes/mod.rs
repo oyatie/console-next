@@ -82,7 +82,7 @@ use crate::http::cache_control;
 use crate::http::metrics::with_metrics;
 use crate::http::redact;
 use crate::http::trace::http_trace_layer;
-use crate::routes::enrollment::with_enrollment_gate;
+use crate::routes::enrollment::{with_enrollment_gate, with_former_login_gate};
 use crate::spa::serve_spa;
 use crate::state::{AppState, DatabaseDependency};
 
@@ -311,6 +311,11 @@ pub fn build_router(state: AppState) -> Router {
     //     (tracing a long-lived WS only logs its start/end, so it is safe).
     let router = crate::http::release_gate::with_release_gate(router, &state);
     let router = with_enrollment_gate(router, state.jwt_verifier.clone());
+    let pool = match &state.database {
+        DatabaseDependency::Postgres(pool) => Some(pool.clone()),
+        DatabaseDependency::NotConfigured => None,
+    };
+    let router = with_former_login_gate(router, pool, state.jwt_verifier.clone());
     let router = router
         .layer(axum::extract::DefaultBodyLimit::max(MAX_REQUEST_BODY_BYTES))
         // A panicking handler answers 500 (logged inside the trace span)

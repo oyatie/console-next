@@ -5,7 +5,6 @@
 //! future hire date was refused, which left pre-boarding a dead end.
 
 use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
-use console_hr_domain::lifecycle::signoffs::EmployeeLifecycleSignoffs;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_ontology_canonical_adapter_postgres::employee_intake;
 use serde_json::json;
@@ -81,9 +80,7 @@ pub async fn record_registration_onboards(
             .map_or_else(|| today.to_string(), str::to_owned);
         let scheduled = is_pre_hire(onboard.hire_date, today)?;
         let scheduled_request = if scheduled {
-            // The runner re-validates every scheduled event with the base acks.
-            // The registration is HR's own record of the hire, so it carries them;
-            // the ledger row's `signoffs` stays `{}`, matching immediate ONBOARD.
+            // Nobody is asked for an acknowledgement here, and a start needs none on its day.
             let transition = NormalizedEmployeeLifecycleTransition {
                 event_type: "ONBOARD".to_owned(),
                 to_status: "ACTIVE".to_owned(),
@@ -97,14 +94,11 @@ pub async fn record_registration_onboards(
                 to_job_title_id: None,
                 reason_code: None,
                 to_workplace_id: None,
+                unplaced: false,
                 classify: Default::default(),
                 effective_date: effective_date.clone(),
                 comment: String::new(),
-                signoffs: EmployeeLifecycleSignoffs {
-                    privacy_notice_ack: true,
-                    korean_labor_law_ack: true,
-                    ..EmployeeLifecycleSignoffs::default()
-                },
+                signoffs: Default::default(),
             };
             Some(json!(transition))
         } else {

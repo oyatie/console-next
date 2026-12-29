@@ -14,6 +14,7 @@ import { Field } from "../../../ui/field/field";
 import { SelectInput } from "../../../ui/field/select-input";
 import { TextInput } from "../../../ui/field/text-input";
 import { KeyValue } from "../../../ui/key-value/key-value";
+import { FigureInput } from "../../../ui/number-field/whole-input";
 import { RegisterSheetStack } from "../../../ui/patterns/register-totals-parts";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Table } from "../../../ui/table";
@@ -95,7 +96,7 @@ export function RunRetroSheet({
   const noMatch = Boolean(query) && settled && people.isSuccess && found.length === 0;
 
   const [kind, setKind] = useState<RetroKind>("RETRO");
-  const [sourcePeriod, setSourcePeriod] = useState(detail.run.attribution_month ?? "");
+  const [sourcePeriod, setSourcePeriod] = useState(detail.run.period_end.slice(0, 7));
   const [sourcePeriodEnd, setSourcePeriodEnd] = useState("");
   const [reason, setReason] = useState("");
   const [deltaBase, setDeltaBase] = useState("0");
@@ -260,18 +261,18 @@ export function RunRetroSheet({
             <>
             <div className="row">
               <Field label={t("payroll.retro.deltaBase")} required={false}>
-                {(control) => <TextInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaBase} onChange={(e) => setDeltaBase(e.target.value)} />}
+                {(control) => <FigureInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaBase} onChange={(e) => setDeltaBase(e.target.value)} />}
               </Field>
               <Field label={t("payroll.retro.deltaOvertime")} required={false}>
-                {(control) => <TextInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaOvertime} onChange={(e) => setDeltaOvertime(e.target.value)} />}
+                {(control) => <FigureInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaOvertime} onChange={(e) => setDeltaOvertime(e.target.value)} />}
               </Field>
             </div>
             <div className="row">
               <Field label={t("payroll.retro.deltaTaxable")} required={false}>
-                {(control) => <TextInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaOther} onChange={(e) => setDeltaOther(e.target.value)} />}
+                {(control) => <FigureInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaOther} onChange={(e) => setDeltaOther(e.target.value)} />}
               </Field>
               <Field label={t("payroll.retro.deltaNontaxable")} required={false}>
-                {(control) => <TextInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaNontaxable} onChange={(e) => setDeltaNontaxable(e.target.value)} />}
+                {(control) => <FigureInput {...control} inputMode="text" pattern="-?[0-9,]*" value={deltaNontaxable} onChange={(e) => setDeltaNontaxable(e.target.value)} />}
               </Field>
             </div>
             <KeyValue

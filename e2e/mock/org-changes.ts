@@ -20,12 +20,16 @@ export function orgChange(state: OrgChangeState): Omit<S["OrgChangeDetail"], "st
   const summary = orgChanges(1, state === "long")[0]!;
   const status = Object.entries(recordStatuses).find(([key]) => key === state)?.[1] ?? "APPLIED";
   const approval = status === "IN_APPROVAL" || status === "REJECTED";
+  const entries = state === "large" ? 2000 : 3;
   return {
     ...summary, status,
     proposal: [{ op: "CREATE_ORG_UNIT", kind: "DEPARTMENT", parentId: null, name: summary.target.label }],
-    preflight: { computedAt: AT, stale: false, blockers: [], warnings: [], headcount: 3, dependentsTotal: 0 },
+    preflight: { computedAt: AT, stale: false, blockers: [], warnings: [], headcount: 3, dependentsTotal: 0, passed: ["CHANGE_REHEARSED"], receipt: "read" },
     approvalSteps: approval ? [{ id: id(6000), stepOrder: 1, roleKey: "hr", decision: status === "REJECTED" ? "REJECTED" : "PENDING", decidedByName: status === "REJECTED" ? "김검토" : null, memo: status === "REJECTED" ? "시행일을 다시 검토해 주십시오" : undefined }] : [],
     settlementItems: status === "SETTLING" ? [{ id: id(6001), itemKey: "POSITIONS", label: "직책 정리", done: false, doneByName: null }] : [],
-    events: Array.from({ length: state === "large" ? 2000 : 3 }, () => ({ at: AT, actor: user.id, actorName: summary.draftedByName, action: "draft.update" })),
+    // One a day, the newest last: the same act again on one day is one line of the history.
+    events: Array.from({ length: entries }, (_, i) => ({
+      at: new Date(Date.parse(AT) - (entries - 1 - i) * 86_400_000).toISOString(), actor: user.id, actorName: summary.draftedByName, action: "draft.update",
+    })),
   };
 }

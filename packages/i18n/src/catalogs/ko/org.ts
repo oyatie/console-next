@@ -31,6 +31,7 @@ export const koOrg: Record<keyof typeof enOrg, string> = {
   "org.change.op.UPDATE_SITE": "사업장 변경 — {name}",
   "org.change.op.REASSIGN_ORG_UNIT": "조직 재배치 — {from} → {to}",
   "org.change.op.CREATE_ORG_UNIT": "{kind} 신설 — {parent} / {name}",
+  "org.change.op.CREATE_ORG_UNIT.top": "{kind} 신설 — {name}",
   "org.change.op.RENAME_ORG_UNIT": "조직 이름 변경 — {unit} → {name}",
   "org.change.op.MOVE_ORG_UNIT": "조직 이동 — {unit} → {parent} 아래",
   "org.change.op.DISSOLVE_ORG_UNIT": "조직 폐지 — {unit}",

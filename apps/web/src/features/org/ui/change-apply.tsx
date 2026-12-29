@@ -14,7 +14,8 @@ import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { Composer } from "../../../ui/composer/composer";
 import { changeCommands, changeUnitId, movedElsewhere, probed, refusalMessage, refusalOf } from "../api";
-import { dissolvedName, type Names, type NextStep } from "../present";
+import { dissolvedName, refusalMet, refusalNow, type Names, type NextStep } from "../present";
+import { ChangeRefused } from "./change-refused";
 import { ChangeScheduled } from "./change-scheduled";
 import { EffectuateConsequence } from "./effectuate-consequence";
 import { elsewhereNote, type Note } from "./use-note";
@@ -29,6 +30,8 @@ type Refetch = () => Promise<{ data?: Detail }>;
  * archiving a legacy settling dissolution: what each does, said before it is done.
  */
 export function ChangeApply({ d, s, title, n, refetch, onNote }: { d: Detail; s: Apply; title: string; n: Names; refetch: Refetch; onNote: (note: Note) => void }) {
+  const refused = refusalNow(d);
+  if (s.kind === "awaitApply" && refused) return <ChangeRefused d={d} refused={refused} canMove={false} refetch={refetch} onMoved={() => undefined} />;
   if (s.kind === "awaitApply") return <p>{t("orgChange.effectuate.wait", { date: fmtDate(d.effectiveDate) })}</p>;
   if (s.kind === "scheduled") return <ChangeScheduled d={d} s={s} title={title} refetch={refetch} onNote={onNote} effectuate={<Effectuate d={d} title={title} refetch={refetch} onNote={onNote} />} />;
   return <Archive d={d} s={s} title={title} n={n} refetch={refetch} onNote={onNote} />;
@@ -47,10 +50,12 @@ function Effectuate({ d, title, refetch, onNote }: { d: Detail; title: string; r
       onNote({ message: t("orgChange.receipt.effectuated", { title, code: d.code }), actions: unit && <Link to="/org" search={{ sel: unit }}>{t("orgChange.receipt.backToOrg")}</Link> });
     },
   });
+  const refused = refusalMet(effectuate.error);
+  if (refused) return <ChangeRefused d={d} refused={refused} canMove refetch={refetch} onMoved={onNote} />;
   const danger = d.kind === "DISSOLVE";
   const consequence = (id: string) => (
     <div id={id} className={css.consequence} role="note">
-      <EffectuateConsequence d={d} /> {t("orgChange.effectuate.final")}
+      <EffectuateConsequence d={d} />
     </div>
   );
   return (

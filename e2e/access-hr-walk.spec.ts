@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ko } from "../packages/i18n/src/catalogs/ko";
 import { expectAccessible } from "./a11y";
-import { chooseRadio, firstSignIn, go, kstDate, registerEmployee, routeReady, stepUp, takeCode } from "./flows";
+import { chooseRadio, firstSignIn, go, kstDate, passkeyLogin, registerEmployee, routeReady, stepUp, takeCode, reloadAndWait } from "./flows";
 import { staffedTenant } from "./setup-flows";
 import { signOff } from "./sheet";
 import { bearerOf } from "./helpers/api";
@@ -10,7 +10,7 @@ import { activatePendingGrants } from "./second-person-fixture";
 // The pilot's HR worker, end to end (regressions governance-02/03/people-self-01 and governance-04/move-03): an
 // employee's account, signed in once with nothing, is granted 인사 실무 over the 법인 AND 권한 관리 over 회사 전체.
 // Both grants 적용 중 must mean the HR worker reads the roster (it was 「접근 권한이 없습니다」 on the parent). Then the
-// worker leaves: confirming the exit ends both grants and the account, and the open session reaches nothing.
+// worker leaves: confirming the exit ends both grants and the account, and what is left are their own papers.
 
 /** A role from the grid: its name, then each cell by its accessible name 「<domain> <level>」. */
 async function role(admin: Page, name: string, cells: string[]) {
@@ -54,7 +54,7 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
   const record = admin.url();
   await admin.getByRole("button", { name: "계정 초대" }).click();
   const invite = admin.getByRole("dialog", { name: "계정 초대" });
-  await stepUp(invite, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(invite, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const hr = await firstSignIn(browser, await takeCode(admin));
   // With nothing granted, no roster is readable, and a refused screen names the way forward.
   await go(hr, "/people");
@@ -70,7 +70,7 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
   await grant(admin, "김인사", "인사 실무", /주식회사 늘봄정밀/);
   await grant(admin, "김인사", "권한 관리 담당", /^전체/);
   await go(admin, "/access/grants");
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("row", { name: /김인사/ })).toHaveCount(2);
   for (const row of await admin.getByRole("row", { name: /김인사/ }).all()) await expect(row).toContainText("적용 중");
 
@@ -114,12 +114,16 @@ test("an HR worker granted 인사 실무 over the 법인 and 권한 관리 over 
   await admin.reload();
   await routeReady(admin);
   await expect(admin.getByRole("row", { name: /김인사/ })).toHaveCount(0);
-  await admin.getByRole("button", { name: "비활성 계정 포함" }).click();
-  await expect(admin.getByRole("row", { name: /김인사/ })).toContainText("비활성화됨");
+  await admin.getByRole("button", { name: "로그인 차단된 계정 포함" }).click();
+  await expect(admin.getByRole("row", { name: /김인사/ })).toContainText("로그인 차단됨");
 
-  // The leaver's session is gone: the next load cannot refresh it and lands on sign-in, reaching no data.
+  // The leaver's session is gone. The passkey still opens their own papers for a time, whatever address they ask for.
+  await hr.goto("/people");
+  await passkeyLogin(hr);
+  await expect(hr).toHaveURL(/\/payslips$/);
+  await expect(hr.getByRole("button", { name: ko["account.certificates.title"], exact: true })).toBeVisible();
   await go(hr, "/people", true);
-  await hr.reload();
-  await expect(hr.getByRole("heading", { name: "접근 권한이 없습니다" }).or(hr.getByRole("button", { name: "패스키로 로그인" }))).toBeVisible();
+  await expect(hr).toHaveURL(/\/payslips$/);
+  await expect(hr.getByRole("navigation", { name: "주 메뉴" })).toHaveCount(0);
   await expect(hr.getByRole("rowheader", { name: "김인사", exact: true })).toHaveCount(0);
 });

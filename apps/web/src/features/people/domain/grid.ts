@@ -4,6 +4,7 @@ import type { components } from "@console/api/schema";
 import { readDelimited } from "../../../lib/pure/sheet-text";
 import { manualAddress } from "../../../lib/pure/address";
 import { isMasked } from "./card";
+import { normalizeDate } from "./fix";
 import { qualificationNames } from "./roster-facts";
 
 type Preview = components["schemas"]["BulkEmployeeCorrectionPreview"];
@@ -23,6 +24,7 @@ export const GRID_FIELDS = [
   { key: "register_note", kind: "text", cls: "now" },
   { key: "nationality", kind: "code", cls: "now" },
   { key: "residence_status", kind: "code", cls: "now" },
+  { key: "residence_end_date", kind: "date", cls: "now" },
   { key: "first_hire_date", kind: "date", cls: "now" },
   { key: "leave_base_date", kind: "date", cls: "now" },
   { key: "leave_settlement_basis", kind: "type", cls: "now" },
@@ -52,21 +54,25 @@ export type Cell = { send: unknown } | { keep: true } | { bad: "date" | "choice"
 export const refusedCells = (p: Preview): Record<string, Record<string, string>> =>
   Object.fromEntries(p.rows.filter((r) => r.outcome === "REFUSED").map((r) => [r.employee_id, Object.fromEntries((r.refusals ?? []).flatMap((x) => (x.field ? [[x.field, x.code]] : [])))]));
 
+/** What the server keeps for everyone: these are changed, never cleared. */
+const NEEDED: readonly GridKey[] = ["name", "hire_date", "birth_date", "employee_number", "employment_type"];
+export const clears = (key: GridKey) => !NEEDED.includes(key);
+/** Left empty, or the empty-set sign. */
+export const isBlank = (text: string) => ["", "∅"].includes(text.trim());
+
 /**
- * Reads a typed or pasted cell. Blank keeps the current value (spec E6: a blank paste keeps); the empty-set sign clears a
- * text field. A choice is matched on its words (`words` maps each server value to how it reads).
+ * Reads a typed cell or a pasted value (a pasted blank never gets here: it keeps what is recorded). Left blank, it clears
+ * what may be cleared. A choice is matched on its words (`words` maps each server value to how it reads).
  */
 export function readCell(f: GridField, raw: string, words: Readonly<Record<string, string>>): Cell {
   const v = raw.trim();
-  if (!v) return { keep: true };
-  if (v === "∅") return f.kind === "text" || f.kind === "address" || f.kind === "code" || f.kind === "list" ? { send: null } : { bad: "choice" };
+  if (isBlank(v)) return clears(f.key) ? { send: null } : { keep: true };
   // A code (a country, a visa status) is checked by the server against its catalog.
   if (f.kind === "code") return { send: v.toUpperCase() };
   if (f.kind === "list") return { send: qualificationNames(v) };
   if (f.kind === "date") {
-    const m = /^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})\.?$/.exec(v.replace(/\s/g, ""));
-    const iso = m ? `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}` : "";
-    return m && !Number.isNaN(Date.parse(`${iso}T00:00:00Z`)) && new Date(`${iso}T00:00:00Z`).toISOString().startsWith(iso) ? { send: iso } : { bad: "date" };
+    const date = normalizeDate(v);
+    return date ? { send: date } : { bad: "date" };
   }
   if (f.kind === "sex" || f.kind === "type") {
     const hit = Object.entries(words).find(([code, w]) => w === v || code === v.toUpperCase());
@@ -102,19 +108,24 @@ export function shownText(f: GridField, raw: string | null | undefined, words: R
 /** Tab-separated rows as a spreadsheet copy gives them (a trailing newline is not a row). */
 export const parseTsv = (text: string) => readDelimited(text, { delimiter: "\t" });
 
-export type RowState = { changed: number; errors: number };
+export type RowState = { changed: number; errors: number; /** Of the changed cells, those left empty. */ emptied: number };
 /** A row's status from its cells: how many differ from the record, how many are not values. */
 export function rowState(cells: readonly Cell[], current: readonly string[], typed: readonly string[]): RowState {
-  let changed = 0, errors = 0;
+  let changed = 0, errors = 0, emptied = 0;
   cells.forEach((c, i) => {
     if ("bad" in c) errors++;
-    else if ("send" in c && typed[i]!.trim() !== current[i]) changed++;
+    else if ("send" in c && typed[i]!.trim() !== current[i]) {
+      changed++;
+      if (c.send === null) emptied++;
+    }
   });
-  return { changed, errors };
+  return { changed, errors, emptied };
 }
 
+/** The editor's own row: held for somebody else, never an error of theirs to fix. */
+export const ownHeld = (r: { code?: string | null }) => r.code === "own_record_forbidden";
 /** Counts per column and per path from the server's preview (only fields whose value differs are listed). */
 export const previewCounts = (p: Preview) => {
   const cells = p.rows.flatMap((r) => (r.outcome === "REFUSED" ? [] : r.fields));
-  return { people: p.rows.filter((r) => r.outcome === "CHANGE" || r.outcome === "PENDING").length, cells: cells.length, now: cells.filter((f) => f.path !== "SECOND_PERSON").length, second: cells.filter((f) => f.path === "SECOND_PERSON").length, refused: p.rows.filter((r) => r.outcome === "REFUSED").length };
+  return { people: p.rows.filter((r) => r.outcome === "CHANGE" || r.outcome === "PENDING").length, cells: cells.length, now: cells.filter((f) => f.path !== "SECOND_PERSON").length, second: cells.filter((f) => f.path === "SECOND_PERSON").length, emptied: cells.filter((f) => f.after === null).length, refused: p.rows.filter((r) => r.outcome === "REFUSED" && !ownHeld(r)).length };
 };

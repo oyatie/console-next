@@ -9,8 +9,10 @@ import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { readsAreStale } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useSettled } from "../../../lib/react/settled";
 import { ApprovalCard } from "../../../ui/approval-card/approval-card";
 import { buttonClass } from "../../../ui/button/button-class";
+import { Banner } from "../../../ui/banner/banner";
 import { Card } from "../../../ui/card/card";
 import { commitLabel } from "../../../ui/composer/actions";
 import { Field } from "../../../ui/field/field";
@@ -23,7 +25,7 @@ import { reasonProblem, type Reason } from "../../../ui/reason/reason";
 import type { ApprovalDecision, ApprovalDocument } from "../api";
 import { decisionRefusalText, relatedApprovalLinks } from "../present";
 import { SoleHolderApproval } from "./sole-holder-approval";
-import { useApprovalDecisionCommand, useDecisionOffered } from "./use-approval-decision";
+import { useApprovalDecisionCommand, useDecisionOffered, type DecisionReceipt } from "./use-approval-decision";
 
 const emptyReason = (): Reason => ({ code: null, memo: "" });
 /** The longest note a reason takes (the reason catalog's own limit). */
@@ -69,8 +71,8 @@ export function ApprovalDecisionPanel({
   controller,
 }: {
   document: ApprovalDocument;
-  receipt?: string;
-  onReceipt?: (text: string) => void;
+  receipt?: DecisionReceipt;
+  onReceipt?: (receipt: DecisionReceipt) => void;
   onDecisionStart?: () => void;
   showNext?: boolean;
   docked?: boolean;
@@ -81,10 +83,11 @@ export function ApprovalDecisionPanel({
   const [opinion, setOpinion] = useState("");
   const [reasons, setReasons] = useState<Record<DecisionForm, Reason>>({ reject: emptyReason(), return: emptyReason() });
   const offered = useDecisionOffered(d);
+  const settled = useSettled(d.fingerprint);
   const internal = useApprovalDecisionCommand(d.id, onReceipt);
   const { command, localReceipt } = controller ?? internal;
   // A solo approval's receipt stays where its card was once the next read offers nothing.
-  const [soloReceipt, setSoloReceipt] = useState<string>();
+  const [soloReceipt, setSoloReceipt] = useState<DecisionReceipt>();
   const receipt = controlledReceipt ?? localReceipt ?? soloReceipt;
   const actions = d.my_actions;
   const allowReturnBulkPrint = useReleaseToggle("approvals-return-bulk-print");
@@ -125,33 +128,36 @@ export function ApprovalDecisionPanel({
   // Only the action the server offers is drawn; nothing is inferred from the document's status.
   const reject = actions.kind === "approve" ? actions.reject : undefined;
   if (actions.kind === "approve" && actions.sole_holder && !receipt) {
-    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={text => { setSoloReceipt(text); onReceipt?.(text); }} />;
+    return <SoleHolderApproval d={d} offer={actions.sole_holder} onReceipt={message => { setSoloReceipt({ message }); onReceipt?.({ message }); }} />;
   }
   // A card drawn here that a later read no longer offers means someone else has decided: the status line says so, in
   // place of the card. A decision of this person's on its way is still pending here, and shows nothing of the kind.
   const withdrawn = offered && !reject && !receipt && !command.isPending && !visibleError;
-  const status = receipt ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
-  const statusLine = status && <p role="status" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</p>;
+  const status = receipt?.message ?? (withdrawn ? t("approvals.viewer.unavailable") : undefined);
+  const statusLine = status && (
+    <Banner tone={receipt ? receipt.tone ?? "ok" : "info"} live="polite" tabIndex={withdrawn ? -1 : undefined} ref={withdrawn ? takeDroppedFocus : undefined}>{status}</Banner>
+  );
   if (!reject && !receipt && !command.isPending) {
     const content = visibleError ? <CommandError error={visibleError} own={ownError} /> : statusLine;
     if (!content) return null;
     return docked ? <DocDecisionPad>{content}</DocDecisionPad> : <Card title={t("approvals.viewer.decision")}>{content}</Card>;
   }
-  const stale = readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint;
+  const stale = !settled || (readsAreStale(visibleError) && command.variables?.seen_fingerprint === d.fingerprint);
   const currentStepIdx = d.route.findIndex(step => step.state === "current");
   const currentStep = currentStepIdx >= 0 ? d.route[currentStepIdx] : undefined;
+  // A server without this number says nothing rather than something wrong.
+  const submission = d.submission ? t("approvals.viewer.revision", { revision: d.submission }) : undefined;
+  const resubmitted = (d.submission ?? 1) > 1 ? submission : undefined;
   const stepMeta = currentStep
     ? [
         `${currentStepIdx + 1} ${currentStep.label}`,
         currentStep.assignee,
-        d.revision > 1 ? t("approvals.viewer.revision", { revision: d.revision }) : null,
+        resubmitted,
       ]
         .filter(Boolean)
         .join(" · ")
-    : d.revision > 1
-      ? t("approvals.viewer.revision", { revision: d.revision })
-      : undefined;
-  const dueDate = d.due_at ? fmtDate(d.due_at.slice(0, 10)) : d.facts.find(fact => fact.key === "due")?.value;
+    : resubmitted;
+  const dueDate = d.due_at ? fmtDate(d.due_at) : d.facts.find(fact => fact.key === "due")?.value;
   const relatedLinks = docked && showRelated ? relatedApprovalLinks(d) : [];
 
   return (
@@ -200,7 +206,7 @@ export function ApprovalDecisionPanel({
         }
         approveBlocked={stale ? t("approvals.viewer.changed") : undefined}
         staleBlocked={stale ? t("approvals.viewer.changed") : undefined}
-        meta={docked ? stepMeta : t("approvals.viewer.revision", { revision: d.revision })}
+        meta={docked ? stepMeta : submission}
         receipt={statusLine}
         next={
           receipt && showNext ? (

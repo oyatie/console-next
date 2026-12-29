@@ -77,7 +77,7 @@ export const koImport: Record<keyof typeof enImport, string> = {
   "import.target.contract_end_date": "계약종료일",
   "import.target.probation_end_date": "수습종료일",
   "import.target.nationality": "국적",
-  "import.target.residence_status": "비자분류",
+  "import.target.residence_status": "체류자격",
   "import.target.first_hire_date": "최초입사일",
   "import.target.leave_base_date": "연차적용일",
   "import.target.leave_settlement_basis": "연차정산",

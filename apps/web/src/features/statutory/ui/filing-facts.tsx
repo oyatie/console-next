@@ -26,6 +26,9 @@ export function FilingFactsFields({ task, facts, onChange, onInvalid, editAll = 
   const daysException = Boolean(task.basis?.exclusions.some((r) => r.days_exception != null));
   const showMultipleJobs = types.has("INCOME") || pension;
   const showWorkDays = task.kind === "WORK_CONFIRMATION" || daysException;
+  const hoursException = Boolean(task.basis?.exclusions.some((r) => r.hours_exception != null));
+  // The loss of an insurance that was reported asks nothing about the work any more, so there may be nothing to fold.
+  const hasMore = showMultipleJobs || daysException || hoursException || ["MINOR_OPT_OUT", "FOREIGN_TREATY", "FOREIGN_VISA"].some((type) => types.has(type));
   const missing = "missing" in task.applicability && Array.isArray(task.applicability.missing) ? task.applicability.missing : [];
   // Fixed for the task: React sets `open` only when this changes, so the user's own fold holds between renders.
   const mustOpen = task.applicability.status === "UNKNOWN" || missing.length > 0;
@@ -59,16 +62,16 @@ export function FilingFactsFields({ task, facts, onChange, onInvalid, editAll = 
     {(types.has("FOREIGN_TREATY") || types.has("FOREIGN_VISA")) && (editAll || task.applicability_facts.foreign == null) && choice("foreign")}
     {types.has("INCOME") && task.can_record_sensitive_facts && number("monthly_income_won")}
     {showWorkDays && task.kind === "WORK_CONFIRMATION" && number("work_days")}
-    <details ref={detailsRef} open={mustOpen}><summary>{t("statutory.additionalFacts")}</summary><div className="form">
+    {hasMore && <details ref={detailsRef} open={mustOpen}><summary>{t("statutory.additionalFacts")}</summary><div className="form">
       {showMultipleJobs && choice("multiple_jobs_covered")}
       {types.has("MINOR_OPT_OUT") && choice("minor_opt_out")}
       {pension && <>{choice("pension_opt_in")}{choice("pension_lecturer_covered")}{choice("income_exception_covered")}</>}
       {showWorkDays && task.kind !== "WORK_CONFIRMATION" && number("work_days")}
-      {task.basis?.exclusions.some((r)=>r.hours_exception != null) && <>{number("worked_monthly_hours")}<SelectField label={t("statutory.pension_daily_sector")} required={false} placeholder={t("statutory.pickFact")} value={facts.pension_daily_sector ?? null} options={["GENERAL","CONSTRUCTION_NOTICE","UNVERIFIED"].map((id)=>({id,label:filingLabel(id)}))} onChange={(v)=>update("pension_daily_sector",v as FilingFacts["pension_daily_sector"])} /></>}
+      {hoursException && <>{number("worked_monthly_hours")}<SelectField label={t("statutory.pension_daily_sector")} required={false} placeholder={t("statutory.pickFact")} value={facts.pension_daily_sector ?? null} options={["GENERAL","CONSTRUCTION_NOTICE","UNVERIFIED"].map((id)=>({id,label:filingLabel(id)}))} onChange={(v)=>update("pension_daily_sector",v as FilingFacts["pension_daily_sector"])} /></>}
       {types.has("FOREIGN_TREATY") && <SelectField label={t("statutory.treaty")} required={false} placeholder={t("statutory.pickFact")} value={facts.treaty ?? null}
         options={["COVERED", "EXCLUDED", "UNVERIFIED"].map((id) => ({ id, label: filingLabel(id) }))} onChange={(v) => update("treaty", v as FilingFacts["treaty"])} />}
       {types.has("FOREIGN_VISA") && <SelectField label={t("statutory.visa")} required={false} placeholder={t("statutory.pickFact")} value={facts.visa ?? null}
         options={["MANDATORY", "OPTED_IN", "OPTIONAL_NOT_OPTED_IN", "EXCLUDED", "UNVERIFIED"].map((id) => ({ id, label: filingLabel(id) }))} onChange={(v) => update("visa", v as FilingFacts["visa"])} />}
-    </div></details>
+    </div></details>}
   </section>;
 }

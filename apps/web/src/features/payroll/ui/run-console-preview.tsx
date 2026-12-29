@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows } from "../present";
+import { lazy, Suspense } from "react";
+import { chunk } from "../../../lib/chunk-guard";
+import { placeTime } from "../../../lib/worked-time";
+import { RECORD_PAY_FIXES, blockerText, earningItemRows, employerPremiumRows, pensionReason } from "../present";
 import { OvertimeReceiptDownload } from "./run-overtime-receipts";
 import { Link } from "@tanstack/react-router";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import { ExternalLink } from "lucide-react";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -16,6 +19,9 @@ import {
   DEDUCTION_CODES, blockerCode, deductionAmount, deductionRateBasis, hasBankBlocker, otherPayWon,
   type PayrollLineSummary, type PayrollRates, type PayrollRunDetail,
 } from "../domain/run-register";
+
+// Only for whoever starts in the run's month or is over 60.
+const PensionWish = lazy(() => chunk(import("./pension-wish")).then(m => ({ default: m.PensionWish })));
 
 const DEDUCTION_LABEL_KEY = {
   NATIONAL_PENSION: "enum.insurer.NPS",
@@ -39,30 +45,26 @@ export function RunPayslipPreview({
   /** Opens the run's calculation, where the person's verified pay is recorded; absent when the reader cannot calculate. */
   onRecordPay?: () => void;
 }) {
-  const monthNum = Number(detail.run.attribution_month?.slice(5, 7) ?? 0);
-  const monthText = monthNum > 0 ? t("attendanceHolidays.monthN", { n: monthNum }) : detail.run.attribution_month;
-  const effectiveOn = detail.run.pay_date || detail.run.period_end;
+  // The month the attendance is of, whichever month the run is named after.
+  const monthText = t("attendanceHolidays.monthN", { n: Number((detail.run.variable_period_end ?? detail.run.period_end).slice(5, 7)) });
+  // Premiums are those of the month worked; only the tax table follows the pay date.
+  const rateDate = (code: (typeof DEDUCTION_CODES)[number]) => (code === "INCOME_TAX" && detail.run.pay_date) || detail.run.period_end;
   const extraLine = line as PayrollLineSummary & { retro_adjustment_won?: number | null; wage_source_kind?: string | null; provisional?: boolean };
   const retroWon = extraLine.retro_adjustment_won;
   const isProvisional = Boolean(extraLine.provisional);
-  // Why the line has no amounts, when the calculation stored a reason.
-  const lineBlockers = line.blockers.map(entry => blockerCode(entry)).filter(Boolean);
+  // Why the line has no amounts, when the calculation stored a reason: a code, never the sentences of a line not yet calculated.
+  const lineBlockers = line.blockers.map(blockerCode).filter(code => /^[A-Z][A-Z0-9_]*(:|$)/.test(code));
   const notComputed = lineBlockers.length ? lineBlockers.map(blockerText).join(" · ") : t("payroll.employee.notComputed");
   // Source cells the roster could not read: noted on the line, never holding it.
   const notices = [...new Set((line.notices ?? []).map(blockerText))];
-  // Overtime as stated in minutes; a line written by an older release keeps its hours.
-  const overtimeDetail =
-    line.overtime_minutes != null && line.overtime_minutes > 0
-      ? t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(line.overtime_minutes), month: monthText })
-      : line.overtime_hours != null && line.overtime_hours > 0
-        ? t("payroll.run.overtimeDetail", { hours: line.overtime_hours, month: monthText })
-        : undefined;
   const wageSourceKey = extraLine.wage_source_kind ? `payroll.run.wageSource.${extraLine.wage_source_kind}` : "";
   const wageSourceDetail = wageSourceKey && isMessageId(wageSourceKey) ? t(wageSourceKey) : undefined;
   const otherWon = otherPayWon(line);
-  const itemRows = earningItemRows(line.earning_items, overtimeDetail);
-  // Approved overtime that no item pays keeps its own row.
-  const overtimeUnpaid = overtimeDetail && !line.earning_items?.some(item => item.bucket === "PREMIUM");
+  // Time that no premium names has rows of its own, as the payslip will have.
+  const { beside, rows: timeRows } = placeTime(line.earning_items?.length
+    ? line.earning_items.map(item => (item.bucket === "PREMIUM" && item.amount_won > 0 ? item.codes : []))
+    : [line.overtime_pay_won ? ["overtime"] : []], line, monthText);
+  const itemRows = earningItemRows(line.earning_items, beside);
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
@@ -78,12 +80,12 @@ export function RunPayslipPreview({
               },
             ]
           : []),
-        ...(line.overtime_pay_won != null && (!itemRows.length || overtimeUnpaid)
+        ...(line.overtime_pay_won != null && (line.overtime_pay_won || !timeRows.length) && !itemRows.length
           ? [
               {
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
-                detail: overtimeDetail,
+                detail: beside[0]!.join(" · ") || undefined,
                 amount: fmtNumber(line.overtime_pay_won),
                 numericValue: line.overtime_pay_won,
               },
@@ -119,12 +121,12 @@ export function RunPayslipPreview({
           {
             key: "gross-line",
             label: t("payroll.employee.gross"),
-            detail: overtimeDetail,
             amount: fmtNumber(line.gross_won),
             numericValue: line.gross_won,
           },
         ]
       : [];
+  if (earningsRows.length) earningsRows.push(...timeRows);
   const earningsTotalsList: LedgerTotalRow[] = [];
   if (line.gross_won != null) {
     earningsTotalsList.push({
@@ -151,22 +153,20 @@ export function RunPayslipPreview({
   const deductionRows: LedgerRow[] = DEDUCTION_CODES.flatMap(code => {
     const amt = deductionAmount(line, code);
     if (amt == null) return [];
-    const basis = deductionRateBasis(code, line, rates, effectiveOn);
-    const detailText =
-      basis?.kind === "taxable"
-        ? t("payroll.run.rateNote.taxable", { rate: basis.rate })
-        : basis?.kind === "healthInsurance"
-          ? t("payroll.run.rateNote.healthInsurance", { rate: basis.rate })
-          : basis?.kind === "simplifiedTax"
-            ? t("payroll.run.rateNote.simplifiedTax")
-            : basis?.kind === "localIncomeTax"
-              ? t("payroll.run.rateNote.localIncomeTax", { rate: basis.rate })
-              : undefined;
+    const basis = deductionRateBasis(code, line, rates, rateDate(code));
+    // A premium that is not taken has a reason, not a rate.
+    const row = line.deductions?.find(deduction => deduction.code === code);
+    const none = amt === 0 ? row?.none_because : undefined;
+    const after60 = none === "OVER_60" || row?.by_wish === "AFTER_60";
+    const maySay = code === "NATIONAL_PENSION" && onRecordPay && line.employee_id && (after60 || row?.by_wish || none === "NEXT_MONTH" || none === "UNDER_A_MONTH");
+    const detailText = pensionReason(none)
+      ?? (row?.by_wish === "AFTER_60" ? (maySay ? undefined : t("payrollRun.pension.after60"))
+        : basis && (amt !== 0 || code !== "NATIONAL_PENSION") ? t(`payroll.run.rateNote.${basis.kind}`, { rate: "rate" in basis ? basis.rate : "" }) : undefined);
     return [
       {
         key: code,
         label: t(DEDUCTION_LABEL_KEY[code]),
-        detail: detailText,
+        detail: maySay ? <>{detailText}<Suspense fallback={null}><PensionWish key={line.id} run={detail.run.id} employee={line.employee_id!} after60={after60} wished={Boolean(row?.by_wish)} /></Suspense></> : detailText,
         amount: fmtNumber(amt),
         numericValue: amt,
       },

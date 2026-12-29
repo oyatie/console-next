@@ -192,7 +192,7 @@ test("figures whose contract or wage figures changed after they were computed ar
   submitted.error = new ApiError(409, "settlement_inputs_changed", "server words");
   const held = form(p);
   expect(held).toContain(t("common.failed.code.settlement_inputs_changed"));
-  expect(held).toContain(t("exit.settlement.why.changed"));
+  expect(held).toContain(t("exit.settlement.why.outdated"));
   expect(held).toContain('aria-disabled="true"');
   expect(held).not.toContain("4,567,890");
   expect(held).not.toContain("server words");

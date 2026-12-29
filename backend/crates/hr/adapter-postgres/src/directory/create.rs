@@ -24,6 +24,7 @@ use crate::directory::create_guard::registration_key_reused;
 use crate::directory::create_placement::place_registration;
 use crate::directory::home_branch::assign_home_branch_if_unset;
 use crate::directory::normalize::normalize_create_employee_request;
+use crate::directory::read_detail::serve_pay;
 use crate::directory::read_warnings::{same_name_in_unit, visible_warnings};
 use crate::directory::types::{
     CreateEmployeeRequest, EmployeeCreateWarning, EmployeeDetailResponse,
@@ -162,7 +163,7 @@ pub async fn create_in_tx(
     );
     authorize_hr_place(tx, principal, Feature::EmployeeDirectoryManage, place).await?;
     crate::setup_reset::refuse_resetting(tx).await?;
-    let (detail, replayed, hire_warning) =
+    let (mut detail, replayed, hire_warning) =
         register_in_tx(tx, principal, request, employee_id).await?;
     let employee = &detail.employee;
     let mut warnings = same_name_in_unit(
@@ -180,6 +181,7 @@ pub async fn create_in_tx(
     } else {
         vec![employee_create_audit(org, actor, request, &detail)?]
     };
+    serve_pay(tx, principal, &mut detail).await?;
     Ok(((detail, replayed, warnings), audits))
 }
 
@@ -232,6 +234,10 @@ impl HrService {
         })
         .await?;
         let employee_id = created.employee_id();
+        let pay_withheld = created
+            .employment
+            .as_ref()
+            .map(|profile| profile.pay_withheld);
         let mut detail = if let Some(home_branch_id) = home_branch_id {
             assign_home_branch_if_unset(
                 &self.pool,
@@ -246,6 +252,10 @@ impl HrService {
         } else {
             created
         };
+        // The read after the home branch knows no reader; the registration decided who may see the pay.
+        if pay_withheld == Some(true) {
+            detail.withhold_pay(true);
+        }
         // Only the registration transaction checked which namesakes the creator may see.
         detail.warnings = warnings;
         detail

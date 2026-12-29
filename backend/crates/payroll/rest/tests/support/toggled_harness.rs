@@ -63,13 +63,22 @@ impl Harness {
         toggles: &[&str],
         vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
     ) -> axum::Router {
+        let rt = console_platform_test_support::runtime_role_pool(&self.pool).await;
+        self.app_on(rt, toggles, vault)
+    }
+
+    pub fn app_on(
+        &self,
+        rt: PgPool,
+        toggles: &[&str],
+        vault: Option<std::sync::Arc<dyn console_hr_domain::import::rrn_value::RrnVault>>,
+    ) -> axum::Router {
         let public = self
             .signing
             .verifying_key()
             .to_public_key_pem(LineEnding::LF)
             .unwrap();
         let verifier = JwtVerifier::from_es256_public_pem(settings(), public.as_bytes()).unwrap();
-        let rt = console_platform_test_support::runtime_role_pool(&self.pool).await;
         router(
             PayrollRestState::new(PgPayrollStore::new(rt), Some(verifier))
                 .with_release_toggles(toggles.iter().map(|t| (*t).to_owned()).collect())
@@ -142,9 +151,9 @@ impl Harness {
         .await
         .unwrap();
         let employee: Uuid = sqlx::query_scalar(
-            "INSERT INTO employees (org_id, company, name, employee_number, employment_status, \
+            "INSERT INTO employees (birth_date, org_id, company, name, employee_number, employment_status, \
              source_filename, source_sheet, source_row, source_key) \
-             VALUES ($1, 'Synthetic Co.', 'Kim Synthetic', 'E-' || substr(gen_random_uuid()::text, 1, 8), \
+             VALUES ('1990-01-01', $1, 'Synthetic Co.', 'Kim Synthetic', 'E-' || substr(gen_random_uuid()::text, 1, 8), \
                      'ACTIVE', 'seed.xlsx', 'S1', 1, gen_random_uuid()::text) RETURNING id",
         )
         .bind(self.org.as_uuid())

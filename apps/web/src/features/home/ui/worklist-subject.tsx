@@ -7,7 +7,7 @@ import { domainText, periodText } from "../../../reference/periods/present";
 import { WorklistSubject } from "../../../ui/patterns/worklist-parts";
 import type { AttentionInboxItem } from "../domain/inbox-filter";
 import { hasDistinctTaskLead, shortMonthDay } from "../domain/inline-decide";
-import { personOrPeople, taskTitleKey } from "./grouped-queue";
+import { personOrPeople, reasonLines, taskTitleKey } from "./grouped-queue";
 import s from "./worklist-console.module.css";
 
 export function CompactSubject({ item }: { item: AttentionInboxItem }) {
@@ -64,16 +64,20 @@ export function CompactSubject({ item }: { item: AttentionInboxItem }) {
   if (!primary && !resolvedDetail) return null;
 
   return (
-    <WorklistSubject title={fullTitle}>
-      {primary ? (
-        <>
-          <bdi className={`${s.subjectPrimary} t-ink t-medium`}>{primary}</bdi>
-          {resolvedDetail ? <bdi className={`${s.subjectMeta} t-faint t-xs`}>{resolvedDetail}</bdi> : null}
-        </>
-      ) : (
-        <bdi className={s.subjectPrimary}>{resolvedDetail}</bdi>
-      )}
-      {phoneDue ? <bdi className={s.phoneDue}> · {phoneDue}</bdi> : null}
-    </WorklistSubject>
+    <>
+      <WorklistSubject title={fullTitle}>
+        {primary ? (
+          <>
+            <bdi className={`${s.subjectPrimary} t-ink t-medium`}>{primary}</bdi>
+            {resolvedDetail ? <bdi className={`${s.subjectMeta} t-faint t-xs`}>{resolvedDetail}</bdi> : null}
+          </>
+        ) : (
+          <bdi className={s.subjectPrimary}>{resolvedDetail}</bdi>
+        )}
+        {phoneDue ? <bdi className={s.phoneDue}> · {phoneDue}</bdi> : null}
+      </WorklistSubject>
+      {/* A phone has no reason column, and what kept a change from applying is why it is here. */}
+      {item.context?.refused && <bdi className={s.phoneWhy}>{reasonLines(item).join(" · ")}</bdi>}
+    </>
   );
 }

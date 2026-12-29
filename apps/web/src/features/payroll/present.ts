@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { isMessageId, t } from "@console/i18n";
+import { isMessageId, t, type MessageId } from "@console/i18n";
 import { payrollErrorMessageKey } from "./domain/run-lifecycle";
 import { fmtDate, fmtMinutes, fmtNumber } from "@console/i18n/format";
 import { ApiError } from "@console/api";
@@ -18,6 +18,8 @@ export function fmtWon(won: number): string {
 const dayText = (day: number | "LAST_DAY" | "FIRST") => day === "LAST_DAY" ? t("payroll.rule.lastDay") : t("payroll.rule.day", { day: day === "FIRST" ? 1 : day });
 export const payDateRule = (rule: PayGroup["pay_date_rule"]) => t("payroll.rule.payDate", { month: t(`payroll.rule.payMonth.${rule.month_offset}`), day: dayText(rule.day), business: t(`payroll.rule.${rule.non_business_day}`) });
 export const periodRule = (rule: PayGroup["base_period"]) => t("payroll.rule.period", { month: t(`payroll.rule.periodMonth.${rule.month_offset}`), day: dayText(rule.start_day) });
+/** The words for why a premium is not taken; none for a code this version does not know. */
+export const pensionReason = (code: string | null | undefined) => codeText(`payrollRun.exceptions.pensionReason.${code}`, "") || undefined;
 export const runStatus = (status: PayrollRun["status"]) => t(`payroll.run.${status}`);
 export const runName = (run: PayrollRun, group?: PayGroup) => group && group.id === run.pay_group_id && group.legal_entity_id === run.legal_entity_id && run.kind && run.attribution_month
   ? t("payroll.runLabel", { group: group.name, month: run.attribution_month, kind: t(`payroll.create.kind.${run.kind}`) })
@@ -211,9 +213,15 @@ export function unpaidByBankFile(summary: BankTransferSummary | null | undefined
   };
 }
 
+/** What a close check looks at. */
+export const preflightLabel = ({ key, label_ko }: { key: string; label_ko?: string | null }) =>
+  key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
+    : key === "unrecorded_days" ? t("payrollRun.preflight.unrecordedDays")
+      : key === "period_lock" ? t("attendance.close.periodLock") : (label_ko ?? key);
+
 /** A close check's coded note in words; a note with no code of its own stays unshown. */
 export function preflightNote(note: string | null | undefined) {
-  const [code, first = "", second = ""] = (note ?? "").split(":");
+  const [code, first = "", second = "", from = "", to = ""] = (note ?? "").split(":");
   const months = (list: string) => list.split(",").join(", ");
   if (code === "snapshot_pending") return t("payrollRun.preflight.snapshotPending", { months: months(first) });
   if (code === "pay_group_lock_at_close") return t("payrollRun.preflight.payGroupLock");
@@ -221,16 +229,30 @@ export function preflightNote(note: string | null | undefined) {
   if (code === "period_uncovered") return t("payrollRun.preflight.periodUncovered", { ranges: dayRanges(note ?? "") });
   if (code === "attendance_missing") return t("payrollRun.preflight.attendanceMissing", { count: Number(first) });
   if (code === "leave_pending") return t("payrollRun.preflight.leavePending", { count: Number(first) });
+  const planned = PLANNED_DAYS[code ?? ""];
+  if (planned) return t(planned, { count: Number(first), days: Number(second), span: daySpan({ from, to }) });
   if (code === "roster_empty") return t("payrollRun.preflight.rosterEmpty");
   if (code === "pay_group_roster_ambiguous") return t("common.failed.code.pay_group_roster_ambiguous");
   return undefined;
 }
 
+/** `{code}:{people}:{days}:{first day}:{last day}`: planned days without a record, by what the run does about them. */
+const PLANNED_DAYS: Record<string, MessageId> = {
+  days_asked: "payrollRun.preflight.daysAsked",
+  days_to_come: "payrollRun.preflight.daysToCome",
+  days_in_monthly_pay: "payrollRun.preflight.daysInMonthlyPay",
+  wage_unit_missing: "payrollRun.preflight.wageUnitMissing",
+};
+
+/** A run of days, a single day by itself. */
+export const daySpan = ({ from, to }: { from: string; to: string }) =>
+  from === to ? fmtDate(from) : t("payrollRun.preflight.periodRange", { from: fmtDate(from), to: fmtDate(to) });
+
 /** `period_uncovered:{start}:{end}[:{start}:{end}…]`'s runs of days, in words. */
 function dayRanges(note: string) {
   const days = note.split(":").slice(1);
   const ranges = [];
-  for (let i = 0; i + 1 < days.length; i += 2) ranges.push(t("payrollRun.preflight.periodRange", { from: fmtDate(days[i]!), to: fmtDate(days[i + 1]!) }));
+  for (let i = 0; i + 1 < days.length; i += 2) ranges.push(daySpan({ from: days[i]!, to: days[i + 1]! }));
   return ranges.join(", ");
 }
 
@@ -246,10 +268,15 @@ export function payrollLifecycleError(code: string) {
   return key && isMessageId(key) ? t(key) : undefined;
 }
 
-/** Whose pay source an upload refused, and which earning item in it. */
+/** The run changed since the version a decision named. */
+export const isStaleVersion = (error: unknown) => error instanceof ApiError && error.code === "stale_version";
+/** The payment's state on record does not lead to the step that was sent. */
+export const isTransitionRefused = (error: unknown) => error instanceof ApiError && error.code === "invalid_transition";
+
+/** Whose pay source an upload refused, and which earning item in it; or whom an answer cannot stand for, and from which income. */
 export function refusedSource(error: unknown) {
-  const { employee_display_name: name, earning_code: code } = error instanceof ApiError ? error.details : {};
-  return [name, code].filter(part => typeof part === "string").join(" · ");
+  const { employee_display_name: name, earning_code: code, names, insured_from_won: from } = error instanceof ApiError ? error.details : {};
+  return [typeof from === "number" && t("payrollRun.exceptions.insuredFrom", { amount: fmtNumber(from) }), Array.isArray(names) ? names.join(", ") : name, code].filter(part => typeof part === "string").join(" · ");
 }
 
 type EarningItem = NonNullable<PayrollLineSummary["earning_items"]>[number];
@@ -270,9 +297,8 @@ function earningTerms(item: EarningItem["items"][number]) {
   return terms.length > 1 || item.supplement_won ? terms.join(" × ") : "";
 }
 
-/** The calculated earning items as ledger rows; the overtime attendance approved sits on the first premium it pays. */
-export function earningItemRows(items: readonly EarningItem[] | undefined, overtime?: string) {
-  const premium = items?.findIndex(item => item.bucket === "PREMIUM");
+/** The calculated earning items as ledger rows, each with the worked time that stands `beside` it. */
+export function earningItemRows(items: readonly EarningItem[] | undefined, beside: readonly (readonly string[])[]) {
   return (items ?? []).map((item, index) => ({
     key: `item-${index}`,
     label: item.time_offset_for ? t("payslip.item.timeOffset")
@@ -282,7 +308,7 @@ export function earningItemRows(items: readonly EarningItem[] | undefined, overt
         const priced = item.items.find(entry => entry.code === code);
         return [code, item.time_offset_for && `→ ${item.time_offset_for}`, priced && earningTerms(priced)].filter(Boolean).join(" ");
       }),
-      ...(index === premium && overtime ? [overtime] : []),
+      ...beside[index]!,
     ].join(" · "),
     amount: fmtNumber(item.amount_won),
     numericValue: item.amount_won,

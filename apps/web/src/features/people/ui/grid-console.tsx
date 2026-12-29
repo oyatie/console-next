@@ -6,6 +6,8 @@ import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
 import type { ReadState } from "../../../lib/react/query-view";
 import { modHint } from "../../../lib/mod-hint";
+import { holdsLetters } from "../../../lib/editable";
+import { matches } from "../../../lib/pure/keys";
 import { Button, IconButton } from "../../../ui/button/button";
 import { Kbd } from "../../../ui/kbd/kbd";
 import { Crumbs } from "../../../ui/page-head/crumbs";
@@ -21,6 +23,8 @@ export function GridConsole({
   step,
   body,
   errors,
+  emptied,
+  held,
   changedPeople,
   nowCells,
   secondCells,
@@ -30,6 +34,8 @@ export function GridConsole({
   hasRowsToCheck,
   error,
   onFirstError,
+  onUndo,
+  onRedo,
   onCheck,
   onBack,
   onCommit,
@@ -41,6 +47,10 @@ export function GridConsole({
   step: "edit" | "check" | "done";
   body: ReactNode;
   errors: number;
+  /** Cells that would be left empty, of those counted. */
+  emptied: number;
+  /** Pasted rows still waiting for someone to say who they are about. */
+  held: number;
   changedPeople: number;
   nowCells: number;
   secondCells: number;
@@ -50,6 +60,9 @@ export function GridConsole({
   hasRowsToCheck: boolean;
   error: unknown;
   onFirstError: () => void;
+  /** Undo and redo while editing, when there is anything to. */
+  onUndo?: () => void;
+  onRedo?: () => void;
   onCheck: () => void;
   onBack: () => void;
   onCommit: () => void;
@@ -59,6 +72,8 @@ export function GridConsole({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const undo = matches(e, "Mod+z"), redo = matches(e, "Mod+Shift+z") || matches(e, "Mod+y");
+      if ((undo || redo) && step === "edit" && !holdsLetters(e.target)) return (e.preventDefault(), (undo ? onUndo : onRedo)?.());
       if (e.key !== "Enter" || e.shiftKey || !(e.metaKey || e.ctrlKey) || e.isComposing || e.keyCode === 229) return;
       if (step === "done") return;
       e.preventDefault();
@@ -68,7 +83,7 @@ export function GridConsole({
     const node = bodyRef.current;
     node?.addEventListener("keydown", onKey);
     return () => node?.removeEventListener("keydown", onKey);
-  }, [step, hasRowsToCheck, onCheck, onCommit]);
+  }, [step, hasRowsToCheck, onCheck, onCommit, onUndo, onRedo]);
 
   return (
     <WizardPattern
@@ -96,9 +111,13 @@ export function GridConsole({
       consequence={
         step === "done"
           ? undefined
-          : step === "check" && previewCounts
-            ? <b>{t(previewCounts.refused ? "bulkGrid.preview.foot" : "bulkGrid.preview.footClean", { ...previewCounts, n: previewCounts.people })}</b>
-            : <b>{t("bulkGrid.foot", { n: changedPeople, now: nowCells, second: secondCells, errors })}</b>
+          : <b>{[
+              step === "check" && previewCounts
+                ? t(previewCounts.refused ? "bulkGrid.preview.foot" : "bulkGrid.preview.footClean", { ...previewCounts, n: previewCounts.people })
+                : t("bulkGrid.foot", { n: changedPeople, now: nowCells, second: secondCells, errors }),
+              emptied > 0 && t("bulkGrid.emptied", { n: emptied }),
+              held > 0 && t("bulkGrid.paste.held", { n: held }),
+            ].filter(Boolean).join(" · ")}</b>
       }
       actions={
         step === "done" ? null : step === "edit" ? (
@@ -116,11 +135,11 @@ export function GridConsole({
           </>
         ) : previewCounts ? (
           <>
-            <Button variant="ghost" onClick={onBack}>
+            <Button variant="ghost" aria-disabled={commitPending || undefined} onClick={() => commitPending || onBack()}>
               {t("bulkGrid.back")}
             </Button>
             <Button variant="primary" aria-disabled={commitPending || undefined} onClick={onCommit}>
-              {t("bulkGrid.commit", { n: previewCounts.people, cells: previewCounts.cells })}
+              {[t("bulkGrid.commit", { n: previewCounts.people, cells: previewCounts.cells }), emptied > 0 && t("bulkGrid.emptied", { n: emptied })].filter(Boolean).join(" · ")}
               <Kbd keys={modHint("↵")} />
             </Button>
           </>

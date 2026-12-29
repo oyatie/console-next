@@ -20,12 +20,29 @@ pub(crate) struct CalculateBody {
     wage_sources: Vec<lifecycle::wage_sources::WageSourceRow>,
 }
 
+/// Whether people pay a pension they do not owe.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PensionWish {
+    employee_ids: Vec<Uuid>,
+    wished: bool,
+}
+
 pub(crate) async fn calculate_run(
     State(state): State<PayrollRestState>,
     headers: HeaderMap,
     Path(run_id): Path<Uuid>,
 ) -> Result<Response, RestError> {
-    calculate(state, headers, run_id, None).await
+    calculate(state, headers, run_id, None, None).await
+}
+
+pub(crate) async fn pension_wish(
+    State(state): State<PayrollRestState>,
+    headers: HeaderMap,
+    Path(run_id): Path<Uuid>,
+    Json(wish): Json<PensionWish>,
+) -> Result<Response, RestError> {
+    calculate(state, headers, run_id, None, Some(wish)).await
 }
 
 pub(crate) async fn calculate_with_sources(
@@ -34,7 +51,7 @@ pub(crate) async fn calculate_with_sources(
     Path(run_id): Path<Uuid>,
     Json(body): Json<CalculateBody>,
 ) -> Result<Response, RestError> {
-    calculate(state, headers, run_id, Some(body)).await
+    calculate(state, headers, run_id, Some(body), None).await
 }
 
 async fn calculate(
@@ -42,6 +59,7 @@ async fn calculate(
     headers: HeaderMap,
     run_id: Uuid,
     body: Option<CalculateBody>,
+    wish: Option<PensionWish>,
 ) -> Result<Response, RestError> {
     let principal = principal_from_headers(&state, &headers).await?;
     let (org, actor) = (principal.org_id, principal.user_id);
@@ -74,6 +92,27 @@ async fn calculate(
             // A month reopened and locked again since the run read it gets its new snapshot
             // here, under the month locks and before the run's, as a close takes them.
             crate::closed_attendance::ensure_in_tx(tx, org, actor, run_id).await?;
+            let mut events = Vec::new();
+            if let Some(PensionWish {
+                employee_ids,
+                wished,
+            }) = wish
+            {
+                if !(1..=1000).contains(&employee_ids.len()) {
+                    return Err(RestError::from_lifecycle(
+                        lifecycle::LifecycleError::Validation("1 to 1000 people per answer".into()),
+                    ));
+                }
+                lifecycle::not_insured::wish_in_tx(tx, run_id, &employee_ids, wished)
+                    .await
+                    .map_err(RestError::from_lifecycle)?;
+                for employee_id in employee_ids {
+                    let noted = json!({ "employee_id": employee_id, "wished": wished });
+                    let action = "payroll_run.pension_wish";
+                    let of = "payroll_draft_run";
+                    events.push(audit_event(actor, org, action, of, run_id, Some(noted))?);
+                }
+            }
             let verified: Vec<Uuid> = if let Some(input) = &body {
                 lifecycle::wage_sources::record_wage_sources_in_tx(
                     tx,
@@ -115,7 +154,7 @@ async fn calculate(
                     .map_err(RestError::from_lifecycle)?;
             }
             let detail = run_detail_in_tx(tx, run_id).await?;
-            let event = audit_event(
+            events.push(audit_event(
                 actor,
                 org,
                 "payroll_run.calculate",
@@ -131,8 +170,8 @@ async fn calculate(
                     "restored_lines": outcome.attendance.restored,
                     "paid_elsewhere_lines": outcome.attendance.paid_elsewhere,
                 })),
-            )?;
-            Ok((detail, vec![event]))
+            )?);
+            Ok((detail, events))
         })
     })
     .await?;
@@ -174,17 +213,18 @@ pub(crate) fn lock_months<'a, 'c>(
     })
 }
 
-/// Resolves an exception under the months a carried hold is checked in.
-pub(crate) async fn resolve_exception_in_tx(
+/// Resolves exceptions together, or none, under the months a carried hold is checked in.
+pub(crate) async fn resolve_exceptions_in_tx(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     run: Uuid,
-    exception: Uuid,
+    exceptions: impl IntoIterator<Item = Uuid>,
     actor: Uuid,
-    action: &str,
-    reason: Option<&str>,
-) -> Result<lifecycle::PayrollException, lifecycle::LifecycleError> {
+    answer: &crate::lifecycle_exceptions::ResolveExceptionBody,
+) -> Result<Vec<lifecycle::PayrollException>, lifecycle::LifecycleError> {
     lock_months(tx, run, &[]).await?;
-    lifecycle::resolve_exception_in_tx(tx, run, exception, actor, action, reason).await
+    let (action, reason) = (&answer.action, answer.reason.as_deref());
+    let version = answer.expected_version.as_deref().unwrap_or_default();
+    lifecycle::resolve_exceptions_in_tx(tx, run, exceptions, actor, action, reason, version).await
 }
 
 fn refresh_holds<'a, 'c>(

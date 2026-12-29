@@ -227,7 +227,7 @@ async fn scoped_admin_cannot_draft_a_change_that_touches_another_unit(pool: PgPo
         .await,
     );
     assert_eq!(snapshot(&pool).await, stored_before);
-    assert_scope_refusal(scope_org(org, store.preflight(actor, stored.summary.id)).await);
+    assert_scope_refusal(scope_org(org, store.preflight(actor, stored.summary.id, false)).await);
     assert_eq!(snapshot(&pool).await, stored_before);
     assert_scope_refusal(scope_org(org, store.submit(actor, stored.summary.id)).await);
     assert_eq!(snapshot(&pool).await, stored_before);

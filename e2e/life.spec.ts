@@ -210,7 +210,7 @@ test("people: a 사업장 manager asks HR for a change, which HR applies", { tag
   await go(admin, "/people/requests");
   await admin.getByRole("row", { name: /요청이/ }).getByRole("button", { name: "열기", exact: true }).click();
   const panel = admin.getByRole("complementary", { name: "요청 상세" });
-  await expect(panel).toContainText("이름: 요청일");
+  await expect(panel).toContainText("요청이 → 요청일");
   await panel.getByRole("button", { name: "반영", exact: true }).click();
   await panel.getByRole("button", { name: "요청 반영", exact: true }).click();
   await expect(panel).toContainText("사유를 입력하십시오");

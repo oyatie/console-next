@@ -15,7 +15,12 @@ properties:
   placement_opens_on:
     type: [string, 'null']
     format: date
-    description: First date both the workplace and its legal entity exist; earliest permitted placement date.
+    description: First date both the workplace and its legal entity exist.
+  placement_admits_from:
+    type: [string, 'null']
+    format: date
+    description: Earliest permitted placement date; an earlier one is refused (422 workplace_not_open_on_date). Null
+      permits any date, as during setup while nobody entered an opening date.
   opened_on_basis:
     type: string
     description: What the opening date rests on; a client ignores a value it does not know. ENTERED means a
@@ -101,13 +106,26 @@ properties:
     - type: 'null'
   scheduled:
     type: array
-    description: Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled.
+    description: Revisions dated after today (KST), oldest first; always sent.
     items:
       $ref: '#/components/schemas/WorkplaceState'
+  newest_version:
+    type: integer
+    description: The newest revision of the workplace, whatever its date (0 when it has none); always sent. A revision
+      names it as `expected_version`.
   insurance:
     type: array
     items:
       $ref: '#/components/schemas/InsuranceRelation'
+  insurance_scheduled:
+    type: array
+    description: Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent.
+    items:
+      $ref: '#/components/schemas/InsuranceRelation'
+  insurance_version:
+    type: integer
+    description: The newest social insurance change of the workplace, whatever its date (0 when it has none); always sent. An
+      insurance change names it as `expected_version`.
   withholding:
     $ref: '#/components/schemas/WithholdingTarget'
   headcount:

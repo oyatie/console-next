@@ -58,7 +58,7 @@ pub(crate) fn validate_reactivate(
         return Err(Refusal::stale_revision(expected_version, current).into());
     }
     if facts.open_change {
-        return Err(org_usage::refuse("org_unit_change_open"));
+        return Err(org_usage::refuse("org_unit_change_open").into());
     }
     if !facts.parent_active {
         return Err(Refusal::conflict(
@@ -118,6 +118,7 @@ impl PgEntityStore {
                 let admitted = org_usage::admit_direct(tx, &actor, port.as_ref(), &[]).await?;
                 let phase = admitted.phase;
                 org_tree::lock_units(tx, &[id]).await?;
+                org_tree::require_reach(tx, &actor, &[id]).await?;
                 let head = org_tree::head(tx, id)
                     .await?
                     .ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;

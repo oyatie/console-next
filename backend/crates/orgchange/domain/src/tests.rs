@@ -103,6 +103,7 @@ fn summary_serializes_its_date_as_iso_and_conceals_every_name() {
         code: "OC-2026-0001".into(),
         kind: OrgChangeKind::Reorg,
         status: OrgChangeStatus::Draft,
+        refused: false,
         target: OrgChangeTarget {
             kind: TargetKind::Region,
             target_ref: Uuid::nil().to_string(),

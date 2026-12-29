@@ -17,7 +17,9 @@ use super::ScheduleStoreError;
 use super::holidays::{load_contractual, load_public};
 use super::org::{OrgModel, Person};
 
+mod beginnings;
 mod index;
+pub(crate) use beginnings::Beginnings;
 pub(crate) use index::LayerIndex;
 
 #[derive(Debug, Clone)]
@@ -48,6 +50,7 @@ pub(crate) struct Universe {
     pub contractual: Vec<ContractualHoliday>,
     pub loaded_years: Vec<i32>,
     pub floors: Vec<BreakFloorRow>,
+    pub beginnings: Beginnings,
 }
 
 pub(crate) const LAYER_COLUMNS: &str = "id, scope_kind, COALESCE(legal_entity_id, workplace_id, org_unit_id, crew_id, employee_id) AS scope_id, \
@@ -71,21 +74,28 @@ pub(crate) fn layer_from_row(
     })
 }
 
+/// Every active layer of the tenant, indexed by the scope it applies to.
+pub(crate) async fn load_layers(
+    tx: &mut Transaction<'_, Postgres>,
+) -> Result<LayerIndex, ScheduleStoreError> {
+    let sql =
+        format!("SELECT {LAYER_COLUMNS} FROM attendance_schedule_layers WHERE status = 'ACTIVE'");
+    let layers = sqlx::query(sqlx::AssertSqlSafe(&*sql))
+        .fetch_all(tx.as_mut())
+        .await?
+        .iter()
+        .map(layer_from_row)
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(layers.into())
+}
+
 impl Universe {
     pub(crate) async fn load(
         tx: &mut Transaction<'_, Postgres>,
         org: OrgModel,
         years: (i32, i32),
     ) -> Result<Self, ScheduleStoreError> {
-        let sql = format!(
-            "SELECT {LAYER_COLUMNS} FROM attendance_schedule_layers WHERE status = 'ACTIVE'"
-        );
-        let layers = sqlx::query(sqlx::AssertSqlSafe(&*sql))
-            .fetch_all(tx.as_mut())
-            .await?
-            .iter()
-            .map(layer_from_row)
-            .collect::<Result<Vec<_>, _>>()?;
+        let layers = load_layers(tx).await?;
         let mut patterns = HashMap::new();
         for row in sqlx::query("SELECT id, name, spec, status FROM attendance_work_patterns")
             .fetch_all(tx.as_mut())
@@ -106,14 +116,16 @@ impl Universe {
         let (public, loaded_years) = load_public(tx, years).await?;
         let contractual = load_contractual(tx).await?;
         let floors = super::break_floor::load(tx).await?;
+        let beginnings = Beginnings::load(tx, &layers).await?;
         Ok(Self {
             org,
-            layers: layers.into(),
+            layers,
             patterns,
             public,
             contractual,
             loaded_years,
             floors,
+            beginnings,
         })
     }
 

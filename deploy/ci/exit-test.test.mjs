@@ -163,7 +163,7 @@ test('failure diagnostics precede deletion, redact secrets, and preserve the ori
   const dir = mkdtempSync(join(tmpdir(), 'platform-cleanup-'));
   try {
     mkdirSync(join(dir, 'deploy/ci'), {recursive:true});
-    for (const file of ['exit-test.sh', 'diagnostics.mjs']) {
+    for (const file of ['exit-test.sh', 'diagnostics.mjs', 'cosign-retry.mjs']) {
       if (existsSync(join(root, 'deploy/ci', file))) writeFileSync(join(dir, 'deploy/ci', file), read(`deploy/ci/${file}`));
     }
     writeFileSync(join(dir, 'cosign'), '#!/usr/bin/env bash\nexit 42\n', {mode:0o755});

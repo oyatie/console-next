@@ -130,6 +130,7 @@ import { enTitles } from "./en/titles";
 import { enRosterFields } from "./en/roster-fields";
 import { enOrgBulk } from "./en/org-bulk";
 import { enOrgHistory } from "./en/org-history";
+import { enOrgChangeAccess } from "./en/org-change-access";
 import { enOrgConflict } from "./en/org-conflict";
 import { enStructure } from "./en/structure";
 import { enStructureChart } from "./en/structure-chart";
@@ -242,7 +243,7 @@ export const en = {
   ...enBulk,
   ...enOrgTree,
   ...enOrgPropose,
-  ...enOrgChange,
+  ...enOrgChange, ...enOrgChangeAccess, ...enOrgConflict,
   ...enUiTimelineLanes,
   ...enEntity,
   ...enWorkplace,
@@ -268,7 +269,6 @@ export const en = {
   ...enRosterFields,
   ...enOrgBulk,
   ...enOrgHistory,
-  ...enOrgConflict,
   ...enStructure,
   ...enStructureChart,
   ...enUiOrgCanvas,

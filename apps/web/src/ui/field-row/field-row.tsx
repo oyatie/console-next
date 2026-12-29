@@ -12,7 +12,7 @@ export function FieldRow({ label, className, held, beside, children }: {
   className?: string;
   /** Marks the line for the caller's own rules, such as a sentence kept unseen until it is true. */
   held?: boolean;
-  /** What a choice says stands beside it, not under it: a line that arrives late then moves nothing. */
+  /** What a choice says or brings with it stands beside it, not under it: a line that comes or goes then moves nothing. */
   beside?: boolean;
   children: ReactNode;
 }) {

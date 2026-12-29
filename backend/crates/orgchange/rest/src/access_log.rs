@@ -21,6 +21,18 @@ pub(crate) async fn record(
         })
 }
 
+/// The people a check's blockers name.
+pub(crate) fn named(
+    detail: &console_orgchange_domain::OrgChangeDetail,
+) -> impl Iterator<Item = Uuid> {
+    detail
+        .preflight
+        .iter()
+        .flat_map(|report| &report.blockers)
+        .flat_map(|blocker| &blocker.people)
+        .map(|person| person.employee_id)
+}
+
 pub(crate) async fn detail(
     s: &OrgChangeRestState,
     p: &Principal,
@@ -50,6 +62,7 @@ pub(crate) async fn detail(
         })
         .flatten()
         .copied()
+        .chain(named(detail))
         .collect();
     record(
         s,

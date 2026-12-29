@@ -45,9 +45,11 @@ pub(super) async fn applicable(
             "the professional record requires current dates, distinct reviewed cases, HTTPS sources and the run's kernel version",
         ));
     }
-    let actual: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT tax_table_version FROM payroll_current_line_calculations WHERE run_id=$1",
-    )
+    let actual: Vec<String> = sqlx::query_scalar(concat!(
+        "SELECT DISTINCT c.tax_table_version FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id=$1",
+    ))
     .bind(head.id)
     .fetch_all(tx.as_mut())
     .await?;

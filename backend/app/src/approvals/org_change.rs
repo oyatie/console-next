@@ -132,6 +132,7 @@ SELECT r.id, r.created_at, r.box, r.in_page, jsonb_build_object( \
   'requested_at', to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'), \
   'due_at', CASE WHEN s.due_at IS NOT NULL THEN to_char(s.due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') END, \
   'revision', (SELECT count(*) + 1 FROM org_change_events e WHERE e.org_id = r.org_id AND e.request_id = r.id), \
+  'submission', lr.round, \
   'step_up_required', $7::bool, \
   'delegated_from', CASE WHEN r.box = 'pending' AND $8::jsonb IS NOT NULL \
     AND (r.delegated OR s.current_assigned_id = $9::uuid OR ($9::uuid IS NOT NULL AND $9::uuid = ANY(coalesce(s.current_eligible_ids, ARRAY[]::uuid[])))) THEN $8::jsonb END, \

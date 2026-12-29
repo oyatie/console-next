@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::DeactivateUserCommand;
-use console_kernel_core::{ErrorKind, OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, ErrorKind, OrgId, TraceContext, UserId};
 use console_platform_auth::RefreshTokenStore;
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::{PgPool, Postgres, Transaction, postgres::PgPoolOptions};
@@ -77,6 +77,7 @@ async fn deactivate(
         .scope(
             OrgId::one(),
             PgOrgStore::new(rt).deactivate_user(DeactivateUserCommand {
+                scope: BranchScope::All,
                 user_id: UserId::from_uuid(user),
                 actor: UserId::from_uuid(actor),
                 trace: TraceContext::generate(),

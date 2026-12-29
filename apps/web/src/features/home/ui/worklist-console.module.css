@@ -56,6 +56,11 @@
   display: none;
 }
 
+.phoneWhy {
+  display: none;
+  white-space: normal;
+}
+
 .dateCol {
   white-space: nowrap;
 }
@@ -72,6 +77,10 @@
   .phoneDue {
     display: inline;
   }
+
+  .phoneWhy {
+    display: block;
+  }
 }
 
 @media (--phone) {
@@ -81,6 +90,10 @@
 
   .phoneDue {
     display: inline;
+  }
+
+  .phoneWhy {
+    display: block;
   }
 
   .actionsCell {

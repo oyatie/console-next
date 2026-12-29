@@ -95,21 +95,20 @@ impl HrService {
                 let mut done = SetupResetCounts::default();
                 // Unlinked first: a linked account holds both a rollback and a setup delete.
                 let unlinked = unlink_accounts(tx, org_uuid).await?;
-                // A merged identity holds a rollback of its run: the pairs go first, the merged
-                // record before the record it was merged into, which it would hold.
+                // A merged identity holds a rollback of its run: the pairs go first.
                 let pairs: Vec<Uuid> = sqlx::query_scalar(
                     "SELECT e.id FROM employees e WHERE e.org_id = $1 AND EXISTS ( \
                        SELECT 1 FROM employee_identity_resolutions r WHERE r.org_id = e.org_id \
                           AND r.merged_into_employee_id IS NOT NULL \
                           AND (r.employee_id = e.id OR r.merged_into_employee_id = e.id)) \
-                     ORDER BY e.merged_into_employee_id IS NULL, e.id",
+                     ORDER BY e.id",
                 )
                 .bind(org_uuid)
                 .fetch_all(tx.as_mut())
                 .await?;
-                for person in pairs {
+                for &person in &pairs {
                     let (_, event) =
-                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, true))
+                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, &pairs))
                             .await?;
                     events.push(event);
                 }
@@ -134,8 +133,7 @@ impl HrService {
                 }
                 // Everyone left.
                 let people: Vec<Uuid> = sqlx::query_scalar(
-                    "SELECT id FROM employees WHERE org_id = $1 \
-                      ORDER BY merged_into_employee_id IS NULL, id",
+                    "SELECT id FROM employees WHERE org_id = $1 ORDER BY id",
                 )
                 .bind(org_uuid)
                 .fetch_all(tx.as_mut())
@@ -144,7 +142,7 @@ impl HrService {
                 progress(&pool, org, id, done).await;
                 for person in people {
                     let (_, event) =
-                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, true)).await?;
+                        setup_delete_in_tx(tx, &principal, person, SETUP_DELETE, (None, &[])).await?;
                     events.push(event);
                     done.people += 1;
                     if done.people % 50 == 0 {

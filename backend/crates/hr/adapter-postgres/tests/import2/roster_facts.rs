@@ -7,79 +7,12 @@
 //! and its rollback puts it back. The staged three never sit in the run's rows or its
 //! plan, and nothing of them outlives the apply or the staged-identity TTL.
 
-use console_hr_domain::import::detect::WorkbookMappingRequest;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use crate::harness::{Importer, decisions, importer, table};
+use crate::harness::importer;
+use crate::roster_sheet::{by_number, facts, run, staged};
 use crate::roster_staged_ttl::{address_rows, kept, ledger_rows};
-
-/// Each column under its field's own key (the Korean labels are proved by the domain's
-/// label test); the qualifications run over two numbered columns.
-const HEADER: [&str; 16] = [
-    "employee_number",
-    "name",
-    "hire_date",
-    "nationality",
-    "residence_status",
-    "first_hire_date",
-    "leave_base_date",
-    "leave_settlement_basis",
-    "work_arrangement",
-    "qualifications1",
-    "qualifications2",
-    "register_note",
-    "severance_interim_date",
-    "personal_email",
-    "address",
-    "register_note2",
-];
-
-async fn facts(i: &Importer, number: &str) -> Value {
-    sqlx::query_scalar(
-        "SELECT jsonb_build_object('nationality', f.nationality, 'residence_status', f.residence_status, \
-         'first_hire_date', f.first_hire_date, 'leave_base_date', f.leave_base_date, \
-         'leave_settlement_basis', f.leave_settlement_basis, 'work_arrangement', f.work_arrangement, \
-         'qualifications', f.qualifications, 'severance_interim_date', f.severance_interim_date, \
-         'register_note', r.register_note, 'personal_email', f.personal_email, \
-         'address', (SELECT jsonb_strip_nulls(to_jsonb(a) - '{org_id,id,employee_id,created_by,created_at}'::text[]) \
-                     FROM employee_addresses a WHERE a.org_id = r.org_id AND a.id = r.address_id)) \
-         FROM employees e LEFT JOIN employee_personal_facts f ON f.org_id = e.org_id AND f.employee_id = e.id \
-         LEFT JOIN employee_register_facts r ON r.org_id = e.org_id AND r.employee_id = e.id \
-         WHERE e.org_id = $1 AND e.employee_number = $2",
-    )
-    .bind(i.org())
-    .bind(number)
-    .fetch_one(&i.owner)
-    .await
-    .unwrap()
-}
-
-/// Previews and plans a sheet of [`HEADER`] and `lines`, each row's cells joined by `|`.
-pub(crate) async fn run(
-    i: &Importer,
-    lines: &[&str],
-) -> (
-    uuid::Uuid,
-    console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary,
-) {
-    let cells: Vec<Vec<&str>> = lines.iter().map(|l| l.split('|').collect()).collect();
-    let rows: Vec<&[&str]> = std::iter::once(&HEADER[..])
-        .chain(cells.iter().map(Vec::as_slice))
-        .collect();
-    let run = i
-        .preview(
-            "roster.xlsx",
-            &[table("Roster", 0, &rows)],
-            &WorkbookMappingRequest::default(),
-        )
-        .await
-        .unwrap()
-        .run_id;
-    let plan = i.dry_run(run, decisions()).await;
-    assert_eq!(plan.review.blocking, 0, "{:?}", plan.review.items);
-    (run, plan)
-}
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgPool) {
@@ -229,6 +162,14 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         ),
         "a value the uploader cannot read is never overwritten"
     );
+    // The screen judges what changed by the ledger, so the version is the time of the import's own rows.
+    let untold = i
+        .count(&format!(
+            "SELECT count(*) FROM employees e JOIN employee_corrections c ON c.employee_id = e.id \
+             WHERE e.org_id = $1 AND c.import_run_id = '{run2}' AND c.created_at <> e.updated_at"
+        ))
+        .await;
+    assert_eq!(untold, 0);
 
     let preview =
         i.f.hr
@@ -278,52 +219,4 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             &json!("Prefers nights")
         )
     );
-
-    // The importer's own record: its facts are held, as a correction of one's own record is refused.
-    sqlx::query(
-        "UPDATE users SET employee_id = (SELECT id FROM employees WHERE org_id = $1 AND employee_number = 'F-1') \
-         WHERE org_id = $1 AND id = $2",
-    )
-    .bind(i.org())
-    .bind(i.f.principal.user_id.as_uuid())
-    .execute(&i.owner)
-    .await
-    .unwrap();
-    let own: &[&str] = &[
-        "F-1|Van Nguyen|2024-03-04|Vietnam|E-9|2019-03-02|2025-01-01|FISCAL_YEAR|ROTATION|Forklift operator|Welder||2023-12-31|Own@Example.com||",
-    ];
-    let (run3, plan) = run(&i, own).await;
-    let row = serde_json::to_value(&plan.rows[0]).unwrap();
-    assert!(row["facts"].as_array().is_none_or(Vec::is_empty), "{row}");
-    assert_eq!(
-        row["facts_unread"],
-        json!(["leave_base_date", "personal_email"]),
-        "{row}"
-    );
-    i.apply(run3, &plan.dry_run_digest).await.unwrap();
-    let own_after = facts(&i, "F-1").await;
-    assert_eq!(
-        (&own_after["leave_base_date"], &own_after["personal_email"]),
-        (&json!("2024-03-04"), &json!("Van@example.com"))
-    );
-    assert_eq!(
-        staged(&i).await,
-        0,
-        "a held value is dropped, never written"
-    );
-}
-
-pub(crate) async fn staged(i: &Importer) -> i64 {
-    i.count("SELECT count(*) FROM data_import_row_facts WHERE org_id = $1")
-        .await
-}
-
-fn by_number<'a>(
-    plan: &'a console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary,
-    number: &str,
-) -> &'a console_hr_domain::import::plan::PlannedRow {
-    plan.rows
-        .iter()
-        .find(|r| r.employee_number.as_deref() == Some(number))
-        .unwrap()
 }

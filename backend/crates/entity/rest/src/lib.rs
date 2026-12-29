@@ -33,6 +33,7 @@ mod handlers;
 mod head_appointments;
 mod org_setup;
 mod original;
+mod planned;
 mod reach;
 mod records;
 mod reference;
@@ -123,6 +124,10 @@ pub const WORKPLACE_CLOSE_PLAN_CANCEL_PATH: &str =
     "/api/v1/workplaces/{workplaceId}/close-plan/cancel";
 
 pub use head_appointments::{ORG_HEAD_END_PATH, ORG_UNIT_HEADS_PATH, WORKPLACE_HEADS_PATH};
+pub use planned::{
+    LEGAL_ENTITY_PLANNED_WITHDRAW_PATH, REGISTRATION_PLANNED_WITHDRAW_PATH,
+    WORKPLACE_PLANNED_WITHDRAW_PATH,
+};
 mod route_inventory;
 pub use route_inventory::ENTITY_ROUTE_PATHS;
 mod state;
@@ -204,7 +209,10 @@ pub fn router(state: EntityRestState) -> Router {
             ORG_STRUCTURE_BATCHES_PATH,
             get(o::list_batches).post(o::apply_batch),
         )
-        .route(ORG_STRUCTURE_BATCH_UNDO_PATH, post(o::undo_batch))
+        .route(
+            ORG_STRUCTURE_BATCH_UNDO_PATH,
+            get(o::rehearse_undo).post(o::undo_batch),
+        )
         .route(ORG_STRUCTURE_ORDER_PATH, put(structure::reorder))
         .route(
             ASSIGNMENTS_PATH,
@@ -249,7 +257,10 @@ pub fn router(state: EntityRestState) -> Router {
             ENTITY_SETUP_BATCHES_PATH,
             get(setup_batches::list).post(setup_batches::run),
         )
-        .route(ENTITY_SETUP_BATCH_UNDO_PATH, post(setup_batches::undo))
+        .route(
+            ENTITY_SETUP_BATCH_UNDO_PATH,
+            get(setup_batches::rehearse_undo).post(setup_batches::undo),
+        )
         .route(
             ORG_STRUCTURE_UNIT_END_OPTIONS_PATH,
             get(ends::unit_end_options),
@@ -273,6 +284,7 @@ pub fn router(state: EntityRestState) -> Router {
             get(closure_filings::read).post(closure_filings::update),
         )
         .merge(head_appointments::routes())
+        .merge(planned::routes())
         .with_state(state);
     console_platform_request_context::with_request_context(router, verifier.clone(), pool.clone())
         .merge(

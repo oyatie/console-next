@@ -28,6 +28,16 @@ pub(super) fn code(body: &Value) -> &str {
 
 /// A roster staged and dry-run through the service: `(run, digest)`.
 pub(super) async fn planned(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid, String)> {
+    planned_people(pool, org, ops, 1).await
+}
+
+/// [`planned`] with that many people.
+pub(super) async fn planned_people(
+    pool: &PgPool,
+    org: Uuid,
+    ops: UserId,
+    people: u32,
+) -> Out<(Uuid, String)> {
     let rt = HrService::new(pool.clone());
     let principal = Principal::new(
         ops,
@@ -39,27 +49,22 @@ pub(super) async fn planned(pool: &PgPool, org: Uuid, ops: UserId) -> Out<(Uuid,
     let sheet = GridSheet {
         hidden_columns: Vec::new(),
         name: "명부".into(),
-        rows: vec![
-            GridRow {
-                index: 0,
-                cells: vec![
-                    (0, text("성명")),
-                    (1, text("입사일")),
-                    (2, text("고용형태")),
-                    (3, text("주민등록번호")),
-                ],
-            },
-            GridRow {
-                index: 1,
-                cells: vec![
-                    (0, text("김일")),
-                    (1, text("2024-03-04")),
-                    (2, text("정규직")),
+        rows: std::iter::once(["성명", "입사일", "고용형태", "주민등록번호"].map(text))
+            .chain((0..people).map(|n| {
+                [
+                    text(&format!("김일{n}")),
+                    text("2024-03-04"),
+                    text("정규직"),
                     // Made up, with a failing check digit (citizen numbers are not held to one).
-                    (3, text("850315-2000029")),
-                ],
-            },
-        ],
+                    text(&format!("850315-{}", 2_000_029 + n)),
+                ]
+            }))
+            .zip(0..)
+            .map(|(cells, index)| GridRow {
+                index,
+                cells: (0..).zip(cells).collect(),
+            })
+            .collect(),
     };
     let ctx = SheetContext {
         filename: "a.xlsx",

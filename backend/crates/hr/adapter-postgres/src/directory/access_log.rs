@@ -24,6 +24,9 @@ pub enum DirectoryAccess {
     Download,
     /// A download refused before any byte (no or unknown purpose).
     DownloadRefused,
+    /// One section of everybody's personnel cards, as a download.
+    RecordDownload,
+    RecordDownloadRefused,
     /// Exit case list lookup: one row per page, naming the employees on it.
     ExitCaseList,
     /// Exit case lookup: one case (target), its employee (subject).
@@ -48,6 +51,8 @@ impl DirectoryAccess {
             Self::Detail => "employee.read",
             Self::Download => "employee.export",
             Self::DownloadRefused => "employee.export_refused",
+            Self::RecordDownload => "employee.record.export",
+            Self::RecordDownloadRefused => "employee.record.export_refused",
             Self::ExitCaseList => "employee_exit_case.list_read",
             Self::ExitCase => "employee_exit_case.read",
             Self::LifecycleHistory => "employee.lifecycle_read",
@@ -172,14 +177,13 @@ pub fn import_rows_event(
     import_event(principal, action, run_id.to_string(), &[], after)
 }
 
-/// The dry run's access record: the plan shows who each row is, so every
-/// person on file it matched or offered as a candidate is a subject.
+/// The dry run's access record.
 pub fn import_dry_run_event(
     principal: &Principal,
     run_id: Uuid,
     rows: &[console_hr_domain::import::plan::PlannedRow],
 ) -> Result<AuditEvent, HrError> {
-    let mut subjects: Vec<Uuid> = rows
+    let people = rows
         .iter()
         .flat_map(|r| {
             r.employee_id
@@ -187,16 +191,22 @@ pub fn import_dry_run_event(
                 .chain(r.candidates.iter().map(|c| c.employee_id))
         })
         .collect();
-    subjects.sort_unstable();
-    subjects.dedup();
     let after = json!({ "run_id": run_id, "entity_type": "employee_hr" });
-    import_event(
-        principal,
-        "data_import.dry_run",
-        run_id.to_string(),
-        &subjects,
-        after,
-    )
+    import_people_event(principal, "data_import.dry_run", run_id, people, after)
+}
+
+/// The access record of an import's answer once its rows were looked up: the answer shows who a
+/// row is, so every person on file it matched or offered as a candidate is a subject.
+pub fn import_people_event(
+    principal: &Principal,
+    action: &'static str,
+    run_id: Uuid,
+    mut people: Vec<Uuid>,
+    after: Value,
+) -> Result<AuditEvent, HrError> {
+    people.sort_unstable();
+    people.dedup();
+    import_event(principal, action, run_id.to_string(), &people, after)
 }
 
 fn import_event(

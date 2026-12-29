@@ -9,7 +9,9 @@ fn allow<'a>(_: &'a mut sqlx::Transaction<'_, sqlx::Postgres>) -> attendance::Te
         Ok(Box::new(|_| Ok(true)) as console_attendance_adapter_postgres::BoardReadAccess)
     })
 }
-use console_payroll_adapter_postgres::lifecycle::resolve_exception_in_tx;
+use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
+use console_payroll_adapter_postgres::lifecycle::resolve_exceptions_in_tx;
+use sqlx::Acquire as _;
 
 pub(super) async fn disposition(w: &attendance::World, date: time::Date, start: i32, end: i32) {
     let id = Uuid::new_v4();
@@ -48,11 +50,16 @@ async fn confirm(rt: &PgPool, org: Uuid, run: Uuid, exception: Uuid, actor: Uuid
         .execute(tx.as_mut())
         .await
         .unwrap();
-    let result = resolve_exception_in_tx(&mut tx, run, exception, actor, "CONFIRM", None).await;
+    let version = load_payroll_decision_version_in_tx(&mut tx, org, run)
+        .await
+        .unwrap()
+        .unwrap();
+    let result =
+        resolve_exceptions_in_tx(&mut tx, run, [exception], actor, "CONFIRM", None, &version).await;
     tx.rollback().await.unwrap();
     match result {
         Ok(resolved) => {
-            assert_eq!(resolved.status, "CONFIRMED");
+            assert_eq!(resolved[0].status, "CONFIRMED");
             true
         }
         Err(e) => {
@@ -101,9 +108,9 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
         .unwrap();
     let proof = NonWorkEvidence {
         entry_id: entry,
-        reason_code: "PERSONAL_PRESENCE".into(),
-        evidence_ref: "Signed register page 2".into(),
-        written_notice_on: date,
+        reason_code: Some("PERSONAL_PRESENCE".into()),
+        evidence_ref: Some("Signed register page 2".into()),
+        written_notice_on: Some(date),
     };
     let cmd = OvertimeDecisionInput {
         work_date: date,
@@ -152,16 +159,38 @@ async fn carried_nonwork_requires_full_coverage_on_the_current_recorded_entry(po
         .execute(review.as_mut())
         .await
         .unwrap();
-    resolve_exception_in_tx(
+    let version = load_payroll_decision_version_in_tx(&mut review, w.org, run)
+        .await
+        .unwrap()
+        .unwrap();
+    resolve_exceptions_in_tx(
         &mut review,
         run,
-        exception,
+        [exception],
         *actor.as_uuid(),
         "CONFIRM",
         None,
+        &version,
     )
     .await
     .unwrap();
+    // Once the person is paid here, a source without the pay before overtime opens the answer again; it does not stop the calculation.
+    let mut later = review.begin().await.unwrap();
+    sqlx::query("INSERT INTO payroll_draft_lines(org_id,run_id,employee_id,employee_source_key,employee_display_name,employee_company)
+        VALUES ($1,$2,$3,'returned','Employee','Company')")
+        .bind(w.org).bind(run).bind(employee).execute(later.as_mut()).await.unwrap();
+    sqlx::query("INSERT INTO payroll_wage_sources(org_id, run_id, employee_id, revision, source_ref, figures, verified_by)
+        VALUES ($1,$2,$3,2,'Base pay alone','{}',$4)")
+        .bind(w.org).bind(run).bind(employee).bind(actor.as_uuid()).execute(later.as_mut()).await.unwrap();
+    let reopened = console_payroll_adapter_postgres::lifecycle::overtime_holds::sync_in_tx(
+        &mut later,
+        run,
+        &[],
+        &[],
+    )
+    .await;
+    assert!(matches!(reopened, Ok(true)), "{reopened:?}");
+    later.rollback().await.unwrap();
     review.commit().await.unwrap();
     let cancel = OvertimeDecisionInput {
         action: OvertimeAction::Cancel,

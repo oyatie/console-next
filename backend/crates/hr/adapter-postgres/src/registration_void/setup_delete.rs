@@ -46,7 +46,7 @@ impl HrService {
                 admit(tx, org_uuid, WriteClass::SetupVoid).await?;
                 let expected = Some(body.expected_updated_at.as_str());
                 let (voided_at, event) =
-                    setup_delete_in_tx(tx, &principal, employee_id, &reason, (expected, false))
+                    setup_delete_in_tx(tx, &principal, employee_id, &reason, (expected, &[]))
                         .await?;
                 let outcome = VoidOutcome {
                     employee_id,
@@ -64,7 +64,8 @@ impl HrService {
 
 /// One registration's setup delete, inside the caller's transaction (the phase admitted there):
 /// the record is locked, its version checked when `expected` names one, the worker register rule
-/// applied, and the person voided with their personal data destroyed.
+/// applied, and the person voided with their personal data destroyed. `going` names everyone whom
+/// the caller removes in this same transaction, all of them or nobody.
 ///
 /// # Errors
 /// 404 for an unknown or voided record, 409 on a stale version, or the void's own refusals.
@@ -76,25 +77,22 @@ pub(crate) async fn setup_delete_in_tx(
     principal: &Principal,
     employee_id: Uuid,
     reason: &str,
-    (expected, whole_pair): (Option<&str>, bool),
+    (expected, going): (Option<&str>, &[Uuid]),
 ) -> Result<(time::OffsetDateTime, console_kernel_core::AuditEvent), HrError> {
     let org_uuid = *principal.org_id.as_uuid();
     let locked = lock(tx, org_uuid, employee_id).await?;
     super::apply::refuse_linked_account(tx, org_uuid, employee_id).await?;
-    // Another record was merged into this one: voiding it would leave that one pointing at a
-    // tombstone. Start over removes the whole pair, the merged record first (`whole_pair`): once
-    // that one is voided (hidden from this read), nothing live points here.
-    let merged_into: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM employee_identity_resolutions r \
-          WHERE r.org_id = $1 AND r.merged_into_employee_id = $2 AND (NOT $3 OR EXISTS \
-            (SELECT 1 FROM employees e WHERE e.org_id = r.org_id AND e.id = r.employee_id)))",
+    // A record merged into this one would be left pointing at a tombstone, unless it goes too.
+    let merged: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT r.employee_id FROM employee_identity_resolutions r \
+           JOIN employees e ON e.org_id = r.org_id AND e.id = r.employee_id AND e.voided_at IS NULL \
+          WHERE r.org_id = $1 AND r.merged_into_employee_id = $2",
     )
     .bind(org_uuid)
     .bind(employee_id)
-    .bind(whole_pair)
-    .fetch_one(tx.as_mut())
+    .fetch_all(tx.as_mut())
     .await?;
-    if merged_into {
+    if merged.iter().any(|id| !going.contains(id)) {
         return Err(crate::rrn::govern::refused(
             http::StatusCode::CONFLICT,
             "employee_merged_into",

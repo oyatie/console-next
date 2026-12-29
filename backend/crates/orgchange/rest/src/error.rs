@@ -22,6 +22,11 @@ impl RestError {
         }
     }
 
+    /// Whether the record is missing, or answered as missing.
+    pub(crate) fn is_missing(&self) -> bool {
+        self.status == StatusCode::NOT_FOUND
+    }
+
     /// The machine-readable code of the refusal.
     #[must_use]
     pub fn code(&self) -> &'static str {
@@ -85,21 +90,18 @@ impl RestError {
             return Self::new(
                 StatusCode::UNAUTHORIZED,
                 "step_up_failed",
-                "Identity verification failed. Verify again to approve this step.",
+                "Identity verification failed. Verify again.",
             );
         }
         if matches!(&e, PgOrgChangeError::Domain(k) if k.code == Some("passkey_step_up_required")) {
             return Self::new(
                 StatusCode::PRECONDITION_REQUIRED,
                 "passkey_step_up_required",
-                "This tenant approves org changes with a fresh passkey. Approve it from the approvals inbox.",
+                "This action needs a fresh passkey.",
             );
         }
         let message = e.message();
-        let code = match &e {
-            PgOrgChangeError::Domain(k) | PgOrgChangeError::Frozen(k) => k.code,
-            _ => None,
-        };
+        let code = e.code();
         if let PgOrgChangeError::PreflightBlocked(codes) = e {
             let mut refusal = Self::new(StatusCode::CONFLICT, "preflight_blocked", message);
             refusal.reasons = codes;

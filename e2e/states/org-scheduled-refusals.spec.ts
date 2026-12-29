@@ -40,12 +40,12 @@ for (const refusal of cases) for (const width of [1440, 390]) {
       await page.getByRole("button", { name: t(refusal.cancel ? "orgChange.scheduled.cancel" : "orgChange.scheduled.edit"), exact: true }).click();
       const dialog = page.getByRole("dialog");
       const reason = dialog.getByRole("textbox").last();
-      await reason.fill("시행 계획 재검토");
+      if (!refusal.cancel) await reason.fill("시행 계획 재검토");
       await dialog.getByRole("button", { name: commitLabel({ kind: "orgChange", mode: refusal.cancel ? "cancel" : "change" }), exact: true }).click();
       const alert = dialog.getByRole("alert");
       await expect(alert).toContainText(t(`common.failed.code.${refusal.code}`));
       await expect(alert).not.toContainText("Untranslated server message");
-      await expect(reason).toHaveValue("시행 계획 재검토");
+      if (!refusal.cancel) await expect(reason).toHaveValue("시행 계획 재검토");
       const confirm = dialog.getByRole("button", { name: commitLabel({ kind: "orgChange", mode: refusal.cancel ? "cancel" : "change" }), exact: true });
       if (refusal.status === 403) {
         await expect(confirm).toBeDisabled();

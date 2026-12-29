@@ -115,9 +115,19 @@ pub(crate) struct CompleteSettlementItemRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct CancelOrgChangeRequest {
-    /// Absent reads as blank, so it gets the same specific refusal.
+    /// Absent reads as blank, which only a change someone else drafted refuses.
     #[serde(default)]
     pub(crate) reason: String,
+}
+
+/// What the check showed the drafter; a client of the previous release sends no body.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SubmitOrgChangeRequest {
+    #[serde(default)]
+    pub(crate) receipt: Option<String>,
+    #[serde(default)]
+    pub(crate) acknowledged: Vec<String>,
 }
 
 #[derive(Deserialize)]

@@ -55,6 +55,9 @@
     "/api/v1/payroll/runs/{id}/exceptions": [
       "get"
     ],
+    "/api/v1/payroll/runs/{id}/exceptions/resolve": [
+      "post"
+    ],
     "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve": [
       "post"
     ],
@@ -63,6 +66,9 @@
     ],
     "/api/v1/payroll/runs/{id}/payslip-delivery": [
       "get"
+    ],
+    "/api/v1/payroll/runs/{id}/pension-wish": [
+      "post"
     ],
     "/api/v1/payroll/runs/{id}/professional-validation": [
       "get",
@@ -151,6 +157,7 @@
     "PayrollWageLedgerRow",
     "PayrollWageSourceInput",
     "ResolvePayrollExceptionRequest",
+    "ResolvePayrollExceptionsRequest",
     "SchedulePayrollDisbursementRequest"
   ],
   "external_schemas": [

@@ -34,6 +34,10 @@ pub struct NormalizedEmployeeLifecycleTransition {
     /// E-S3b decode.
     #[serde(default)]
     pub to_workplace_id: Option<Uuid>,
+    /// A TRANSFER of somebody without a legal entity that goes ahead: it writes their first
+    /// placement itself, or an organization change takes them along. Set here, never asked for.
+    #[serde(default)]
+    pub unplaced: bool,
     /// MR-24/25: a PROMOTE's grade, an APPOINT's position · job · job family,
     /// an employment type change's employment type. Flattened, every field
     /// defaults (older scheduled rows decode).

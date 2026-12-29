@@ -10,16 +10,10 @@ import { Meter } from "../../../ui/meter/meter";
 import { MeterBand, MeterLegend, type MeterLegendItem } from "../../../ui/meter/meter-legend";
 import { FormRow, FormRowList, FormSection } from "../../../ui/patterns/form-section";
 import { leaveOptionLabel, type LeaveRequestView } from "../api";
+import { leaveKindText } from "../../../lib/labels";
 import { leaveDaysText } from "../../../lib/pure/leave-days";
 import { formatLeaveDays, type LeaveOptionKind } from "../domain/leave-form";
 import s from "./leave-request-page.module.css";
-
-function requestKindLabel(request: LeaveRequestView): string {
-  if (request.leave_type === "half_day") {
-    return request.partial_day_period === "pm" ? t("leave.type.halfPm") : t("leave.type.halfAm");
-  }
-  return t("leave.type.annual");
-}
 
 function requestStatusMeta(status: LeaveRequestView["status"]): { label: string; tone: ComponentProps<typeof Chip>["tone"] } {
   switch (status) {
@@ -131,7 +125,7 @@ export function LeaveHistorySection({ items }: { items: readonly LeaveRequestVie
           return (
             <FormRow
               key={item.id}
-              primary={`${requestKindLabel(item)} · ${daysLabel}`}
+              primary={`${leaveKindText(item)} · ${daysLabel}`}
               end={<Chip tone={meta.tone}>{meta.label}</Chip>}
               secondary={period}
             />

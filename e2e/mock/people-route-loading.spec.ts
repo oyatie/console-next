@@ -10,6 +10,8 @@ import { mockScreen } from "./screen";
 import { authz, facets } from "./fixtures";
 import { screens } from "../states/registry";
 import { moveDetail } from "./lifecycle-sheets";
+import { setupConsoleSaeonPeople } from "./people-saeon";
+import { SAEON_HERO_ID } from "./saeon";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -36,7 +38,7 @@ for (const action of ["multi", "exit.report"]) for (const width of [1440, 390]) 
   page.on("request", request => {
     if (/\/assets\/people-route-[^/]+\.js$/.test(request.url())) rosterChunks.push(request.url());
   });
-  await page.route(/\/assets\/person-act-[^/]+\.js$/, async route => {
+  await page.route(action === "multi" ? /\/assets\/fix-host-[^/]+\.js$/ : /\/assets\/exit-report-[^/]+\.js$/, async route => {
     requested++;
     await held.promise;
     await route.continue();
@@ -114,6 +116,36 @@ test("the employee and placement reads overlap the record chunk and are shared o
     await expect(page.getByRole("heading", { level: 1, name: moveDetail.employee.name, exact: true })).toBeVisible();
     await routeReady(page);
     expect(reads).toHaveLength(2);
+    expect(fixture.unexpected).toEqual([]);
+  } finally {
+    held.resolve();
+    await page.close();
+    fixture.release();
+  }
+});
+
+test("a console opened at a card asks for all that its first view waits for while the card's code loads, and once", async ({ page }) => {
+  const fixture = await setupConsoleSaeonPeople(page);
+  const held = Promise.withResolvers<void>();
+  const person = `/api/v1/employees/${SAEON_HERO_ID}`;
+  const first = [person, "/api/v1/employment-assignments", "/api/v1/hr/exit-cases", "/api/v1/person-binding-reviews",
+    ...["lifecycle-events", "rrn", "bank-account", "personal-facts", "register-facts", "employment-facts", "contracts", "end-options"].map(read => `${person}/${read}`)].sort();
+  const asked: string[] = [];
+  page.on("request", request => {
+    const { pathname } = new URL(request.url());
+    if (first.includes(pathname)) asked.push(pathname);
+  });
+  await page.route(/\/assets\/card-page-[^/]+\.js$/, async route => {
+    await held.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto(`/people/${SAEON_HERO_ID}`, { waitUntil: "commit" });
+    await expect.poll(() => asked.toSorted(), { message: "the first view's reads must start before its code is in" }).toEqual(first);
+    held.resolve();
+    await expect(page.getByRole("button", { name: t("identifiers.bank.record"), exact: true })).toBeVisible();
+    await routeReady(page);
+    expect(asked.toSorted()).toEqual(first);
     expect(fixture.unexpected).toEqual([]);
   } finally {
     held.resolve();

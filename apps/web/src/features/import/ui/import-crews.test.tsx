@@ -44,6 +44,15 @@ test("the preview lists each crew, the crew to make and who is held, and the con
   expect(state.calls).toEqual([[preview.run_id, "key-1"]]);
 });
 
+test("one's own line alone is named as left to somebody else, with nothing to press and no count of zero crews", () => {
+  state.preview = { ...preview, crews: [], held: [{ employee_id: PERSON, name: "Casey Moore", reason: "own_record" }] };
+  const html = renderToStaticMarkup(<ImportCrews runId={preview.run_id} />);
+  expect(html).toMatch(new RegExp(`<td[^>]*>Casey Moore</td><td[^>]*>${t("importChanges.ownRecord")}</td>`));
+  expect(html).not.toContain("<button");
+  expect(html).not.toContain(t("importReview.crews.title", { count: 0 }));
+  expect(html).toContain(t("importReview.crews.list"));
+});
+
 test("nothing shows when the file names no crew", () => {
   state.preview = { ...preview, crews: [], held: [] };
   expect(renderToStaticMarkup(<ImportCrews runId={preview.run_id} />)).toBe("");

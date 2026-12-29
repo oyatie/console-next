@@ -7,6 +7,7 @@ import { chunk } from "../../../lib/chunk-guard";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
+import { useManagedLogins } from "../../../reference/authz/ui/use-managed-logins";
 import { Banner } from "../../../ui/banner/banner";
 import { Button, IconButton } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -36,7 +37,8 @@ const READY_SHELL: ReadState = { isPending: false, error: null, data: true, refe
 
 export function ImportConsole() {
   const ws = useImportWorkspace();
-  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const { references, failedName, mode, run, source, mapping, preview, picks, setPicks, dry, setDry, signal, report, jobRun, setJobRun, expired, setExpired, step, at, reread, reperiod, restart, toSheets, onApplied, onJobFailed, startPreview, sheet, setSheet, land, setMode, closeWorkspace } = ws;
+  const logins = useManagedLogins() === "all";
   const backLabel = mode === "sheet" ? t("importEntry.back") : undefined;
 
   const renderWizard = ({ body, aside, asideLabel, consequence, notice, actions, stickyActions = true }: {
@@ -86,6 +88,7 @@ export function ImportConsole() {
         remapError={reread.error ?? reperiod.error}
         onRemap={(m) => reread.mutate(m)}
         onPeriod={(period) => reperiod.mutate(period)}
+        signal={signal}
         onDryRun={setDry}
         onExpired={() => setExpired(true)}
         onRestart={restart}
@@ -105,6 +108,7 @@ export function ImportConsole() {
           onPicks={setPicks}
           dry={dry}
           preview={preview}
+          signal={signal}
           onDryRun={setDry}
           onApplied={onApplied}
           onJob={(j: ApplyJob) => setJobRun(j.run_id)}
@@ -133,7 +137,7 @@ export function ImportConsole() {
 
   if (step === "done" && (run ?? jobRun ?? preview?.run_id)) {
     return renderWizard({
-      body: <DoneStep report={report ?? undefined} runId={(run ?? jobRun ?? preview?.run_id)!} planned={dry?.rows} shellActions />,
+      body: <DoneStep report={report ?? undefined} runId={(run ?? jobRun ?? preview?.run_id)!} shellActions />,
       aside: (
         <Card titleId="import-done-aside" title={t("import.done.actions")}>
           <WorklistPadded>
@@ -141,6 +145,8 @@ export function ImportConsole() {
               <Link to="/people/records/import" className={buttonClass("secondary")}>{t("empRec.import.link")}</Link>
               <Link to="/people/data-health" className={buttonClass("secondary")}>{t("import.gaps.dataHealth")}</Link>
               <Link to="/people/unplaced" className={buttonClass("ghost")}>{t("unplaced.title")}</Link>
+              {/* Codes are handed out once the data is right. Its right can also arrive after the page is drawn: last, it moves none. */}
+              {logins && <Link to="/people" search={{ bulk: "logins" }} className={buttonClass("secondary")}>{t("setup.fix.hand_out_logins")}</Link>}
             </div>
           </WorklistPadded>
         </Card>

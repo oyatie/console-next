@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { api, unwrap } from "@console/api";
+import { ApiError, api, unwrap } from "@console/api";
 import type { components } from "@console/api/schema";
 import { get } from "../../lib/query";
+import { COMMAND_NOT_APPLIED } from "../../lib/react/command";
+import { settingHistoryQuery } from "../../reference/settings/api";
 import type { SaveApprovalPolicyRequest } from "./domain/approval-policy-draft";
 
 export const APPROVAL_DOC_CLASSES = [
@@ -96,4 +98,18 @@ export function buildDelegationRequest(params: {
     valid_to: params.validTo.trim(),
     ...(note ? { reason: note } : {}),
   };
+}
+
+/** What `request` saved, for a change whose answer was lost: sent again it would carry a new signature and be a second change. */
+export async function savedSetting(key: string, entityId: string | null, request: string): Promise<components["schemas"]["SettingChange"] | typeof COMMAND_NOT_APPLIED> {
+  const outcome = await get("/api/v1/requests/{key}", { params: { path: { key: request } } }).queryFn().catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404 && error.code === "request_not_found") return null;
+    throw error;
+  });
+  if (!outcome) return COMMAND_NOT_APPLIED;
+  if (outcome.state === "PROCESSING") throw new ApiError(409, "command_processing", "");
+  const row = outcome.state === "APPLIED" ? (await settingHistoryQuery(key, entityId).queryFn()).items.find((item) => item.command_id === outcome.id) : undefined;
+  // Refused, run out, or taken back since: the request has ended and nothing of it stands.
+  if (!row) throw new ApiError(409, "command_settled", "", [], outcome.id);
+  return { ...row, key };
 }

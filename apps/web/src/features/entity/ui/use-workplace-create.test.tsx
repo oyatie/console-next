@@ -15,9 +15,9 @@ vi.mock("../domain/workplace", async (real) => {
 });
 
 const entity = { id: "entity", biz_kind: "CORPORATION", registrations: [], workplaces: [] } as unknown as LegalEntity;
-const hook = (setup: boolean) => {
+const hook = (setup: boolean, e = entity) => {
   let c: WorkplaceCreate | undefined;
-  const Probe = () => { c = useWorkplaceCreate(entity, { kinds: true, setup, onSaved: () => {} }); return null; };
+  const Probe = () => { c = useWorkplaceCreate(e, { kinds: true, setup, onSaved: () => {} }); return null; };
   renderToStaticMarkup(<Probe />);
   return c!;
 };
@@ -34,9 +34,12 @@ test("after go-live a name alone is not enough", () => {
   expect(hook(false).ready).toBe(false);
 });
 
-// After go-live the opening date is asked for, with today shown in the field rather than sent unseen; in setup it may stay blank.
-test("after go-live the opening date starts as today in the field, and blank in setup", () => {
-  expect(hook(false).w.openedOn).toBe(todayKst());
+// After go-live the opening date is asked for: today is offered for a further workplace only, for the first one stood there
+// before the console did; in setup it may stay blank.
+test("after go-live only a further workplace's opening date starts as today, and it stays blank in setup", () => {
+  expect(hook(false, { ...entity, workplaces: [{ id: "hq", insurance: [] }] } as unknown as LegalEntity).w.openedOn).toBe(todayKst());
+  expect(hook(false).w.openedOn).toBe("");
+  expect(hook(false).problems.openedOn).toBe("required");
   expect(hook(true).w.openedOn).toBe("");
 });
 
@@ -76,4 +79,18 @@ test("in setup an unanswered withholding is sent as none, never as filed at the 
     await seen.run!(false, "key");
     expect(seen.create.mock.calls[0]![2]).toMatchObject({ withholding_mode: null });
   } finally { seen.seed = {}; }
+});
+
+// The address and opening date typed with the legal entity were asked again, from blank, for its first workplace.
+test("regression: the first workplace starts from the legal entity's place and opening date, the next one from blank", async () => {
+  const place = { source: "JUSO", road_addr_part1: "1 Hanbit-ro", si_nm: "Busan", sgg_nm: "Gangseo-gu", zip_no: "46752", adm_cd: "2644010400", bd_mgt_sn: "2644010400112270007000001" };
+  const company = { ...entity, current: { head_office_address: place }, registrations: [{ id: "r", current: { opened_on: "2020-03-02" } }] } as unknown as LegalEntity;
+  const c = hook(true, company);
+  expect(c.w).toMatchObject({ openedOn: "2020-03-02", address: { road: "1 Hanbit-ro", verified: true } });
+  seen.create.mockClear();
+  await seen.run!(false, "key");
+  expect(seen.create.mock.calls[0]![2], "found by the search once, it keeps its codes").toMatchObject({ opened_on: "2020-03-02", address: place });
+
+  const next = hook(true, { ...company, workplaces: [{ id: "w", insurance: [] }] } as unknown as LegalEntity);
+  expect(next.w).toMatchObject({ openedOn: "", address: null });
 });

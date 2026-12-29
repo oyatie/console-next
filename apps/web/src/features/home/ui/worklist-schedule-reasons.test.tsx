@@ -119,3 +119,17 @@ test("reasonLines and consoleReasonText suppress attendance-close fallback, trim
   const lowerEmptyReasonHtml = renderPart(<WorklistLower items={[attEmptyReason]} canOrgStructure={false} />);
   expect(lowerEmptyReasonHtml).toContain("Oct Attendance");
 });
+
+test("a change that could not apply says so and why in its reason, never that it still waits, and opens with the button of the other rows", () => {
+  const change = (context: AttentionInboxItem["context"]) => makeItem({ id: "org_change:c1", kind: "org_change_apply", due: "2026-12-24", days_remaining: 0, links: [{ kind: "org_change", id: "c1" }], context });
+  const failed = change({ refused: { reason_code: "ORG_UNIT_UNAVAILABLE" } });
+  const row = (item: AttentionInboxItem) => renderPart(<GroupedQueue items={[item]} action={() => <i />} />);
+  const said = [t("orgChange.status.refused"), t("orgChange.preflight.code.ORG_UNIT_UNAVAILABLE")];
+  expect(reasonLines(failed)).toEqual(said);
+  // A stop recorded without a code still is one.
+  expect(reasonLines(change({ refused: { reason_code: null } }))).toEqual([said[0]]);
+  expect(row(failed)).not.toContain(t("home.inbox.reason.org_change_apply"));
+  expect(row(failed)).toMatch(new RegExp(`class="btn btn--sm"[^>]*>${t("home.inbox.open")}<`));
+  expect(reasonLines(change({}))).toEqual([t("home.inbox.reason.org_change_apply")]);
+  expect(row(change({}))).toContain(t("home.decide.review"));
+});

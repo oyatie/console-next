@@ -5,7 +5,9 @@ import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { CommandError } from "../../../lib/react/command-error";
+import { Chip } from "../../../ui/chip";
 import type { Week52Row } from "../api";
+import { weekUncounted } from "../present";
 import s from "./attendance-console.module.css";
 
 export function OvertimeAckBar({
@@ -23,9 +25,11 @@ export function OvertimeAckBar({
   error: unknown;
   onAck: () => void;
 }) {
+  const uncounted = weekUncounted(row);
   return (
     <>
       <CommandError error={error} />
+      {uncounted && <div><Chip tone="warn">{uncounted}</Chip></div>}
       <div className={s.paneActions}>
         {row.acked ? (
           <DisabledReason

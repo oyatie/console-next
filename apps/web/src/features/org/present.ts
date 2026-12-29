@@ -6,14 +6,19 @@ import { fmtDate } from "@console/i18n/format";
 import { APPROVAL_ROLE, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, actor, label, labeled } from "../../lib/labels";
 import { labelTitle, opsTitle, subjectOf, type Names } from "./domain/change-title";
 import { todayKst } from "../../lib/pure/today";
+import { kstDayIso } from "../../lib/pure/kst-day";
 import { addDays, daysBetween, nextWeekday } from "../../ui/date/days";
 import { ownRefusal } from "../../reference/crud/present";
+import { changeCodeText, checkedNote, dayOnly, refusedText } from "../../reference/org/domain/found";
+import { ApiError } from "../../reference/authz/api";
 
 type Detail = components["schemas"]["OrgChangeDetail"];
 type Summary = components["schemas"]["OrgChangeSummary"];
 type Op = components["schemas"]["OrgProposalOp"];
 type Step = components["schemas"]["OrgChangeApprovalStep"];
 type Item = components["schemas"]["OrgChangeSettlementItem"];
+type Event = components["schemas"]["OrgChangeEvent"];
+export type PlannedStep = NonNullable<Detail["plannedSteps"]>[number];
 
 export { dissolvedName, type Names } from "./domain/change-title";
 
@@ -46,7 +51,7 @@ export const awaitingRedraft = <C extends Summary>(mine: readonly C[], seen: rea
   return mine.filter((c) => c.status === "REJECTED" && !redrafted.has(c.id));
 };
 
-export { describeOp } from "../../reference/org/present";
+export { changeStatus, describeOp } from "../../reference/org/present";
 
 // The change's own event actions (orgchange insert_event), not its audit actions (org_change.*).
 const EVENT = {
@@ -54,6 +59,7 @@ const EVENT = {
   reschedule: "orgChange.event.reschedule",
   "draft.update": "orgChange.event.update",
   submit: "orgChange.event.submit",
+  "access.choose": "orgChange.event.access",
   effectuate: "orgChange.event.effectuate",
   "settlement.complete": "orgChange.event.settle",
   archive: "orgChange.event.archive",
@@ -64,7 +70,7 @@ const EVENT = {
  * Timeline wording: who did what. `step.decide` carries `<roleKey>:<DECISION>` in its reason. Only a
  * cancellation keeps its reason as detail: the server's create and update reasons are system text (D2).
  */
-export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title: string; detail?: string } {
+export function eventTitle(e: Event): { title: string; detail?: string } {
   const who = actor(e.actorName);
   if (e.action === "step.decide" && e.reason) {
     const [role = "", decision = ""] = e.reason.split(":");
@@ -75,12 +81,27 @@ export function eventTitle(e: components["schemas"]["OrgChangeEvent"]): { title:
   if (e.action === "submit" && e.reason === "approval.policy=none") return { title: t("orgChange.event.recorded", { actor: who }) };
   if (e.action === "cancel" && e.fromStatus === "APPROVED") return { title: t("orgChange.event.unschedule", { actor: who }), detail: e.reason };
   if (e.action === "cancel" && e.fromStatus === "IN_APPROVAL") return { title: t("orgChange.event.withdraw", { actor: who }), detail: e.reason };
-  if (e.action === "effectuate.refused") return { title: t("orgChange.event.refused"), detail: e.reason };
+  if (e.action === "date.passed") {
+    const [was = "", date = ""] = (e.reason ?? "").split("/");
+    return { title: t("orgChange.event.datePassed", { was: fmtDate(was), date: fmtDate(date) }) };
+  }
+  if (e.action === "effectuate.refused") return { title: t("orgChange.event.refused"), detail: refusedText(e) };
   const id = EVENT[e.action as keyof typeof EVENT] as (typeof EVENT)[keyof typeof EVENT] | undefined;
   const detail = e.action === "cancel" ? e.reason : undefined;
   const date = e.action === "reschedule" ? fmtDate(e.reason?.replace("effectiveDate=", "") ?? "") : undefined;
   if (id) return { title: t(id, { actor: who, date }), detail };
   return { title: t("orgChange.event.other", { actor: who, what: e.toStatus ? labeled(ORG_CHANGE_STATUS, e.toStatus).label : e.action }), detail };
+}
+
+/** The history, newest first. What reads the same again on one day is one line with its count, dated by the last time. */
+export function historyLines(events: readonly Event[]) {
+  const lines = events.map((e) => ({ at: e.at, ...eventTitle(e), count: 1 }));
+  return lines.reduceRight<typeof lines>((out, line) => {
+    const later = out.at(-1);
+    if (later?.title === line.title && later.detail === line.detail && kstDayIso(later.at) === kstDayIso(line.at)) later.count += 1;
+    else out.push(line);
+    return out;
+  }, []).map(({ count, title, ...line }) => ({ ...line, title: count > 1 ? t("orgChange.event.times", { what: title, count }) : title }));
 }
 
 // the chain is the server's fixed hr → finance → legal → executive; read it from the change once routes exist (BW-01).
@@ -100,6 +121,43 @@ export function stepWho(s: { roleKey: string }, name?: string | null) {
   return name ? t("orgChange.chain.decidedBy", { role, name }) : role;
 }
 
+type Refused = Pick<Event, "reason" | "reasonCode">;
+
+/** What kept a due change from applying on the date it has now; what refused one it was moved from is over. */
+export function refusalNow(d: Pick<Detail, "events" | "status">) {
+  const last = d.status === "APPROVED" ? d.events.findLast((e) => e.action === "effectuate.refused" || e.action === "reschedule") : undefined;
+  return last?.action === "effectuate.refused" ? last : undefined;
+}
+
+/** The day a refused change is moved to: the one after today, so that the move never applies it at once. */
+export const dayAfterRefusal = (e: Refused, today: string) => dayOnly(e) ? addDays(today, 1) : undefined;
+
+/** The same refusal met by hand, before the schedule has tried and recorded it. */
+export function refusalMet(error: unknown): Refused | undefined {
+  const met = error instanceof ApiError ? { reasonCode: error.code.toUpperCase() } : undefined;
+  return met && dayOnly(met) ? met : undefined;
+}
+
+/** What only another change repairs: a scheduled one keeps its content, and its schedule tries it as it is. */
+const LASTING = new Set(["ORG_UNIT_UNAVAILABLE", "ORG_UNIT_PARENT_UNAVAILABLE", "REGION_TARGET_UNAVAILABLE", "BRANCH_TARGET_UNAVAILABLE", "TRANSFER_CROSS_ENTITY", "ENTITY_CHANGE_NEEDS_GROUP_TRANSFER"]);
+
+export const lasting = (e: Refused) => LASTING.has(e.reasonCode ?? "");
+
+/** Whether a refused change that no other day helps can still apply by itself, and what else to do for who `may`. */
+export function refusedNext(e: Refused, may: boolean) {
+  if (dayOnly(e)) return;
+  if (!lasting(e)) return t("orgChange.scheduled.refused.waits");
+  return t(may ? "orgChange.scheduled.refused.redo" : "orgChange.scheduled.refused.stays");
+}
+
+/** What stops a new date: the reasons the catalog knows, else only that the date does. */
+export const dateStops = (codes: readonly string[]) =>
+  t("orgChange.scheduled.blocked", { what: codes.map((code) => changeCodeText(code)).filter(Boolean).join(" · ") || t("orgChange.scheduled.blocked.other") });
+
+/** The receipt of a new date. It was checked before it was kept, so what the check found is said with it. */
+export const rescheduledNote = (d: Pick<Detail, "preflight">, date: string, report?: Detail["preflight"]) =>
+  checkedNote(d, t("orgChange.receipt.rescheduled", { date: fmtDate(date) }), report);
+
 /** Who wrote the change and when: an approval document's drafter and drafting date only for a routed change, never on the default path. */
 export const authorLabels = (d: Pick<Detail, "approvalSteps" | "status">) =>
   isRouted(d)
@@ -117,6 +175,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
   const approved = d.approvalSteps.filter((s) => s.decision === "APPROVED").length;
   const settled = d.settlementItems.filter((i) => i.done).length;
   const date = fmtDate(d.effectiveDate);
+  const refused = refusalNow(d) !== undefined;
   const submitted = d.events.find((e) => e.action === "submit")?.at ?? d.createdAt;
   const scheduled = d.status === "APPROVED" || d.effectiveDate > todayKst(new Date(submitted));
   // A change withdrawn from approval stopped at its approval, not at its draft.
@@ -129,7 +188,7 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
           { key: "approved", label: t("orgChange.rail.approved") },
         ]
       : scheduled ? [{ key: "approved", label: t("orgChange.rail.scheduled", { date }) }] : []),
-    { key: "applied", label: d.status === "APPROVED" ? t("orgChange.rail.ready", { date }) : t("orgChange.rail.applied", { date }) },
+    { key: "applied", label: t(refused ? "orgChange.rail.refused" : "orgChange.rail.applied", { date }) },
     ...(d.settlementItems.length > 0
       ? [
           { key: "settling", label: t("orgChange.rail.settling", { n: settled, total: d.settlementItems.length }) },
@@ -137,8 +196,8 @@ export function changeRail(d: Detail): { steps: { key: string; label: string }[]
         ]
       : []),
   ];
-  const current = withdrawn ? "approval" : ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
-  return { steps, current, failed: d.status === "REJECTED" || d.status === "CANCELLED" };
+  const current = withdrawn ? "approval" : ({ DRAFT: "draft", PRECHECKED: "draft", RETURNED: "draft", CANCELLED: "draft", IN_APPROVAL: "approval", REJECTED: "approval", APPROVED: routed || refused ? "applied" : "approved", APPLIED: "applied", SETTLING: "settling", ARCHIVED: "archived" } as Record<string, string>)[d.status] ?? "draft";
+  return { steps, current, failed: refused || d.status === "REJECTED" || d.status === "CANCELLED" };
 }
 
 /** What the viewer can do next on this change (the next-step card). The server re-checks every command. */
@@ -214,18 +273,18 @@ export function datePresets(today: string): { label: string; date: string }[] {
 }
 
 /**
- * What a submit did, in words. With approval (`approval.policy.org_structure = route`) the HR step is next; without it
+ * What a submit did, in words. With approval (`approval.policy.org_structure = route`) the `first` step is next; without it
  * (decisions #26, the pilot default) today's change applied at once and a later one is scheduled for its date.
  */
-export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">, title: string, routed: boolean, today: string) {
-  if (routed) return t("orgChange.receipt.submitted", { title, code: d.code, role: label(APPROVAL_ROLE, "hr") });
+export function submittedText(d: Pick<Detail, "code" | "kind" | "effectiveDate">, title: string, routed: boolean, today: string, first?: { roleKey: string; assignedUserName?: string | null }) {
+  if (routed) return t("orgChange.receipt.submitted", { title, code: d.code, role: first ? stepWho(first, first.assignedUserName) : label(APPROVAL_ROLE, "hr") });
   if (d.effectiveDate && d.effectiveDate > today) return t("orgChange.receipt.scheduled", { title, code: d.code, date: fmtDate(d.effectiveDate) });
   return t("orgChange.receipt.applied", { title, code: d.code });
 }
 
 /** The draft's submit button and what pressing it does: submit into approval, or (decisions #26) apply now / on its effective date. */
 export function submitWords(d: Pick<Detail, "effectiveDate">, routed: boolean, today: string) {
-  if (routed) return { consequence: t("orgChange.next.draft.consequence") };
+  if (routed) return { consequence: d.effectiveDate < today ? t("orgChange.next.draft.consequence.lapsed", { date: fmtDate(d.effectiveDate) }) : t("orgChange.next.draft.consequence") };
   return {
     consequence: d.effectiveDate && d.effectiveDate > today
       ? t("orgPropose.consequence.directDated", { date: fmtDate(d.effectiveDate) })

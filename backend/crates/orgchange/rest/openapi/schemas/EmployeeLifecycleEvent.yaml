@@ -134,6 +134,18 @@ properties:
   voids_event_id:
     $ref: '#/components/schemas/Uuid'
     description: BW-11. The event this row corrects (same type and date) or rescinds (RESCIND).
+  kept:
+    type: array
+    description: >-
+      Present only in the answer to a transfer recorded for a day before one already in effect. The transfer is a
+      step of the history and the employee stays where the later one put them; each entry names one such value.
+    items:
+      type: object
+      additionalProperties: false
+      required: [field, value]
+      properties:
+        field: {type: string, enum: [org_unit]}
+        value: {type: [string, 'null'], description: The value that stays; null when it is empty.}
   voided_by:
     $ref: '#/components/schemas/Uuid'
     description: BW-11. The correction or RESCIND row that voided this event; it no longer holds.
@@ -204,6 +216,12 @@ properties:
     description: System-authored comment catalog code; absent on legacy or user-written notes.
   comment:
     type: string
+    description: Empty on an exit (TERMINATE, OFFBOARD, EXIT_REVERSAL) read by somebody who does not report, confirm,
+      approve or settle exits.
+  reason_withheld:
+    type: boolean
+    description: Present and true on an exit whose reason the reader may not read, their own included.
+      reason_code, comment_code, failure_code and failure_reason are then omitted.
   signoffs:
     $ref: '#/components/schemas/EmployeeLifecycleSignoffs'
   created_by:

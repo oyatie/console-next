@@ -11,6 +11,7 @@ type InlineDecisionClass =
   | "unlock_ack"
   | "binding_review"
   | "sole_holder_review"
+  | "access_move"
   | "passkey";
 
 type ClassRule = {
@@ -51,6 +52,10 @@ const INLINE_DECIDABLE_CLASSES: readonly ClassRule[] = [
       || (item.kind === "bank_account_sole_holder_review" && Boolean(item.links?.some(l => l.kind === "bank_account_confirm"))),
   },
   {
+    id: "access_move",
+    matches: item => item.kind === "access_move" && item.links?.[0]?.kind === "access_move",
+  },
+  {
     id: "passkey",
     matches: item => item.kind === "account_security" && item.links?.[0]?.kind === "account",
   },
@@ -71,8 +76,8 @@ export function isStatutoryDeadline(item: AttentionInboxItem): boolean {
   return item.due_basis === "statutory";
 }
 
-/** Reviews of people: the row's title is a person, so the task is named by its kind. */
-const PEOPLE_REVIEW = new Set(["unplaced", "register_review", "identity_review"]);
+/** The row's title is a person or a department, so the task is named by its kind, or by the setting somebody planned to change. */
+const TITLE_IS_SUBJECT = new Set(["unplaced", "register_review", "identity_review", "access_move", "ops_handover", "login_code_failed", "lost_phone", "former_job_roles", "setting_planned"]);
 
 /** How many people one row stands for, when it stands for more than the person its title names. */
 export function groupedPeople(item: AttentionInboxItem): number | undefined {
@@ -84,7 +89,7 @@ export function hasDistinctTaskLead(item: AttentionInboxItem): boolean {
   const title = item.title?.trim();
   if (!title || title === item.ref) return false;
   // An account-security row's title is the account's own name, not its task.
-  if (PEOPLE_REVIEW.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.context?.unlock || item.context?.request) return false;
+  if (TITLE_IS_SUBJECT.has(item.kind) || item.kind === "privacy_request" || item.kind === "account_security" || item.context?.unlock || item.context?.request) return false;
   return true;
 }
 
@@ -195,7 +200,11 @@ export function worklistItemHref(item: AttentionInboxItem): string | null {
     case "people_review":
       return review && `/people?review=${review.review}${review.status ? `&status=${review.status}` : ""}`;
     case "employee":
-      return `/people/${encodeURIComponent(link.id)}`;
+      return `/people/${encodeURIComponent(link.id)}${item.kind === "lost_phone" ? "?tab=access" : ""}`;
+    case "user":
+      return `/people?view=accounts&sel=${encodeURIComponent(link.id)}`;
+    case "account_access":
+      return `/access/people/${encodeURIComponent(link.id)}`;
     case "privacy_request":
       return `/account/privacy/intake/${encodeURIComponent(link.id)}`;
     case "change_request":

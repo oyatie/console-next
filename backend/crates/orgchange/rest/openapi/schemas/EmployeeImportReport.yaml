@@ -52,6 +52,8 @@ properties:
         minimum: 0
   skipped_rows:
     type: array
+    description: The rows left out, with where each is and why. A row without a name (reason_code name_missing) is one
+      of them, and input_rows and skipped count it.
     items:
       type: object
       required: [sheet, row, source_key, outcome]
@@ -68,3 +70,39 @@ properties:
           type: string
         reason_code:
           type: [string, 'null']
+  held_rows:
+    type: array
+    description: Differences of applied rows that the import did not write, with the flow that does them; read with the
+      report, so they stay readable later.
+    items:
+      type: object
+      required: [sheet, row, source_key, name, outcome, deferred]
+      properties:
+        sheet:
+          type: string
+        row:
+          type: integer
+        source_key:
+          type: string
+        name:
+          type: string
+        employee_number:
+          type: string
+        outcome:
+          type: string
+          enum: [insert, update, unchanged]
+        deferred:
+          type: array
+          items:
+            type: object
+            required: [field, route]
+            properties:
+              field:
+                type: string
+              from:
+                type: [string, 'null']
+              to:
+                type: [string, 'null']
+              route:
+                type: string
+                description: As a planned row's; makers_record for the own line of anybody who made this import.

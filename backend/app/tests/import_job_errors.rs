@@ -17,7 +17,7 @@ mod reference_logs;
 mod fixture;
 #[path = "emp_ui_routes/harness.rs"]
 mod harness;
-use fixture::{Out, e, planned};
+use fixture::{Out, e, planned, planned_people};
 use harness::{Caller, keys, router, token, user};
 
 async fn failed_job(pool: PgPool, legacy: bool) -> Out<()> {
@@ -154,5 +154,63 @@ async fn database_failure_is_redacted_before_the_driver_stores_it(pool: PgPool) 
         .await;
     assert_eq!(status, StatusCode::OK, "{job}");
     assert_eq!(job["error"], stored["error"]);
+    Ok(())
+}
+
+/// Another session holds the lock a refresh of the planner statistics needs, as a migration or a
+/// vacuum does.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn an_import_answers_while_its_statistics_refresh_is_locked_out(pool: PgPool) -> Out<()> {
+    let org = Uuid::new_v4();
+    sqlx::query("INSERT INTO organizations(id,slug,name) VALUES($1,$2,'Import statistics')")
+        .bind(org)
+        .bind(format!("stats-{}", org.simple()))
+        .execute(&pool)
+        .await
+        .map_err(e)?;
+    let actor = user(&pool, org, "SUPER_ADMIN").await;
+    let (run, digest) = planned_people(&pool, org, actor, 120).await?;
+    let keys = keys();
+    let caller = Caller {
+        service: router(&pool, &keys).await,
+        token: Some(token(&pool, &keys, org, actor, "SUPER_ADMIN").await),
+    };
+    let recorder = metrics_exporter_prometheus::PrometheusBuilder::new().build_recorder();
+    let counted = recorder.handle();
+    let _recorder = metrics::set_default_local_recorder(&recorder);
+    let logs = reference_logs::Logs::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::WARN)
+        .json()
+        .with_writer(move || writer.clone())
+        .finish();
+    let mut holder = pool.begin().await.map_err(e)?;
+    sqlx::query("LOCK TABLE employees IN SHARE UPDATE EXCLUSIVE MODE")
+        .execute(&mut *holder)
+        .await
+        .map_err(e)?;
+    let (status, body) = caller
+        .call(
+            "POST",
+            &format!("/api/v1/employees/import/{run}/apply"),
+            Some(json!({"dry_run_digest": digest})),
+        )
+        .with_subscriber(subscriber)
+        .await;
+    holder.commit().await.map_err(e)?;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["inserted"], 120, "{body}");
+    let counted = counted.render();
+    assert!(
+        counted.contains("hr_import_statistics_refresh_failures_total 1\n"),
+        "{counted}"
+    );
+    let raw = String::from_utf8(logs.0.lock().unwrap().clone()).map_err(e)?;
+    let line = raw
+        .lines()
+        .find(|line| line.contains("planner statistics refresh"))
+        .ok_or("the failed refresh is not logged")?;
+    assert!(line.contains(&org.to_string()), "{line}");
     Ok(())
 }

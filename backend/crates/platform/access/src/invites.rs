@@ -82,7 +82,7 @@ pub struct CreateInviteIn {
 
 pub(crate) fn require_invite_authority(actor: &Actor) -> AccessResult<()> {
     let can_manage_users =
-        actor.subject.is_ops || actor.may(Domain::Access, Level::Edit, &actor.tenant());
+        actor.subject().is_ops || actor.may(Domain::Access, Level::Edit, &actor.tenant());
     if can_manage_users {
         Ok(())
     } else {

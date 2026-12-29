@@ -4,10 +4,11 @@ import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { PeopleRoute } from "./people-route";
 
-const state = vi.hoisted(() => ({ pending: false, failed: false, allowed: false, sheet: true, scope: "TENANT", desktop: false }));
+const state = vi.hoisted(() => ({ tab: undefined as string | undefined, pending: false, failed: false, allowed: false, sheet: true, scope: "TENANT", desktop: false }));
 vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   useChildMatches: () => state.sheet ? [{}] : [],
+  useLocation: () => ({ search: { tab: state.tab } }),
   Outlet: () => state.sheet ? <section aria-label="Registration form" /> : null,
 }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({
@@ -18,9 +19,9 @@ vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({
 vi.mock("../../../lib/react/denied", () => ({ Denied: () => <section aria-label="Access refused" /> }));
 vi.mock("../../../lib/react/use-desktop", () => ({ useIsDesktop: () => state.desktop }));
 vi.mock("../People", () => ({ People: () => <section aria-label="Roster" /> }));
-vi.mock("./register-toast", () => ({ RegisterToast: () => null }));
+vi.mock("./register-toast", () => ({ RegisterToast: ({ away }: { away?: boolean }) => <section aria-label={away ? "Receipt away" : "Receipt"} /> }));
 beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.pending = false; state.failed = false; state.allowed = false; state.sheet = true; state.scope = "TENANT"; state.desktop = false; });
+beforeEach(() => { state.tab = undefined; state.pending = false; state.failed = false; state.allowed = false; state.sheet = true; state.scope = "TENANT"; state.desktop = false; });
 
 test("a registration refusal replaces both the sheet and the roster", () => {
   const html = renderToStaticMarkup(<PeopleRoute />);
@@ -73,4 +74,11 @@ test.each([false, true])("the roster alone does not require a registration grant
   state.sheet = false;
   state.desktop = desktop;
   expect(renderToStaticMarkup(<PeopleRoute />)).toContain('aria-label="Roster"');
+});
+
+test("the last registration's receipt gives way once the reader goes on from the roster to another tab", () => {
+  state.sheet = false;
+  expect(renderToStaticMarkup(<PeopleRoute />)).toContain('aria-label="Receipt"');
+  state.tab = "appointments";
+  expect(renderToStaticMarkup(<PeopleRoute />)).toContain('aria-label="Receipt away"');
 });

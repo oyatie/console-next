@@ -6,7 +6,7 @@ import { Table } from "../../../ui/table";
 import { label } from "../../../lib/labels";
 import type { Kind, Row } from "../domain/bulk";
 import { EMPLOYMENT_TYPES } from "../domain/register";
-import { bulkProblemText } from "../present";
+import { bulkProblemText, bulkRefusal } from "../present";
 import { suggestTitle, type JobTitle } from "../domain/titles";
 import { SelectInput } from "../../../ui/field/select-input";
 import s from "./bulk-page.module.css";
@@ -33,8 +33,8 @@ export function BulkPeople({ kind, rows, pending = 0, units, unitId, position, t
   sub: string;
   onDrop: (key: string) => void;
   foot: string;
-  /** People the server refused at commit, with its words. */
-  refused: ReadonlyMap<string, { message: string }>;
+  /** People the server refused at commit, and why. */
+  refused: ReadonlyMap<string, { code: string; message: string }>;
   /** What is still missing on the rows (a promotion with people left without a title). */
   error?: string;
 }) {
@@ -42,8 +42,8 @@ export function BulkPeople({ kind, rows, pending = 0, units, unitId, position, t
   // With a title list, each person's promotion is their own (suggested, never preselected).
   const perPerson = kind === "PROMOTE" && titles.length > 0;
   const offers = perPerson ? rows.flatMap((r) => (r.employee && !perRow[r.key] ? [[r.key, suggestTitle(r.employee.position, titles)?.id] as const] : [])).filter((x): x is readonly [string, string] => Boolean(x[1])) : [];
-  const check = (r: Row) =>
-    r.employee && refused.has(r.employee.id) ? <Chip tone="danger">{t("bulk.result.refused")} · {refused.get(r.employee.id)!.message}</Chip>
+  const check = (r: Row, no = r.employee && refused.get(r.employee.id)) =>
+    no ? <Chip tone="danger">{t("bulk.result.refused")} · {bulkRefusal(no.code) ?? no.message}</Chip>
     : r.problem ? <Chip tone="danger">{bulkProblemText(r, kind)}</Chip>
     : r.hint ? <Chip tone="warn">{t(`bulk.hint.${r.hint}`)}</Chip>
     : r.employee?.employment_type === "CONTRACT" ? <Chip>{t("bulk.page.contractKeeps")}</Chip>
@@ -69,7 +69,7 @@ export function BulkPeople({ kind, rows, pending = 0, units, unitId, position, t
             { header: t("bulk.page.col.type"), cell: (r) => (r.employee?.employment_type ? label(TYPE, r.employee.employment_type) : "—"), fit: true },
             { header: t("bulk.page.col.now"), cell: (r) => (kind === "PROMOTE" ? (r.employee?.position ?? "—") : (r.employee?.org_unit ?? "—")), fit: true },
             { header: t("bulk.page.col.next"), cell: (r) => (perPerson ? <PromoteCell r={r} titles={titles} value={perRow[r.key] ?? ""} onPick={(v) => onPerRow?.(r.key, v)} /> : <b>{target ? `→ ${target}` : "—"}</b>), fit: !perPerson },
-            { header: t("bulk.page.col.check"), cell: check },
+            { header: t("bulk.page.col.check"), cell: (r) => check(r) },
             { header: <span className="sr-only">{t("bulk.page.col.drop")}</span>, cell: (r) => (r.key.startsWith("pending-") ? null : <Button variant="ghost" className={s.drop} onClick={() => onDrop(r.key)}>{t("bulk.page.drop")}</Button>), fit: true },
           ]}
         />

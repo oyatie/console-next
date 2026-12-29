@@ -7,7 +7,7 @@ use std::collections::{HashMap, HashSet};
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
 use console_attendance_application::records_read::{
-    AdjustmentKind, CellPreview, Conflict, EntryRead, MarkCounts, SaveAdjustment,
+    AdjustmentKind, CellPreview, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
     CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
@@ -19,12 +19,14 @@ use uuid::Uuid;
 use super::break_prefill::floor_break;
 use super::day::{as_shown, count, day_read, evaluate_day};
 use super::decisions::DayRecords;
+use super::own_record::records_alone;
 use super::preview_week::show_weekly;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::lead;
+use super::write_reach::WriteReach;
 use crate::schedule::org::load_org;
-use crate::schedule::preview::{branch_of, visible};
+use crate::schedule::preview::branch_of;
 use crate::schedule::universe::{Universe, today_kst};
 use crate::schedule::{Closes, ScheduleStoreError, codes, lock_months};
 
@@ -68,6 +70,7 @@ pub(crate) async fn judge(
     mode: Judging,
     hours: bool,
 ) -> Result<Vec<Judged>, ScheduleStoreError> {
+    let reach = WriteReach::load(tx, caller).await?;
     let void = mode == Judging::Void;
     let today = today_kst();
     let (Some(first), Some(last)) = (
@@ -84,7 +87,7 @@ pub(crate) async fn judge(
         first
     };
     let u = Universe::load(tx, org, (from.year(), last.year())).await?;
-    let own = own_employee(tx, caller.user_id).await?;
+    let mut own = own_employee(tx, caller.user_id).await?;
     let ids: Vec<Uuid> = cells
         .iter()
         .map(|c| c.employee_id)
@@ -96,6 +99,11 @@ pub(crate) async fn judge(
         .into_iter()
         .map(|m| (m.id, m))
         .collect();
+    let mine = own.and_then(|id| members.get(&id));
+    let days = cells.iter().filter(|c| own == Some(c.employee_id));
+    if records_alone(tx, caller, mine, days.map(|c| c.work_date)).await? {
+        own = None;
+    }
     let records = DayRecords::load(tx, caller.org_id, from, last, &ids).await?;
     // A person-day sent twice has no one value to save: every cell for it is refused.
     let twice = super::save_rules::sent_twice(&cells);
@@ -116,12 +124,13 @@ pub(crate) async fn judge(
         let (id, date) = (cell.employee_id, cell.work_date);
         let now = records.entries.get(&(id, date));
         let refused = |code| (Outcome::Refused(code), None);
+        // Somebody out of range is answered as somebody not there: the square alone is refused.
         let person = members.get(&id).and_then(|m| m.on(date));
+        let person = person.filter(|p| reach.covers(&u, p));
         let mut long_span_minutes = None;
         let mut adjusted = Vec::new();
         let (outcome, after) = match &person {
             None => refused(codes::NOT_ON_ROSTER),
-            Some(p) if !visible(caller, &u, p) => return Err(ScheduleStoreError::Forbidden),
             Some(_) if own == Some(id) => refused(codes::OWN_ROW),
             Some(_) if twice.contains(&(id, date)) => refused(codes::DAY_TWICE),
             Some(p) if !closes.open_for(date, branch_of(&u, p)) => {
@@ -129,14 +138,17 @@ pub(crate) async fn judge(
             }
             Some(p) if now.map(|e| e.id) != cell.base_entry_id => {
                 let (_, plan) = u.day(p, &u.layers_for(p), date);
-                let current = now.cloned().map(|e| as_shown(plan.kind, e));
+                let mut current = now.cloned().map(|e| as_shown(plan.kind, e));
+                // As on every read: who typed it may work elsewhere.
+                if let Some(entry) = current.as_mut().filter(|_| !caller.org_wide) {
+                    entry.created_by_name.clear();
+                }
                 (Outcome::Conflict(current), None)
             }
             Some(p) => {
                 let threshold = settings.for_entity(p.legal_entity_id)?.long_span_minutes;
                 long_span_minutes = Some(threshold);
-                let refs = u.layers_for(p);
-                let (_, plan) = u.day(p, &refs, date);
+                let (_, plan) = u.day(p, &u.layers_for(p), date);
                 let resolved = if void {
                     Ok((EntryKind::Void, Vec::new(), None))
                 } else if let Some(d) = cell.hours {
@@ -285,30 +297,4 @@ pub(crate) async fn judge(
     }
     closes.report();
     Ok(out)
-}
-
-/// The refusal a save answers when any cell cannot be written as asked.
-pub(crate) fn refusal_of(judged: &[Judged]) -> Option<ScheduleStoreError> {
-    let conflicts: Vec<Conflict> = judged
-        .iter()
-        .filter_map(|j| match &j.outcome {
-            Outcome::Conflict(current) => Some(Conflict {
-                employee_id: j.cell.employee_id,
-                work_date: j.cell.work_date,
-                base_entry_id: j.cell.base_entry_id,
-                current: current.clone(),
-                mine: j.cell.value.clone(),
-            }),
-            _ => None,
-        })
-        .collect();
-    if !conflicts.is_empty() {
-        return Some(ScheduleStoreError::EntryConflict(conflicts));
-    }
-    let refused: Vec<CellPreview> = judged
-        .iter()
-        .filter(|j| matches!(j.outcome, Outcome::Refused(_)))
-        .map(|j| j.preview.clone())
-        .collect();
-    (!refused.is_empty()).then_some(ScheduleStoreError::CellsRefused(refused))
 }

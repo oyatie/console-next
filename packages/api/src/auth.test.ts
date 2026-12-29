@@ -51,6 +51,8 @@ test.each(["cookie", "body"] as const)("%s logout uses only the refresh credenti
   expect(requests).toHaveLength(1);
   const request = requests[0]!;
   expect(request.url).toBe("https://console.example/api/v1/auth/logout");
+  // A window closed right after the press must not stay signed in on the server.
+  expect(request.keepalive).toBe(true);
   expect(request.headers.get("authorization")).toBeNull();
   expect(request.headers.get("x-auth-transport")).toBe(kind === "cookie" ? "cookie" : null);
   expect(request.credentials).toBe(kind === "cookie" ? "same-origin" : "omit");

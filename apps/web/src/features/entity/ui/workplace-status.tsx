@@ -1,6 +1,7 @@
 import type { BusinessRegistration, LegalEntity, Workplace } from "@console/api/pending";
 import { t } from "@console/i18n";
 import { readVersion, reviseRegistration, reviseWorkplace } from "../api";
+import { scheduledFrom } from "../domain/revise";
 import { registrationInput, workplaceInput, workplaceName } from "../domain/view";
 import { statusChange } from "../domain/workplace-change";
 import { SuspendSheet } from "./suspend-sheet";
@@ -16,6 +17,7 @@ export function WorkplaceStatusSheet({ e, w, onClose }: { e: LegalEntity; w: Wor
       suspended={suspended}
       since={suspended ? w.current?.status_since : null}
       people={w.headcount}
+      planned={scheduledFrom(w)}
       onClose={onClose}
       save={(d, key) => {
         if (!base) throw new LocalRefusal(t("entityOps.status.restricted"));
@@ -34,6 +36,7 @@ export function RegistrationStatusSheet({ e, r, onClose }: { e: LegalEntity; r: 
       name={t("entityOps.status.certName", { brn: r.brn?.display ?? r.current?.trade_name ?? "" })}
       suspended={suspended}
       since={suspended ? r.current?.status_since : null}
+      planned={scheduledFrom(r)}
       onClose={onClose}
       save={(d, key) => {
         if (!base) throw new LocalRefusal(t("entityOps.status.restricted"));

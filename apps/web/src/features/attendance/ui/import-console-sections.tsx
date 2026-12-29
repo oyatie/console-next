@@ -9,6 +9,7 @@ import { Checks } from "../../../ui/choice/checks";
 import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { RecordPaneSection } from "../../../ui/patterns/list-record-parts";
 import { Table } from "../../../ui/table";
+import { heldRowText } from "../present";
 import type { AttendanceImportDryRun, AttendanceImportSummaryItem } from "../api";
 import s from "./attendance-console.module.css";
 
@@ -44,8 +45,8 @@ export function ImportApplySection({
   const downloadErrors = () =>
     downloadCsv(
       "attendance-import-skipped.csv",
-      ["sheet", "row", "source_key", "code", "message"],
-      allErrors.map((r) => [r.source_sheet, r.source_row, r.source_key, r.code, r.message]),
+      ["sheet", "row", "source_key", "employee_number", "employee_name", "code", "message"],
+      allErrors.map((r) => [r.source_sheet, r.source_row, r.source_key, r.employee_number ?? "", r.employee_name ?? "", r.code, heldRowText(r)]),
     );
   return (
     <RecordPaneSection title={t("attendance.import.step.apply")}>
@@ -60,7 +61,8 @@ export function ImportApplySection({
             columns={[
               { header: t("attendance.import.kpi.errors"), card: "title", cell: row => `${row.source_sheet} #${row.source_row}` },
               { header: t("attendance.col.kind"), card: "status", cell: row => <Chip tone="danger">{row.code}</Chip> },
-              { header: t("attendance.issues.detail"), card: "fact", cell: row => row.message },
+              { header: t("attendance.col.person"), card: "fact", cell: row => [row.employee_number, row.employee_name].filter(Boolean).join(" ") },
+              { header: t("attendance.issues.detail"), card: "fact", cell: heldRowText },
             ]}
           />
         )}

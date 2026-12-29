@@ -80,6 +80,7 @@ async fn detail_uses_source_body_route_and_changes_fingerprint_with_source_facts
     assert_eq!(first["opinion_max"], 998);
     assert!(!first["fingerprint"].as_str().unwrap().is_empty());
     assert!(first["revision"].as_u64().unwrap() > 0);
+    assert_eq!(first["submission"], 1);
     assert_eq!(ctx.call("GET", &uri, None).await.1, first);
     let maker_ctx = fixtures::ctx(&pool, org, maker, &["SUPER_ADMIN"], None).await;
     let own = maker_ctx.call("GET", &uri, None).await.1;
@@ -125,6 +126,7 @@ async fn detail_uses_source_body_route_and_changes_fingerprint_with_source_facts
     let partial = maker_ctx.call("GET", &uri, None).await.1;
     assert_ne!(partial["fingerprint"], changed["fingerprint"]);
     assert!(partial["revision"].as_u64().unwrap() > first["revision"].as_u64().unwrap());
+    assert_eq!(partial["submission"], 1);
     assert_eq!(partial["route"][1]["state"], "current");
     sqlx::query("UPDATE org_change_requests SET status='APPROVED',updated_at=now() WHERE id=$1")
         .bind(id)

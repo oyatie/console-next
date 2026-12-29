@@ -16,15 +16,17 @@ export const OrgNode = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>
   box: { x: number; y: number; w: number; h: number };
   states?: readonly NodeState[];
   tile?: boolean;
-}>(function OrgNode({ level, box, states = [], tile, className, ...rest }, ref) {
+  /** `h` is the least height, and the box grows with its content. Not `min-height: max-content`: Firefox ignores it here. */
+  grows?: boolean;
+}>(function OrgNode({ level, box, states = [], tile, grows, className, ...rest }, ref) {
   const { x, y, w, h } = box;
   const at = useCallback(
     (el: HTMLDivElement | null) => {
-      place({ left: x, top: y, width: w, height: h })(el);
+      place({ left: x, top: y, width: w, [grows ? "min-height" : "height"]: h })(el);
       if (typeof ref === "function") ref(el);
       else if (ref) ref.current = el;
     },
-    [x, y, w, h, ref],
+    [x, y, w, h, grows, ref],
   );
   return (
     <div

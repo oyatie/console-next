@@ -19,7 +19,7 @@ export function readReconciliation(employee_id: string, field: (key: typeof over
     || from_minutes >= to_minutes || to_minutes > 2880 || !uuidPattern.test(entry_id) || !uuidPattern.test(evidence_id)
     || !/^\d{4}-\d{2}-\d{2}$/.test(work_date)
     || (pay_component !== "OVERTIME" && pay_component !== "NIGHT" && pay_component !== "HOLIDAY")
-    || (evidence_kind !== "DECISION" && evidence_kind !== "EXCEPTION_RESOLUTION")) return false;
+    || (evidence_kind !== "DECISION" && evidence_kind !== "EXCEPTION_RESOLUTION" && evidence_kind !== "SCHEDULE")) return false;
   return { imported_gross_won, items: [{ work: { employee_id, work_date, from_minutes, to_minutes, entry_id, evidence_kind, evidence_id },
     pay_component, imported_won, entitlement_won }] };
 }

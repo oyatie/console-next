@@ -5,6 +5,15 @@ properties:
   id: {type: string}
   box: {type: string, enum: [pending, upcoming, requested, reference, completed]}
   title: {type: string}
+  pay_run:
+    type: object
+    nullable: true
+    description: What a pay run is called by. Null for any other document and for a run without a pay group, which its title names.
+    required: [pay_group, month, kind]
+    properties:
+      pay_group: {type: string}
+      month: {type: string, description: The month the pay is for, YYYY-MM.}
+      kind: {$ref: '#/components/schemas/PayrollRunKind'}
   summary: {type: string}
   document_no: {type: string}
   decision_refusal: {type: string, nullable: true}
@@ -28,7 +37,8 @@ properties:
   effective_date: {type: string, format: date}
   requested_at: {type: string, format: date-time}
   due_at: {type: string, format: date-time, nullable: true, description: "When the current step is due. In the approvals list it is omitted until the returns release is on."}
-  revision: {type: integer}
+  revision: {type: integer, description: Changes with every submission and every decided step; sent back with a bulk decision.}
+  submission: {type: integer, minimum: 1, description: How many times the document has been submitted.}
   step_up_required: {type: boolean}
   delegated_from:
     type: object

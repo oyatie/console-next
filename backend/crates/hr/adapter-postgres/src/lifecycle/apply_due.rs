@@ -16,7 +16,9 @@ use uuid::Uuid;
 
 use super::audit::scheduled_lifecycle_audit;
 use super::classification::resolve_kept_status;
+use super::company_names::refresh_company_names;
 use super::hooks::LIFECYCLE_HOOKS;
+use super::late::head_met;
 use super::prepare::resolve_lifecycle_target;
 use super::record::{apply_lifecycle_head, promote_from_title};
 use super::rules::validate_lifecycle_transition;
@@ -32,6 +34,7 @@ impl HrService {
     /// valid, APPLY_FAILED with the refusal (`employee.lifecycle.apply_failed`).
     /// A server fault leaves it SCHEDULED for the next run. Idempotent and safe
     /// to run from several processes at once (rows are claimed with SKIP LOCKED).
+    /// Then closes the logins of people whose last working day is over.
     /// Returns how many events left SCHEDULED.
     pub async fn apply_due(&self, today: Date) -> Result<usize, String> {
         let pool = &self.pool;
@@ -72,6 +75,9 @@ impl HrService {
                 Err(error) => {
                     tracing::warn!(org = %org, error = %error.message, "placement routing repair failed; retrying next run")
                 }
+            }
+            if let Err(error) = refresh_company_names(pool, org).await {
+                tracing::warn!(org = %org, error = %error.message, "company names not refreshed; retrying next run");
             }
             let today = today.clone();
             let due: Vec<(Uuid, Uuid, String, String)> =
@@ -169,6 +175,8 @@ impl HrService {
                     }
                 }
             }
+            self.close_leaver_logins(org, applied_on).await;
+            self.end_former_logins(org).await;
         }
         Ok(settled)
     }
@@ -184,7 +192,7 @@ async fn apply_scheduled_lifecycle_event_tx(
     event_id: Uuid,
 ) -> Result<Option<AuditEvent>, HrError> {
     let org_uuid = *org.as_uuid();
-    let current = load_employee_for_lifecycle(tx, org_uuid, employee_id).await?;
+    let live = load_employee_for_lifecycle(tx, org_uuid, employee_id).await?;
     let request: Option<(Option<Value>, Uuid)> = sqlx::query_as(
         "SELECT scheduled_request, created_by FROM employee_lifecycle_events \
          WHERE org_id = $1 AND id = $2 AND state = 'SCHEDULED' FOR UPDATE SKIP LOCKED",
@@ -201,7 +209,8 @@ async fn apply_scheduled_lifecycle_event_tx(
         .ok_or_else(|| HrError::internal("scheduled lifecycle event has no readable request"))?;
     // A renewal, APPOINT or employment type change keeps whatever status the
     // employee holds on its date.
-    resolve_kept_status(&mut transition, &current);
+    resolve_kept_status(&mut transition, &live);
+    let (current, late) = head_met(tx, org_uuid, employee_id, &live, &transition, None).await?;
     validate_lifecycle_transition(&current, &transition)?;
     super::store::require_issued_id_for_onboard(
         tx,
@@ -211,7 +220,11 @@ async fn apply_scheduled_lifecycle_event_tx(
         &transition.to_status,
     )
     .await?;
-    let target = resolve_lifecycle_target(tx, org_uuid, employee_id, &current, &transition).await?;
+    let mut target =
+        resolve_lifecycle_target(tx, org_uuid, employee_id, &current, &transition).await?;
+    if late {
+        target.keep_present(&live)?;
+    }
     // The from_ side is the head the event met on its date (0246, 0266), so
     // a rescission restores what was really there.
     let from = classification_columns(&current, &transition);

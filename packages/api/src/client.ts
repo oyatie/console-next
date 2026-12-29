@@ -1,7 +1,8 @@
 import createClient from "openapi-fetch";
 // the requested entity reads and commands laid over the generated paths until each is served (see pending/entity.ts).
 import type { AllPaths as paths } from "./pending/entity";
-import { ApiError, interactionHeaders, languageHeader, noteServerDate, reauthenticated, refresh, session } from "./session";
+import { interactionHeaders, noteServerDate } from "./interaction";
+import { ApiError, languageHeader, reauthenticated, refresh, session } from "./session";
 import { platform, setPlatform, type Platform } from "./platform";
 import { servesPlatform } from "./tier-routes";
 import {

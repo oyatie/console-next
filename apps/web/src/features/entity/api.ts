@@ -7,7 +7,7 @@ import type { AsOf } from "../../reference/entity/api";
 import { get, type PathPrefix } from "../../lib/query";
 import { opsCorrectionLine } from "./domain/ops-cover";
 
-export { correctionRegisterQuery, type IdentifierCorrectionCase } from "../../reference/entity/api";
+export { correctionRegisterQuery, setWorkplaceCode, setWorkplaceHead, type IdentifierCorrectionCase } from "../../reference/entity/api";
 /** One field the server refused and why (the envelope's `errors`, codes from the entity domain). */
 export type FieldIssue = { field: string; code: string };
 
@@ -23,7 +23,7 @@ async function unwrap<T>(p: Promise<{ data?: T; error?: unknown; response: Respo
 /** The field errors a refused entity command carried (none for anything else). */
 /** A save refused because a newer revision was recorded since the one read (409 stale_revision). */
 export const isStale = (e: unknown) => e instanceof ApiError && e.code === "stale_revision";
-export const fieldIssues = (e: unknown): FieldIssue[] => (e instanceof ApiError && "fields" in e ? (e as ApiError & { fields: FieldIssue[] }).fields : []);
+export const fieldIssues = (e: unknown): FieldIssue[] => (e instanceof ApiError ? ("fields" in e ? (e as ApiError & { fields: FieldIssue[] }).fields : e.errors) : []);
 
 // Counts follow exits and moves; opening the list or a record reads them again.
 export const entitiesQuery = { ...get("/api/v1/legal-entities"), refetchOnMount: "always" as const };
@@ -39,7 +39,6 @@ export const documentQuery = (id: string) => get("/api/v1/entity-documents/{id}"
 export const correctionCaseQuery = (id: string) => get("/api/v1/entity-identifier-corrections/{id}", { params: { path: { id } } });
 /** One page of an official code list matching `q` (code or label). */
 export const codesQuery = (key: RefListKey, q: string) => get("/api/v1/ref/lists/{key}/codes", { params: { path: { key }, query: { q } } });
-export const addressQuery = (q: string) => get("/api/v1/ref/address-search", { params: { query: { q } } });
 
 /** Every read an entity or workplace command may change, onboarding's checklist and the org structure included. */
 // A workplace brings its default branch (the employee's home branch) and its place in the org tree.
@@ -54,9 +53,7 @@ type Dated = { effective_from: string; reason_code: string; expected_version: nu
 /** Every write carries the user intent's Idempotency-Key: a retry with the same key replays the first result. */
 const once = (key: string) => ({ "Idempotency-Key": key });
 export { stepKey } from "../../reference/entity/api";
-/** The newest revision read: the one in force or a later one already scheduled. */
-export const readVersion = (r: { current?: { version: number } | null; scheduled?: readonly { version: number }[] }) =>
-  Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
+export { readVersion } from "./domain/revise";
 
 export const createEntity = (key: string, body: LegalEntityInput) => unwrap(api.POST("/api/v1/legal-entities", { params: { header: once(key) }, body }));
 export const reviseEntity = (key: string, entityId: string, body: LegalEntityInput & Dated) =>
@@ -131,6 +128,15 @@ export const createWorkplace = (key: string, entityId: string, body: CreateWorkp
   unwrap(api.POST("/api/v1/legal-entities/{entityId}/workplaces", { params: { path: { entityId }, header: once(key) }, body }));
 export const reviseWorkplace = (key: string, workplaceId: string, body: WorkplaceInput & Dated) =>
   unwrap(api.PUT("/api/v1/workplaces/{workplaceId}", { params: { path: { workplaceId }, header: once(key) }, body }));
+export type PlannedKind = "entity" | "registration" | "workplace";
+/** Takes back everything planned for one day of a record; the last planned day goes first. */
+export const withdrawPlanned = (key: string, kind: PlannedKind, id: string, body: components["schemas"]["WithdrawPlannedChangeRequest"]) => {
+  const header = once(key);
+  return unwrap(
+    kind === "entity" ? api.POST("/api/v1/legal-entities/{entityId}/planned-change/withdraw", { params: { path: { entityId: id }, header }, body })
+    : kind === "registration" ? api.POST("/api/v1/business-registrations/{registrationId}/planned-change/withdraw", { params: { path: { registrationId: id }, header }, body })
+    : api.POST("/api/v1/workplaces/{workplaceId}/planned-change/withdraw", { params: { path: { workplaceId: id }, header }, body }));
+};
 /**
  * Links a workplace to a certificate from a date (catalog company-18): its own certificate recorded just before, one of the
  * entity's that no workplace holds, or a unit-taxation one with its sub-workplace serial. The first link of a workplace added
@@ -180,12 +186,6 @@ export const updateKind = (key: string, code: string, body: { label?: string | n
 /** A workplace's kind (a label, direct in both phases). */
 export const setKind = (key: string, workplaceId: string, kind_code: string | null) =>
   unwrap(api.PUT("/api/v1/workplaces/{workplaceId}/kind", { params: { header: once(key), path: { workplaceId } }, body: { kind_code } }));
-/** A workplace's code (unique among open workplaces; a code a closed one held comes back with the warning code_reused). */
-export const setWorkplaceCode = (key: string, workplaceId: string, code: string | null) =>
-  unwrap(api.PUT("/api/v1/workplaces/{workplaceId}/code", { params: { header: once(key), path: { workplaceId } }, body: { code } }));
-/** Appoints or clears the head of an open workplace (direct in both phases, audited). */
-export const setWorkplaceHead = (key: string, workplaceId: string, head_employee_id: string | null) =>
-  unwrap(api.PUT("/api/v1/workplaces/{workplaceId}/head", { params: { header: once(key), path: { workplaceId } }, body: { head_employee_id } }));
 
 // --- lane: CRUD ---
 /** Whether a legal entity or workplace is deleted (never used) or closed, and why not the other (the server decides by use). */

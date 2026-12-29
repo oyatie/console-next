@@ -6,14 +6,13 @@ import { fmtDate } from "@console/i18n/format";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
-import { landed } from "../../../lib/react/landed";
 import { todayKst } from "../../../lib/pure/today";
 import { ORG_READS } from "../../../reference/org/api";
 import { Composer } from "../../../ui/composer/composer";
 import { DateField } from "../../../ui/date/date-field";
 import { Field } from "../../../ui/field/field";
 import { TextArea } from "../../../ui/field/text-area";
-import { changeCommands, changeQuery, redraftChange, refusalOf } from "../api";
+import { redraftChange, refusalOf, STAYED, submitDraft } from "../api";
 import { datePresets, reasonNote } from "../present";
 import css from "./org-change.module.css";
 
@@ -33,17 +32,9 @@ export function ChangeRedraft({ d, title, memo, onClose }: { d: Detail; title: s
   const redraft = useCommand({
     run: async (submit: boolean, key: string) => {
       const draft = await redraftChange(d, { effectiveDate: date, reason: reason.trim() || d.kind }, key);
-      if (!submit) return { id: draft.id, done: "drafted" as const };
-      // Refused by preflight, the draft still exists: its page shows why (the unsent receipt).
-      const reread = () => changeQuery(draft.id).queryFn().then((data) => ({ data }));
-      const sent = await landed(() => changeCommands(draft.id).submit(), reread, (x) => x.status === "IN_APPROVAL").then(
-        () => true,
-        (e: unknown) => {
-          if (refusalOf(e) === "preflight_blocked") return false;
-          throw e;
-        },
-      );
-      return { id: draft.id, done: sent ? ("redrafted" as const) : undefined, unsent: !sent || undefined };
+      const went = submit ? await submitDraft(draft.id) : "saved";
+      // Stopped, the draft still exists: its page shows why.
+      return { id: draft.id, ...(went === "sent" ? { done: "redrafted" as const } : STAYED[went]) };
     },
     invalidates: ORG_READS,
     onSuccess: ({ id, ...search }) => void navigate({ to: "/org/changes/$id", params: { id }, search }),

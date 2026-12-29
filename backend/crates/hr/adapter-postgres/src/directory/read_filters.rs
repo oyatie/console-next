@@ -15,7 +15,8 @@ use crate::directory::read_filter_chosung::{parse_chosung_bounds, parse_employme
 pub(crate) use crate::directory::read_visibility::{FacetGroup, push_within, visibility};
 
 pub use crate::directory::read_from::{
-    counted_employees, filtered_employees, push_facets_from, push_filtered_from,
+    counted_employees, counted_without_person, filtered_employees, push_facets_from,
+    push_filtered_from,
 };
 
 /// The most employee numbers one list read resolves (the bulk-action cap).
@@ -46,6 +47,17 @@ pub struct EmployeeListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
+    /// `true`: `org_unit_id` also takes the people of every unit under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub include_sub_units: Option<bool>,
+    /// `YYYY-MM-DD`: hired on this day or later; `hired_to`, on that day or earlier.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hired_from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hired_to: Option<String>,
+    /// The counts also answer the departments (`EmployeeFacets::departments`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub with_departments: Option<bool>,
     /// Legal entity by id: employees whose current (or, once exited, last)
     /// employment assignment names it (E-S3a).
     pub legal_entity_id: Option<Uuid>,
@@ -101,6 +113,9 @@ pub struct EmployeeListFilters {
     pub in_probation: Option<bool>,
     pub address_missing: Option<bool>,
     pub org_unit_id: Option<Uuid>,
+    pub include_sub_units: bool,
+    pub hired_from: Option<Date>,
+    pub hired_to: Option<Date>,
     pub legal_entity_id: Option<Uuid>,
     pub workplace_id: Option<Uuid>,
     pub statuses: Vec<String>,
@@ -108,16 +123,31 @@ pub struct EmployeeListFilters {
     pub chosung_range: Option<(i32, i32)>,
     pub employee_numbers: Vec<String>,
     pub ids: Vec<Uuid>,
+    /// People left out of an otherwise whole selection.
+    pub excluded: Vec<Uuid>,
     pub contract_ending_before: Option<Date>,
     pub lifecycle_apply_failed: Option<bool>,
     pub as_of: Option<Date>,
     /// Who the reader may see (AX-5: the grant set; a legacy branch role, the
     /// people homed in its branches), in every read built on these filters.
     pub reach: HrReach,
-    visibility: Option<EmployeeVisibility>,
+    pub(crate) visibility: Option<EmployeeVisibility>,
     /// A second reach every row is also within: the edit reach, for a read
     /// that carries columns only an editor sees.
     edit: Option<(HrReach, Option<EmployeeVisibility>)>,
+}
+
+fn employee_ids(raw: Option<&str>) -> Result<Vec<Uuid>, HrError> {
+    let ids = (raw.unwrap_or_default().split(','))
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(Uuid::parse_str)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| HrError::validation("ids must contain valid UUIDs"))?;
+    if ids.len() > MAX_EMPLOYEE_NUMBERS {
+        return Err(HrError::validation("ids accepts at most 500 values"));
+    }
+    Ok(ids)
 }
 
 impl EmployeeListFilters {
@@ -136,6 +166,8 @@ impl EmployeeListFilters {
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned)
         };
+        let day =
+            |value: &Option<String>| trimmed(value).map(|raw| parse_yyyy_mm_dd(&raw)).transpose();
         let statuses = trimmed(&query.status)
             .map(|raw| {
                 raw.split(',')
@@ -173,22 +205,7 @@ impl EmployeeListFilters {
                 "employee_number accepts at most 500 values",
             ));
         }
-        let ids: Vec<Uuid> = trimmed(&query.ids)
-            .map(|raw| {
-                raw.split(',')
-                    .map(str::trim)
-                    .filter(|part| !part.is_empty())
-                    .map(|part| {
-                        Uuid::parse_str(part)
-                            .map_err(|_| HrError::validation("ids must contain valid UUIDs"))
-                    })
-                    .collect::<Result<Vec<_>, _>>()
-            })
-            .transpose()?
-            .unwrap_or_default();
-        if ids.len() > MAX_EMPLOYEE_NUMBERS {
-            return Err(HrError::validation("ids accepts at most 500 values"));
-        }
+        let ids = employee_ids(query.ids.as_deref())?;
         let employment_types = parse_employment_types(trimmed(&query.employment_type))?;
         let chosung_range = parse_chosung_bounds(trimmed(&query.chosung))?;
         Ok(Self {
@@ -198,13 +215,14 @@ impl EmployeeListFilters {
             identity_review_required: query.identity_review_required,
             register_review_required: query.register_review_required,
             team_review_required: query.team_review_required,
-            contract_ending_on_or_after: trimmed(&query.contract_ending_on_or_after)
-                .map(|s| parse_yyyy_mm_dd(&s))
-                .transpose()?,
+            contract_ending_on_or_after: day(&query.contract_ending_on_or_after)?,
             department_missing: query.department_missing,
             in_probation: query.in_probation,
             address_missing: query.address_missing,
             org_unit_id: query.org_unit_id,
+            include_sub_units: query.include_sub_units == Some(true),
+            hired_from: day(&query.hired_from)?,
+            hired_to: day(&query.hired_to)?,
             legal_entity_id: query.legal_entity_id,
             workplace_id: query.workplace_id,
             statuses,
@@ -212,13 +230,10 @@ impl EmployeeListFilters {
             chosung_range,
             employee_numbers,
             ids,
-            contract_ending_before: trimmed(&query.contract_ending_before)
-                .map(|raw| parse_yyyy_mm_dd(&raw))
-                .transpose()?,
+            excluded: Vec::new(),
+            contract_ending_before: day(&query.contract_ending_before)?,
             lifecycle_apply_failed: query.lifecycle_apply_failed,
-            as_of: trimmed(&query.as_of)
-                .map(|raw| parse_yyyy_mm_dd(&raw))
-                .transpose()?,
+            as_of: day(&query.as_of)?,
             reach,
             visibility: None,
             edit: None,
@@ -237,6 +252,12 @@ impl EmployeeListFilters {
     pub fn within_edit(mut self, reach: HrReach) -> Self {
         self.edit = Some((reach, None));
         self
+    }
+
+    /// Everybody the filters admit but `excluded` (a comma-separated list, as `ids`).
+    pub fn without(mut self, excluded: Option<&str>) -> Result<Self, HrError> {
+        self.excluded = employee_ids(excluded)?;
+        Ok(self)
     }
 
     /// Scoped readers use the same Cedar node as Home and exit commands.
@@ -280,7 +301,7 @@ impl EmployeeListFilters {
     }
 
     /// ` AND …` for the filters no facet group lifts: the branch scope,
-    /// company, search, organization and employee number (every read applies
+    /// company, search, hire date and employee number (every read applies
     /// them).
     pub(crate) fn push_base(&self, builder: &mut QueryBuilder<Postgres>) {
         builder.push(" AND ");
@@ -301,18 +322,14 @@ impl EmployeeListFilters {
             builder.push_bind(pattern);
             builder.push(" ESCAPE '\\')");
         }
-        if let Some(org_unit_id) = self.org_unit_id {
-            // The org-unit preview also includes legacy UUID-text placements.
-            let (id_col, text_col) = if self.as_of.is_some() {
-                ("ao.org_unit_id", "ao.org_unit")
-            } else {
-                ("e.org_unit_id", "e.org_unit")
-            };
-            builder.push(format!(" AND ({id_col} = "));
-            builder.push_bind(org_unit_id);
-            builder.push(format!(" OR {text_col} = "));
-            builder.push_bind(org_unit_id);
-            builder.push("::text)");
+        for (bound, op) in [(self.hired_from, " >= "), (self.hired_to, " <= ")] {
+            if let Some(day) = bound {
+                builder.push(match self.as_of {
+                    Some(_) => " AND ao.hire_on",
+                    None => " AND e.hire_on",
+                });
+                builder.push(op).push_bind(day);
+            }
         }
         if !self.employee_numbers.is_empty() {
             builder.push(" AND e.employee_number = ANY(");
@@ -333,6 +350,11 @@ impl EmployeeListFilters {
         if !self.ids.is_empty() {
             builder.push(" AND e.id = ANY(");
             builder.push_bind(self.ids.clone());
+            builder.push(")");
+        }
+        if !self.excluded.is_empty() {
+            builder.push(" AND e.id <> ALL(");
+            builder.push_bind(self.excluded.clone());
             builder.push(")");
         }
     }

@@ -5,6 +5,10 @@
 export type Window = { start: number; end: number };
 export type Shift = Window & { breaks: Window[] };
 
+const DASH = /[~\u{2010}-\u{2015}\u{2053}\u{2212}\u{223c}\u{301c}\u{3030}\u{fe58}\u{fe63}\u{ff0d}\u{ff5e}]/gu;
+/** NFKC (full-width 18：00, decomposed Hangul), every dash as `-`, inner spaces collapsed. */
+export const normalise = (raw: string) => raw.normalize("NFKC").replace(DASH, "-").replace(/\s+/g, " ").trim();
+
 /**
  * "9", "09", "9:30", "0930", "18:00", "24:00" → minutes of the day, or null. Never guesses past 24:00: a night
  * shift's end is read by `endOf`, which rolls a time not after the start into the next day.
@@ -37,6 +41,15 @@ const overlap = (a: Window, b: Window) => Math.max(0, Math.min(a.end, b.end) - M
 
 /** Scheduled work minutes: the span less its breaks (inside the span only). */
 export const workMinutes = (s: Shift) => s.end - s.start - s.breaks.reduce((n, b) => n + overlap(s, b), 0);
+
+/** What leave for half a day leaves of a shift: half of its work minutes, without a break right between the halves. */
+export function afterHalfLeave(shift: Shift, half: "AM" | "PM"): Shift {
+  const breaks = [...shift.breaks].sort((a, b) => a.start - b.start);
+  const middle = breaks.reduce((at, b) => (b.start < at ? at + b.end - b.start : at), shift.start + Math.floor(workMinutes(shift) / 2));
+  const start = half === "AM" ? breaks.find(b => b.start === middle)?.end ?? middle : shift.start;
+  const end = half === "AM" ? shift.end : middle;
+  return { start, end, breaks: breaks.filter(b => b.start >= start && b.end <= end) };
+}
 
 // 22:00–06:00 on the date, before it and after it.
 const NIGHTS: readonly Window[] = [{ start: 0, end: 360 }, { start: 1320, end: 1800 }, { start: 2760, end: 2880 }];

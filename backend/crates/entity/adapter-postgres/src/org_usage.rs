@@ -18,6 +18,8 @@ pub(crate) struct Usage {
     pub members: i64,
     pub people_ever: i64,
     pub history: i64,
+    /// Access given on them that counts now or is still to begin.
+    pub access: i64,
     /// The open org change that names the unit (its id and code), if any.
     pub held_by: Option<(Uuid, String)>,
 }
@@ -60,12 +62,21 @@ pub(crate) async fn usage(tx: &mut Tx<'_>, root: Uuid) -> Result<Usage, PgEntity
     .bind(&texts)
     .fetch_one(tx.as_mut())
     .await?;
+    let access: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_grants \
+          WHERE scope_kind = 'DEPARTMENT' AND org_unit_id = ANY($1) \
+            AND status IN ('ACTIVE', 'PENDING') AND (valid_to IS NULL OR valid_to > now())",
+    )
+    .bind(&units)
+    .fetch_one(tx.as_mut())
+    .await?;
     let held_by = held_by(tx, &texts).await?;
     Ok(Usage {
         units,
         members,
         people_ever,
         history,
+        access,
         held_by,
     })
 }
@@ -107,8 +118,9 @@ pub(crate) fn erase_refusal(u: &Usage) -> Option<&'static str> {
 }
 
 /// Why the unit cannot be dissolved (abolished), if it cannot. A never-used
-/// unit is erased instead, so abolition is not offered for it.
-pub(crate) fn dissolve_refusal(u: &Usage, routed: bool) -> Option<&'static str> {
+/// unit is erased instead, so abolition is not offered for it. `operating`: after go-live the
+/// access given on it is settled too, which only an org change asks about.
+pub(crate) fn dissolve_refusal(u: &Usage, operating: bool, routed: bool) -> Option<&'static str> {
     if erase_refusal(u).is_none() {
         Some("org_unit_never_used")
     } else if u.held_by.is_some() {
@@ -118,6 +130,8 @@ pub(crate) fn dissolve_refusal(u: &Usage, routed: bool) -> Option<&'static str> 
         Some("org_unit_has_members")
     } else if routed {
         Some("org_change_routed")
+    } else if operating && u.access > 0 {
+        Some("org_unit_has_access")
     } else {
         None
     }
@@ -125,9 +139,21 @@ pub(crate) fn dissolve_refusal(u: &Usage, routed: bool) -> Option<&'static str> 
 
 /// An active department (a workplace's own unit ends with the workplace).
 pub(crate) async fn department(tx: &mut Tx<'_>, id: Uuid) -> Result<Head, PgEntityError> {
+    let head = department_or_dissolved(tx, id).await?;
+    if head.active() {
+        return Ok(head);
+    }
+    Err(Refusal::not_found("org_unit_not_found").into())
+}
+
+/// [`department`], or one that was dissolved.
+pub(crate) async fn department_or_dissolved(
+    tx: &mut Tx<'_>,
+    id: Uuid,
+) -> Result<Head, PgEntityError> {
     let head = org_tree::head(tx, id)
         .await?
-        .filter(Head::active)
+        .filter(|head| head.active() || head.kind() != "site")
         .ok_or_else(|| Refusal::not_found("org_unit_not_found"))?;
     if head.kind() == "site" {
         return Err(
@@ -139,7 +165,7 @@ pub(crate) async fn department(tx: &mut Tx<'_>, id: Uuid) -> Result<Head, PgEnti
     Ok(head)
 }
 
-pub(crate) fn refuse(code: &'static str) -> PgEntityError {
+pub(crate) fn refuse(code: &'static str) -> Refusal {
     let (message, remedy) = match code {
         "org_unit_has_people_history" => (
             "people were placed in this unit or moved through it",
@@ -154,20 +180,25 @@ pub(crate) fn refuse(code: &'static str) -> PgEntityError {
             "people are placed in this unit or under it",
             "move_people_first",
         ),
+        "org_unit_has_access" => (
+            "access is still given on this unit or under it",
+            "submit_org_change",
+        ),
         "org_unit_never_used" => (
             "this unit was never used; delete it instead",
             "erase_instead",
         ),
         _ => ("org changes are routed through 결재", "submit_org_change"),
     };
-    Refusal::conflict(code, message).with_remedy(remedy).into()
+    Refusal::conflict(code, message).with_remedy(remedy)
 }
 
 /// Admit a direct department write ([`PgEntityStore::run_batch`] with
 /// `direct`): SETUP as a setup write; after go-live GOVERNED, unless the
 /// tenant routes org changes or an open org change names a unit the ops
 /// touch. An abolition (`Dissolve`) is refused for a unit nobody ever used
-/// (erase it) and while anyone is placed in it or moving into it, in either phase.
+/// (erase it) and while anyone is placed in it or moving into it, in either phase, and after
+/// go-live while access is given on it: an org change settles both.
 pub(crate) async fn admit_direct(
     tx: &mut Tx<'_>,
     actor: &Actor,
@@ -182,8 +213,11 @@ pub(crate) async fn admit_direct(
             .await
             .map_err(Refusal::from)?;
     if routed {
-        return Err(refuse("org_change_routed"));
+        return Err(refuse("org_change_routed").into());
     }
+    let named: Vec<Uuid> = ops.iter().flat_map(crate::org_ops::named_units).collect();
+    org_tree::lock_units(tx, &named).await?;
+    org_tree::require_reach(tx, actor, &named).await?;
     for op in ops {
         if let OrgSetupOp::Dissolve {
             org_unit_id: Some(id),
@@ -191,18 +225,21 @@ pub(crate) async fn admit_direct(
         } = op
         {
             department(tx, *id).await?;
-            if let Some(code) = dissolve_refusal(&usage(tx, *id).await?, false) {
-                return Err(refuse(code));
+            let used = usage(tx, *id).await?;
+            org_tree::require_reach(tx, actor, &used.units).await?;
+            if let Some(code) = dissolve_refusal(&used, operating, false) {
+                let refusal = refuse(code);
+                return Err(if operating && code == "org_unit_has_members" {
+                    refusal.with_remedy("submit_org_change").into()
+                } else {
+                    refusal.into()
+                });
             }
         }
     }
-    let named: Vec<String> = ops
-        .iter()
-        .flat_map(crate::org_ops::named_units)
-        .map(|u| u.to_string())
-        .collect();
+    let named: Vec<String> = named.iter().map(Uuid::to_string).collect();
     if operating && open_change(tx, &named).await? {
-        return Err(refuse("org_unit_change_open"));
+        return Err(refuse("org_unit_change_open").into());
     }
     let mode = if operating {
         ChangeMode::Governed

@@ -81,8 +81,8 @@ async fn get_json(app: &axum::Router, token: &str, uri: &str) -> (StatusCode, Va
 /// A person with a salary account on file, as the run detail and the bank file read it.
 async fn account_on_file(pool: &PgPool, org: OrgId, key: &str, by: UserId) -> Uuid {
     let employee: Uuid = sqlx::query_scalar(
-        "INSERT INTO employees (org_id, company, name, source_filename, source_sheet, source_row, source_key) \
-         VALUES ($1, 'Acme', $2, 'seed.xlsx', 'S1', 1, $2) RETURNING id",
+        "INSERT INTO employees (birth_date, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+         VALUES ('1990-01-01', $1, 'Acme', $2, 'seed.xlsx', 'S1', 1, $2) RETURNING id",
     )
     .bind(org.as_uuid())
     .bind(key)
@@ -190,6 +190,18 @@ async fn attention_only_surfaces_page_2_plus_lines_on_page_1(pool: PgPool) {
     .bind(org.as_uuid())
     .bind(run_id)
     .bind(gamma_line)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Alpha's days that no run listed are listed now: the emptied question asks for nothing.
+    sqlx::query(
+        "INSERT INTO payroll_run_exceptions \
+         (org_id, run_id, employee_id, employee_display_name, kind, severity, summary_ko, detail) \
+         SELECT org_id, run_id, employee_id, employee_display_name, 'PRORATION', 'warn', 'days_not_listed', \
+                '{\"unlisted_days\": []}' FROM payroll_draft_lines WHERE run_id = $1 AND employee_source_key = 'alpha'",
+    )
+    .bind(run_id)
     .execute(&pool)
     .await
     .unwrap();

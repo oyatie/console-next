@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Dispatch, SetStateAction } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
 import { EMPLOYMENT_TYPE, label } from "../../../lib/labels";
-import { entityName } from "../../../reference/entity/domain/names";
 import { FilterRail, type FilterRailTreeNode } from "../../../ui/filter-rail/filter-rail";
+import { isPlace, pathTo, type Place } from "../domain/places";
 import type { Review, StatusView } from "../domain/roster";
 import { EMPLOYMENT_TYPES } from "../domain/register";
 import type { EmpType } from "./roster-console-data";
 
-type LegalEntity = components["schemas"]["LegalEntity"];
 type EmployeeFacets = components["schemas"]["EmployeeFacets"];
 
 export function RosterConsoleRail({
-  entities,
+  places,
   facets,
   unit,
   idsActive = false,
-  expandedEntities,
-  toggleEntityExpand,
   empTypes,
   setEmpTypes,
   review,
@@ -37,14 +34,12 @@ export function RosterConsoleRail({
   resetAll,
   phoneTools,
 }: {
-  /** Undefined until the entities read answers: the rail's sections wait for it, so the affiliation tree heading them never
-   * lands above sections already drawn. */
-  entities: readonly LegalEntity[] | undefined;
+  /** Undefined until the entities and the counts have answered: the rail's sections wait for them, so the affiliation tree
+   * heading them never lands, or grows, above sections already drawn. */
+  places: readonly Place[] | undefined;
   facets: EmployeeFacets | undefined;
   unit: string | null | undefined;
   idsActive?: boolean;
-  expandedEntities: ReadonlySet<string>;
-  toggleEntityExpand: (id: string) => void;
   empTypes: ReadonlySet<EmpType>;
   setEmpTypes: Dispatch<SetStateAction<Set<EmpType>>>;
   review: readonly Review[];
@@ -62,31 +57,22 @@ export function RosterConsoleRail({
   resetAll: () => void;
   phoneTools?: React.ReactNode;
 }) {
-  const entityCountMap = new Map((facets?.legal_entity ?? []).map(x => [x.value, x.count]));
-  const workplaceCountMap = new Map((facets?.workplace ?? []).map(x => [x.value, x.count]));
   const empTypeCountMap = new Map((facets?.employment_type ?? []).map(x => [x.value, x.count]));
-  const activeEntityId = unit?.startsWith("le:") ? unit.slice(3) : undefined;
-  const activeWorkplaceId = unit?.startsWith("wp:") ? unit.slice(3) : undefined;
-
-  const treeNodes: FilterRailTreeNode[] = (entities ?? []).map((ent, idx) => {
-    const entSelected = activeEntityId === ent.id;
-    const isExpanded = expandedEntities.has(ent.id) || (expandedEntities.size === 0 && idx === 0);
+  // What the reader opened or closed; until then a branch is open when it leads to the chosen place, comes first or stands alone.
+  const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const toChosen = pathTo(places ?? [], unit).slice(0, -1);
+  const nodes = (level: readonly Place[], top = false): FilterRailTreeNode[] => level.map((p, index) => {
+    const expanded = opened.get(p.id) ?? (toChosen.includes(p) || level.length === 1 || (top && index === 0));
     return {
-      id: ent.id,
-      label: entityName(ent),
-      checked: entSelected,
-      count: entityCountMap.get(ent.id),
-      expanded: isExpanded,
-      expandLabel: t(isExpanded ? "people.rail.collapse" : "people.rail.expand", { name: entityName(ent) }),
-      onToggleExpand: () => toggleEntityExpand(ent.id),
-      onChange: checked => setFilter({ unit: checked ? `le:${ent.id}` : null }),
-      children: ent.workplaces.map(wp => ({
-        id: wp.id,
-        label: wp.current?.name ?? wp.id,
-        checked: activeWorkplaceId === wp.id,
-        count: workplaceCountMap.get(wp.id),
-        onChange: checked => setFilter({ unit: checked ? `wp:${wp.id}` : null }),
-      })),
+      id: p.id,
+      label: p.name,
+      checked: isPlace(p, unit),
+      count: p.count === undefined ? undefined : fmtNumber(p.count),
+      expanded,
+      expandLabel: t(expanded ? "people.rail.collapse" : "people.rail.expand", { name: p.name }),
+      onToggleExpand: () => setOpened(now => new Map(now).set(p.id, !expanded)),
+      onChange: checked => setFilter({ unit: checked ? p.id : null }),
+      children: nodes(p.children),
     };
   });
 
@@ -97,7 +83,7 @@ export function RosterConsoleRail({
       activeCount={activeFilterCount}
       phoneTools={phoneTools}
       org={
-        entities && entities.length > 0
+        places && places.length > 0
           ? {
               title: t("people.rail.org"),
               all: {
@@ -107,11 +93,11 @@ export function RosterConsoleRail({
                   if (checked) setFilter({ unit: null });
                 },
               },
-              nodes: treeNodes,
+              nodes: nodes(places, true),
             }
           : undefined
       }
-      groups={entities && [
+      groups={places && [
         {
           id: "empType",
           title: t("people.rail.empType"),

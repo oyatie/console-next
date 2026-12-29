@@ -5,7 +5,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { chunk } from "../../../lib/chunk-guard";
-import { focusSoon } from "../../../lib/react/announce";
+import { jumpTo as jumpToSection } from "../../../lib/react/announce";
 import { usePageActive } from "../../../lib/react/page-active";
 import type { ReadState } from "../../../lib/react/query-view";
 import { myAccessQuery } from "../../../reference/authz/api";
@@ -112,8 +112,10 @@ function ConsoleCardShell({
   documents: boolean;
   certsCount?: number | null;
 }) {
-  const [actionsOpened, setActionsOpened] = useState(Boolean(act));
-  if (act && !actionsOpened) setActionsOpened(true);
+  // The steps of an exit open in the exit card, from parts of their own.
+  const opens = Boolean(act && !act.startsWith("exit."));
+  const [actionsOpened, setActionsOpened] = useState(opens);
+  if (opens && !actionsOpened) setActionsOpened(true);
   const [done, setDone] = useState<Done | null>(null);
   const [contract, setContract] = useState<ContractEdit>(null);
   const navigate = route.useNavigate();
@@ -123,6 +125,7 @@ function ConsoleCardShell({
   const open = (next: string, from?: string) =>
     next === "identifiers" && d
       ? void navigate({ to: "/people/$id/identifiers", params: { id: d.employee.id } })
+      : next === "unplaced" ? void navigate({ to: "/people/unplaced" })
       : void navigate({ search: p => ({ ...p, act: next, back: from, tab: next.startsWith("exit.") ? undefined : p.tab }) });
   const close = () => void navigate({ search: p => ({ ...p, act: undefined, back: undefined }), replace: true });
   const onTab = (x: CardTab) => void navigate({ search: p => ({ ...p, tab: x === "card" ? undefined : x }), replace: true });
@@ -130,7 +133,7 @@ function ConsoleCardShell({
     void navigate({ to: "/people/$id", params: { id: other }, search: { tab: tab === "card" ? undefined : tab } });
   const jumpTo = (secId: string) => {
     setCurrent(secId);
-    focusSoon(secId);
+    jumpToSection(secId);
   };
 
   if (!d) {

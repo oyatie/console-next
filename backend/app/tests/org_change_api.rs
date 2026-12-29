@@ -1723,10 +1723,10 @@ async fn send(
     body: Option<Value>,
     idempotency_key: Option<&str>,
 ) -> (StatusCode, Value) {
-    let mut builder = Request::builder()
-        .method(method)
-        .uri(uri)
-        .header(header::CONTENT_TYPE, "application/json");
+    let mut builder = Request::builder().method(method).uri(uri);
+    if body.is_some() {
+        builder = builder.header(header::CONTENT_TYPE, "application/json");
+    }
     if !token.is_empty() {
         builder = builder.header(header::AUTHORIZATION, format!("Bearer {token}"));
     }

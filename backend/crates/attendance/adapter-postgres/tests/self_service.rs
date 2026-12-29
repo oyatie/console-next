@@ -63,8 +63,7 @@ async fn self_service_reads_only_the_linked_employee_and_ignores_other_malformed
             "OFF_DUTY",
         )
         .await;
-        // This other employee's unmatched CLOCK_IN would make the manager
-        // aggregation fail. The self-service query must never observe it.
+        // The self-service query must never observe another employee's clock-in.
         seed_attendance_record(
             &owner_pool,
             other_employee,
@@ -117,8 +116,8 @@ async fn self_service_reads_only_the_linked_employee_and_ignores_other_malformed
             .await
             .unwrap()
             .expect("linked employee has a 200-compatible Week52 projection");
-        assert_eq!(week.current_minutes, 480);
-        assert_eq!(week.projected_minutes, 480);
+        // Clock times count once a record holds them; until then the week says a day is missing.
+        assert_eq!((week.current_minutes, week.uncounted_days), (0, 1));
         assert_self_service_json_omits_directory_fields(
             &serde_json::to_value(&week).expect("own week52 DTO serializes"),
         );
@@ -259,8 +258,3 @@ async fn seed_exception(
     .await
     .unwrap();
 }
-
-#[path = "self_service/weekly.rs"]
-mod weekly;
-#[path = "self_service/weekly_history.rs"]
-mod weekly_history;

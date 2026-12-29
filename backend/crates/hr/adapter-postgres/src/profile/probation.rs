@@ -5,7 +5,7 @@
 //! probation replays the record.
 
 use console_kernel_core::{AuditAction, AuditEvent, KernelError, TraceContext};
-use console_ontology_canonical_adapter_postgres::employee_facts::touch_employee;
+use console_ontology_canonical_adapter_postgres::employee_facts::touch_employees;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use console_platform_preconditions::{Fact, check_expected};
@@ -48,9 +48,11 @@ impl HrService {
                 .await?;
                 crate::employee_state::require_editable(tx.as_mut(), org_uuid, employee_id).await?;
                 // The record as served: an expected birth date is checked, and refused, against its mask.
-                let current = load_facts(tx, org_uuid, employee_id, true).await?.masked();
-                let doc =
-                    serde_json::to_value(&current).map_err(|e| HrError::internal(e.to_string()))?;
+                let current = load_facts(tx, org_uuid, employee_id, true)
+                    .await?
+                    .served(tx, &principal)
+                    .await?;
+                let doc = current.document()?;
                 check_expected(
                     &request.expected,
                     &REQUIRED_FACTS,
@@ -81,8 +83,11 @@ impl HrService {
                 .bind(*actor.as_uuid())
                 .execute(tx.as_mut())
                 .await?;
-                touch_employee(tx, org_uuid, employee_id).await?;
-                let after = load_facts(tx, org_uuid, employee_id, false).await?.masked();
+                touch_employees(tx, org_uuid, &[employee_id]).await?;
+                let after = load_facts(tx, org_uuid, employee_id, false)
+                    .await?
+                    .served(tx, &principal)
+                    .await?;
                 let audit = AuditEvent::new(
                     Some(actor),
                     AuditAction::new("employee.probation.confirm").map_err(HrError::from_kernel)?,

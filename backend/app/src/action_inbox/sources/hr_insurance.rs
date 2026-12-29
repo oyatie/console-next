@@ -15,13 +15,7 @@ pub(crate) async fn page(
     register: &super::super::request_register::Register,
     log_access: bool,
 ) -> Result<ActionInboxSourcePage, KernelError> {
-    let register = async {
-        super::super::request_register::get(pool, register, principal.org_id, query.as_of)
-            .await
-            .map_err(|error| {
-                HrError::from_kernel(super::super::source_failure("hr_insurance", error))
-            })
-    };
+    let (register, org, as_of) = (register.clone(), principal.org_id, query.as_of);
     let service = HrService::new(pool.clone());
     let request = FilingQuery {
         state: Some("PENDING".into()),
@@ -33,7 +27,18 @@ pub(crate) async fn page(
         .insurance_inbox_page_with_register(
             principal.clone(),
             request,
-            register,
+            move |conn| {
+                Box::pin(async move {
+                    super::super::request_register::get_in(conn, &register, org, as_of)
+                        .await
+                        .map_err(|error| {
+                            HrError::from_kernel(super::super::source_failure(
+                                "hr_insurance",
+                                error,
+                            ))
+                        })
+                })
+            },
             query
                 .after
                 .clone()
@@ -51,7 +56,6 @@ pub(crate) async fn page(
     let items = page.items
         .into_iter()
         .map(|task| {
-            let metadata = serde_json::to_value(&task).map_err(|_| KernelError::internal("failed to project filing identity"))?;
             let due = task
                 .due_date
                 .as_deref()
@@ -60,10 +64,10 @@ pub(crate) async fn page(
                     PrimitiveDateTime::new(d, Time::MAX - time::Duration::nanoseconds(999))
                         .assume_offset(UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC))
                 });
-            Ok(ActionInboxSourceItem {
+            ActionInboxSourceItem {
             context: Some(serde_json::json!({ "insurance": {
                 "insurer": task.insurer, "kind": task.kind, "effective_date": task.effective_date,
-                "employee_id": task.employee_id, "case_id": task.lifecycle_case_id.unwrap_or(task.event_id), "group_id": metadata.get("group_id")
+                "employee_id": task.employee_id, "case_id": task.lifecycle_case_id.unwrap_or(task.event_id), "group_id": null
             }})),
             id: format!(
                 "insurance_filing_{}_{}:{}",
@@ -83,9 +87,9 @@ pub(crate) async fn page(
                 id: task.event_id.to_string(),
                 label: None,
             }],
+        }
         })
-        })
-        .collect::<Result<Vec<_>, KernelError>>()?;
+        .collect();
     Ok(ActionInboxSourcePage {
         items,
         total,

@@ -3,9 +3,10 @@ additionalProperties: false
 required: [week_start, current_minutes, projected_minutes, current_hours, projected_hours, tone]
 properties:
   week_start: { type: string, format: date }
-  current_minutes: { type: integer, format: int64, description: "Clocked time this week in whole minutes, rounded down from seconds. The tone is decided on the exact seconds." }
-  projected_minutes: { type: integer, format: int64, description: "Projected time this week in whole minutes, rounded down from seconds." }
+  current_minutes: { type: integer, format: int64, description: "Recognised minutes of the week's records: no breaks, and nothing for a day still without a record." }
+  projected_minutes: { type: integer, format: int64, description: "Worked plus the schedule and the approved overtime still to come this week." }
   current_hours: { type: number, deprecated: true, description: "current_minutes in hours; use current_minutes." }
   projected_hours: { type: number, deprecated: true, description: "projected_minutes in hours; use projected_minutes." }
-  tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "UNKNOWN: cannot be determined — no statutory working-hours register on file" }
+  uncounted_days: { type: integer, description: "Days worked or clocked whose time is in neither sum yet." }
+  tone: { type: string, enum: [OK, WARN, DANGER, UNKNOWN], description: "The projected week against the person's own limit. UNKNOWN: no register or warning on file, or below them with a past day not counted yet." }
   acknowledged_at: { type: string, format: date-time, nullable: true }

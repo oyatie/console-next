@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
-import { at, indexOf, moveRange, rectIn, rectSize, spanIn } from "./range";
+import { at, indexOf, moveRange, rectIn, rectSize, spanIn, standsAt } from "./range";
 
 const cols = ["d1", "d2", "d3", "d4"];
 const axes = (rows: string[]) => ({ rows, cols });
@@ -43,4 +43,15 @@ test("the people a multi-row range covers change with an insert between its corn
   expect(spanIn(range, axes(["a", "b", "c", "d"]))).toBe(before); // the next page loaded below
   expect(spanIn(range, axes(["a", "x", "b", "c"]))).not.toBe(before); // someone new between the corners
   expect(spanIn(range, axes(["c", "b", "a"]))).toBe(["c", "b", "a"].join("\n")); // reversed: the span is redrawn
+});
+
+test("somebody who left stands under the nearest person above who is still shown, else over the nearest below", () => {
+  const was = ["a", "b", "c", "d", "e"];
+  expect(standsAt("c", was, ["a", "c", "b"])).toBe(1); // still shown: where it is now
+  expect(standsAt("c", was, ["a", "b", "d", "e"])).toBe(2);
+  expect(standsAt("c", was, ["new", "a", "d", "e"])).toBe(2); // b left too, and someone came in above
+  expect(standsAt("a", was, ["new", "b", "c"])).toBe(1);
+  expect(standsAt("c", was, ["e", "d", "b", "a"])).toBe(3); // another order: the neighbour above says it
+  expect(standsAt("c", was, ["x", "y"])).toBe(0);
+  expect(standsAt("c", [], [])).toBe(0);
 });

@@ -8,12 +8,14 @@
 
 use console_entity_application::{Actor, Saved, SetWorkplaceHead, WorkplaceView};
 use console_entity_domain::Refusal;
-use console_kernel_core::WriteClass;
+use console_entity_domain::head_appointments::HeadTargetKind;
+use console_kernel_core::{TenantPhase, WriteClass};
 use console_platform_db::with_audits;
 use serde_json::json;
 use uuid::Uuid;
 
 use crate::command::{Outcome, claim, finish};
+use crate::head_setup::Start;
 use crate::workplace::{lock_workplace, one_view};
 use crate::{PgEntityError, PgEntityStore, admit, audit, today_kst};
 
@@ -78,10 +80,21 @@ impl PgEntityStore {
                     return Err(Refusal::field("head_employee_id", "head_unavailable").into());
                 }
                 let today = today_kst(tx).await?;
+                let changed = cmd.head_employee_id != previous;
+                let since = if changed && admitted.phase == TenantPhase::Setup {
+                    let opens = sqlx::query_scalar("SELECT entity_workplace_admits_from($1)")
+                        .bind(id)
+                        .fetch_one(tx.as_mut())
+                        .await?;
+                    let (kind, head) = (HeadTargetKind::Workplace, cmd.head_employee_id);
+                    crate::head_setup::change(tx, kind, Some(id), opens, head, today).await?
+                } else {
+                    Start::entered(today)
+                };
                 let head_since = match cmd.head_employee_id {
                     None => None,
                     Some(emp) if Some(emp) == previous => previous_since.or(Some(today)),
-                    Some(_) => Some(today),
+                    Some(_) => Some(since.on),
                 };
                 sqlx::query(
                     "UPDATE workplaces SET head_employee_id = $2, head_since = $3 WHERE id = $1",
@@ -94,10 +107,13 @@ impl PgEntityStore {
                 crate::head_appointments::sync_primary_appointment_in_tx(
                     tx,
                     actor.org,
-                    console_entity_domain::head_appointments::HeadTargetKind::Workplace,
+                    HeadTargetKind::Workplace,
                     id,
                     cmd.head_employee_id,
-                    head_since.unwrap_or(today),
+                    Start {
+                        on: head_since.unwrap_or(today),
+                        ..since
+                    },
                     Some(*actor.user.as_uuid()),
                 )
                 .await?;

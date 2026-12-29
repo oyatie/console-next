@@ -141,7 +141,8 @@ function Settings({ onClose }: { onClose: () => void }) {
 }
 function SettingsForm({ all, maxBytes, loading, reads, onClose, picker }: { all: CertificateSettings[] | undefined; maxBytes: number; loading: boolean; reads: ReactNode; onClose: () => void; picker: ((entity: string | null, pick: (entity: string) => void) => ReactNode) | undefined }) {
   const [entity, setEntity] = useState<string | null>(null);
-  const settings = all?.find((row) => row.legal_entity_id === entity) ?? null;
+  // The settings the fields were filled from: what a colleague saved since is not on screen here, so it is refused, not replaced.
+  const [settings, setSettings] = useState<CertificateSettings | null>(null);
   const [prefix, setPrefix] = useState("");
   const [width, setWidth] = useState("");
   const [seal, setSeal] = useState("");
@@ -157,6 +158,7 @@ function SettingsForm({ all, maxBytes, loading, reads, onClose, picker }: { all:
   const pick = (next: string) => {
     const row = all?.find((r) => r.legal_entity_id === next);
     setEntity(next);
+    setSettings(row ?? null);
     setPrefix(row?.prefix ?? "");
     setWidth(row?.width.toString() ?? "");
     setSeal(row?.seal_text ?? "");

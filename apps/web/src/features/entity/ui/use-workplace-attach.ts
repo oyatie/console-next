@@ -4,6 +4,7 @@ import type { CodeRef, LegalEntity, Workplace } from "@console/api/pending";
 import { FORMATS } from "../../../lib/pure/formats";
 import { useCommand } from "../../../lib/react/command";
 import { addRegistration, changeRegistration, ENTITY_READS, readVersion, reviseEntity, reviseWorkplace, stepKey } from "../api";
+import { scheduledFrom } from "../domain/revise";
 import { planRegistration } from "../domain/plan";
 import { entityInput, unheld, unitRegistration, workplaceInput, workplaceName } from "../domain/view";
 import type { RegMode } from "../domain/workplace";
@@ -38,8 +39,11 @@ export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => 
   const since = from || (mode === "NEW" ? reg.draft.openedOn : mode === "EXISTING" ? (chosen?.current?.opened_on ?? "") : (wp.current?.opened_on ?? ""));
   const problems: { subSerial?: "subSerial" } = mode === "UNIT_TAXATION_SUB" && w.subSerial.length !== FORMATS.subSerial.max ? { subSerial: "subSerial" } : {};
   const planned = mode === "NEW" ? planRegistration(reg.draft, { today: reg.today, documentId: reg.doc?.id }) : null;
+  // "No certificate" is a revision from a past day, which waits for the planned one; a certificate is linked beside it.
+  const answerAfter = mode === "NOT_REQUIRED" ? scheduledFrom(wp) : undefined;
   const ready =
     mode !== null &&
+    !answerAfter &&
     (mode !== "NEW" || planned?.ok === true) &&
     (mode !== "EXISTING" || chosen !== undefined) &&
     (mode !== "UNIT_TAXATION_SUB" || (unit !== undefined && !problems.subSerial)) &&
@@ -82,6 +86,6 @@ export function useWorkplaceAttach(e: LegalEntity, wp: Workplace, onDone: () => 
     announce: () => t(mode === "NOT_REQUIRED" ? "workplace.edit.saved" : "entityOps.attach.saved", { name: workplaceName(wp) }),
     onSuccess: onDone,
   });
-  return { w, set, mode, free, unit, chosen, reg, askVat, vat, setVat, problems, since, from, setFrom, ready, save, today: reg.today };
+  return { w, set, mode, free, unit, chosen, reg, askVat, vat, setVat, problems, since, from, setFrom, ready, save, answerAfter, today: reg.today };
 }
 export type WorkplaceAttach = ReturnType<typeof useWorkplaceAttach>;

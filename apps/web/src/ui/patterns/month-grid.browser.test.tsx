@@ -77,3 +77,24 @@ test("notes above the grid and the bottom panel leave the grid rows to click bel
   expect(layout.clipped).toBeLessThanOrEqual(1);
   expect(layout.hit).toBe(true);
 }, 45_000);
+
+test.each([1280, 900])("a panel below the grid that is longer than its share scrolls to its end at %i px, with nothing to press in it", async width => {
+  const { page } = mounted;
+  await setConsoleViewport(page, width, 720);
+  const last = await page.locator("[data-pane-grid]").first().evaluateHandle(grid => {
+    const panel = grid.querySelector<HTMLElement>(":scope > div > div:last-child > div")!;
+    const lines = Array.from({ length: 40 }, (_, i) => Object.assign(document.createElement("div"), { textContent: `line ${i}` }));
+    panel.replaceChildren(...lines);
+    panel.scrollTop = 0;
+    lines[0]!.scrollIntoView({ block: "nearest" });
+    return lines.at(-1)!;
+  });
+  // The keyboard scrolls only what can take the focus.
+  expect(await last.evaluate(line => line.parentElement!.tabIndex)).toBe(0);
+  const reached = () => last.evaluate(line => { const r = line.getBoundingClientRect(); return line === document.elementFromPoint(r.left + 5, r.top + r.height / 2); });
+  expect(await reached()).toBe(false);
+  const first = await last.evaluate(line => { const r = line.parentElement!.firstElementChild!.getBoundingClientRect(); return { x: r.left + 5, y: r.top + r.height / 2 }; });
+  await page.mouse.move(first.x, first.y);
+  await page.mouse.wheel(0, 5000);
+  await expect.poll(reached).toBe(true);
+}, 45_000);

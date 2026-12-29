@@ -64,7 +64,7 @@ jobs:
             core.setOutput('sha', proof.sha);
             core.setOutput('matrix', {include:discoverEnvironments('.', nightly ? 'production' : 'preview')});
       - if: steps.proof.outputs.sha != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload
         with: {name: promotion-proof, path: promotion-proof.json, if-no-files-found: error}
 
   gates:
@@ -136,9 +136,9 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           printf '%s' "${REGISTRY_TOKEN}" | docker login ghcr.io --username "${GITHUB_ACTOR}" --password-stdin
           mkdir -p .tmp/promotion
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with: {name: promotion-proof, path: .tmp/promotion}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with: {name: 'console-gates-${{ needs.proof.outputs.sha }}', path: .tmp/promotion}
       - name: Publish, sign and attest the environment digest before its channel
         id: publish

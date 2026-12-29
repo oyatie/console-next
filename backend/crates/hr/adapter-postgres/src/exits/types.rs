@@ -2,13 +2,10 @@
 
 use console_hr_domain::exits::next_actions::ExitCaseNextAction;
 use console_hr_domain::lifecycle::signoffs::EmployeeLifecycleSignoffs;
-use console_platform_authz::{Feature, Principal};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use uuid::Uuid;
-
-use crate::authz::authorize_hr_scoped_write;
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +64,11 @@ pub struct DraftEmployeeExitApprovalRequest {
     pub note: Option<String>,
     #[serde(default)]
     pub settlement_input: Option<ExitSettlementInput>,
+    /// The settlement on the screen (its `generated_at`), whose figures this replaces or files.
+    /// shortcut: none is accepted, as a page opened before this release sends none; require it
+    /// in the next release.
+    #[serde(default, with = "time::serde::rfc3339::option")]
+    pub expected_generated_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -153,12 +155,23 @@ pub struct EmployeeExitCaseResponse {
     pub closed_at: Option<OffsetDateTime>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub closed_reason: Option<String>,
+    /// The reader has no part in the exit, or it is their own: the note is empty, both reasons and the
+    /// names of who handled it are left out and the two flags derived from the reason read false.
+    /// Omitted when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reason_withheld: bool,
+    /// With `reason_withheld`: nobody has recorded a reason yet, so whoever confirms is asked for one.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reason_missing: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settlement_package: Option<EmployeeExitSettlementPackageResponse>,
     /// The TERMINATE lifecycle event HR confirmation recorded, and its state:
     /// SCHEDULED until an exit dated after the confirmation takes effect.
     pub exit_lifecycle_event_id: Option<Uuid>,
     pub exit_event_state: Option<String>,
+    /// The exit took the ops account from the person (the case read only); taking it back does not return that.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ops_holding_ended: bool,
     pub next_actions: Vec<ExitCaseNextAction>,
     /// The settlement deadlines from the statutory register (the case read only).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -250,6 +263,11 @@ pub struct EmployeeExitSettlementPackageResponse {
     pub certification_status: String,
     #[serde(with = "time::serde::rfc3339")]
     pub generated_at: OffsetDateTime,
+    /// Who computed these figures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generated_by: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generated_by_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub submitted_by: Option<Uuid>,
     #[serde(
@@ -257,9 +275,10 @@ pub struct EmployeeExitSettlementPackageResponse {
         with = "time::serde::rfc3339::option"
     )]
     pub submitted_at: Option<OffsetDateTime>,
-    /// True when the reader lacks `exit_settlement_manage` over the case's
-    /// branch (BW-26): every pay figure is omitted, the basis is `{}` and the
-    /// two documents keep only `certification_status`. Omitted when false.
+    /// True when the reader does not settle exits of the person's workplace, legal
+    /// entity or company: every pay figure and `service_days` are omitted, the basis is `{}`
+    /// and the two documents keep only `certification_status`, as they do for a leaver who settles
+    /// their own exit. Omitted when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub figures_withheld: bool,
     /// Digest of this revision's figures, stored on a settlement payment statement when it
@@ -269,7 +288,9 @@ pub struct EmployeeExitSettlementPackageResponse {
 }
 
 impl EmployeeExitSettlementPackageResponse {
-    fn withhold_figures(&mut self) {
+    pub(super) fn withhold_figures(&mut self) {
+        // Counted back from the last working day it gives the day the person started.
+        self.service_days = None;
         self.average_wage_total_won = None;
         self.average_daily_wage_milliwon = None;
         self.severance_pay_won = None;
@@ -278,31 +299,17 @@ impl EmployeeExitSettlementPackageResponse {
         self.statutory_daily_wage_milliwon = None;
         self.daily_wage_basis = None;
         self.statutory_basis = json!({});
+        self.withhold_documents();
+        self.generated_by = None;
+        self.generated_by_name = None;
+        self.figures_withheld = true;
+    }
+
+    /// Both documents quote what was written about the exit.
+    pub(super) fn withhold_documents(&mut self) {
         let marker = json!({ "certification_status": &self.certification_status });
         self.insurance_loss_payload = marker.clone();
         self.approval_payload = marker;
-        self.figures_withheld = true;
-    }
-}
-
-impl EmployeeExitCaseResponse {
-    /// Value-based masking (BW-26, prototype-parity J7 "team lead sees no pay"):
-    /// the settlement's pay figures reach only a holder of the capability that
-    /// writes them, over this case's branch. Every case response passes here.
-    #[must_use]
-    pub fn for_reader(mut self, principal: &Principal) -> Self {
-        super::notice::mask_for_reader(&mut self, principal);
-        let pay_reader =
-            authorize_hr_scoped_write(principal, Feature::ExitSettlementManage, self.branch_id)
-                .is_ok();
-        if !pay_reader && let Some(pay) = self.notice_pay.as_mut() {
-            pay.amount_won = None;
-            pay.unavailable_reason = Some("figures_withheld");
-        }
-        if !pay_reader && let Some(package) = self.settlement_package.as_mut() {
-            package.withhold_figures();
-        }
-        self
     }
 }
 

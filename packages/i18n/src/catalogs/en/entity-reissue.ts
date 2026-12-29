@@ -17,7 +17,7 @@ export const enEntityReissue = {
   "entityReissue.effectiveFrom": "Effective date",
   "entityReissue.problem.future": "A date after today cannot be recorded.",
   "entityReissue.problem.beforeInForce": "The certificate on record holds from {date}. If the value was wrong before that, select 「Correction · entered wrong from the start」 as the reason.",
-  "entityReissue.problem.entityScheduled": "The legal entity has a change scheduled from {date}, so its representative, legal name and head office cannot be recorded as of this effective date. Record them after the scheduled change takes effect.",
+  "entityReissue.problem.entityScheduled": "The legal entity has a change scheduled from {date}, so its representative, legal name and head office cannot be recorded as of this effective date. Cancel that change, or record them after it takes effect.",
   "entityReissue.facts": "What changed",
   "entityReissue.diff": "What recording changes",
   "entityReissue.noBefore": "No certificate attached",

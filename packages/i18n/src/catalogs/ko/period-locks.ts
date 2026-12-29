@@ -70,6 +70,7 @@ export const koPeriodLocks: Record<keyof typeof enPeriodLocks, string> = {
   "periodLocks.unlock.relocksAt": "{at}에 다시 잠김",
   "periodLocks.unlock.passkey": "해제하려면 내 패스키로 한 번 더 확인합니다. 다른 마감 권한자가 있으면 그 사람이 확인해야 열립니다.",
   "periodLocks.unlock.passkeyCancelled": "패스키 확인을 취소해 해제하지 않았습니다. 다시 누르면 확인을 다시 요청합니다",
+  "periodLocks.unlock.unlinked": "계정이 본인 인사 기록에 연결되어 있지 않아 해제하지 않았습니다. 연결 방법은 아래에 있습니다.",
   "periodLocks.unlock.commit": "패스키로 확인하고 잠금 해제",
   "periodLocks.unlock.review": "다른 마감 권한자가 없어 사후 검토 대상으로 표시했습니다.",
   "periodLocks.unlock.reviewChip": "사후 검토 필요",

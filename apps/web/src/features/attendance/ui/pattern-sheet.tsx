@@ -8,12 +8,13 @@ import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Sheet } from "../../../ui/sheet/sheet";
 import { createPattern, type PatternInput } from "../api";
-import { blankDay, blankSlot, toSpec, type DayForm, type SlotForm } from "../domain/day-form";
+import { MAX_CODE, blankDay, blankSlot, toSpec, type DayForm, type SlotForm } from "../domain/day-form";
 import { parseClock } from "../domain/minutes";
 import { emptyWeek, patternProblems, shiftProblems, type DaySpec, type PatternDraft, type PatternKind } from "../domain/pattern";
 import { refusalText } from "../present";
 import { DayEditor } from "./day-editor";
 import { PatternChecks } from "./pattern-checks";
+import { useCopyDay } from "./use-copy-day";
 import { SlotEditor } from "./slot-editor";
 
 type Form = { name: string; kind: PatternKind | null; holidayRule: "OFF" | "WORK" | null; days: DayForm[]; slots: SlotForm[]; starts: string };
@@ -21,17 +22,18 @@ const fresh = (): Form => ({ name: "", kind: null, holidayRule: null, days: empt
 const KINDS = ["WEEKLY", "STAGGERED", "ROTATION"] as const;
 
 /**
- * Add a work pattern (A2-types): a week (fixed · staggered hours) or a rotation (shift rotation) with break inside each working day. The rules
+ * Add a work pattern (A2-types): a week (fixed · staggered hours) or a rotation (shift rotation) with breaks inside each working day. The rules
  * of Labor Standards Act §50 · §54 · §55 are checked as it is typed and again by the server, whose answer wins.
  */
 function PatternSheetOpen({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (name: string) => void }) {
   const [f, setF] = useState<Form>(fresh);
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
+  const copyDay = useCopyDay(f.days, (days) => set({ days }));
   const rotation = f.kind === "ROTATION";
   const forms: DayForm[] = rotation ? f.slots : f.days;
   const specs = forms.map(toSpec);
   const starts = f.starts.split(/[,\s]+/).filter(Boolean).map(parseClock);
-  const complete = f.kind && specs.every((d): d is DaySpec => d !== null) && (!rotation || f.slots.every((x) => x.code.trim()));
+  const complete = f.kind && specs.every((d): d is DaySpec => d !== null) && (!rotation || f.slots.every((x) => x.code.trim() && [...x.code.trim()].length <= MAX_CODE));
   const draft: PatternDraft | null = complete ? { kind: f.kind!, days: specs as DaySpec[], slots: f.slots.map((x, i) => ({ code: x.code.trim(), day: specs[i]! })), startOptions: starts.filter((n): n is number => n !== null) } : null;
   const problems = draft ? patternProblems(draft) : [];
   const dayError = (i: number) => {
@@ -80,8 +82,8 @@ function PatternSheetOpen({ open, onClose, onAdded }: { open: boolean; onClose: 
       }
     >
       <div className="form">
-        <Field label={t("attendancePatterns.pattern.name")} required example={t("attendancePatterns.pattern.name.example")}>
-          {(p) => <TextInput {...p} value={f.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />}
+        <Field label={t("attendancePatterns.pattern.name")} required>
+          {(p) => <TextInput {...p} placeholder={t("attendancePatterns.pattern.name.example")} value={f.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />}
         </Field>
         <ChoiceField
           label={t("attendancePatterns.pattern.kind")}
@@ -98,13 +100,16 @@ function PatternSheetOpen({ open, onClose, onAdded }: { open: boolean; onClose: 
           options={(["OFF", "WORK"] as const).map((v) => ({ value: v, label: t(`attendancePatterns.holidayRule.${v}`), description: t(`attendancePatterns.holidayRule.${v}.hint`) }))}
         />
         {f.kind === "STAGGERED" && (
-          <Field label={t("attendancePatterns.pattern.starts")} required hint={t("attendancePatterns.pattern.starts.hint")} example="08:00, 09:00, 10:00">
-            {(p) => <TextInput {...p} value={f.starts} onChange={(e) => set({ starts: e.target.value })} />}
+          <Field label={t("attendancePatterns.pattern.starts")} required>
+            {(p) => <TextInput {...p} placeholder="08:00, 09:00, 10:00" value={f.starts} onChange={(e) => set({ starts: e.target.value })} />}
           </Field>
         )}
-        {f.kind && !rotation && f.days.map((d, i) => (
-          <DayEditor key={i} label={t(`attendancePatterns.weekday.${i as 0 | 1 | 2 | 3 | 4 | 5 | 6}`)} value={d} onChange={(v) => set({ days: f.days.map((x, j) => (j === i ? v : x)) })} error={dayError(i)} />
-        ))}
+        {f.kind && !rotation && f.days.map((d, i) => {
+          const day = t(`attendancePatterns.weekday.${i as 0 | 1 | 2 | 3 | 4 | 5 | 6}`);
+          const works = (x: DayForm) => x.kind === "WORK";
+          const copy = specs[i]?.shift && f.days.filter(works).length > 1 ? { label: t("attendancePatterns.day.copy"), ...copyDay(i, works) } : undefined;
+          return <DayEditor key={i} label={day} kindLabel={t("attendancePatterns.day.kind", { day })} value={d} onChange={(v) => set({ days: f.days.map((x, j) => (j === i ? v : x)) })} error={dayError(i)} copy={copy} />;
+        })}
         {rotation && <SlotEditor slots={f.slots} onChange={(slots) => set({ slots })} errors={dayError} />}
         {draft && <PatternChecks draft={draft} problems={problems} />}
       </div>

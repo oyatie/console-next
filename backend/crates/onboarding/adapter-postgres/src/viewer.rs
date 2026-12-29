@@ -5,6 +5,7 @@ use console_platform_authz::access::{
     AccessSlice, AccessSubject, Domain, Level, NodePath, load_access_subject,
 };
 use sqlx::{Postgres, Transaction};
+use std::collections::HashMap;
 
 use crate::{OnboardingActor, PgOnboardingError, refused};
 
@@ -53,27 +54,33 @@ pub(crate) fn apply_permissions(
             Some("request_setup_permission"),
         ));
     }
+    let tenant = NodePath::tenant(subject.org);
+    // The steps ask the same few questions over and over, and each is a Cedar evaluation of its own.
+    let mut answers = HashMap::new();
+    let mut allows = |action: &'static str, scope: &NodePath| {
+        *answers
+            .entry((action, scope.0.clone()))
+            .or_insert_with(|| slice.allows(action, scope) == Ok(true))
+    };
     for step in &mut checklist.steps {
         step.can_act = if matches!(step.needs, "tenant_ops" | "own_account") {
-            subject.is_ops
-                && slice.allows("tenant::approve", &NodePath::tenant(subject.org)) == Ok(true)
-        } else if matches!(step.key, "entity" | "roles") {
-            slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true)
+            // Going live can be given to a colleague; the other owner steps stay with the owner account.
+            (subject.is_ops || step.key == "golive") && allows("tenant::approve", &tenant)
+        } else if matches!(step.key, "entity" | "roles" | "logins") {
+            allows(step.needs, &tenant)
         } else {
-            let scopes = std::iter::once(NodePath::tenant(subject.org))
-                .chain(subject.grants.iter().map(|g| g.scope.clone()));
-            scopes
-                .into_iter()
-                .any(|scope| slice.allows(step.needs, &scope) == Ok(true))
+            std::iter::once(&tenant)
+                .chain(subject.grants.iter().map(|g| &g.scope))
+                .any(|scope| allows(step.needs, scope))
         };
-        step.skippable &= slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true);
+        step.skippable &= allows(step.needs, &tenant);
         // Settings editors can record the same confirmation. Only attendance approval can skip it.
         if step.key == "overtime"
             && !step.can_act
             && subject
                 .grants
                 .iter()
-                .any(|g| slice.allows("settings::edit", &g.scope) == Ok(true))
+                .any(|g| allows("settings::edit", &g.scope))
         {
             step.can_act = true;
             step.needs = "settings::edit";
@@ -82,30 +89,49 @@ pub(crate) fn apply_permissions(
     Ok(())
 }
 
+/// The preview and the start of operations: the owner account, or a colleague holding
+/// `tenant::approve` over the whole tenant.
+pub(crate) async fn require_go_live(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &OnboardingActor,
+) -> Result<(), PgOnboardingError> {
+    require_tenant_approve(&load_actor(tx, actor).await?, "request_setup_permission")
+}
+
+/// These acts belong to the contracting ops holder, never to a delegated tenant grant.
 pub(crate) async fn require_ops(
     tx: &mut Transaction<'_, Postgres>,
     actor: &OnboardingActor,
 ) -> Result<(), PgOnboardingError> {
-    let mut subject = load_access_subject(
+    let mut subject = load_actor(tx, actor).await?;
+    subject.grants.clear();
+    require_tenant_approve(&subject, "tenant_ops_required")
+}
+
+async fn load_actor(
+    tx: &mut Transaction<'_, Postgres>,
+    actor: &OnboardingActor,
+) -> Result<AccessSubject, PgOnboardingError> {
+    Ok(load_access_subject(
         tx,
         actor.org,
         *actor.user.as_uuid(),
         time::OffsetDateTime::now_utc(),
     )
-    .await?;
-    // These acts belong to the contracting ops holder, never to a delegated tenant grant.
-    subject.grants.clear();
-    let allowed = AccessSlice::compile(&subject)
+    .await?)
+}
+
+fn require_tenant_approve(
+    subject: &AccessSubject,
+    remedy: &'static str,
+) -> Result<(), PgOnboardingError> {
+    let allowed = AccessSlice::compile(subject)
         .and_then(|slice| slice.allows("tenant::approve", &NodePath::tenant(subject.org)))
         .unwrap_or(false);
     if allowed {
         Ok(())
     } else {
-        Err(refused(
-            ErrorKind::Forbidden,
-            "forbidden",
-            Some("tenant_ops_required"),
-        ))
+        Err(refused(ErrorKind::Forbidden, "forbidden", Some(remedy)))
     }
 }
 

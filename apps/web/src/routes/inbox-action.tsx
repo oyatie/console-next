@@ -6,6 +6,7 @@ import type { AttentionInboxItem } from "../features/home/domain/inbox-filter";
 import type { RowAction } from "../features/home/ui/grouped-queue";
 import { InboxActivity } from "../features/home/ui/inbox-activity";
 import { AddPasskey } from "../features/onboarding/ui/add-passkey";
+import { AccessMoveTask } from "../features/org/ui/access-move-task";
 import { InboxCommand } from "../features/org/ui/inbox-command";
 import {
   OrgChangeInlineRowActions,
@@ -26,6 +27,7 @@ export const inboxAction: RowAction = (item, focusAfter = "inbox-title") => {
   if (item.kind === "account_binding_review" && item.context?.command_id) return <SelfBindingReview id={item.context.command_id} />;
   const link = item.links?.[0];
   if (link?.kind === "account") return <AddPasskey count={1} focusAfter={focusAfter} />;
+  if (link?.kind === "access_move") return <AccessMoveTask id={link.id} />;
   if (link?.kind === "org_change" && item.context?.command) {
     if (item.context.command === "approve" && item.can_decide === false) return null;
     return <InboxCommand id={link.id} command={item.context.command} canDecide={item.can_decide} focusAfter={focusAfter} />;
@@ -109,6 +111,7 @@ export function consoleRecordFooter(
   if (link?.kind === "org_change") {
     return (
       <OrgChangeWorklistDecisionFooter
+        key={link.id}
         id={link.id}
         canDecide={item.can_decide}
         cannotReason={item.cannot_reason}
@@ -120,6 +123,7 @@ export function consoleRecordFooter(
   if (link?.kind === "approval_run") {
     return (
       <ApprovalRunWorklistDecisionFooter
+        key={link.id}
         id={link.id}
         canDecide={item.can_decide}
         cannotReason={item.cannot_reason}

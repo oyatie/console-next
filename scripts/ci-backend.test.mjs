@@ -11,10 +11,10 @@ import yaml from "js-yaml";
 const ci = yaml.load(readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8"));
 const backendJobs = ["backend", "backend-gates", "backend-tests", "backend-release"];
 
-test("spreadsheet paste starts its own server after browser-backed unit tests", () => {
+test("spreadsheet paste starts its own server, apart from the unit tests", () => {
   const steps = ci.jobs.web.steps, step = steps.find(s => s.run?.includes("grid-table-paste.spec.ts"));
-  assert.ok(step && step.if === "matrix.shard == 2" && !step["continue-on-error"]);
-  assert.ok(steps.indexOf(steps.find(s => s.if === step.if && s.run === "npm test")) < steps.indexOf(step));
+  assert.ok(step && step.if === "${{ !cancelled() && matrix.shard == 'static' }}" && !step["continue-on-error"]);
+  assert.equal(steps.find(s => s.run === "npm test").if, "matrix.shard != 'static'");
   const port = Number(step.run.match(/CONSOLE_WEB_PORT=(\d+)/)?.[1]);
   assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
   const config = readFileSync(new URL("../apps/web/src/features/people/ui/grid-table.playwright.ts", import.meta.url), "utf8");
@@ -405,12 +405,15 @@ test("ordinary PRs including Dependabot Cargo updates stay below the runner allo
   assert.ok(peak("db-tests.yml") <= 4, "the standalone database harness must stay within its four workers");
 });
 
+// The cache of backend-cache is the one that calls the action itself.
+const isDownload = step => step.uses === "./.github/actions/download" || step.uses?.startsWith("actions/download-artifact@");
+
 test("push consumers import queue reports and caches without promoting backend binaries", () => {
   for (const name of ["states-timings", "backend-cache", "release-evidence"]) {
     const job = ci.jobs[name];
     assert.deepEqual(job.needs, ["affected"]);
     assert.match(job.if, /github.event_name == 'push'/);
-    for (const download of job.steps.filter(s => s.uses?.startsWith("actions/download-artifact@"))) {
+    for (const download of job.steps.filter(isDownload)) {
       assert.equal(download.with["run-id"], "${{ needs.affected.outputs.run-id }}");
       assert.equal(download.with["github-token"], "${{ github.token }}");
     }
@@ -420,7 +423,7 @@ test("push consumers import queue reports and caches without promoting backend b
   assert.ok(!dev.steps.some(s => s.with?.name === "d10-backend"));
   assert.ok(dev.steps.some(s => s.uses?.startsWith("actions/cache/save@")));
   assert.ok(dev.steps.some(s => s.with?.name === "${{ needs.affected.outputs.tools }}"));
-  assert.equal(ci.jobs.workflows.if, "github.event_name != 'push'");
+  assert.equal(ci.jobs.workflows.if, "${{ !cancelled() && github.event_name != 'push' }}");
   assert.equal(ci.jobs["supply-chain"].if, "github.event_name != 'push'");
   assert.ok(ci.jobs["ci-ok"].steps.some(s => s.with?.name === "ci-proof"));
   const admission = JSON.parse(readFileSync(new URL("../.github/release-admission-policy.json", import.meta.url)));
@@ -516,9 +519,9 @@ test("duplicate browser, compiler and workflow checks retain a merge-gating copy
   assert.ok(ci.jobs.home.steps.some(s => s.run?.includes("e2e/error-beacon.spec.ts")));
   assert.ok(ci.jobs["ci-ok"].needs.includes("home"));
   const pkg = JSON.parse(read("package.json"));
-  assert.doesNotMatch(pkg.scripts.check, /npm run typecheck/);
+  assert.doesNotMatch(pkg.scripts["check:static"], /npm run typecheck/);
   assert.match(pkg.scripts.build, /^tsc /);
-  assert.match(pkg.scripts.check, /npm run build/);
+  assert.match(pkg.scripts["check:static"], /npm run build/);
   const lint = yaml.load(read(".github/workflows/workflows-check.yml"));
   assert.deepEqual(Object.keys(lint.on), ["workflow_call"]);
   assert.equal(ci.jobs.workflows.uses, "./.github/workflows/workflows-check.yml");
@@ -610,9 +613,9 @@ test("queue producers cover every push consumer and every job gates ci-ok", () =
     if (!condition) return true;
     const expression = condition.replace(/^\$\{\{\s*|\s*\}\}$/g, "");
     const needs = { affected: { result: "success", outputs }, "backend-release": { result: event !== "push" && (outputs.backend === "true" || outputs.web === "true") ? "success" : "skipped" }, "states-plan": { result: "success" } };
-    // The web shard that exports the browser cache is the one a producer must be.
+    // The web part that exports the browser cache is the one a producer must be.
     return !!new Function("github", "needs", "matrix", "cancelled", "always", "success", `return ${expression}`)(
-      { event_name: event, ref: "refs/heads/dev", job }, needs, { shard: 1 }, () => false, () => true, () => true);
+      { event_name: event, ref: "refs/heads/dev", job }, needs, { shard: "static" }, () => false, () => true, () => true);
   };
   const active = (job, event, outputs) => {
     const definition = ci.jobs[job];
@@ -626,10 +629,11 @@ test("queue producers cover every push consumer and every job gates ci-ok", () =
     return "1";
   });
   const uploads = Object.entries(ci.jobs).flatMap(([job, definition]) => (definition.steps ?? [])
-    .filter(s => s.uses?.startsWith("actions/upload-artifact@"))
+    // ci-ok has no checkout, so it writes out both tries of the shared action; the first one counts.
+    .filter(s => s.uses === "./.github/actions/upload" || s.uses?.startsWith("actions/upload-artifact@") && !s.with.overwrite)
     .map(step => ({ job, definition, step, name: artifact(step.with.name, job) })));
   const consumers = Object.entries(ci.jobs).flatMap(([job, definition]) => (definition.steps ?? [])
-    .filter(s => s.uses?.startsWith("actions/download-artifact@") &&
+    .filter(s => isDownload(s) &&
       (s.with["run-id"]?.includes("needs.affected.outputs.run-id") || s.with.name === "ci-proof"))
     .map(step => ({ job, definition, step })));
   assert.ok(consumers.length > 10);
@@ -661,17 +665,18 @@ test("backend artifacts have one same-run producer and no staleness or promotion
     .filter(step => step.with?.name === "d10-backend").map(step => ({ job, step })));
   assert.deepEqual(uses.map(({ job }) => job).sort(), ["backend-release", "home"]);
   const upload = uses.find(({ job }) => job === "backend-release").step;
-  assert.ok(upload.uses.startsWith("actions/upload-artifact@"));
+  assert.equal(upload.uses, "./.github/actions/upload");
   assert.equal(upload.if, undefined);
-  assert.ok(!upload["continue-on-error"]);
+  assert.equal(upload["continue-on-error"], undefined);
   assert.equal(upload.with.path, "backend/target/release/console-app");
+  assert.equal(upload.with["if-no-files-found"], "error");
 });
 
 test("a design-system PR runs the repository text gates and passes ci-ok with every backend job skipped", () => {
   const outputs = { backend: "false", web: "true", docs: "only", "cargo-db": "false" };
   const github = { event_name: "pull_request" };
   const needs = { affected: { result: "success", outputs } };
-  const active = (expression, matrix = { shard: 1 }) => new Function("github", "needs", "matrix", "cancelled", `return ${expression.replace(/^\$\{\{\s*|\s*\}\}$/g, "")}`)(github, needs, matrix, () => false);
+  const active = (expression, matrix = { shard: "static" }) => new Function("github", "needs", "matrix", "cancelled", `return ${expression.replace(/^\$\{\{\s*|\s*\}\}$/g, "")}`)(github, needs, matrix, () => false);
   assert.equal(ci.jobs.affected.outputs.docs, "${{ steps.paths.outputs.docs }}");
   for (const name of backendJobs) {
     assert.equal(active(ci.jobs[name].if), false, name);

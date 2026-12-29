@@ -9,6 +9,7 @@ import type { Draft } from "./draft";
 import { brnChecksumOff, brnWarnings, brnNeedsLook, type BrnClass } from "./brn";
 import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
 import { entityName, latinName, personName } from "../../../reference/entity/domain/names";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 
 export type WizardStep = "basics" | "certificate" | "registry" | "review";
 /** A corporation also types its registry extract (registry and representatives); the others go straight to the review. */
@@ -18,8 +19,8 @@ export const stepsFor = (k: BizKind | null, founding = false): WizardStep[] =>
 export const isFounding = (d: Pick<Draft, "bizKind" | "founding">) => d.bizKind === "CORPORATION" && d.founding;
 
 /** Refusals shown as typed: each names the certificate item to look at again. */
-export type CreateProblem = "district" | "brnLength" | "brnTaken" | "brnChecksum" | "crnLength" | "future" | "emailInvalid" | "phoneInvalid" | "issuedBeforeOpened";
-export type CreateField = "brn" | "crn" | "openedOn" | "eInvoiceEmail" | "mainPhone" | "certIssuedOn" | "incorporatedOn" | "businessAddress" | "headOfficeAddress";
+export type CreateProblem = "district" | "brnLength" | "brnTaken" | "brnChecksum" | "crnLength" | "future" | "emailInvalid" | "phoneInvalid" | "issuedBeforeOpened" | "wonWhole";
+export type CreateField = "brn" | "crn" | "openedOn" | "eInvoiceEmail" | "mainPhone" | "certIssuedOn" | "incorporatedOn" | "businessAddress" | "headOfficeAddress" | "capitalWon";
 /** Where a number is already recorded: the entity and the workplace that holds that certificate. */
 export type Taken = { entityId: string; entity: string; holder: string | null };
 
@@ -52,6 +53,7 @@ export function createProblems(d: Draft, f: { today: string; taken: Taken | null
   else if (d.certIssuedOn && d.openedOn && d.certIssuedOn < d.openedOn) out.certIssuedOn = "issuedBeforeOpened";
   if (d.eInvoiceEmail && !validEmail(d.eInvoiceEmail)) out.eInvoiceEmail = "emailInvalid";
   if (d.mainPhone && !phoneE164(d.mainPhone)) out.mainPhone = "phoneInvalid";
+  if (d.bizKind === "CORPORATION" && d.capitalWon && wholeOf(d.capitalWon) === null) out.capitalWon = "wonWhole";
   if (lacksDistrict(d.businessAddress)) out.businessAddress = "district";
   if (d.bizKind === "CORPORATION" && d.headOffice !== "SAME" && lacksDistrict(d.headOfficeAddress)) out.headOfficeAddress = "district";
   return out;
@@ -65,24 +67,26 @@ export const crnWarns = (d: Draft) =>
   d.crn.length === FORMATS.corpRegNo.max && (!d.incorporatedOn || d.incorporatedOn < CORP_CHECK_DIGIT_UNTIL) && !corpRegNoChecksumOk(d.crn);
 
 export type EntityGap = "kind" | "name" | "representatives" | "crn" | "headOffice" | "representationMode";
-type RegistrationRequirement = "brn" | "name" | "openedOn" | "businessAddress" | "businessTypes" | "unitTaxation" | "taxType" | "taxOfficePrinted";
+/** What a complete certificate has. None of it stops a save: what is missing stays a to-do on the company's record. */
+const CERTIFICATE_FACTS = ["brn", "openedOn", "businessAddress", "businessTypes", "unitTaxation", "taxType", "taxOfficePrinted"] as const;
 const namedReps = (d: Draft) => d.representatives.map((n) => n.trim()).filter(Boolean);
 const headOfficeAddress = (d: Draft) => (d.headOffice === "SAME" ? d.businessAddress : d.headOfficeAddress);
 
-/** Server create requirements: field markers and save readiness share this source. */
-export function createRequirements(d: Draft): { entity: EntityGap[]; registration: RegistrationRequirement[] } {
+/**
+ * Server create requirements: field markers and save readiness share this source. In setup the name alone is enough: the
+ * rest is recorded as far as it was typed and stays a to-do on the company's record.
+ */
+export function createRequirements(d: Draft, setup = false): EntityGap[] {
+  if (setup) return ["name"];
   const entity: EntityGap[] = ["kind", "name", "representatives", "representationMode"];
   if (d.bizKind === "CORPORATION") {
     if (!isFounding(d)) entity.push("crn");
     entity.push("headOffice");
   }
-  return {
-    entity,
-    registration: ["brn", "name", "openedOn", "businessAddress", "businessTypes", "unitTaxation", "taxType", "taxOfficePrinted"],
-  };
+  return entity;
 }
 
-const requirementMet: Record<EntityGap | RegistrationRequirement, (d: Draft) => boolean> = {
+const requirementMet: Record<EntityGap | (typeof CERTIFICATE_FACTS)[number], (d: Draft) => boolean> = {
   kind: (d) => d.bizKind !== null,
   name: (d) => !blank(d.name),
   representatives: (d) => namedReps(d).length > 0,
@@ -100,10 +104,10 @@ const requirementMet: Record<EntityGap | RegistrationRequirement, (d: Draft) => 
 };
 
 /** What must still be entered before recording the entity. */
-export const entityGaps = (d: Draft): EntityGap[] => createRequirements(d).entity.filter((field) => !requirementMet[field](d));
-/** Every value needed to record the certificate itself. */
-export const registrationGaps = (d: Draft) => createRequirements(d).registration.filter((field) => !requirementMet[field](d));
-export const registrationReady = (d: Draft) => registrationGaps(d).length === 0;
+export const entityGaps = (d: Draft, setup = false): EntityGap[] => createRequirements(d, setup).filter((field) => !requirementMet[field](d));
+/** What the certificate still misses; a unique number certificate prints its number, date and place alone. */
+export const registrationGaps = (d: Draft) =>
+  CERTIFICATE_FACTS.filter((field) => !requirementMet[field](d) && (d.bizKind !== "ID_NUMBER_ORG" || ["brn", "openedOn", "businessAddress"].includes(field)));
 
 /**
  * The quick sheet shares this refusal between its save controls and command guard. In setup the name alone is enough:
@@ -142,36 +146,43 @@ export function entityBody(d: Draft): LegalEntityInput {
     head_office_address: corp && head ? krAddress(head) : null,
     incorporated_on: corp ? d.incorporatedOn || null : null,
     fiscal_year_end_month: corp ? d.fiscalYearEndMonth : null,
-    capital_won: corp && d.capitalWon ? Number(d.capitalWon) : null,
+    capital_won: corp ? wholeOf(d.capitalWon) : null,
     directors: corp ? directors : [],
     main_phone: d.mainPhone ? phoneE164(d.mainPhone) : null,
     main_ksic: d.mainKsic,
   };
 }
 
-/** The certificate, or null while a value it needs is still empty (the box then reads "no certificate"). */
+/** The certificate with everything typed so far, or null while nothing of it is (the box then reads "no certificate"). */
 export function registrationBody(d: Draft): RegistrationInput | null {
-  if (isFounding(d) || !registrationReady(d)) return null;
-  return {
-    ...(d.bizKind === "INDIVIDUAL" ? { trade_name: d.name.trim() } : {}),
-    brn: d.brnPendingReason ? null : d.brn,
+  if (isFounding(d)) return null;
+  const facts: RegistrationInput = {
+    brn: d.brnPendingReason ? null : d.brn || null,
     brn_pending_reason: d.brnPendingReason ?? null,
     classification_reason: d.classificationReason.trim() || null,
-    opened_on: d.openedOn,
-    business_address: krAddress(d.businessAddress!),
-    business_types: d.businessTypes.map((b, i) => ({ is_main: i === 0, sector: b.sector.trim(), item: b.item.trim(), nts_code: b.ntsCode, ksic: b.ksic })),
+    opened_on: d.openedOn || undefined,
+    business_types: d.businessTypes.filter((b) => !blank(b.sector) || !blank(b.item)).map((b, i) => ({ is_main: i === 0, sector: b.sector.trim(), item: b.item.trim(), nts_code: b.ntsCode, ksic: b.ksic })),
     production_factor: d.productionFactor.trim() || null,
     issue_reason_kind: d.issueReason,
     issue_reason_sub: d.issueReason === "CORRECTION" ? d.correction : null,
     issue_reason_as_printed: d.issueReason === "OTHER_AS_PRINTED" ? d.issueReasonPrinted.trim() || null : null,
     co_owners: d.bizKind === "INDIVIDUAL" ? d.coOwners.map((n) => n.trim()).filter(Boolean) : [],
     liquor_license_no: d.liquorLicenseNo.trim() || null,
-    unit_taxation: d.unitTaxation!,
+    unit_taxation: d.unitTaxation ?? undefined,
     e_invoice_email: d.eInvoiceEmail.trim() || null,
     cert_issued_on: d.certIssuedOn || null,
     tax_office_code: d.taxOfficeCode,
-    tax_office_label: d.taxOfficePrinted.trim(),
-    tax_type: d.taxType!,
+    tax_office_label: d.taxOfficePrinted.trim() || undefined,
+    tax_type: d.taxType ?? undefined,
+  };
+  // An address that is also the head office's is kept there: alone it makes no certificate.
+  const place = d.businessAddress !== null && !(d.bizKind === "CORPORATION" && d.headOffice === "SAME");
+  const typed = Object.values(facts).some((v) => (Array.isArray(v) ? v.length > 0 : v != null));
+  if (!typed && !place) return null;
+  return {
+    ...facts,
+    ...(d.bizKind === "INDIVIDUAL" ? { trade_name: d.name.trim() } : {}),
+    ...(d.businessAddress ? { business_address: krAddress(d.businessAddress) } : {}),
   };
 }
 

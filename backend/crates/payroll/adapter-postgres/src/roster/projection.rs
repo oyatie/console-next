@@ -35,7 +35,8 @@ const PROJECTED_SQL: &str = concat!(
     FROM employee_metrics em
     LEFT JOIN payroll_draft_lines x
       ON x.org_id = $1 AND x.run_id = $2 AND x.employee_source_key = em.employee_source_key
-    WHERE em.employee_id IN (SELECT employee_id FROM members)
+    -- "IS TRUE" keeps the list a lookup: joined, it is read again for each employee where one is expected.
+    WHERE (em.employee_id IN (SELECT employee_id FROM members)) IS TRUE
     UNION ALL
     SELECT x.id, x.org_id, x.run_id, x.employee_id, x.legal_entity_id, x.employee_company,
            x.employee_display_name, NOT (x.attendance_source_row_count = 0 AND x.attendance_event_count = 0)

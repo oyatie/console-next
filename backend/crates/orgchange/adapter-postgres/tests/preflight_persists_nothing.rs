@@ -61,7 +61,7 @@ async fn preflight_persists_nothing_across_every_table(pool: PgPool) {
             );
         }
 
-        let detail = store.preflight(drafter, id).await.unwrap();
+        let detail = store.preflight(drafter, id, false).await.unwrap();
 
         assert_eq!(
             diff(&before, &db_fingerprint(&pool, org).await),
@@ -81,7 +81,7 @@ async fn preflight_persists_nothing_across_every_table(pool: PgPool) {
         // transition and remain a strict zero-write read.
         deactivate_region(&pool, org, region).await;
         let unavailable_before = db_fingerprint(&pool, org).await;
-        let unavailable = store.preflight(drafter, id).await.unwrap();
+        let unavailable = store.preflight(drafter, id, false).await.unwrap();
         let unavailable_after = db_fingerprint(&pool, org).await;
         assert_eq!(
             diff(&unavailable_before, &unavailable_after),
@@ -124,7 +124,7 @@ async fn preflight_persists_nothing_even_when_it_finds_blockers(pool: PgPool) {
         deactivate_branch(&pool, org, branch).await;
 
         let before = db_fingerprint(&pool, org).await;
-        let detail = store.preflight(drafter, id).await.unwrap();
+        let detail = store.preflight(drafter, id, false).await.unwrap();
         let after = db_fingerprint(&pool, org).await;
 
         assert_eq!(

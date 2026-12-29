@@ -2,22 +2,35 @@
 //! Erasure requests use the existing operator proof, settings and audit boundaries.
 use super::ops_recovery_store::arm;
 use crate::{
-    OpsRecoveryActor, PlatformProvisioner, ProvisioningError, TenantEraseCommand as Command,
-    TenantEraseRead, TenantEraseRequest,
+    OpsRecoveryActor, OverdueTenantErase, PlatformProvisioner, ProvisioningError,
+    TenantEraseCommand as Command, TenantEraseRead, TenantEraseRequest,
 };
 use console_kernel_core::{AuditAction, AuditEvent, OrgId, TraceContext};
 use console_platform_db::{insert_audit_event, settings_read::resolve_in_tx};
 use console_settings_domain::{SettingKey, SettingValue};
 use sqlx::{PgPool, Postgres, Transaction};
-use time::{Duration, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 use uuid::Uuid;
 
-const ACTIVE_PRESERVATION: &str = "SELECT EXISTS(
-    SELECT 1 FROM docs_evidence_legal_holds WHERE org_id=$1 AND status='ACTIVE'
-) OR EXISTS(
-    SELECT 1 FROM object_lifecycles WHERE org_id=$1 AND object_type='support_ticket'
-        AND (legal_hold OR retention_until>(statement_timestamp() AT TIME ZONE 'Asia/Seoul')::date)
-)";
+/// The limits of the command role fit a request; a company's years of records take minutes. A timer
+/// that already runs keeps its end, so the transaction's is switched off before it is set anew.
+const ERASURE_LIMITS: &str = "SET LOCAL transaction_timeout = 0;
+    SET LOCAL transaction_timeout = '31min';
+    SET LOCAL statement_timeout = '30min';
+    SET LOCAL lock_timeout = '2s'";
+
+/// The reason and the end of what keeps the company's records, if anything does.
+async fn preservation(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<Option<(Option<String>, Option<Date>)>, ProvisioningError> {
+    Ok(
+        sqlx::query_as("SELECT hold_reason,hold_until FROM platform_tenant_preservation($1)")
+            .bind(org)
+            .fetch_optional(tx.as_mut())
+            .await?,
+    )
+}
 
 async fn cooling(
     tx: &mut Transaction<'_, Postgres>,
@@ -44,8 +57,34 @@ async fn request(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
 ) -> Result<Option<TenantEraseRequest>, ProvisioningError> {
-    Ok(sqlx::query_as("SELECT id,target_org_id,requested_by,opened_at,approved_by,cooling_until,cancelled_at,erased_at FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
+    // A failure from before the current approval is over.
+    Ok(sqlx::query_as("SELECT id,target_org_id,requested_by,opened_at,approved_by,cooling_until,cancelled_at,erased_at,
+            CASE WHEN approved_at>failed_at THEN NULL ELSE failed_at END AS failed_at,CASE WHEN approved_at>failed_at THEN NULL ELSE failure END AS failure
+        FROM tenant_erase_requests WHERE target_org_id=$1 ORDER BY opened_at DESC,id DESC LIMIT 1")
         .bind(org).fetch_optional(tx.as_mut()).await?)
+}
+/// A window may still be open on a company that has just been erased: it is told when.
+async fn company(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+) -> Result<crate::OrganizationSummary, ProvisioningError> {
+    let missing = match crate::fetch_org_tx(tx, org).await {
+        Err(error @ ProvisioningError::NotFound(_)) => error,
+        found => return found,
+    };
+    arm(tx, OrgId::platform()).await?;
+    let Some(erased_at) = request(tx, org).await?.and_then(|r| r.erased_at) else {
+        return Err(missing);
+    };
+    let audit_rows_until = sqlx::query_scalar("SELECT audit_rows_kept_until($1,$2)")
+        .bind(org)
+        .bind(erased_at)
+        .fetch_one(tx.as_mut())
+        .await?;
+    Err(ProvisioningError::TenantErased {
+        erased_at,
+        audit_rows_until,
+    })
 }
 impl PlatformProvisioner {
     pub async fn read_tenant_erase(
@@ -58,18 +97,16 @@ impl PlatformProvisioner {
             return Err(ProvisioningError::NotFound("tenant".into()));
         }
         let mut tx = pool.begin().await?;
-        let organization = crate::fetch_org_tx(&mut tx, org).await?;
-        arm(&mut tx, OrgId::from_uuid(org)).await?;
-        let legal_hold: bool = sqlx::query_scalar(ACTIVE_PRESERVATION)
-            .bind(org)
-            .fetch_one(tx.as_mut())
-            .await?;
+        let organization = company(&mut tx, org).await?;
+        let preserved = preservation(&mut tx, org).await?;
         arm(&mut tx, OrgId::platform()).await?;
         let read = TenantEraseRead {
             request: request(&mut tx, org).await?,
             second_operator_available: operators(&mut tx).await? >= 2,
             archived: organization.status == "ARCHIVED",
-            legal_hold,
+            legal_hold: preserved.is_some(),
+            hold_reason: preserved.as_ref().and_then(|(reason, _)| reason.clone()),
+            hold_until: preserved.and_then(|(_, until)| until),
             cooling_hours: cooling(&mut tx, now).await?,
         };
         tx.commit().await?;
@@ -100,13 +137,8 @@ impl PlatformProvisioner {
             .bind(org)
             .fetch_optional(tx.as_mut())
             .await?;
-        let organization = crate::fetch_org_tx(tx, org).await?;
-        arm(tx, OrgId::from_uuid(org)).await?;
-        let held: bool = sqlx::query_scalar(ACTIVE_PRESERVATION)
-            .bind(org)
-            .fetch_one(tx.as_mut())
-            .await?;
-        arm(tx, OrgId::platform()).await?;
+        let organization = company(tx, org).await?;
+        let held = preservation(tx, org).await?.is_some();
         let now: OffsetDateTime = sqlx::query_scalar("SELECT clock_timestamp()")
             .fetch_one(tx.as_mut())
             .await?;
@@ -179,7 +211,7 @@ impl PlatformProvisioner {
                         return Err(ProvisioningError::TenantErase("erase_same_operator"));
                     }
                     let hours = cooling(tx, now).await?;
-                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=$4,approve_assertion=$5 WHERE id=$1")
+                    sqlx::query("UPDATE tenant_erase_requests SET approved_by=$2,approved_at=$3,cooling_until=platform_erasure_start($4),approve_assertion=$5 WHERE id=$1")
                         .bind(id).bind(actor.user.as_uuid()).bind(now).bind(now+Duration::hours(hours)).bind(actor.assertion).execute(tx.as_mut()).await?;
                 } else {
                     sqlx::query("UPDATE tenant_erase_requests SET cancelled_by=$2,cancelled_at=$3 WHERE id=$1")
@@ -205,13 +237,43 @@ impl PlatformProvisioner {
             .await?
             .ok_or_else(|| ProvisioningError::NotFound("tenant erasure request".into()))
     }
-    /// The command-role worker claims and executes due requests atomically in the database.
-    pub async fn run_due_tenant_erases(pool: &PgPool) -> Result<i64, ProvisioningError> {
+    /// Approved erasures that should have run by now.
+    pub async fn overdue_tenant_erases(
+        pool: &PgPool,
+    ) -> Result<Vec<OverdueTenantErase>, ProvisioningError> {
+        let mut tx = pool.begin().await?;
+        arm(&mut tx, OrgId::platform()).await?;
+        let overdue = sqlx::query_as("SELECT target_org_id,failure,COALESCE(failed_at>statement_timestamp()-interval '1 minute',false) AS fresh FROM tenant_erase_requests WHERE (SELECT erase_notice FROM platform_organization_erase_notice(target_org_id))='OVERDUE' AND cancelled_at IS NULL AND erased_at IS NULL")
+            .fetch_all(tx.as_mut())
+            .await?;
+        tx.commit().await?;
+        Ok(overdue)
+    }
+    /// Whether an erasure that starts now ends before production changes its release.
+    pub async fn erasure_may_start(pool: &PgPool) -> Result<bool, ProvisioningError> {
         Ok(
-            sqlx::query_scalar("SELECT platform_run_due_tenant_erases()")
-                // rls-arming: ok isolated SECURITY DEFINER erase worker; pool grants only this control-plane command.
+            sqlx::query_scalar("SELECT platform_erasure_start(now()) = now()")
+                // rls-arming: ok a question about the clock, no table is read.
                 .fetch_one(pool)
                 .await?,
         )
+    }
+    /// The command-role worker claims one due company, then erases it in a transaction with its own limits.
+    pub async fn run_due_tenant_erases(pool: &PgPool) -> Result<i64, ProvisioningError> {
+        let claimed: Option<Uuid> = sqlx::query_scalar("SELECT platform_claim_due_tenant_erase()")
+            // rls-arming: ok isolated SECURITY DEFINER erase worker; pool grants only this control-plane command.
+            .fetch_one(pool)
+            .await?;
+        let Some(request) = claimed else {
+            return Ok(0);
+        };
+        let mut tx = pool.begin().await?;
+        sqlx::raw_sql(ERASURE_LIMITS).execute(tx.as_mut()).await?;
+        let erased = sqlx::query_scalar("SELECT platform_run_tenant_erase($1)")
+            .bind(request)
+            .fetch_one(tx.as_mut())
+            .await?;
+        tx.commit().await?;
+        Ok(erased)
     }
 }

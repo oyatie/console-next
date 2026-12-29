@@ -60,21 +60,22 @@ pub(crate) async fn lines_of(
     .bind(version)
     .fetch_all(tx.as_mut())
     .await?;
-    let mut out = Vec::with_capacity(rows.len());
-    for row in rows {
-        let domain: String = row.try_get("domain")?;
-        let levels: Vec<String> = row.try_get("levels")?;
-        let domain =
-            Domain::parse(&domain).map_err(|_| AccessError::internal("unknown stored domain"))?;
-        let levels = levels
-            .iter()
-            .map(|l| Level::parse(l))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| AccessError::internal("unknown stored level"))?;
-        out.push(LineOut { domain, levels });
-    }
+    let mut out = rows.iter().map(line_of).collect::<AccessResult<Vec<_>>>()?;
     out.sort_by_key(|l| l.domain);
     Ok(out)
+}
+
+pub(crate) fn line_of(row: &sqlx::postgres::PgRow) -> AccessResult<LineOut> {
+    let domain: String = row.try_get("domain")?;
+    let levels: Vec<String> = row.try_get("levels")?;
+    let domain =
+        Domain::parse(&domain).map_err(|_| AccessError::internal("unknown stored domain"))?;
+    let levels = levels
+        .iter()
+        .map(|l| Level::parse(l))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| AccessError::internal("unknown stored level"))?;
+    Ok(LineOut { domain, levels })
 }
 
 pub(crate) async fn list(

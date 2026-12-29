@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { own } from "./own-property.mjs";
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -102,10 +102,18 @@ export function checkTimestampContract(spec = timestampContract) {
   return problems;
 }
 
+// An instant is UTC: cutting the day or month out of its text gives the day before until 09:00 in Seoul.
+const CUT_INSTANT = /(?:_at|At|\bnew Date\(\)\.toISOString\(\))[!?]?\.(?:slice|substring|substr)\(0, ?(?:4|7|10)\)/;
+export const cutInstants = source => source.split("\n").flatMap((line, index) => CUT_INSTANT.test(line) ? [index + 1] : []);
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const problems = checkTimestampContract();
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  for (const file of globSync("{apps,packages}/*/src/**/*.{ts,tsx}", { cwd: root }).filter(name => !/\.test\.tsx?$/.test(name))) {
+    for (const line of cutInstants(readFileSync(path.join(root, file), "utf8"))) problems.push(`${file}:${line}: format an instant with fmtDate or kstDayIso, not by cutting its text`);
+  }
   if (problems.length) {
     console.error(problems.join("\n"));
     process.exitCode = 1;
-  } else console.log("timestamp-contract: response date-times are strings");
+  } else console.log("timestamp-contract: response date-times are strings and no screen cuts a date out of one");
 }

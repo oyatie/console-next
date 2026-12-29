@@ -16,7 +16,7 @@
 
 use console_identity_adapter_postgres::PgOrgStore;
 use console_identity_application::{ActivateUserCommand, DeactivateUserCommand};
-use console_kernel_core::{ErrorKind, OrgId, TraceContext, UserId};
+use console_kernel_core::{BranchScope, ErrorKind, OrgId, TraceContext, UserId};
 use console_platform_request_context::CURRENT_ORG;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -181,6 +181,7 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
     let store = PgOrgStore::new(rt_pool.clone());
 
     let command = DeactivateUserCommand {
+        scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
         user_id: UserId::from_uuid(user_id),
         trace: TraceContext::generate(),
@@ -192,6 +193,7 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
         .scope(
             org_b,
             store.deactivate_user(DeactivateUserCommand {
+                scope: BranchScope::All,
                 actor: UserId::from_uuid(actor_b),
                 user_id: UserId::from_uuid(user_id),
                 trace: TraceContext::generate(),
@@ -223,7 +225,7 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
 
     // The no-op replay must be a Conflict, not a second transition.
     let replay = CURRENT_ORG
-        .scope(sae, store.deactivate_user(command))
+        .scope(sae, store.deactivate_user(command.clone()))
         .await
         .expect_err("replayed deactivate must be a Conflict no-op");
     assert_eq!(replay.kind(), ErrorKind::Conflict);
@@ -248,6 +250,30 @@ async fn replaying_deactivate_writes_no_second_transition_audit_row(owner_pool: 
         audit_count(&owner_pool, "auth.refresh.revoke_all", user_id).await,
         2
     );
+
+    // Somebody who has left and may still open their own papers: the block ends that early, as a transition of its own.
+    sqlx::query("UPDATE users SET former_until = now() + interval '30 days' WHERE id = $1")
+        .bind(user_id)
+        .execute(&owner_pool)
+        .await
+        .unwrap();
+    let shown = CURRENT_ORG
+        .scope(
+            sae,
+            store.get_user(UserId::from_uuid(user_id), &BranchScope::All),
+        )
+        .await
+        .unwrap();
+    assert!(shown.former_until.is_some(), "the card says until when");
+    let ended = CURRENT_ORG
+        .scope(sae, store.deactivate_user(command.clone()))
+        .await
+        .expect("ending it early is no replay");
+    assert_eq!((ended.is_active, ended.former_until), (false, None));
+    assert_eq!(
+        audit_count(&owner_pool, "user.deactivate", user_id).await,
+        2
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -259,6 +285,7 @@ async fn replaying_deactivate_revokes_a_racing_credential(owner_pool: PgPool) {
     let store = PgOrgStore::new(rt_pool.clone());
 
     let command = DeactivateUserCommand {
+        scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
         user_id: UserId::from_uuid(user_id),
         trace: TraceContext::generate(),
@@ -299,6 +326,7 @@ async fn replaying_activate_writes_no_second_transition_audit_row(owner_pool: Pg
     let store = PgOrgStore::new(rt_pool.clone());
 
     let command = ActivateUserCommand {
+        scope: BranchScope::All,
         actor: UserId::from_uuid(actor_id),
         user_id: UserId::from_uuid(user_id),
         trace: TraceContext::generate(),

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Tree, TreeItem, TreeItemContent } from "react-aria-components";
 import { ChevronRight } from "lucide-react";
 import s from "./tree.module.css";
@@ -49,6 +49,10 @@ export function TreeView<T extends { id: string }>({
   /** Let Tab reach interactive content within a row. */
   keyboardNavigationBehavior?: "arrow" | "tab";
 }) {
+  // React Aria reads its rows in an effect. A tree drawn by code that has just loaded gets that effect after the paint, so
+  // it would stand empty for a moment and then push down what is below it. Keeping the tree's element as state asks for a
+  // render as soon as it is there, and that render runs the effect before the paint.
+  const [, setTree] = useState<HTMLDivElement | null>(null);
   // React Aria moves ArrowLeft to the parent only from a row it does not hold as expanded; a row it holds as expanded
   // does nothing there when it has no children. So a row with children is passed on as the caller lists it, and a row
   // with none is passed on only under a disabled parent, which cannot take the focus (the move would land on the tree).
@@ -80,6 +84,7 @@ export function TreeView<T extends { id: string }>({
   const rows = (loading || error ? [] : roots).map((root) => node(root));
   return (
     <Tree
+      ref={setTree}
       id={id}
       aria-label={label}
       className={`tree ${s.tree}`}

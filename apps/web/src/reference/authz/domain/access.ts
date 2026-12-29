@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { AccessEffective } from "../api";
+import type { components } from "@console/api/schema";
+
+type AccessEffective = components["schemas"]["AccessEffective"];
 
 export type Requirement = { action: keyof NonNullable<AccessEffective["decisions"]> } | { domain: AccessEffective["entries"][number]["domain"]; level: AccessEffective["entries"][number]["level"]; tenant?: boolean; scopes?: readonly AccessEffective["entries"][number]["scope"]["kind"][] };
 export const SERVED_CAPABILITIES = [
@@ -61,7 +63,11 @@ export function enforcedRows(access: AccessEffective, domain: GrantRow["domain"]
 export function accessRefusal(access: AccessEffective, need: AccessRequirement, served: readonly ServedCapability[] = []): "scope_tenant_wide_only" | "access_denied" | "out_of_scope" | null {
   if ("servedCapability" in need) return served.includes(need.servedCapability) ? null : "access_denied";
   // Hubs compose their served destination requirements, never a second list of grants.
-  if ("destinations" in need) return need.destinations.some(requirement => accessRefusal(access, requirement, served) === null) ? null : "access_denied";
+  if ("destinations" in need) {
+    const refusals = need.destinations.map(requirement => accessRefusal(access, requirement, served));
+    // A right held for another place says more than one not held at all: asking for it again would change nothing.
+    return refusals.includes(null) ? null : refusals.find(code => code !== "access_denied") ?? "access_denied";
+  }
   if ("allOf" in need) return need.allOf.length ? need.allOf.map(requirement => accessRefusal(access, requirement)).find(code => code !== null) ?? null : "access_denied";
   if ("action" in need) return access.decisions?.[need.action] === true ? null : "access_denied";
   if (access.is_ops) return null;

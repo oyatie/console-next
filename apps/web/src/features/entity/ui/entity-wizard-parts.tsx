@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { TriangleAlert, X } from "lucide-react";
 import { t } from "@console/i18n";
-import { chunk } from "../../../lib/chunk-guard";
+import { chunk, localChunk } from "../../../lib/chunk-guard";
+import { orgStructureRef } from "../../../reference/entity/api";
 import { Banner } from "../../../ui/banner/banner";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
@@ -12,7 +14,6 @@ import { ReadSkeleton } from "../../../ui/skeleton/skeleton";
 import type { WizardStep } from "../domain/create";
 import { FoundingChoice } from "./create-founding";
 import { CertChecklist, NotCollected, OriginalCard } from "./create-cert-aside";
-import { NtsPreview } from "./nts-preview";
 import { CertForm } from "./create-cert-form";
 import { IdOrgForm } from "./create-idorg-form";
 import { KindAndName } from "./create-kind-and-name";
@@ -21,9 +22,13 @@ import type { CreateState } from "./use-create";
 import type { useEntityWizardController } from "./use-entity-wizard";
 import s from "./entity-create.module.css";
 
-// The last step: the first ones do not wait for it.
-const ReviewStep = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewStep })));
-const ReviewNextAside = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewNextAside })));
+// The optional registration check: the first step does not wait for it.
+const NtsPreview = lazy(() => chunk(import("./nts-preview")).then((m) => ({ default: m.NtsPreview })));
+// The last step: the first ones do not wait for it. Fetched while they are filled in, it is drawn at once: a lazy
+// component shows its placeholder even when its code is there, and the foot then jumps under the next press.
+let review: typeof import("./create-review-step") | undefined;
+const LazyReviewStep = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewStep })));
+const LazyReviewAside = lazy(() => chunk(import("./create-review-step")).then((m) => ({ default: m.ReviewNextAside })));
 
 type WizardController = ReturnType<typeof useEntityWizardController>;
 
@@ -85,7 +90,7 @@ export function WizardCertAside({ c, flat }: { c: CreateState; flat?: boolean })
     <>
       {kind !== "ID_NUMBER_ORG" && <OriginalCard c={c} flat={flat} />}
       {corp ? <CertChecklist c={c} flat={flat} /> : <NotCollected c={c} flat={flat} />}
-      {kind !== "ID_NUMBER_ORG" && <NtsPreview c={c} flat={flat} />}
+      {kind !== "ID_NUMBER_ORG" && <Suspense fallback={null}><NtsPreview c={c} flat={flat} /></Suspense>}
     </>
   );
 }
@@ -101,11 +106,13 @@ export function WizardRegistryCard({ c, flat }: { c: CreateState; flat?: boolean
 }
 
 export function WizardReviewAside({ c, flat }: { c: CreateState; flat?: boolean }) {
-  return <Suspense fallback={null}><ReviewNextAside c={c} flat={flat} /></Suspense>;
+  const [Aside] = useState(() => review?.ReviewNextAside ?? LazyReviewAside);
+  return <Suspense fallback={null}><Aside c={c} flat={flat} /></Suspense>;
 }
 
 export function WizardReviewMain({ c, go, flat }: { c: CreateState; go: (s: WizardStep) => void; flat?: boolean }) {
-  return <Suspense fallback={<ReadSkeleton layout="form" />}><ReviewStep c={c} goTo={go} flat={flat} /></Suspense>;
+  const [Step] = useState(() => review?.ReviewStep ?? LazyReviewStep);
+  return <Suspense fallback={<ReadSkeleton layout="form" />}><Step c={c} goTo={go} flat={flat} /></Suspense>;
 }
 
 export function WizardConsequence({ w }: { w: WizardController }) {
@@ -127,6 +134,12 @@ export function WizardConsequence({ w }: { w: WizardController }) {
 }
 
 export function WizardActions({ w }: { w: WizardController }) {
+  const started = w.at > 0;
+  useEffect(() => {
+    if (started && !review) void localChunk(import("./create-review-step")).then((m) => { review = m; }, () => undefined);
+  }, [started]);
+  // What the last step draws the new company into, there before it opens.
+  useQuery({ ...orgStructureRef, enabled: started });
   return (
     <>
       {w.at > 0 && <Button onClick={() => w.go(w.steps[w.at - 1]!)}>{t("entityCreate.foot.prev")}</Button>}

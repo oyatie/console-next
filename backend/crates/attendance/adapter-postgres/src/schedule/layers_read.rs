@@ -24,7 +24,7 @@ pub(crate) fn scope_name(u: &Universe, level: Level, id: Uuid, person: Option<St
     match level {
         Level::LegalEntity => u.org.entities.get(&id).cloned(),
         Level::Workplace => u.org.workplaces.get(&id).map(|w| w.name.clone()),
-        Level::Department => u.org.units.get(&id).map(|x| x.name.clone()),
+        Level::Department => u.org.held_unit(id).map(|x| x.name.clone()),
         Level::Crew => u.org.crews.get(&id).map(|(_, n)| n.clone()),
         Level::Person => person,
     }

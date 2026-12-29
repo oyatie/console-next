@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: object
+required: [kind, segments]
+properties:
+  kind: { $ref: '#/components/schemas/AttendanceEntryKind' }
+  segments: { type: array, items: { $ref: '#/components/schemas/AttendanceWindow' } }
+  declared: { $ref: '#/components/schemas/AttendanceDeclaredHours' }
+  break_minutes: { type: integer, minimum: 1, maximum: 1440, description: 'The break taken out of clock times on a day with no work schedule.' }

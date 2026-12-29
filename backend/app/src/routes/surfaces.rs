@@ -3,7 +3,7 @@
 
 mod contract;
 mod equipment;
-use console_hr_rest::import_form::IMPORT_FORM_ROUTE_PATHS;
+use console_hr_rest::{self as hr, import_form::IMPORT_FORM_ROUTE_PATHS};
 pub use contract::ConfiguredRouteSurface;
 use contract::surface;
 
@@ -103,10 +103,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "hr-onboarding-checklist",
         console_hr_rest::checklist::CHECKLIST_ROUTE_PATHS,
     ),
-    surface(
-        "hr-exit-guards",
-        console_hr_rest::exit_guards::EXIT_GUARDS_ROUTE_PATHS,
-    ),
+    surface("hr-exit-guards", hr::exit_guards::EXIT_GUARDS_ROUTE_PATHS),
     surface(
         "hr-fixed-term",
         console_hr_rest::fixed_term::FIXED_TERM_ROUTE_PATHS,
@@ -115,6 +112,7 @@ pub const CONFIGURED_ROUTE_SURFACES: &[ConfiguredRouteSurface] = &[
         "hr-job-titles",
         console_hr_rest::job_title::JOB_TITLE_ROUTE_PATHS,
     ),
+    surface("hr-people-names", hr::people_names::NAMES_ROUTE_PATHS),
     surface(
         "hr-roster-fields",
         console_hr_rest::roster_field::ROSTER_FIELD_ROUTE_PATHS,

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { isImeKey } from "../../../lib/pure/ime";
-import { collapseSelection, movable, orderVerdicts, reorderedByDrag, verdicts, type Verdict } from "../domain/rules";
+import { collapseSelection, movable, orderVerdicts, sortable, verdicts, type Verdict } from "../domain/rules";
 import type { ChartNode, Structure } from "../domain/model";
 
 export type DragView = {
@@ -48,7 +48,7 @@ export function useDragMove(s: Structure, sel: ReadonlySet<string>, onDrop: (nod
   const onPointerDown = (e: PointerEvent, id: string) => {
     const n = s.byId.get(id);
     // A department moves to a new parent; a legal entity or a workplace only changes its place among its siblings.
-    const site = n && reorderedByDrag(n) ? n : undefined;
+    const site = n && sortable(s, n) ? n : undefined;
     if (e.button !== 0 || !n || (!movable(n) && !site)) return;
     start.current = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId };
     const move = (ev: globalThis.PointerEvent) => {

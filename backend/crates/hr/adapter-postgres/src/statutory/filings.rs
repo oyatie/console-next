@@ -5,8 +5,9 @@ use crate::{HrError, HrService};
 use console_compliance_domain::statutory::StatutoryRegister;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
+use futures::future::BoxFuture;
 use serde_json::json;
-use sqlx::{Postgres, Transaction};
+use sqlx::{PgConnection, Postgres, Transaction};
 
 pub(super) async fn load(
     tx: &mut Transaction<'_, Postgres>,
@@ -151,7 +152,7 @@ impl HrService {
         self.insurance_inbox_page_with_register(
             principal,
             query,
-            async { Ok(register) },
+            |_| Box::pin(async { Ok(register) }),
             after,
             true,
         )
@@ -164,16 +165,19 @@ impl HrService {
         &self,
         principal: Principal,
         query: FilingQuery,
-        register: impl Future<Output = Result<StatutoryRegister, HrError>> + Send,
+        register: impl for<'c> FnOnce(
+            &'c mut PgConnection,
+        ) -> BoxFuture<'c, Result<StatutoryRegister, HrError>>
+        + Send
+        + 'static,
         after: Option<(Option<time::OffsetDateTime>, time::OffsetDateTime, String)>,
         log_access: bool,
     ) -> Result<(FilingPage, bool), HrError> {
         hr_reach_in(&principal, Feature::EmployeeDirectoryManage, Tier::Branch)?;
-        let register = register.await?;
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 let page =
-                    super::filing_deadline::load(tx, &principal, &query, &register, after).await?;
+                    super::filing_deadline::load(tx, &principal, &query, register, after).await?;
                 if !log_access {
                     return Ok((page, Vec::new()));
                 }
@@ -219,7 +223,7 @@ mod tests {
             .insurance_inbox_page_with_register(
                 principal,
                 FilingQuery::default(),
-                async { panic!("a refused reader must not load statutory rules") },
+                |_| panic!("a refused reader must not load statutory rules"),
                 None,
                 true,
             )

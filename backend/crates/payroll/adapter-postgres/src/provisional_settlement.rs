@@ -5,7 +5,9 @@ use console_payroll_domain::provisional_settlement::{
     DeductionAmount, EmployeeProvisionalSettlement, compute_provisional_settlement,
     provisional_deduction_codes,
 };
-use console_payroll_domain::{LineCalculationInput, VerifiedNtsTaxRow};
+use console_payroll_domain::{
+    LineCalculation, LineCalculationInput, PremiumShare, VerifiedNtsTaxRow,
+};
 use serde::Serialize;
 use serde_json::Value;
 use sqlx::{Postgres, Row, Transaction};
@@ -13,6 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use time::Date;
 use uuid::Uuid;
 
+use crate::retro::AFTER_60;
 use crate::{PayrollLineDeduction, PgPayrollError};
 
 /// An employee the statement cannot compare, and why: money is never settled
@@ -194,25 +197,23 @@ async fn statements_in_tx(
         .try_get::<Option<Date>, _>("pay_date")?
         .unwrap_or(period_end);
     let source_period: String = run_row.try_get("source_period")?;
-    // The marks the run's lines carry: premiums assessed on the period end, employment insurance on the pay date.
+    // The marks the run's lines carry: every premium is assessed on the period end.
     let pending_codes: Vec<String> = provisional_deduction_codes(pay_date, period_end)?
         .into_iter()
         .map(str::to_owned)
         .collect();
 
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT l.employee_id, l.employee_display_name, c.gross_won, \
                 c.deductions, c.tax_table_version, \
-                plc.insurance_basis_won, plc.pension_standard_monthly_income_won, \
-                plc.provisional_rate_codes \
-         FROM payroll_draft_lines l \
-         JOIN payroll_current_line_calculations c \
-           ON (c.org_id, c.run_id, c.line_id) = (l.org_id, l.run_id, l.id) \
-         JOIN payroll_line_calculations plc ON plc.id = c.id \
-         WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
+                c.insurance_basis_won, c.pension_standard_monthly_income_won, \
+                c.provisional_rate_codes \
+         FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id = $1 AND l.calculation_status <> 'VOID' \
            AND ($2::uuid IS NULL OR l.employee_id = $2) \
          ORDER BY l.employee_company, l.employee_display_name, l.id",
-    )
+    ))
     .bind(run_id)
     .bind(employee)
     .fetch_all(tx.as_mut())
@@ -256,7 +257,7 @@ async fn statements_in_tx(
         // Income tax is excluded below, so any valid row stands in for it. Premiums were
         // rated on the pre-retro pay, which a retro recovery leaves above the folded
         // gross; gross only bounds the basis here, so it is taken as at least the basis.
-        let recalc = console_payroll_domain::build_line_calculation_for_assessment(
+        let recalc = LineCalculation::with_monthly_premiums(
             LineCalculationInput {
                 pay_date,
                 gross_won: gross_won.max(insurance_basis_won),
@@ -269,6 +270,14 @@ async fn statements_in_tx(
                 },
             },
             period_end,
+            // A monthly premium the line did not charge is not owed on it now either.
+            |code| match stored.iter().find(|d| d.code == code.as_str()) {
+                Some(d) if d.amount_won > 0 && d.by_wish.as_deref() == Some(AFTER_60) => {
+                    PremiumShare::Whole
+                }
+                Some(d) if d.amount_won > 0 => PremiumShare::Own,
+                _ => PremiumShare::Nothing,
+            },
         );
         let Ok(recalc) = recalc else {
             unavailable.push(refuse("RECOMPUTE_FAILED"));

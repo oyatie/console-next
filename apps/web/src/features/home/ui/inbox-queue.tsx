@@ -5,6 +5,7 @@ import type { Checklist } from "@console/api/pending";
 import { t, type MessageId } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { liveApplying } from "../../../lib/live/live";
+import { unfocused } from "../../../lib/react/announce";
 import { queryView } from "../../../lib/react/query-view";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button, ToggleButton } from "../../../ui/button/button";
@@ -32,12 +33,15 @@ import css from "./inbox-queue.module.css";
 // Keep the Home preview short enough for the first viewport; full paging belongs to /inbox.
 const HOME_PREVIEW_ROWS = 5;
 const SOURCE_TEXT: Record<string, MessageId> = {
+  lost_phone: "home.inbox.lostPhone",
+  hr_contract_pay: "facts.pay.undetermined",
+  login_code_failed: "home.inbox.loginCodeFailed",
   privacy_requests: "home.inbox.privacyRequest", account_binding_review: "people.account.bindingReview",
   sole_holder_review: "home.inbox.source.soleHolderReview",
   registration_checks: "nts.title",
   entity_corrections: "entityRecord.corrections.title",
   support_access: "home.part.support", workflow: "home.part.decide", dispatch: "home.inbox.source.dispatch", support: "home.inbox.source.support", work_order: "home.inbox.source.workOrder", payroll: "accessCodes.domain.pay", governance: "home.inbox.source.governance",
-  org_change: "home.part.changes", hr_exit: "home.part.exits", hr_lifecycle: "home.part.failedActions", hr_requests: "home.part.requests", hr_register: "home.review.register", hr_insurance: "home.part.insurance", hr_identity: "home.review.identity", hr_branch: "home.review.unplaced", hr_unplaced: "home.review.unplaced", hr_contract: "people.lifecycle.action.CONTRACT_RENEWAL", period_unlock: "home.part.unlocks", setup: "setup.title", grant_notice: "access.grant.title",
+  access_moves: "orgChangeAccess.title", planned_settings: "shell.link.settings", org_change: "home.part.changes", hr_exit: "home.part.exits", hr_lifecycle: "home.part.failedActions", hr_requests: "home.part.requests", hr_register: "home.review.register", hr_insurance: "home.part.insurance", hr_identity: "home.review.identity", hr_branch: "home.review.unplaced", hr_unplaced: "home.review.unplaced", hr_contract: "people.lifecycle.action.CONTRACT_RENEWAL", hr_residence: "home.part.residence", period_unlock: "home.part.unlocks", setup: "setup.title", grant_notice: "access.grant.title",
 };
 /** Partial source failure banners shared by Classic and Console worklist views. */
 export function UnavailableBanners({
@@ -94,7 +98,7 @@ function Queue({ preview = false, filter = "turn", setup, setupPhase = false, se
       const frame = requestAnimationFrame(() => {
         nextFrame = requestAnimationFrame(() => {
           restoreList.current = false;
-          surface.current?.querySelector<HTMLElement>("[data-id], a[href], button")?.focus();
+          if (unfocused()) surface.current?.querySelector<HTMLElement>("[data-id], a[href], button")?.focus();
         });
       });
       return () => { cancelAnimationFrame(frame); cancelAnimationFrame(nextFrame); };

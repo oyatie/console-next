@@ -19,6 +19,8 @@ export const koLeave: Record<keyof typeof enLeave, string> = {
   "leave.type.annual": "연차",
   "leave.type.halfAm": "오전 반차",
   "leave.type.halfPm": "오후 반차",
+  "leave.type.half": "반차",
+  "leave.type.halfMark": "반",
   "leave.date.label": "날짜",
   "leave.date.modeLabel": "휴가 기간 단위",
   "leave.date.oneDay": "하루",

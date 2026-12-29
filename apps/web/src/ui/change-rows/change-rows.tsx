@@ -12,11 +12,11 @@ export function ChangeRows({
   items,
   label,
 }: {
-  /** Diff entries showing each subject's `before` and `after` states. */
+  /** Diff entries showing each subject's `before` and `after` states; something new has no `before`. */
   items: readonly {
     id: string;
     subject: ReactNode;
-    before: ReactNode;
+    before?: ReactNode;
     after: ReactNode;
   }[];
   /** Accessible name of the change list; defaults to `uiWorklist.changes`. */
@@ -27,10 +27,14 @@ export function ChangeRows({
       {items.map(item => (
         <div key={item.id} className={s.row}>
           <dt className={s.subject}>{item.subject}</dt>
-          <dd className={s.before}>{item.before}</dd>
-          <dd className={s.arrow} aria-hidden="true">
-            <ArrowRight size={12} />
-          </dd>
+          {item.before != null && (
+            <>
+              <dd className={s.before}>{item.before}</dd>
+              <dd className={s.arrow} aria-hidden="true">
+                <ArrowRight size={12} />
+              </dd>
+            </>
+          )}
           <dd className={s.after}>{item.after}</dd>
         </div>
       ))}

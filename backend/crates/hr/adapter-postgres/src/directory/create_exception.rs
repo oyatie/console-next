@@ -92,8 +92,8 @@ pub(crate) async fn exception_settings(
     })
 }
 
-/// Validates the override's reason (BW-07 domain `exception`), records the
-/// exception about the new employee and consumes it with this registration.
+/// Validates the override's reason when it brings one (BW-07 domain
+/// `exception`), records the exception about the new employee and consumes it with this registration.
 /// Returns the exception id.
 ///
 /// # Errors
@@ -106,15 +106,21 @@ pub async fn record_duplicate_exception(
     employee_id: Uuid,
     given: &DuplicateOverride,
 ) -> Result<Uuid, HrError> {
-    let reason = validate_reason_in_tx(
-        tx.as_mut(),
-        org,
-        ReasonDomain::Exception,
-        given.reason_code.trim(),
-        given.note.as_deref(),
-    )
-    .await
-    .map_err(coded)?;
+    let reason_code = given.recorded_reason();
+    let note = if given.reason_code.is_some() {
+        validate_reason_in_tx(
+            tx.as_mut(),
+            org,
+            ReasonDomain::Exception,
+            reason_code,
+            given.note.as_deref(),
+        )
+        .await
+        .map_err(coded)?
+        .note
+    } else {
+        None
+    };
     let settings = exception_settings(tx, org).await?;
     let payload = override_payload(employee_id, given);
     let requested = request_exception_conn(
@@ -123,8 +129,8 @@ pub async fn record_duplicate_exception(
             rule: RULE,
             subject_type: SubjectType::Employee,
             subject_id: employee_id,
-            reason_code: &reason.code,
-            note: reason.note.as_deref(),
+            reason_code,
+            note: note.as_deref(),
             payload: &payload,
             affected_periods: &[],
             requested_by: actor,

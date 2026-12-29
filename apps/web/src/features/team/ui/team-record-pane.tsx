@@ -10,6 +10,7 @@ import {
   LIFECYCLE_EVENT,
   label,
   labeled,
+  leaveKindText,
 } from "../../../lib/labels";
 import { accessRefusal } from "../../../reference/authz/domain/access";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
@@ -77,17 +78,7 @@ export function TeamRecordPane({
             items={memberLeaves.map(req => ({
               key: req.id,
               text: `${fmtDate(req.start_date)} ~ ${fmtDate(req.end_date)}`,
-              end: (
-                <Chip tone="warn">
-                  {t(
-                    req.leave_type === "half_day"
-                      ? req.partial_day_period === "pm"
-                        ? "leave.type.halfPm"
-                        : "leave.type.halfAm"
-                      : "leave.type.annual",
-                  )}
-                </Chip>
-              ),
+              end: <Chip tone="warn">{leaveKindText(req)}</Chip>,
             }))}
           />}
           {moreLeaves}

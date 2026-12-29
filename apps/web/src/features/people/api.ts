@@ -5,6 +5,7 @@ import { get, read } from "../../lib/query";
 import type { components, paths } from "@console/api/schema";
 import { unknownOutcome } from "./domain/accounts";
 import { canonical } from "./domain/canonical";
+import { versionPast } from "./api/changed-since";
 import { employeeRecord, pinned, versionToSend } from "../../lib/record-versions";
 import type { PatchOp } from "./domain/facts";
 
@@ -17,10 +18,9 @@ export const unmappedCompaniesQuery = get("/api/v1/employment-assignments/unmapp
 export const mapCompany = (key: string, body: { company_text: string; legal_entity_id: string; workplace_id: string }) =>
   unwrap(api.POST("/api/v1/employment-assignments/map-company", { params: { header: { "Idempotency-Key": key } }, body }));
 
-export { employeeQuery } from "./api/employee-read";
+export { employeeQuery, eventsQuery } from "./api/employee-read";
 export const exitGuardsQuery = (id: string, effective_exit_date: string, exit_reason_code: string | null, dismissal_notice_served_on?: string) =>
   get("/api/v1/employees/{id}/exit-guards", { params: { path: { id }, query: { effective_exit_date, exit_reason_code: exit_reason_code ?? undefined, dismissal_notice_served_on: dismissal_notice_served_on || undefined } } });
-export const eventsQuery = (id: string) => get("/api/v1/employees/{id}/lifecycle-events", { params: { path: { id } } });
 
 /** Cases still under way (a later step is open to someone). */
 export const OPEN_EXIT_STATUSES: Status[] = ["REPORTED", "HR_CONFIRMED", "HQ_CONFIRMED", "SETTLEMENT_READY", "APPROVAL_DRAFTED"];
@@ -44,6 +44,15 @@ export const exitCaseCountsQuery = (search?: string) => {
     { query: { search: trimmed } },
   );
 };
+/** Name, number and place of the people an exit, salary account or appointment line is about. */
+export const personNameQuery = (id: string) => get("/api/v1/employees/names", { params: { query: { employee_id: id } } });
+export const peopleNamesQuery = (search: string, limit: number) => ({
+  ...get("/api/v1/employees/names", { params: { query: { search: search || undefined, limit } } }),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+    unwrap(api.GET("/api/v1/employees/names", { params: { query: { search: search || undefined, limit, offset: pageParam } }, signal })),
+  initialPageParam: 0,
+  getNextPageParam: (p: components["schemas"]["EmployeeNamePage"]) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
+});
 type CasePage = components["schemas"]["EmployeeExitCasePage"];
 /**
  * The list's pages for useInfiniteQuery: keyed by the filter and page size (the offset is the page param,
@@ -80,6 +89,8 @@ export const closeExit = (id: string, reject: boolean, reason: string) =>
 
 /** The signed-in user's id (to tell my recorded step from someone else's). */
 export const mySub = () => session.claims?.sub;
+/** Who is signed in, to tell whether an answer still belongs to them. */
+export const signedIn = () => session.principal;
 /** Calls `f` when the signed-in account changes: sign-out, or another account in this tab. */
 export const onAccountChange = (f: () => void) => {
   let principal = session.principal;
@@ -91,7 +102,7 @@ export const onAccountChange = (f: () => void) => {
 };
 /** A refusal the screens act on: its status, code and, for lifecycle_schedule_conflict, the scheduled records named. */
 export const problemOf = (e: unknown) =>
-  e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
+  e instanceof ApiError ? { status: e.status, code: e.code, message: e.message, errors: e.errors, refusals: e.refusals as unknown as ScheduleRefusal[] } : null;
 /** No answer, or a server fault: the command may have been recorded, so it is looked up before anything is resent. */
 export const unanswered = (e: unknown) => !(e instanceof ApiError) || (e.status === 0 || e.status >= 500);
 
@@ -108,6 +119,11 @@ export const changeSignInId = (id: string, body: components["schemas"]["ChangeSi
 /** A single-use sign-in code, minted once the admin confirms it is them with their own passkey (step-up). */
 export const issueSignInCode = async (userId: string, branchId?: string) =>
   unwrap(api.POST("/api/v1/auth/admin/otp/issue", { body: { user_id: userId, branch_id: branchId, step_up: await assertPasskey() } }));
+
+export type EmployeeLogins = components["schemas"]["CreateEmployeeLoginsResponse"];
+/** Plain logins with a first sign-in code for everybody named, after one step-up. The codes stand only in the answer. */
+export const createEmployeeLogins = async (employees: { employee_id: string; sign_in_id?: string }[], key: string, renew?: "ALL" | "UNANSWERED"): Promise<EmployeeLogins> =>
+  unwrap(api.POST("/api/v1/access/invites/employees", { params: { header: { "Idempotency-Key": key } }, body: { employees, renew, step_up: await assertPasskey() } }));
 
 /** Revokes every passkey and session of an account and mints a sign-in code, after the admin's step-up. */
 export const resetPasskeys = async (userId: string) =>
@@ -143,14 +159,19 @@ export const cancelScheduledEvent = ({ x, reason }: { x: LifecycleEvent; reason:
 export const linkAccount = async (userId: string, employeeId: string | null, requestId?: string) =>
   unwrap(api.PATCH("/api/v1/users/{id}", { params: { path: { id: userId } }, body: { employee_id: employeeId, step_up: await assertPasskey(), account_link_request_id: requestId } }));
 
+/** Link requests that wait for a second person, and taking one back: the link stays as it is, so no passkey is asked. */
+export const waitingLinksQuery = get("/api/v1/users/account-link-requests");
+export const cancelLinkRequest = (id: string) =>
+  unwrap(api.POST("/api/v1/users/account-link-requests/{id}/cancel", { params: { path: { id } } }));
+
 export async function reviewSelfAttestedBinding(id: string, decision: components["schemas"]["SelfBindingReviewRequest"]["decision"]) {
   return unwrap(api.POST("/api/v1/users/employee-link-attestations/{id}/review", {
     params: { path: { id } }, body: { decision, step_up: await assertPasskey() },
   }));
 }
 
-/** Someone changed the record since it was read (a 409 on an optimistic-concurrency write). */
-export const isStale = (e: unknown) => e instanceof ApiError && e.status === 409;
+/** Someone changed the record since it was read; any other 409 is a refusal with a reason of its own. */
+export const isStale = (e: unknown) => e instanceof ApiError && ["conflict", "stale_record", "stale_revision"].includes(e.code);
 
 export type LifecycleRequest = components["schemas"]["CreateEmployeeLifecycleEventRequest"];
 /** Records one lifecycle event (applied now, or scheduled for a later date); one user intent per `key`. */
@@ -263,24 +284,41 @@ export const fileRequest = (b: { kind: "PROFILE_CORRECTION" | "OTHER"; employeeI
 export const decideRequest = (id: string, body: { decision: "APPLY" | "DECLINE" | "WITHDRAW"; reason: string; note?: string }) =>
   unwrap(api.POST("/api/v1/change-requests/{id}/decide", { params: { path: { id } }, body: { decision: body.decision, reason_code: body.reason, note: body.note || undefined } }));
 
+/** A record that somebody changes again at every try: the last refusal is shown then. */
+const MAX_TRIES = 4;
+
 /**
  * Corrects master data over the version read (`updatedAt`): name and phone apply at once; hire date, employment
  * type and base pay go to a second person when one exists (202 with the request). A sole holder applies them flagged
  * for review, after a passkey step-up bound to this person and these exact changes (401 `step_up_required` first).
  * `reason` is asked after go-live only: in setup the server records its own.
+ * The server takes no write over a record that changed since, whichever field it was. A change to other fields is no
+ * conflict, so the write then goes again over it; a change to one of these is refused as `stale_revision`, naming who made it.
  */
-export const correctEmployee = (id: string, updatedAt: string, changes: CorrectionChanges, reason?: string, note?: string) =>
-  pinned(employeeRecord(id), updatedAt, Object.keys(changes), async (at) => {
-    const send = (step_up?: Awaited<ReturnType<typeof assertBoundPasskey>>) =>
-      unwrap(api.PATCH("/api/v1/employees/{id}", { params: { path: { id } }, body: { expected_updated_at: at, changes, reason_code: reason, note: note || undefined, step_up } }));
+export async function correctEmployee(id: string, updatedAt: string, changes: CorrectionChanges, reason?: string, note?: string) {
+  const fields = Object.keys(changes);
+  let sent = updatedAt;
+  const send = (from: string) =>
+    pinned(employeeRecord(id), from, fields, async (at) => {
+      sent = at;
+      const patch = (step_up?: Awaited<ReturnType<typeof assertBoundPasskey>>) =>
+        unwrap(api.PATCH("/api/v1/employees/{id}", { params: { path: { id } }, body: { expected_updated_at: at, changes, reason_code: reason, note: note || undefined, step_up } }));
+      try {
+        return await patch();
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 401 && e.code === "step_up_required")) throw e;
+        return patch(await assertBoundPasskey("EXCEPTION_DECIDE", id, canonical(changes)));
+      }
+    }, (out) => out.updated_at);
+  for (let from = updatedAt, tries = 1; ; tries++) {
     try {
-      return await send();
+      return await send(from);
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 401 && e.code === "step_up_required")) throw e;
-      return send(await assertBoundPasskey("EXCEPTION_DECIDE", id, canonical(changes)));
+      if (!(e instanceof ApiError && e.status === 409 && e.code === "conflict") || tries === MAX_TRIES) throw e;
+      from = await versionPast(id, updatedAt, sent, fields, e);
     }
-  }, (out) => out.updated_at);
-
+  }
+}
 /**
  * Resolves an identity review: DIFFERENT clears it; SAME merges this record into `keep`, after the user's passkey bound
  * to this employee and the exact verdict (then a second person applies it when one exists). In setup a merge applies
@@ -325,12 +363,6 @@ export async function syncLines(set: ChangeSet, lines: readonly LineDraft[], rep
   ];
   for (let i = 0; i < work.length; i += 8) await Promise.all(work.slice(i, i + 8).map((w) => w()));
 }
-/** The download purposes the server takes (export_purpose, 422 export_purpose_required without one). */
-export { EXPORT_PURPOSES, type ExportPurpose } from "../../reference/directory/domain/export";
-import type { ExportPurpose } from "../../reference/directory/domain/export";
-/** The roster's current filter as a CSV file (every matching row); the server logs the download and its purpose first. */
-export const exportRoster = (query: object, purpose: ExportPurpose) =>
-  unwrap(api.GET("/api/v1/employees/export.csv", { params: { query: { ...query, export_purpose: purpose } }, parseAs: "blob" })) as Promise<Blob>;
 
 // Employment facts, contract history and the derived onboarding checklist (EMP-MODEL). Each takes org-wide
 // employee_directory_manage on the server (personal data and wages).

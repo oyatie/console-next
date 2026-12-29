@@ -21,6 +21,10 @@ export const myChangeRequestsQuery = get("/api/v1/change-requests", { params: { 
 export const myAttendanceScheduleQuery = (month: string) =>
   get("/api/v1/attendance/me/schedule", { params: { query: { month } } });
 
+/** Every day, week, overtime decision and correction of my month, counted as the manager's month board counts them. */
+export const myAttendanceMonthQuery = (month: string) =>
+  get("/api/v1/attendance/me/month", { params: { query: { month } } });
+
 export const myAttendanceExceptionsQuery = (month: string) =>
   get("/api/v1/attendance/me/exceptions", { params: { query: { month, limit: 50 } } });
 

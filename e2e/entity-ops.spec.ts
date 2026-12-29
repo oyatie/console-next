@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fillDate } from "./sheet";
 import { expectAccessible } from "./a11y";
-import { go, kstDate, option, shownDate } from "./flows";
+import { go, kstDate, option, shownDate, reloadAndWait } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { expectFieldChange } from "./helpers/entity";
 import { wizardBrn, registerEntity, registerWorkplace, SETUP_DEPARTMENT, startOperations, typeAddress } from "./setup-flows";
@@ -158,7 +158,7 @@ test("a closed 법인 offers no edit verb, only 종료 정정, and a refused 정
   // Closed (no people, no 사업장) as the close sheet would after go-live.
   const closed = await a.request.post(`/api/v1/legal-entities/${id}/close`, { headers: { authorization: await auth, "Idempotency-Key": crypto.randomUUID() }, data: { closed_on: kstDate(-1), reason_code: "BUSINESS_CLOSED" } });
   expect(closed.status()).toBe(200);
-  await a.reload();
+  await reloadAndWait(a);
   await expect(a.getByRole("note")).toContainText("종료한 법인의 기록은 수정할 수 없고");
   await expect(a.getByRole("button", { name: /수정$/ })).toHaveCount(0);
   await expect(a.getByRole("button", { name: "등록증 보며 수정" })).toHaveCount(0);

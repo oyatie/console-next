@@ -37,10 +37,10 @@ async fn workplace_closed_june(pool: &PgPool) -> Fixture {
     .await
     .unwrap();
     sqlx::query(
-        "INSERT INTO attendance_close_snapshot_days (org_id, snapshot_id, employee_id, work_date, day_kind, \
+        "INSERT INTO attendance_close_snapshot_days (org_id, snapshot_id, employee_id, work_date, day_kind, entry_kind, \
            scheduled_minutes, plain, night, overtime, overtime_night, holiday, holiday_night, holiday_overtime, \
            holiday_overtime_night, late_minutes, early_minutes, away_minutes, excess_open_minutes) \
-         SELECT $1, $2, $3, d::date, 'WORK', 480, 480, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
+         SELECT $1, $2, $3, d::date, 'WORK', 'TIMES', 480, 480, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \
          FROM generate_series($4::date, $5::date, interval '1 day') d",
     )
     .bind(f.org)

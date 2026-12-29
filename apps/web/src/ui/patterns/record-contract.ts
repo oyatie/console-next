@@ -15,6 +15,8 @@ export const recordOptionalRegions = ["facts"] as const;
 export type RecordProps = PatternBaseProps & {
   /** Optional sticky section jump bar (`SecNav` + legend) beneath the head. */
   secNav?: ReactNode;
+  /** Optional flush summary strip (`StatRow`) across the record and its spine, directly beneath the head. */
+  summary?: ReactNode;
   /** Optional compact top summary strip inside the main record column. */
   strip?: ReactNode;
   /** Ordered record sections (`RecordSection` list or active sub-tab body). */

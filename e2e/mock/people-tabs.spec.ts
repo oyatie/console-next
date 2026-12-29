@@ -132,7 +132,8 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
     await expect.poll(() => counts.effective).toBeGreaterThan(0);
     await expect(grid).toHaveCount(0);
     expect([counts.employees, counts.facets, counts.inactiveTabs]).toEqual([0, 0, 0]);
-    expect(layouts).toEqual([]);
+    // The table's code comes with the page's own, before any grant; the people wait for both.
+    await expect.poll(() => layouts).toEqual(["roster-console"]);
     await expect.poll(() => counts.capability).toBe(1);
     const firstPath = first === "effective" ? "/api/v1/access/me" : "/api/v1/me/authz";
     const answered = page.waitForResponse(response => new URL(response.url()).pathname === firstPath);
@@ -140,13 +141,11 @@ test(`the directory waits for both grants with ${first} first and ${refused ? "a
     await answered;
     await expect(grid).toHaveCount(0);
     expect([counts.employees, counts.facets, counts.inactiveTabs]).toEqual([0, 0, 0]);
-    expect(layouts).toEqual([]);
     (first === "effective" ? capability : effective).resolve();
     if (refused) {
       await expect(page.getByText(t("common.denied.title.plain"), { exact: true }).first()).toBeVisible();
       await expect(grid).toHaveCount(0);
       expect([counts.employees, counts.facets, counts.inactiveTabs]).toEqual([0, 0, 0]);
-      expect(layouts).toEqual([]);
       expect(state.unexpected).toEqual([]);
       return;
     }
@@ -181,15 +180,15 @@ for (const filter of ["identity", "contractSoon"] as const) {
       if (url.pathname === "/api/v1/employees/facets") facets.push(url);
     });
     try {
-      const layout = page.waitForRequest(request => /^\/assets\/roster-(screen|console)-[\w-]{8}\.js$/.test(new URL(request.url()).pathname));
       await page.goto(`/people?review=${filter}`);
-      await layout;
+      // The table is mounted and has asked for what it may.
+      await expect(page.getByRole("heading", { name: t("roster.head.title"), exact: true })).toBeVisible();
       if (filter === "identity") await expect.poll(() => rows.length).toBe(1);
       else expect(rows).toHaveLength(0);
       expect(facets).toHaveLength(0);
       settings.resolve();
-      // For the renewal filter the two facet descriptors have the same query key.
-      await expect.poll(() => facets.length).toBe(filter === "contractSoon" ? 1 : 2);
+      // The list's own counts, with the departments of its places, and those of the review chips.
+      await expect.poll(() => facets.length).toBe(2);
       expect(rows).toHaveLength(1);
       expect(rows[0]!.searchParams.get("limit")).toBe("100");
       expect(rows[0]!.searchParams.has("contract_ending_before")).toBe(filter === "contractSoon");

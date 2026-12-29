@@ -5,6 +5,8 @@ summary: Draft or submit employee exit approval documents
 description: Drafts the exit approval from HQ_CONFIRMED, SETTLEMENT_READY or APPROVAL_DRAFTED. submit=true files
   it (SUBMITTED, final) only once the exit has taken effect; while exit_event_state is SCHEDULED or APPLY_FAILED
   submit is 409 invalid_transition (a scheduled exit stays withdrawable by rejecting the case until then).
+  Saving and filing name the settlement they were made from (expected_generated_at). One that somebody computed
+  again since is 409 settlement_changed, nothing is saved, and the case shows the figures as they are now.
   Without settlement_input, the computed settlement is filed as it stands only while what it was computed from
   is unchanged; after a change to the contract in force on the exit date, the service dates or the wage figures
   it is 409 settlement_inputs_changed, and sending the settlement_input again computes it anew. A settlement

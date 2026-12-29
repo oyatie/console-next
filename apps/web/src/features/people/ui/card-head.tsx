@@ -2,8 +2,8 @@
 import { useDocumentsServed } from "../../../reference/authz/ui/use-documents-served";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { Building2, CalendarDays, ChevronLeft, ChevronRight, ChevronRight as Sep, FileText, MapPin, MoreHorizontal, MoveRight, Pencil, Printer, UserPlus, Users } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Building2, CalendarDays, ChevronLeft, ChevronRight, ChevronRight as Sep, FileText, MapPin, MoreHorizontal, MoveRight, Pencil, Printer, Users } from "lucide-react";
 import { t } from "@console/i18n";
 import { fmtDate, fmtDateTime } from "@console/i18n/format";
 import { EMPLOYEE_STATUS, EMPLOYMENT_TYPE, LIFECYCLE_EVENT, label, labeled } from "../../../lib/labels";
@@ -24,6 +24,7 @@ import { retirementDate } from "../domain/employment";
 import { whyText, plannedWhat, titleLine } from "../present";
 import { useOwnRecord } from "./use-case-actions";
 import { unitPositionQuery } from "../api/record";
+import { InviteButton } from "./invite-button";
 import { useLinkedAccount } from "./use-linked-account";
 import { EndActions } from "./end-actions";
 import { BindingReviewChip } from "./binding-evidence";
@@ -187,14 +188,9 @@ export function CardHead({ c, onTab, onAct, onGo, onKeys }: { c: Card; onTab: (t
   );
 }
 
-/** The account invite for a person with no sign-in account yet: the accounts view's invite sheet, this person already chosen. */
+/** The account invite for a person with no sign-in account yet; its place is kept until the directory has answered. */
 function InviteEntry({ c }: { c: Card }) {
-  const navigate = useNavigate();
   const { mine, linked } = useLinkedAccount(c.e);
   const eligible = mine.isSuccess && !linked;
-  return (
-    <Button className={eligible ? undefined : s.hiddenInvite} disabled={!eligible} onClick={() => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: c.e.id } })}>
-      <UserPlus size={16} aria-hidden /> {t("people.account.invite")}
-    </Button>
-  );
+  return <InviteButton employeeId={c.e.id} className={eligible ? undefined : s.hidden} disabled={!eligible} />;
 }

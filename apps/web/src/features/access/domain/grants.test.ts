@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { endPresets, endToWire, grantOp, lastDay, missing, ready, type DraftLine } from "./grants";
+import { endPresets, endToWire, grantOp, lastDay, missing, ready, withRole, type DraftLine } from "./grants";
 
 const TODAY = "2026-10-06";
 const scope = { kind: "LEGAL_ENTITY", node_id: "e1", include_descendants: true } as const;
@@ -37,4 +37,11 @@ test("ROL-M4-grant-op: an operating grant can start on a later day (KST midnight
   const l = { role_id: "r", scope, end: "2027-10-05" };
   expect(grantOp("a", l, false, "2026-11-01")).toMatchObject({ valid_from: "2026-11-01T00:00:00+09:00", valid_to: "2027-10-06T00:00:00+09:00" });
   expect(grantOp("a", l, false)).not.toHaveProperty("valid_from");
+});
+
+test("a scope the new role cannot be given at is asked for again", () => {
+  const rule = (kind: "TENANT" | "LEGAL_ENTITY") => ({ kind, enforceable: true, descendants_only: true });
+  const l = line({ role_id: "r1", scope });
+  expect(withRole(l, "r2", [rule("TENANT"), rule("LEGAL_ENTITY")])).toMatchObject({ role_id: "r2", scope });
+  expect(withRole(l, "r2", [rule("TENANT")])).toMatchObject({ role_id: "r2", scope: null });
 });

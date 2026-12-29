@@ -23,9 +23,9 @@ export type ListRecordPane = SidePaneSpec & {
  * Overlays stay mounted while the list read loads or fails. Use overlays only for sheets and dialogs
  * that work independently of the read. Put list data consumers and list shortcuts in notes, list or foot.
  */
-export type ListRecordProps = Pick<ComponentProps<typeof FlexibleColumns>, "list" | "full" | "onFull" | "onSelect" | "onOpen" | "onFind"> & {
+export type ListRecordProps = Pick<ComponentProps<typeof FlexibleColumns>, "list" | "full" | "onFull" | "onSelect" | "onOpen"> & {
   q: ReadState;
-  head: Pick<PageHeadProps, "title" | "titleId" | "meta" | "asOf" | "actions"> & {
+  head: Pick<PageHeadProps, "title" | "titleId" | "crumbs" | "meta" | "asOf" | "actions"> & {
     /** The one primary action, or the screen's own button when it has a state of its own (waiting, or unavailable with a reason). */
     primary?: MenuAction | ReactElement;
     commands?: { label: string; items: readonly MenuAction[] };

@@ -39,7 +39,10 @@ export async function mockShellReads(target: Page | BrowserContext) {
   await mockRoute(target, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: [] } });
   await target.route("**/api/v1/users/me/employee-link", route => route.request().method() === "GET"
     ? route.fulfill({ json: { attestation: null } }) : route.fallback());
+  await mockRoute(target, "get", "/api/v1/users/account-link-requests", { status: 200, json: { items: [] } });
   await mockRoute(target, "get", "/api/v1/access/granters", { status: 200, json: { count: 1, names: ["김권한담당"] } });
+  // The approvals list offers a new document only to somebody with a form to start; a spec that starts one answers its own.
+  await mockRoute(target, "get", "/api/v1/workflow-studio/submittable-definitions", { status: 200, json: { reviewer_role_keys: [], items: [] } });
   await mockRoute(target, "get", "/api/v1/access/me", request => ({ status: 200,
     json: screenAccess(new URL(request.headers().referer ?? request.url()).pathname),
   }));
@@ -155,6 +158,7 @@ export async function mockScreen(page: Page, screen: Screen, state: State | OrgC
       holidays_loaded: true,
     },
   });
+  await mockRoute(page, "get", "/api/v1/attendance/me/month", { status: 200, json: { month: "2026-11", days: [], weeks: [], overtime: [], corrections: [] } });
   await mockRoute(page, "get", "/api/v1/attendance/me/exceptions", { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } });
   await mockRoute(page, "get", "/api/v1/attendance/me/week52", { status: 200, json: { status: "not_available" } });
   await mockRoute(page, "get", "/api/v1/hr/attendance-records/me", { status: 200, json: { items: [], total: 0, limit: 50, offset: 0 } });

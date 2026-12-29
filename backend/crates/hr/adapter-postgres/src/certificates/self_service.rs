@@ -14,7 +14,9 @@ use super::{
 use crate::lifecycle::events_page::{LifecycleEventsQuery, encode_events_cursor};
 use crate::{HrError, HrService};
 use console_platform_authz::Principal;
-use console_platform_authz::cedar_pbac::visible::{DecisionFacts, load_facts};
+use console_platform_authz::cedar_pbac::visible::{
+    DecisionFacts, former_employee_self_read, load_facts,
+};
 use console_platform_db::{settings_read::resolve_in_tx, with_audits};
 use console_settings_domain::{SettingKey, SettingValue};
 
@@ -91,6 +93,38 @@ pub(crate) async fn require_self_employee(
     Ok((facts, employee_id))
 }
 
+/// Whose certificates these are. Somebody who has left has no access facts any more; the policy on the own record
+/// still decides, over the record their login belongs to.
+pub(super) async fn certificate_employee(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+) -> Result<Uuid, HrError> {
+    if !principal.former {
+        return Ok(require_self_employee(tx, principal).await?.1);
+    }
+    let own: Option<Uuid> = sqlx::query_scalar(
+        "SELECT e.id FROM users u JOIN employees e ON e.org_id = u.org_id AND e.id = u.employee_id \
+          WHERE u.org_id = $1 AND u.id = $2 AND NOT u.is_active AND u.former_until > clock_timestamp()",
+    )
+    .bind(principal.org_id.as_uuid())
+    .bind(principal.user_id.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let allowed = former_employee_self_read(
+        principal.org_id,
+        *principal.user_id.as_uuid(),
+        own.is_some(),
+    )
+    .map_err(HrError::from_kernel)?;
+    own.filter(|_| allowed).ok_or_else(|| {
+        refused(
+            http::StatusCode::FORBIDDEN,
+            "forbidden",
+            "self-service employee read is denied",
+        )
+    })
+}
+
 impl HrService {
     pub async fn my_certificates(
         &self,
@@ -99,7 +133,7 @@ impl HrService {
     ) -> Result<CertificatePage, HrError> {
         with_audits::<_, _, HrError>(&self.pool, p.org_id, move |tx| {
             Box::pin(async move {
-                let (_, employee_id) = require_self_employee(tx, &p).await?;
+                let employee_id = certificate_employee(tx, &p).await?;
                 let key = SettingKey::DisplayPageSize;
                 let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
                     .fetch_one(tx.as_mut())
@@ -168,7 +202,7 @@ impl HrService {
     pub async fn my_certificate(&self, p: Principal, id: Uuid) -> Result<Certificate, HrError> {
         with_audits::<_, _, HrError>(&self.pool, p.org_id, move |tx| {
             Box::pin(async move {
-                let (_, employee_id) = require_self_employee(tx, &p).await?;
+                let employee_id = certificate_employee(tx, &p).await?;
                 let row = sqlx::query(
                     "SELECT * FROM hr_certificates WHERE org_id = $1 AND id = $2 AND employee_id = $3",
                 )

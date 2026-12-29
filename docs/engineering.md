@@ -38,6 +38,13 @@ the journey specs, a pull request runs one (`e2e/performance/home-inbox.spec.ts`
 (`e2e/first-run-solo.spec.ts`, `e2e/authz/write-refusals.spec.ts`, `e2e/error-beacon.spec.ts`); the rest run in
 the nightly production run (`.github/workflows/e2e-live.yml`).
 
+Most database tests start from a copy of a migrated database: `scripts/backend-tests.mjs --db` applies the branch's
+migrations once to `template1`, and sqlx then only compares checksums. Tests with `migrations = false` or a bare
+`#[sqlx::test]` run first, on an empty one. A test that creates its own database names `TEMPLATE template0`, and a
+query on `pg_locks` filters by database, because a table has the same id in every copy. A run fails when its copies
+leave a server role changed. After a killed run, `node scripts/test-database-template.mjs empty` makes new databases
+start empty again.
+
 The nightly production run tests the `dev` tip at the moment it starts. A green `dev` push platform run wakes it as
 soon as that run ends, so the tip is proven once its images exist; the wake plans only while that run's commit is
 still the tip, and a wake from any other platform run plans nothing and queues alone. It is also scheduled at 10:07
@@ -90,7 +97,8 @@ Every workflow and job declares a short English `name` describing its proof. Mat
 meaningful values (shard, language, architecture, environment or repetition); timeout values belong in
 `timeout-minutes`. `scripts/workflow-names.test.ts`, run by `npm test`, enforces explicit names and refuses
 timeout expressions or whole-matrix interpolation. Job IDs remain stable for `needs` and output wiring.
-The required contexts `ci-ok` and `Code scanning gate` keep their exact names.
+The required contexts `ci-ok` and `Code scanning gate` keep their exact names. So does `platform-ok`, the one
+result of the platform checks that run before a merge.
 
 When renaming a check, inspect the active repository rulesets read-only and update its consumers together:
 
@@ -111,9 +119,17 @@ The database workflow display name is `Database tests` (formerly `db-tests`), an
 `Database tests · shard <number>` (formerly `db-tests (<number>)`). Its workflow filename, job IDs,
 artifact names and timing lookups remain stable. Repository settings are managed separately.
 
+CI runs `check:static` apart from the unit tests and splits their files into three parts of equal measured time
+(`scripts/web-test-timings.json`). When one part takes clearly longer than the others, renew the table from the logs of
+its three jobs in a green run: `node scripts/web-test-parts.mjs <log> <log> <log>`.
+
+A workflow uploads an artifact through `./.github/actions/upload` and fetches one through
+`./.github/actions/download`. Each tries a second time when the first one fails. A job without a checkout, such as
+`ci-ok`, writes out the same two tries.
+
 | Touched | Run |
 |---|---|
-| Web client | `npm run check` (contract, types, lint, unit tests, build, secret scan, licence headers) |
+| Web client | `npm run check`: `npm run check:static` (contract, types, lint, build, secret scan, licence headers), then the unit tests |
 | A screen | also its state and mock specs: `npm run e2e:states -- e2e/states/<area>.spec.ts e2e/mock/<screen>.spec.ts`, or by test title, `npm run e2e:states -- --grep '<screen key>: '` (see below). Without a filter the command runs every mock and state spec, far more than its ten-minute limit allows on one machine; CI runs them in shards |
 | A journey | the spec you changed, against the [local stack](../deploy/dev/README.md) (Docker Compose and a backend built with `full,e2e-test-support`): `npx playwright test e2e/<spec>.spec.ts --project=parallel` |
 | Backend code | in `backend/`: `cargo fmt --all --check`, `cargo clippy --locked --all-targets -- -D warnings` for the touched packages, and their tests |
@@ -162,10 +178,15 @@ because released clients do not send the field. A response enum that may gain va
   production holds until the owner lists it in `contractsWithExpand` in `deploy/ci/promote.mjs`, with why the
   running release is safe on the contracted schema.
 - The name is a UTC timestamp later than the newest migration on `dev`, and not in the future. CI compares
-  against the tip of `dev`, so when `dev` gains a newer migration first, rename yours after merging `dev`.
+  against the `dev` that GitHub merged your branch into for the run, so when `dev` gains a newer migration first,
+  rename yours after merging `dev`.
 - The migration-safety gate checks that order, immutability and `contract-of` only when `MIGRATION_BASE`
   names the base. CI sets it; a plain local run skips the check and still passes. After fetching, run it in `backend/` as
   `MIGRATION_BASE=<remote>/dev cargo run -q --locked -p console-gate-migration-safety`.
+- The running release keeps serving during an upgrade, so a migration sets a short `lock_timeout` for the tables
+  it alters. When a lock is refused, by that limit or by a deadlock, the installer rolls the migration back,
+  waits five seconds and goes on from it, at most ten times in one run. A `-- no-transaction` migration is not
+  tried again: a refused index build leaves an INVALID index, which somebody has to drop first.
 - A table that holds tenant data has row-level security, forced. The gates under `backend/ci/gates` check
   this, tenant isolation, personal-data classification and migration safety; run them after writing one.
 

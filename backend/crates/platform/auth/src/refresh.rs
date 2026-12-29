@@ -90,7 +90,8 @@ impl RefreshTokenStore {
         now: OffsetDateTime,
         ttl: Duration,
     ) -> Result<(RefreshTokenIssue, AuditEvent), AuthError> {
-        if crate::lock_account_tx(tx, org_id, user_id).await? != Some(true) {
+        // The caller has checked what the login opens; here it only must not be closed.
+        if !crate::account::lock_usable_login_tx(tx, org_id, user_id).await? {
             return Err(RefreshTokenUseError::InvalidToken.into());
         }
         let now = crate::authentication_time_tx(tx, now).await?;
@@ -316,10 +317,10 @@ impl RefreshTokenStore {
         let Some((locked_token, locked_family, locked_user)) = locator else {
             return Err(RefreshTokenUseError::InvalidToken.into());
         };
-        let active = crate::lock_account_tx(tx, OrgId::from_uuid(org_uuid), locked_user).await?;
-        if active.is_none() {
+        let Some(login) = crate::lock_login_tx(tx, OrgId::from_uuid(org_uuid), locked_user).await?
+        else {
             return Err(RefreshTokenUseError::InvalidToken.into());
-        }
+        };
 
         let row = sqlx::query(
             r#"
@@ -366,7 +367,7 @@ impl RefreshTokenStore {
         let family_created_at: OffsetDateTime = row.try_get("family_created_at")?;
 
         // Deactivation supersedes an earlier reset: signing in can no longer recover this account.
-        if active != Some(true) {
+        if login == crate::Login::Closed {
             return Err(RefreshTokenUseError::AccountDeactivated.into());
         }
 

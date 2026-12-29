@@ -219,7 +219,7 @@ for (const width of [390, 1440]) for (const command of ["approve", "deny", "end"
   } else await expect(action).toBeEnabled();
   const alert = page.getByRole("alert");
   await expect(alert).toBeInViewport({ ratio: 1 });
-  await expect(alert.locator("..")).toBeFocused();
+  await expect(refresh ? alert.locator("..") : action).toBeFocused(); // with the sheet gone, the refusal is what is left to read
   for (const theme of ["light", "dark"]) {
     await page.locator("html").evaluate((el, value) => { el.dataset.theme = value; }, theme);
     await expect(alert).toBeInViewport({ ratio: 1 });

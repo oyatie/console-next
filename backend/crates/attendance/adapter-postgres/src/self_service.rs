@@ -11,12 +11,12 @@ use console_attendance_application::{
 };
 use console_attendance_domain::{ExceptionKind, ResolutionAction};
 use console_kernel_core::OrgId;
-use console_platform_db::with_org_conn;
+use console_platform_db::{with_org_conn, with_org_snapshot};
 use sqlx::{Postgres, Row, Transaction};
-use time::Duration;
 use uuid::Uuid;
 
-use crate::{AttendanceStoreError, PgAttendanceStore, week52_boundary, week52_hours};
+use crate::records::own_month::own_week;
+use crate::{AttendanceStoreError, PgAttendanceStore};
 
 const LIST_OWN_EXCEPTIONS_SQL: &str = "\
     SELECT e.employee_id,e.id,e.code,e.kind,e.status,e.work_date,e.occurred_at,e.detail,e.evidence,e.created_at,\
@@ -85,9 +85,8 @@ impl PgAttendanceStore {
         .await
     }
 
-    /// Reads the linked employee's Week52 total without inspecting any other
-    /// employee timeline. A malformed timeline for someone else therefore
-    /// cannot poison this caller's read.
+    /// The linked employee's week as their own month counts it, with the acknowledgement on file.
+    /// Nobody else's days are read, so a fault in them cannot reach this caller.
     pub async fn read_own_week52(
         &self,
         scope: SelfAttendanceScope,
@@ -95,24 +94,12 @@ impl PgAttendanceStore {
     ) -> Result<Option<OwnWeek52Read>, AttendanceStoreError> {
         let org = OrgId::from_uuid(scope.org_id);
         let week_start = query.week_start()?;
-        let week_end = week_start + Duration::days(7);
-        let week_start_at = week52_boundary(week_start)?;
-        let week_end_at = week52_boundary(week_end)?;
-        with_org_conn::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
+        with_org_snapshot::<_, _, AttendanceStoreError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let Some(employee_id) = linked_employee_id(tx, scope.user_id).await? else {
                     return Ok(None);
                 };
-                let limits = crate::week52::load_limits(tx.as_mut(), org, week_start).await?;
-                let events = crate::week52::window::load_week52_events(
-                    tx,
-                    org,
-                    &[employee_id],
-                    week_start_at,
-                    week_end_at,
-                )
-                .await?;
-                let hours = week52_hours(&events, week_start_at, week_end_at)?;
+                let week = own_week(tx, org, employee_id, week_start).await?;
                 let acknowledged_at = sqlx::query_scalar(
                     "SELECT acknowledged_at FROM attendance_week52_acknowledgements \
                      WHERE employee_id=$1 AND week_start=$2",
@@ -121,22 +108,13 @@ impl PgAttendanceStore {
                 .bind(week_start)
                 .fetch_optional(tx.as_mut())
                 .await?;
-                let current_seconds = hours.get(&employee_id).copied().unwrap_or(0);
-                let input = app::Week52Input {
-                    employee_id,
-                    week_start,
-                    current_seconds,
-                    projected_seconds: current_seconds,
-                    acknowledged_at,
-                };
                 Ok(Some(OwnWeek52Read {
                     employee_id,
                     week_start,
-                    current_minutes: current_seconds / 60,
-                    projected_minutes: current_seconds / 60,
-                    tone: limits.map_or(app::Week52Tone::Unknown, |limits| {
-                        app::week52_tone(&input, limits)
-                    }),
+                    current_minutes: week.worked_minutes.into(),
+                    projected_minutes: week.projected_minutes.into(),
+                    uncounted_days: week.uncounted_days,
+                    tone: week.tone,
                     acknowledged_at,
                 }))
             })
@@ -145,7 +123,7 @@ impl PgAttendanceStore {
     }
 }
 
-async fn linked_employee_id(
+pub(crate) async fn linked_employee_id(
     tx: &mut Transaction<'_, Postgres>,
     user_id: Uuid,
 ) -> Result<Option<Uuid>, AttendanceStoreError> {

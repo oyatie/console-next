@@ -1,40 +1,17 @@
-import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, test, vi } from "vitest";
 import { isModuleNotFoundError } from "@tanstack/router-core";
 import { i18n, loadBootCatalog, t } from "@console/i18n";
-import { chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
+import { ahead, chunk, crashed, isChunkError, localChunk } from "./chunk-guard";
+import { page, SRC, turn, type Guard } from "./chunk-guard.fixture";
 import { resolveStatusOrigin } from "./live/status-origin";
 
-const SRC = readFileSync(new URL("../../public/chunk-guard.js", import.meta.url), "utf8");
-type Guard = { handled(error: unknown): void; recover(): boolean; loaded(): void; fail(): void; start(statusOrigin?: string): void };
-
-/** One page load of public/chunk-guard.js over a tab's sessionStorage: what it navigated to, and its API. */
-function page(storage: Map<string, string>, entry = "/assets/index-A.js", search = "") {
-  const navigations: string[] = [];
-  const listeners: Record<string, (e: unknown) => void> = {};
-  const loc = { pathname: "/account", search, hash: "", replace: (u: string) => navigations.push(u) };
-  const history = { state: null, replaceState: (_: unknown, __: string, u: string) => void (loc.search = u.includes("?") ? u.slice(u.indexOf("?")) : "") };
-  const sessionStorage = {
-    get length() {
-      return storage.size;
-    },
-    key: (i: number) => [...storage.keys()][i] ?? null,
-    getItem: (k: string) => storage.get(k) ?? null,
-    setItem: (k: string, v: string) => void storage.set(k, v),
-    removeItem: (k: string) => void storage.delete(k),
-  };
-  const window = { addEventListener: (type: string, f: (e: unknown) => void) => (listeners[type] = f) } as Record<string, unknown>;
-  const document = { querySelectorAll: () => [{ src: `http://localhost${entry}` }] };
-  runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, Date, setTimeout });
-  return { navigations, listeners, loc, guard: window.consoleChunkGuard as Guard };
-}
-
-test("a missing chunk reloads once per build, with a fetch of index.html that a stale cache cannot answer", () => {
+test("a missing chunk reloads once per build, with a fetch of index.html that a stale cache cannot answer", async () => {
   const tab = new Map<string, string>();
   const first = page(tab);
   expect(first.guard.recover()).toBe(true);
   expect(first.guard.recover()).toBe(true); // a second failure while it goes is the same reload
+  await turn();
   expect(first.navigations).toHaveLength(1);
   expect(first.navigations[0]).toMatch(/^\/account\?_r=\d+$/);
 
@@ -53,7 +30,7 @@ test("a missing chunk reloads once per build, with a fetch of index.html that a 
   expect(page(tab, "/assets/index-A.js").guard.recover()).toBe(false);
 });
 
-test("an import aborted while leaving never replaces the navigation; a restored page recovers again", () => {
+test("an import aborted while leaving never replaces the navigation; a restored page recovers again", async () => {
   const tab = new Map<string, string>();
   const p = page(tab);
   p.listeners.beforeunload!({});
@@ -62,6 +39,7 @@ test("an import aborted while leaving never replaces the navigation; a restored 
   expect(tab.size).toBe(0);
   p.listeners.pageshow!({});
   expect(p.guard.recover()).toBe(true);
+  await turn();
   expect(p.navigations).toHaveLength(1);
 });
 
@@ -78,9 +56,30 @@ test("a page that loads clears the guard, so a later deploy reloads once again",
   expect(page(tab, "/assets/index-C.js").guard.recover()).toBe(false);
 });
 
-test("the busting parameter keeps the rest of the query as it was written", () => {
+test("the reload keeps what the page's history entry holds: a form's step and the key its draft is kept under", async () => {
+  const tab = new Map<string, string>();
+  const held = { key: "entry-1", wizardStep: "review" };
+  const first = page(tab, undefined, "", held);
+  first.guard.recover();
+  await turn();
+  const search = first.navigations[0]!.slice("/account".length);
+  // A replaced page starts on an entry that holds nothing.
+  expect(page(tab, "/assets/index-B.js", search).history.state).toEqual(held);
+  // Taken once: a later entry never gets it.
+  expect(page(tab, "/assets/index-B.js", "?_r=5").history.state).toBeNull();
+  // A reload the person called off leaves nothing for the next page's.
+  const other = new Map<string, string>();
+  page(other, undefined, "", held).guard.recover();
+  await turn();
+  page(other, "/assets/index-C.js").guard.recover();
+  await turn();
+  expect(page(other, "/assets/index-D.js", "?_r=6").history.state).toBeNull();
+});
+
+test("the busting parameter keeps the rest of the query as it was written", async () => {
   const p = page(new Map(), "/assets/index-A.js", "?q=%EA%B0%80+b&view=all");
   p.guard.recover();
+  await turn();
   expect(p.navigations[0]).toMatch(/^\/account\?q=%EA%B0%80\+b&view=all&_r=\d+$/);
   expect(page(new Map(), "/assets/index-A.js", "?view=all&_r=123").loc.search).toBe("?view=all");
 });
@@ -88,6 +87,7 @@ test("the busting parameter keeps the rest of the query as it was written", () =
 test("entry assets that fail before the entry runs reload; after it runs, lazy chunks are the bundle's to handle", async () => {
   const boot = page(new Map());
   boot.listeners.error!({ target: { tagName: "LINK", rel: "modulepreload" } });
+  await turn();
   expect(boot.navigations).toHaveLength(1);
   const running = page(new Map());
   running.guard.start();
@@ -96,7 +96,8 @@ test("entry assets that fail before the entry runs reload; after it runs, lazy c
   expect(running.navigations).toHaveLength(0);
   // A build's own preload helper reports a failed dynamic import: reload once.
   running.listeners["vite:preloadError"]!({});
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await turn();
+  await turn();
   expect(running.navigations).toHaveLength(1);
 });
 
@@ -107,8 +108,11 @@ test("a locally handled preload rejects to its boundary without reloading the fo
   p.listeners["vite:preloadError"]!(event);
   (globalThis as { consoleChunkGuard?: Guard }).consoleChunkGuard = p.guard;
   await expect(localChunk(Promise.reject(error))).rejects.toBe(error);
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await turn();
+  await turn();
   expect(event.defaultPrevented).toBe(true);
+  // Nor does one that was only fetched ahead: whoever needs it asks again.
+  await expect(ahead(() => Promise.reject(error))).resolves.toBeUndefined();
   expect(p.navigations).toEqual([]);
 });
 
@@ -120,13 +124,12 @@ test("the static error screen says what the app's crashed screen says", async ()
   }
 });
 
-function runStaticFail({ experience, locale = "ko", statusOrigin, omitGetAttribute = false, getAttributeOverride, withUrl = true }: {
+function runStaticFail({ experience, locale = "ko", statusOrigin, omitGetAttribute = false, getAttributeOverride }: {
   experience?: string | null;
   locale?: "ko" | "en";
   statusOrigin?: unknown;
   omitGetAttribute?: boolean;
   getAttributeOverride?: unknown;
-  withUrl?: boolean;
 }) {
   interface MockEl {
     tagName: string;
@@ -217,7 +220,7 @@ function runStaticFail({ experience, locale = "ko", statusOrigin, omitGetAttribu
     removeItem: () => {},
   };
   const localStorage = { getItem: (k: string) => (k === "console.locale" ? locale : null) };
-  runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, localStorage, Date, setTimeout, ...(withUrl ? { URL } : {}) });
+  runInNewContext(SRC, { window, document, location: loc, history, sessionStorage, localStorage, Date, setTimeout, URL });
   const guard = window.consoleChunkGuard as Guard;
   if (statusOrigin !== undefined) guard.start(statusOrigin as string);
   guard.fail();
@@ -279,16 +282,12 @@ test("static crash recovery resolveOrigin maintains strict parity with resolveSt
   ];
   for (const raw of inputs) {
     const expected = resolveStatusOrigin(raw);
-    for (const withUrl of [true, false]) {
-      const { state } = runStaticFail({ experience: "console", statusOrigin: raw, withUrl });
-      expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href, `input=${JSON.stringify(raw)} withUrl=${withUrl}`).toBe(expected);
-    }
+    const { state } = runStaticFail({ experience: "console", statusOrigin: raw });
+    expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href, `input=${JSON.stringify(raw)}`).toBe(expected);
   }
   for (const nonString of [null, 123, true, {}, new String("https://evil.com")]) {
-    for (const withUrl of [true, false]) {
-      const { state } = runStaticFail({ experience: "console", statusOrigin: nonString, withUrl });
-      expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href).toBe("https://status.cosskorea.com");
-    }
+    const { state } = runStaticFail({ experience: "console", statusOrigin: nonString });
+    expect(state.children.find(c => c.className === "state__extras")!.children[0]!.href).toBe("https://status.cosskorea.com");
   }
 });
 

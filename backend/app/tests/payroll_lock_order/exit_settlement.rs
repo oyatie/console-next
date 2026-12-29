@@ -76,9 +76,9 @@ impl Tenant {
 
     async fn approve(&self, run: Uuid) -> (StatusCode, Value) {
         let uri = format!("/api/v1/payroll/runs/{run}/decision");
-        self.checker
-            .call("POST", &uri, Some(json!({"decision":"APPROVE"})))
-            .await
+        let version = fixtures::run_version(&self.pool, self.org, run).await;
+        let seen = json!({"decision":"APPROVE", "expected_version":version});
+        self.checker.call("POST", &uri, Some(seen)).await
     }
 }
 

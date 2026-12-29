@@ -42,7 +42,11 @@ beforeAll(async () => {
           // Like the app's text input: Enter's default is prevented so the form does not submit, and the event goes on.
           const enter = e => e.key === "Enter" && e.preventDefault();
           return h("main", null, h("h1", null, "Keys"), h("input", { "aria-label": "Name", onKeyDown: enter }),
-            h("button", { onClick: () => setDialog(true) }, "Open"), dialog && h("div", { role: "dialog", "aria-label": "Sheet" }, "Sheet"));
+            // Like React Aria's radio, which stops every key it does not use itself.
+            h("input", { type: "radio", "aria-label": "Answer", onKeyDown: e => e.stopPropagation() }),
+            h("button", { onClick: () => setDialog(true) }, "Open"),
+            // Like React Aria's button, which acts on Enter with any modifier and keeps the key.
+            h("button", { onKeyDown: e => { e.stopPropagation(); if (e.key === "Enter") window.heard.push("pressed"); } }, "Calendar"), dialog && h("div", { role: "dialog", "aria-label": "Sheet" }, "Sheet"));
         }
         createRoot(document.getElementById("root")).render(h(App));` : undefined,
     }],
@@ -78,6 +82,18 @@ test("a screen's keys work in a Korean input mode, stay out of fields and compos
   // A field that prevents Enter's default still lets a field chord through.
   await page.keyboard.press("ControlOrMeta+Enter");
   expect(await heard()).toEqual(["save"]);
+
+  // A focused radio keeps its keys from the document; the screen's still act, once each.
+  await page.getByRole("radio", { name: "Answer" }).focus();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  expect(await heard()).toEqual(["save"]);
+
+  // So does such a button: a chord of the screen's is not a press of it, a key of its own is.
+  await page.getByRole("button", { name: "Calendar" }).focus();
+  await page.keyboard.press("ControlOrMeta+Enter");
+  expect(await heard()).toEqual(["save"]);
+  await page.keyboard.press("Enter");
+  expect(await heard()).toEqual(["pressed"]);
 
   await page.getByRole("button", { name: "Open" }).click();
   await page.keyboard.press("j");

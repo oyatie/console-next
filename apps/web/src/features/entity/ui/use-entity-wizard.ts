@@ -3,13 +3,13 @@ import { useId, useRef } from "react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import type { BizKind } from "@console/api/pending";
 import { t } from "@console/i18n";
-import { isFounding, registrationGaps, stepsFor, type CreateField, type WizardStep } from "../domain/create";
+import { isFounding, stepsFor, type CreateField, type WizardStep } from "../domain/create";
 import { useCreate, WIZARD_DRAFT, type Then } from "./use-create";
 
-const FIELD_ORDER: CreateField[] = ["brn", "crn", "openedOn", "businessAddress", "headOfficeAddress", "incorporatedOn", "eInvoiceEmail", "mainPhone", "certIssuedOn"];
+const FIELD_ORDER: CreateField[] = ["brn", "crn", "openedOn", "businessAddress", "headOfficeAddress", "incorporatedOn", "capitalWon", "eInvoiceEmail", "mainPhone", "certIssuedOn"];
 /** The step that shows a field (company-04: the foot sends the user to it); a founding entity asks its head office with the registry. */
 const stepIn = (founding: boolean) => (f: CreateField): WizardStep =>
-  f === "incorporatedOn" || f === "mainPhone" || (founding && f === "headOfficeAddress") ? "registry" : "certificate";
+  f === "incorporatedOn" || f === "capitalWon" || f === "mainPhone" || (founding && f === "headOfficeAddress") ? "registry" : "certificate";
 /** After the step renders, the first flagged input takes focus. */
 const focusFlagged = () => requestAnimationFrame(() => document.querySelector<HTMLElement>("main [aria-invalid='true']")?.focus());
 
@@ -46,9 +46,8 @@ export function useEntityWizardController(kind?: BizKind, name?: string) {
     if (stepOf(f) !== step) go(stepOf(f));
     focusFlagged();
   };
-  const missingRegistration = registrationGaps(c.draft);
-  const registrationNote = !isFounding(c.draft) && missingRegistration.length
-    ? t("nts.preview.missing", { fields: missingRegistration.map((field) => field === "taxOfficePrinted" ? t("entityCreate.field.taxOffice") : t(`entityCreate.items.${field}`)).join(", ") })
+  const registrationNote = c.registers && c.certGaps.length
+    ? t("nts.preview.missing", { fields: c.certGaps.map((field) => field === "taxOfficePrinted" ? t("entityCreate.field.taxOffice") : t(`entityCreate.items.${field}`)).join(", ") })
     : null;
   const entityName = c.draft.name.trim();
   const off = (held: unknown) => (held ? { "aria-disabled": true as const, "aria-describedby": why, onClick: undefined } : {});

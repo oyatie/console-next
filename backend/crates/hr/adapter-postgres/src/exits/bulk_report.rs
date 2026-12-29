@@ -258,7 +258,15 @@ async fn persist_admitted(
 
     for item in admitted {
         if item.sole_holder_ops {
-            record_break_glass(tx, org, actor, item.employee_id, Feature::ExitCaseReport).await?;
+            record_break_glass(
+                tx,
+                org,
+                actor,
+                item.employee_id,
+                Feature::ExitCaseReport,
+                None,
+            )
+            .await?;
         }
         let mut event = AuditEvent::new(
             Some(actor),

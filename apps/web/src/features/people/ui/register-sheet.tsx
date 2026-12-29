@@ -13,19 +13,20 @@ import { RegisterFoot } from "./register-foot";
 import { RegisterPerson } from "./register-person";
 import { RegisterPlace } from "./register-place";
 import { RegisterTerms } from "./register-terms";
-import { focusFirstInput, type RegisterForm } from "./use-register-form";
+import { RegisterToast } from "./register-toast";
+import { focusFirstInput } from "./use-register-focus";
+import type { RegisterForm } from "./use-register-form";
 import { useReceipts } from "./use-register-receipts";
 import s from "./register.module.css";
 
 const RegisterDup = lazy(() => chunk(import("./register-dup")).then((m) => ({ default: m.RegisterDup })));
-const RegisterToast = lazy(() => chunk(import("./register-toast")).then((m) => ({ default: m.RegisterToast })));
 const RegisterConsoleFooter = lazy(() => chunk(import("./register-console-footer")).then((m) => ({ default: m.RegisterConsoleFooter })));
 
 function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
   const { d, set, shown, reg, cands, hireRefusal, body } = f;
   // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Going on to the next person is what sends the focus back to the name.
   useEffect(() => focusFirstInput(body), [body, f.turn]);
-  useKeys({ "registerSheet.save": f.submit }, { region: () => body.current?.closest('[role="dialog"]') });
+  useKeys({ "register.save": f.submit }, { region: () => body.current?.closest('[role="dialog"]') });
   const preview = useTrailPreview(["ONBOARD"], { effective_date: d.hire || undefined });
   const hasReceipts = useReceipts().length > 0;
   const scope = f.entities.length === 1 ? entityName(f.entities[0]) : t("register.scopeAll");
@@ -39,7 +40,7 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
       onClose={f.onClose}
       pending={reg.isSending}
       locked={reg.isChecking}
-      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? <Suspense fallback={null}><RegisterToast inline /></Suspense> : undefined}
+      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? <RegisterToast inline /> : undefined}
       consequence={<div className={s.consequence}>{hireRefusal ?? <RegisterFoot d={d} gaps={f.gaps} tried={f.tried} dup={cands.length > 0} place={f.placeText} status={f.status} setup={f.setup} />}</div>}
       sections={preview}
       action={{ kind: "ONBOARD", mode: "apply", count: 1, continuation: "next" }}
@@ -56,12 +57,12 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
       )}
     >
       <div ref={body} className={s.form}>
-        <RegisterPerson consoleMode d={d} set={set} shown={shown} idNumber={f.numberShown} onIdNumber={f.setNumber} />
+        <RegisterPerson d={d} set={set} shown={shown} idNumber={f.numberShown} onIdNumber={f.setNumber} />
         <Suspense fallback={null}>
           {cands.length > 0 && <RegisterDup mine={f.mine} candidates={cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={f.tried} />}
         </Suspense>
-        <RegisterPlace consoleMode unplaced={f.tenantWide} d={d} set={set} units={f.units} options={f.options} workplaces={f.workplaces} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
-        <RegisterTerms consoleMode d={d} set={set} shown={shown} today={f.today} tried={f.tried} hireRefusal={hireRefusal} />
+        <RegisterPlace unplaced={f.tenantWide} d={d} set={set} units={f.units} options={f.options} workplaces={f.workplaces} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
+        <RegisterTerms d={d} set={set} shown={shown} today={f.today} tried={f.tried} hireRefusal={hireRefusal} />
       </div>
     </Composer>
   );

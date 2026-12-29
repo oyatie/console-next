@@ -1,4 +1,9 @@
+use super::open_changes::{Told, warn_of_open_changes};
+use super::submission::{
+    confirmed, line_blocker, line_in_tx, planned_views, receipt, routed_in_tx,
+};
 use crate::*;
+use console_platform_authz::Feature;
 
 impl PgOrgChangeStore {
     /// Preflight is a READ. It computes the receipt and returns it, and it
@@ -12,36 +17,66 @@ impl PgOrgChangeStore {
     /// mid-scan; the lock is released by the read transaction's commit.
     pub async fn preflight(
         &self,
-        _actor: UserId,
+        actor: UserId,
         id: Uuid,
+        confined: bool,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
         let org = current_org().map_err(KernelError::from)?;
         let now = OffsetDateTime::now_utc();
         let employment_transfer = self.employment_transfer();
         let org_unit_write = self.org_unit_write.clone();
+        let placed_facts = self.placed_facts.clone();
+        let policies = self.releases.policies;
         with_org_conn(&self.pool, org, |tx| {
             Box::pin(async move {
-                let (request, access) = super::draft_admission::lock(tx, org, _actor, id).await?;
-                super::draft_admission::require(&access, org, _actor, &request.target)?;
-                super::draft_admission::require_proposal(&access, org, _actor, &request.proposal)?;
+                let (mut request, access) =
+                    super::draft_admission::lock(tx, org, actor, id).await?;
+                super::draft_admission::require(&access, org, actor, &request.target)?;
+                super::draft_admission::require_proposal(&access, org, actor, &request.proposal)?;
                 if !request.status.is_draft_editable() {
                     return Err(KernelError::conflict(
                         "preflight runs only on a DRAFT, PRECHECKED, or RETURNED request",
                     )
                     .into());
                 }
-                let mut report = compute_preflight(
-                    tx,
-                    org,
-                    request.kind,
-                    &request.target,
-                    &request.proposal,
-                    request.effective_date,
-                    now,
-                )
-                .await?;
-                let ports = (employment_transfer.as_deref(), org_unit_write.as_deref());
-                dry_run_apply(tx, (org, _actor, now), id, &request, ports, &mut report).await?;
+                // Submitted now, a date that has passed becomes today's.
+                request.effective_date = request.effective_date.max(today_kst());
+                let concealed = confined && confined_people(&access)?.is_some();
+                let routed = routed_in_tx(tx, org, request.effective_date, false).await?;
+                let openable = access
+                    .visible_employees(Feature::EmployeeDirectoryRead.as_str())
+                    .map_err(|e| KernelError::internal(format!("people scope unavailable: {e}")))?;
+                let mut report =
+                    compute_preflight(tx, org, (id, &request), now, Some(&openable)).await?;
+                let ports = (
+                    employment_transfer.as_deref(),
+                    org_unit_write.as_deref(),
+                    placed_facts.as_deref(),
+                );
+                let run = (org, actor, now);
+                let seen = (routed, Some(&openable));
+                dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
+                let told = if concealed {
+                    Told::Within(&access)
+                } else {
+                    Told::Everything
+                };
+                warn_of_open_changes(tx, org, id, &request.proposal, told, &mut report).await?;
+                let mut steps = None;
+                if routed {
+                    let nodes = request.nodes(&access, org)?;
+                    match line_in_tx(tx, org, &request, &nodes, policies).await {
+                        Ok(line) => {
+                            report.passed.push("APPROVAL_LINE".to_owned());
+                            steps = Some(line);
+                        }
+                        Err(PgOrgChangeError::Domain(refusal)) => {
+                            report.blockers.push(line_blocker(refusal)?);
+                        }
+                        Err(error) => return Err(error),
+                    }
+                }
+                report.receipt = Some(receipt(&request, &report, steps.as_deref()));
                 let (site_count, team_count) = proposal_stats(&request.target, &request.proposal);
                 let mut detail = require_detail(tx, id).await?;
                 // The receipt and the counts derived from it are reported, not
@@ -51,6 +86,13 @@ impl PgOrgChangeStore {
                 detail.summary.site_count = site_count;
                 detail.summary.team_count = team_count;
                 detail.preflight = Some(report);
+                if concealed {
+                    super::detail::conceal_participants(&mut detail, actor);
+                }
+                detail.planned_steps = match &steps {
+                    Some(steps) => Some(planned_views(tx, steps, !concealed).await?),
+                    None => None,
+                };
                 Ok(detail)
             })
         })
@@ -67,14 +109,26 @@ impl PgOrgChangeStore {
         actor: UserId,
         id: Uuid,
     ) -> Result<OrgChangeDetail, PgOrgChangeError> {
+        self.submit_checked(actor, id, SubmitCheck::default()).await
+    }
+
+    /// [`Self::submit`], going through only on what `check` says the drafter saw.
+    pub async fn submit_checked(
+        &self,
+        actor: UserId,
+        id: Uuid,
+        check: SubmitCheck,
+    ) -> Result<OrgChangeDetail, PgOrgChangeError> {
         let org = current_org().map_err(KernelError::from)?;
         let now = OffsetDateTime::now_utc();
         let employment_transfer = self.employment_transfer();
         let org_unit_write = self.org_unit_write.clone();
+        let placed_facts = self.placed_facts.clone();
         let policies = self.releases.policies;
         let outcome = with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
-                let (request, access) = super::draft_admission::lock(tx, org, actor, id).await?;
+                let (mut request, access) =
+                    super::draft_admission::lock(tx, org, actor, id).await?;
                 super::draft_admission::require(&access, org, actor, &request.target)?;
                 super::draft_admission::require_drafter_of_returned(&request, actor)?;
                 super::draft_admission::require_proposal(
@@ -93,14 +147,10 @@ impl PgOrgChangeStore {
                     )
                     .into());
                 }
-                // Setup routes only what applies now; one dated later keeps the route that holds
-                // from go-live, so it never waits as approved to land unseen after go-live.
-                let key = SettingKey::ApprovalPolicyOrgStructure;
-                let routed = if today_kst() >= request.effective_date {
-                    approval_routes_in_tx(tx.as_mut(), org, key).await?
-                } else {
-                    approval_route_configured_in_tx(tx.as_mut(), org, key).await?
-                };
+                let run = (org, actor, now);
+                request.effective_date =
+                    super::dates::date_today_if_past(tx, run, id, request.effective_date).await?;
+                let routed = routed_in_tx(tx, org, request.effective_date, true).await?;
                 let next = if routed {
                     OrgChangeStatus::InApproval
                 } else {
@@ -112,43 +162,38 @@ impl PgOrgChangeStore {
                 let mut report = compute_preflight(
                     tx,
                     org,
-                    request.kind,
-                    &request.target,
-                    &request.proposal,
-                    request.effective_date,
-                    now,
+                    (id, &request), now,
+                    None,
                 )
                 .await?;
-                let ports = (employment_transfer.as_deref(), org_unit_write.as_deref());
-                dry_run_apply(tx, (org, actor, now), id, &request, ports, &mut report).await?;
+                let ports = (
+                    employment_transfer.as_deref(),
+                    org_unit_write.as_deref(),
+                    placed_facts.as_deref(),
+                );
+                let seen = (routed, None);
+                dry_run_apply(tx, run, id, &request, ports, seen, &mut report).await?;
+                let told = Told::Count;
+                warn_of_open_changes(tx, org, id, &request.proposal, told, &mut report).await?;
                 if !report.blockers.is_empty() {
                     tracing::warn!(request = %id, codes = ?report.blockers.iter().map(|b| &b.code).collect::<Vec<_>>(), "org change submit refused by preflight");
                     return Err(PgOrgChangeError::PreflightBlocked(
                         report.blockers.iter().map(|b| b.code.clone()).collect(),
                     ));
                 }
+                let steps = if routed {
+                    let nodes = request.nodes(&access, org)?;
+                    report.passed.push("APPROVAL_LINE".to_owned());
+                    Some(line_in_tx(tx, org, &request, &nodes, policies).await?)
+                } else {
+                    None
+                };
+                let shown = receipt(&request, &report, steps.as_deref());
+                report.acknowledged = confirmed(&check, &shown, &report)?;
                 let (site_count, team_count) = proposal_stats(&request.target, &request.proposal);
                 store_preflight(tx, id, &report, next, site_count, team_count, now).await?;
-                if routed {
-                    let nodes = request.nodes(&access, org)?;
-                    let steps = super::approval_policy::plan_steps_in_tx(
-                        tx,
-                        org,
-                        &request,
-                        &nodes,
-                        today_kst(),
-                        policies,
-                    )
-                    .await?;
-                    super::step_authority::refuse_undecidable_in_tx(
-                        tx,
-                        org,
-                        request.drafted_by,
-                        &nodes,
-                        &steps,
-                    )
-                    .await?;
-                    super::approval_policy::insert_round_steps_in_tx(tx, org, id, &steps).await?;
+                if let Some(steps) = &steps {
+                    super::approval_policy::insert_round_steps_in_tx(tx, org, id, steps).await?;
                 }
                 insert_event(
                     tx,
@@ -162,14 +207,19 @@ impl PgOrgChangeStore {
                     now,
                 )
                 .await?;
-                let mut audits = vec![audit(
+                let mut submitted = audit(
                     org,
                     actor,
                     "org_change.submit",
                     "org_change_request",
                     id.to_string(),
                     now,
-                )?];
+                )?;
+                if !report.acknowledged.is_empty() {
+                    let confirmed = serde_json::json!({ "acknowledged": report.acknowledged });
+                    submitted = submitted.with_snapshots(None, Some(confirmed));
+                }
+                let mut audits = vec![submitted];
                 if !routed && today_kst() >= request.effective_date {
                     let approved = lock_request(tx, id).await?;
                     audits.extend(
@@ -184,7 +234,10 @@ impl PgOrgChangeStore {
                         .await?,
                     );
                 }
-                let detail = require_detail(tx, id).await?;
+                let mut detail = require_detail(tx, id).await?;
+                if check.confined && confined_people(&access)?.is_some() {
+                    super::detail::conceal_participants(&mut detail, actor);
+                }
                 Ok((detail, audits))
             })
         })

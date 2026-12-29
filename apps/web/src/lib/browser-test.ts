@@ -56,6 +56,42 @@ export async function pressEscapeIn(page: Page, dialog: Locator) {
   await page.keyboard.press("Escape");
 }
 
+/**
+ * Presses the button in the frame that first draws every one of these texts, as the second press of a double click may:
+ * a press sent from the test would come too late on a busy machine. Ask for it before the first press, await it after.
+ */
+export const pressOnceDrawn = (button: Locator, ...texts: string[]) => button.evaluate((node, wanted) => new Promise<void>(done => {
+  const observer = new MutationObserver(() => {
+    if (!wanted.every(text => document.body.textContent.includes(text))) return;
+    observer.disconnect();
+    (node as HTMLElement).click();
+    done();
+  });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+}), texts);
+
+/**
+ * Lets a test hold React's next drawing back, as a busy machine does, so that an answer waits to be drawn while the
+ * person types. Ask for it before the page opens; drawings that an event brings with it still happen.
+ */
+export async function holdDrawing(page: Page) {
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    let held = false;
+    MessagePort.prototype.postMessage = function (...message: unknown[]) {
+      const send = () => Reflect.apply(post, this, message);
+      if (held) waiting.push(send);
+      else send();
+    };
+    (window as unknown as { hold: (on: boolean) => void }).hold = on => {
+      held = on;
+      if (!on) for (const send of waiting.splice(0)) send();
+    };
+  });
+  return (on: boolean) => page.evaluate(value => (window as unknown as { hold: (on: boolean) => void }).hold(value), on);
+}
+
 /** The trigger of the `SelectField` with this label: its name is the shown value, a space, then the label. */
 export const selectTrigger = (page: Page, label: string) =>
   page.getByRole("button", { name: new RegExp(` ${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`) });

@@ -90,6 +90,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/business-registrations/{registrationId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__business-registrations__registrationId__planned-change__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/business-registrations/{registrationId}/reissues",
         operations: &[Operation {
             method: "post",
@@ -225,12 +234,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/entity-setup/batches/{batchId}/undo",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__entity-setup__batches__batchId__undo.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__entity-setup__batches__batchId__undo.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__entity-setup__batches__batchId__undo.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/governed-exceptions/{id}/decide",
@@ -327,6 +344,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/legal-entities/{entityId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__legal-entities__entityId__planned-change__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/legal-entities/{entityId}/registrations",
         operations: &[Operation {
             method: "post",
@@ -408,12 +434,20 @@ const PATHS: &[PathItem] = &[
     },
     PathItem {
         path: "/api/v1/org-structure/batches/{batchId}/undo",
-        operations: &[Operation {
-            method: "post",
-            body: include_str!(
-                "../openapi/paths/api__v1__org-structure__batches__batchId__undo.post.yaml"
-            ),
-        }],
+        operations: &[
+            Operation {
+                method: "get",
+                body: include_str!(
+                    "../openapi/paths/api__v1__org-structure__batches__batchId__undo.get.yaml"
+                ),
+            },
+            Operation {
+                method: "post",
+                body: include_str!(
+                    "../openapi/paths/api__v1__org-structure__batches__batchId__undo.post.yaml"
+                ),
+            },
+        ],
     },
     PathItem {
         path: "/api/v1/org-structure/change-dates",
@@ -701,6 +735,15 @@ const PATHS: &[PathItem] = &[
         operations: &[Operation {
             method: "put",
             body: include_str!("../openapi/paths/api__v1__workplaces__workplaceId__kind.put.yaml"),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__workplaces__workplaceId__planned-change__withdraw.post.yaml"
+            ),
         }],
     },
     PathItem {
@@ -1262,6 +1305,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "VoidRecordRequest",
         body: include_str!("../openapi/schemas/VoidRecordRequest.yaml"),
+    },
+    NamedYaml {
+        name: "WithdrawPlannedChangeRequest",
+        body: include_str!("../openapi/schemas/WithdrawPlannedChangeRequest.yaml"),
     },
     NamedYaml {
         name: "WithholdingMode",

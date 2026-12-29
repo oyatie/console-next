@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+allOf:
+- {$ref: '#/components/schemas/OrgChangeAccessPlace'}
+- type: object
+  required: [name]
+  properties:
+    name: {type: string}

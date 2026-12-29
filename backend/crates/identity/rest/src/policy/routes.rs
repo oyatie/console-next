@@ -19,7 +19,7 @@ use axum::extract::Query;
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{Feature, Principal, permit_company_wide};
 
 // ---------------------------------------------------------------------------
 // Policy Studio handlers (G016-P0)
@@ -116,6 +116,8 @@ pub(crate) async fn list_policy_audit_events(
 ) -> Result<impl IntoResponse, RestError> {
     let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage_observed(&state, &principal, Feature::RoleManage).await?;
+    // The history names every account and role of the company, whatever its reader's place.
+    permit_company_wide(&principal, Feature::RoleManage).map_err(RestError::from_kernel)?;
     let limit = normalize_policy_audit_limit(query.limit)?;
     let events = state
         .store

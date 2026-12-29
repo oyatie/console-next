@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { OWN_ECHO_MS } from "../freshness";
 import { api, ApiError, unwrap } from "@console/api";
 import { invalidatePaths, invalidateWhere, landRail, underPath, type PathPrefix } from "../query";
-import { announce } from "./announce";
+import { announce, focusRefused, pressedNow, watchFocus } from "./announce";
 
 /**
  * 5xx refusals a handler answers before it writes anything (their routes' tests assert nothing written): a shed import
@@ -27,6 +27,9 @@ const recoveries = new WeakMap<object, () => void>();
 /** How to finish an uncertain command where it failed: read its original outcome, then complete it under its key. */
 export const recoveryOf = (error: unknown) => (typeof error === "object" && error !== null ? recoveries.get(error) : undefined);
 
+/** Refusals that came once somebody was working in another field: they are announced, and the focus stays there. */
+export const focusStays = new WeakSet<object>();
+
 /** Callers that do not yet thread their key still link the actual transport intent when available. */
 function commandFailure(error: unknown, requestKey: string): unknown {
   if (error instanceof TypeError) return new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey });
@@ -37,9 +40,9 @@ function commandFailure(error: unknown, requestKey: string): unknown {
 /**
  * Whether `error` says the server has moved on from what this screen read (409: a stale revision, a record changed
  * or removed meanwhile). The command's reads are then refreshed, so the next attempt starts from the newest state
- * instead of being refused again on the same stale read.
+ * instead of being refused again on the same stale read. An erased customer answers 404 and is as stale.
  */
-export const readsAreStale = (error: unknown) => error instanceof ApiError && error.status === 409;
+export const readsAreStale = (error: unknown) => error instanceof ApiError && (error.status === 409 || error.code === "tenant_erased");
 
 /**
  * A server command. One idempotency key per user intent; an uncertain result stays pending until
@@ -54,9 +57,10 @@ export function useCommand<I, O>(opts: {
   invalidates?: readonly PathPrefix[];
   /**
    * Hold `onSuccess` (the command stays pending) until the open reads under `invalidates` have re-read, so the
-   * result and what it changed land in one frame instead of the page shifting under the next click.
+   * result and what it changed land in one frame instead of the page shifting under the next click. A function decides
+   * by the answer: one that says nothing was written waits for no read, the menu's included.
    */
-  settle?: boolean;
+  settle?: boolean | ((out: O) => boolean);
   /**
    * Stay pending until the first of `invalidates` has been read again, so the result and the redrawn view land in
    * one frame (a chart that relayouts after its receipt moves what the user is about to press).
@@ -76,6 +80,7 @@ export function useCommand<I, O>(opts: {
   // Live state for `check`, which a failure keeps for later (render values would be stale by then).
   const sending = useRef(false);
   const failed = useRef<unknown>(undefined);
+  const pressed = useRef<HTMLElement | null>(null);
   const m = useMutation({
     mutationFn: async (input: I) => {
       const recover = recovery.current;
@@ -92,23 +97,31 @@ export function useCommand<I, O>(opts: {
     gcTime: opts.forget ? 0 : undefined,
     onMutate: () => {
       sending.current = true;
+      // Asking for the outcome is pressed on the notice, which goes: the refusal then returns to the form's own button.
+      if (!recovery.current) pressed.current = pressedNow();
+      return watchFocus();
     },
     onSettled: (_out, error) => {
       sending.current = false;
       failed.current = error ?? undefined;
     },
-    onSuccess: async (out, input) => {
+    onSuccess: async (out, input, answered) => {
       key.current = null;
       checking.current = undefined;
       const reads = invalidatePaths(qc, opts.invalidates ?? []);
       const rail = landRail(qc, opts.invalidates ?? []);
-      if (opts.settle) await Promise.all(reads);
+      const settle = typeof opts.settle === "function" ? opts.settle(out) : opts.settle;
+      if (settle) await Promise.all(reads);
       else if (opts.awaitFirstRead) await reads[0]?.catch(() => undefined);
-      await rail;
-      opts.onSuccess?.(out, input);
+      if (settle !== false) await rail;
+      answered(() => opts.onSuccess?.(out, input));
       if (opts.announce) announce(opts.announce(out, input));
     },
-    onError: (error) => {
+    onError: (error, _input, answered) => {
+      answered?.(wentOn => {
+        if (wentOn) focusStays.add(error);
+        else if (pressed.current) focusRefused(pressed.current);
+      });
       if (keepsKey(error)) {
         checking.current = error;
         if (error instanceof ApiError && error.requestKey) key.current = error.requestKey;
@@ -131,8 +144,8 @@ export function useCommand<I, O>(opts: {
     if ((checking.current === undefined && !read && !(failed.current !== undefined && opts.verify)) || !intent.current || sending.current || recovery.current) return;
     const original = intent.current;
     const requestKey = key.current!;
-    // A refused lookup does not resolve the original command.
-    const readFailure = (error: unknown) => checking.current ?? failed.current ?? error;
+    // A refused lookup does not resolve the original command; the answer that it has ended does.
+    const readFailure = (error: unknown) => error instanceof ApiError && error.code === "command_settled" ? error : checking.current ?? failed.current ?? error;
     const readOutcome = read ?? (opts.verify ? (k: string) => opts.verify!(original.input, k) : undefined);
     recovery.current = readOutcome ? async () => {
       let result: O | typeof COMMAND_NOT_APPLIED;
@@ -151,6 +164,8 @@ export function useCommand<I, O>(opts: {
   return {
     ...m,
     isSending: m.isPending,
+    /** Whether a press is under way already, told before the next render shows it. */
+    underWay: () => sending.current,
     isChecking: outcomeUnknown(m.error),
     isPending: m.isPending || outcomeUnknown(m.error),
     requestKey: m.error instanceof ApiError ? m.error.requestKey : undefined,

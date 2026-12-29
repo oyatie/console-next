@@ -3,15 +3,18 @@
 
 use console_hr_domain::text::normalize_limited_text;
 use console_kernel_core::KernelError;
+use console_platform_authz::access::give_back_access;
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
 use serde_json::json;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::authz::HrCaseFacts;
 use crate::exits::audit::exit_case_audit_event;
 use crate::exits::group_transfer_case::{GROUP_TRANSFER_EXIT_REASON, follows_group_transfer};
 use crate::exits::queries::load_exit_case_by_id;
+use crate::exits::reader::shown_one;
 use crate::exits::store::{load_exit_case_context, reverse_exit_lifecycle_event};
 use crate::exits::types::{CloseEmployeeExitCaseRequest, EmployeeExitCaseResponse};
 use crate::own_record::own_record_guard;
@@ -36,7 +39,7 @@ impl HrService {
         let org_uuid = *org.as_uuid();
         let rejecting = to_status == "REJECTED";
 
-        let exit_case = with_audits::<_, _, HrError>(&self.pool, org, |tx| {
+        with_audits::<_, _, HrError>(&self.pool, org, |tx| {
         Box::pin(async move {
             let context = load_exit_case_context(tx, org_uuid, case_id, true).await?;
             let resources = HrCaseFacts::load(tx, *actor.as_uuid(), &[context.employee_id]).await?;
@@ -107,7 +110,7 @@ impl HrService {
 
             let reversal =
                 reverse_exit_lifecycle_event(tx, org_uuid, actor, &context, &reason).await?;
-            sqlx::query(
+            let confirmed_at: Option<OffsetDateTime> = sqlx::query_scalar(
                 r#"
                 UPDATE employee_exit_cases
                 SET status = $3,
@@ -116,6 +119,7 @@ impl HrService {
                     closed_reason = $5,
                     updated_at = now()
                 WHERE org_id = $1 AND id = $2
+                RETURNING hr_confirmed_at
                 "#,
             )
             .bind(org_uuid)
@@ -123,8 +127,16 @@ impl HrService {
             .bind(to_status)
             .bind(*actor.as_uuid())
             .bind(&reason)
-            .execute(tx.as_mut())
+            .fetch_one(tx.as_mut())
             .await?;
+            let mut events = match confirmed_at {
+                Some(confirmed) => give_back_access(
+                    tx, org, context.employee_id, confirmed, actor, OffsetDateTime::now_utc(),
+                )
+                .await
+                .map_err(HrError::from_kernel)?,
+                None => Vec::new(),
+            };
             sqlx::query(
                 r#"
                 UPDATE employee_absence_alerts
@@ -166,11 +178,10 @@ impl HrService {
                     "restored_employment_status": reversal.as_ref().map(|(_, status)| status),
                 }),
             )?;
-            Ok((exit_case, vec![event]))
+            events.push(event);
+            Ok((shown_one(tx, &reader, exit_case).await?, events))
         })
     })
-    .await?;
-
-        Ok(exit_case.for_reader(&reader))
+    .await
     }
 }

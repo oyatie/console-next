@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { kstDayIso } from "../../../lib/pure/kst-day";
+import type { WorkedTime } from "../../../lib/worked-time";
 import { readEarningItems, type IssuedEarning } from "./earning-items";
 import type { components } from "@console/api/schema";
 
@@ -44,9 +46,7 @@ export type PayslipPayload = {
   bankRegistered: boolean | null;
   workDays: number | null;
   paidHolidayDays: number | null;
-  overtimeHours: number | null;
-  /** Exact overtime in whole minutes; null on payslips issued before it was stated. */
-  overtimeMinutes: number | null;
+  workedTime: WorkedTime;
   leaveUsed: number | null;
   earningItems?: IssuedEarning[] | null;
   basePayWon: number | null;
@@ -65,7 +65,7 @@ export type PayslipPayload = {
 type EarningLine =
   | IssuedEarning
   | { kind: "base"; amountWon: number }
-  | { kind: "overtime"; amountWon: number; overtimeHours: number | null; overtimeMinutes?: number | null }
+  | { kind: "overtime"; amountWon: number }
   | { kind: "meal"; amountWon: number }
   | { kind: "retro"; amountWon: number }
   | { kind: "other"; amountWon: number }
@@ -90,13 +90,19 @@ export function formatShortMonthDay(isoDate: string | null | undefined): string 
   return isoDate.slice(5, 10);
 }
 
+/** The month worked, which the base period ends in, whichever month the run is named after or paid in. */
 export function payslipMonth(doc: Pick<InboxDocSummary, "title" | "payslip_meta">): string | null {
   const meta = doc.payslip_meta;
-  if (isValidMonth(meta?.attribution_month)) return meta.attribution_month;
   const endMonth = meta?.period_end?.slice(0, 7);
   if (isValidMonth(endMonth)) return endMonth;
+  if (isValidMonth(meta?.attribution_month)) return meta.attribution_month;
   const match = /\d{4}-(?:0[1-9]|1[0-2])/.exec(doc.title);
   return match ? match[0] : null;
+}
+
+/** The year the wages were earned in. */
+export function payslipYear(doc: Pick<InboxDocSummary, "title" | "payslip_meta">): string | null {
+  return payslipMonth(doc)?.slice(0, 4) ?? null;
 }
 
 export function selectPayslipDoc(
@@ -118,7 +124,7 @@ export function selectPayslipDoc(
     return byMonth ? { active: byMonth, month: requestedMonth } : { active: null, month: requestedMonth };
   }
   const latest = items[0]!;
-  const latestMonth = payslipMonth(latest) ?? (isValidMonth(latest.created_at.slice(0, 7)) ? latest.created_at.slice(0, 7) : null);
+  const latestMonth = payslipMonth(latest) ?? kstDayIso(latest.created_at)?.slice(0, 7) ?? null;
   return { active: latest, month: latestMonth };
 }
 
@@ -127,20 +133,12 @@ export function findDocForMonth(items: readonly InboxDocSummary[], month: string
   return items.find(item => payslipMonth(item) === month) ?? null;
 }
 
-export function stepBoundaries(currentMonth: string | null, items: readonly InboxDocSummary[]) {
+export function stepBoundaries(items: readonly InboxDocSummary[]) {
   const months = items
     .map(item => payslipMonth(item))
     .filter((m): m is string => m !== null)
     .sort();
-  const minMonth = months[0] ?? null;
-  const maxMonth = months.at(-1) ?? null;
-  return {
-    minMonth,
-    maxMonth,
-    latestDoc: items[0] ?? null,
-    disablePrev: !currentMonth || !minMonth || currentMonth <= minMonth,
-    disableNext: !currentMonth || !maxMonth || currentMonth >= maxMonth,
-  };
+  return { minMonth: months[0] ?? null, maxMonth: months.at(-1) ?? null, latestDoc: items[0] ?? null };
 }
 
 function asInt(value: unknown): number | null {
@@ -195,8 +193,11 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     bankRegistered: typeof obj.bank_account_registered === "boolean" ? obj.bank_account_registered : null,
     workDays: asNonNegativeNumber(obj.work_days),
     paidHolidayDays: asNonNegativeNumber(obj.paid_holiday_days),
-    overtimeHours: asNonNegativeNumber(obj.overtime_hours),
-    overtimeMinutes: asNonNegativeInt(obj.overtime_minutes),
+    workedTime: {
+      overtime_minutes: asNonNegativeInt(obj.overtime_minutes), overtime_hours: asNonNegativeNumber(obj.overtime_hours),
+      night_minutes: asNonNegativeInt(obj.night_minutes), night_hours: asNonNegativeNumber(obj.night_hours),
+      holiday_minutes: asNonNegativeInt(obj.holiday_minutes), holiday_hours: asNonNegativeNumber(obj.holiday_hours),
+    },
     leaveUsed: asNonNegativeNumber(obj.leave_used),
     basePayWon: asNonNegativeInt(obj.base_pay_won),
     overtimePayWon: asNonNegativeInt(obj.overtime_pay_won),
@@ -230,16 +231,8 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
   if (payload.basePayWon !== null) {
     lines.push({ kind: "base", amountWon: payload.basePayWon });
   }
-  if (
-    payload.overtimePayWon !== null &&
-    (payload.overtimePayWon > 0 || (payload.overtimeHours !== null && payload.overtimeHours > 0))
-  ) {
-    lines.push({
-      kind: "overtime",
-      amountWon: payload.overtimePayWon,
-      overtimeHours: payload.overtimeHours,
-      ...(payload.overtimeMinutes !== null ? { overtimeMinutes: payload.overtimeMinutes } : {}),
-    });
+  if (payload.overtimePayWon) {
+    lines.push({ kind: "overtime", amountWon: payload.overtimePayWon });
   }
   if (payload.mealAllowanceWon !== null) {
     lines.push({ kind: "meal", amountWon: payload.mealAllowanceWon });

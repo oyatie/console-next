@@ -3,7 +3,7 @@
 # (public-readiness H-4): the web workspace and the backend
 # workspace, each standalone. Fork pull requests run with a read-only token and no secrets (plain pull_request,
 # never pull_request_target); the repository setting "Require approval for all outside collaborators" gates them.
-# web runs in two shards that split the Vitest files; shard 1 runs `npm run check`: the client-contract check against backend/openapi, typecheck, lint, unit tests, build,
+# web runs the Vitest files in three parts and, apart from them, `npm run check:static`: the client-contract check against backend/openapi, typecheck, lint, build,
 # bundle budget, gitleaks over the whole history and the build, licence headers on added files, fixture ids
 # (checksum-valid RRNs, whole or Excel-stripped) and the npm licence gate.
 # backend also runs non-database Rust tests, including full-feature OpenAPI drift, with nextest
@@ -56,6 +56,8 @@ jobs:
           node scripts/check-hangul.mjs --report
       - run: node --test scripts/ci-affected.test.mjs
         if: github.event_name != 'push'
+      - run: node --test scripts/step-up-kinds.test.mjs
+        if: github.event_name != 'push'
       - name: Classify changes against the merge base
         if: github.event_name != 'push'
         id: paths
@@ -76,7 +78,7 @@ jobs:
                 await new Promise(resolve => setTimeout(resolve, 10000));
               }
             }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: github.event_name == 'push'
         with:
           name: ci-proof
@@ -101,7 +103,9 @@ jobs:
 
   workflows:
     name: Commit and workflow checks
-    if: github.event_name != 'push'
+    # Both jobs take about a minute; one after the other they hold one of the 20 runners a pull request may have at once.
+    needs: [supply-chain]
+    if: ${{ !cancelled() && github.event_name != 'push' }}
     permissions: {contents: read}
     uses: ./.github/workflows/workflows-check.yml
 
@@ -114,20 +118,26 @@ jobs:
     uses: ./.github/workflows/db-tests.yml
 
   web:
-    name: Web unit tests and build · shard ${{ matrix.shard }}
+    name: Web ${{ matrix.part }}
     needs: [affected]
     if: &web-affected ${{ github.event_name != 'push' && needs.affected.outputs.web == 'true' }}
     runs-on: ubuntu-24.04
-    # 12m setup (9m observed browser install + 3m checkout/npm/artifacts) + 45m Web checks + 5m script tests + 10m grid-table + 5m ops cockpit.
-    timeout-minutes: 77
+    # 12m setup (9m observed browser install + 3m checkout/npm/artifacts) + 45m unit tests, or 25m static checks + 5m script tests + 10m grid table + 5m ops cockpit.
+    timeout-minutes: 57
     permissions:
       contents: read
-    # The Vitest files outgrew one runner's 45 minutes; shard 1 adds the static and build checks, shard 2 the browser specs.
+    # Three parts of equal measured time keep the unit tests under 25 minutes on a slow runner. What needs no unit test
+    # runs apart from them, so a red type or text check shows in minutes.
     strategy:
       fail-fast: false
-      matrix: {shard: [1, 2]}
+      matrix:
+        include:
+          - {part: build and static checks, shard: static}
+          - {part: unit tests · 1 of 3, shard: 1}
+          - {part: unit tests · 2 of 3, shard: 2}
+          - {part: unit tests · 3 of 3, shard: 3}
     env:
-      VITEST_SHARD: ${{ matrix.shard }}/2
+      VITEST_SHARD: ${{ matrix.shard }}/3
     steps:
       - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -138,7 +148,7 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Repository text gates for documentation
-        if: matrix.shard == 1 && needs.affected.outputs.backend == 'false' && needs.affected.outputs.docs != 'none'
+        if: matrix.shard == 'static' && needs.affected.outputs.backend == 'false' && needs.affected.outputs.docs != 'none'
         working-directory: backend
         run: |
           cargo run --locked -p console-gate-vendor-lockin
@@ -157,7 +167,7 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - name: Verify npm registry signatures and provenance
-        if: matrix.shard == 1 && needs.affected.outputs.lockfile != 'false'
+        if: matrix.shard == 'static' && needs.affected.outputs.lockfile != 'false'
         run: |
           test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
           npm audit signatures
@@ -191,21 +201,21 @@ jobs:
           trap report_install_duration EXIT
           npx playwright install --with-deps --only-shell chromium
       - name: Export browser cache for dev
-        if: matrix.shard == 1 && github.event_name == 'merge_group'
+        if: matrix.shard == 'static' && github.event_name == 'merge_group'
         run: tar -czf "$RUNNER_TEMP/playwright.tgz" -C "$HOME/.cache" ms-playwright
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: matrix.shard == 1 && github.event_name == 'merge_group'
+      - uses: ./.github/actions/upload
+        if: matrix.shard == 'static' && github.event_name == 'merge_group'
         with: {name: playwright-cache, path: '${{ runner.temp }}/playwright.tgz', retention-days: 1, if-no-files-found: error}
       - name: Web checks
-        if: matrix.shard == 1
-        timeout-minutes: 45
-        run: npm run check
+        if: matrix.shard == 'static'
+        timeout-minutes: 25
+        run: npm run check:static
       - name: Web unit tests
-        if: matrix.shard == 2
+        if: matrix.shard != 'static'
         timeout-minutes: 45
         run: npm test
       - name: CI and evidence script tests
-        if: matrix.shard == 1
+        if: matrix.shard == 'static'
         timeout-minutes: 5
         run: |
           node --test scripts/ci-backend.test.mjs
@@ -218,11 +228,11 @@ jobs:
           python3 scripts/d8_evidence_test.py
           python3 scripts/pull_measured_evidence_test.py
       - name: Grid table browser tests
-        if: matrix.shard == 2
+        if: ${{ !cancelled() && matrix.shard == 'static' }}
         timeout-minutes: 10
-        run: CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts
+        run: CONSOLE_WEB_PORT=58743 npx playwright test --config apps/web/src/features/people/ui/grid-table.playwright.ts grid-table.spec.ts grid-table-focus.spec.ts grid-table-paste.spec.ts grid-page-paste.spec.ts grid-page-list.spec.ts grid-page-check.spec.ts
       - name: Ops cockpit browser tests
-        if: matrix.shard == 2
+        if: ${{ !cancelled() && matrix.shard == 'static' }}
         timeout-minutes: 5
         run: E2E_WORKERS=2 npx playwright test --config playwright.ops.config.ts
 
@@ -267,7 +277,7 @@ jobs:
           node scripts/d8-module-routes.mjs "$E2E_MODULES_FILE"
           npx playwright test --config e2e/mock/playwright.config.ts --list --reporter=json > .cache/states-list.json
           node scripts/states-shards.mjs plan .cache/states-list.json e2e/mock/timings.json .cache/states-plan/plan.json .cache/states-timings/timings.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: states-plan
           path: .cache/states-plan
@@ -301,7 +311,7 @@ jobs:
       - *playwright-cache
       - *drop-microsoft-apt
       - *playwright-install
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: states-plan
           path: .cache/states-plan
@@ -311,14 +321,14 @@ jobs:
         env:
           E2E_MODULES_FILE: .cache/states-plan/modules.json
           PLAYWRIGHT_JSON_OUTPUT_FILE: .cache/states-report-${{ matrix.shard }}.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: states-report-${{ matrix.shard }}
           path: .cache/states-report-${{ matrix.shard }}.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ failure() }}
         with:
           name: states-failures-${{ matrix.shard }}
@@ -342,14 +352,14 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           run-id: ${{ needs.affected.outputs.run-id }}
           github-token: ${{ github.token }}
           pattern: states-report-*
           merge-multiple: true
           path: .cache/states-reports
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           run-id: ${{ needs.affected.outputs.run-id }}
           github-token: ${{ github.token }}
@@ -363,7 +373,7 @@ jobs:
         with:
           path: .cache/states-timings/timings.json
           key: states-timings-${{ github.run_id }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: states-timings
           # Keep at least headroomRuns compatible dev copies for the capacity window.
@@ -459,7 +469,7 @@ jobs:
             tar --null -czf "$RUNNER_TEMP/rust-cache/target-$GITHUB_JOB-${NEXTEST_SHARD:-0}.tgz.partial" -T -
           mv "$RUNNER_TEMP/rust-cache/target-$GITHUB_JOB-${NEXTEST_SHARD:-0}.tgz.partial" "$RUNNER_TEMP/rust-cache/target-$GITHUB_JOB-${NEXTEST_SHARD:-0}.tgz"
       - &cache-upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        uses: ./.github/actions/upload
         if: github.event_name == 'merge_group'
         continue-on-error: true
         timeout-minutes: 2
@@ -482,7 +492,8 @@ jobs:
       SQLX_OFFLINE: "true"
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
-      MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+      # A pull request is checked out merged into dev, and the first parent is that dev. The base its event names can be behind it.
+      MIGRATION_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.merge_group.base_sha }}
     steps:
       - *backend-harden
       - *backend-checkout
@@ -532,7 +543,7 @@ jobs:
       - *cache-mark
       - name: Release backend for Home probe
         run: cargo build --release --locked -p console-app --features e2e-test-support
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: d10-backend
           path: backend/target/release/console-app
@@ -584,7 +595,7 @@ jobs:
         if: ${{ matrix.shard == 1 }}
         working-directory: .
         run: node scripts/check-payroll-release-gate.mjs --domain backend/target/nextest/ci
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: backend-test-results-${{ matrix.shard }}
@@ -692,7 +703,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install --with-deps --only-shell chromium
           npm run build
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: d10-backend
           path: .cache/home-backend
@@ -704,7 +715,7 @@ jobs:
           E2E_WORKERS: "1"
           CONSOLE_APP_BIN: .cache/home-backend/console-app
         run: npx playwright test e2e/performance/home-inbox.spec.ts --project=parallel
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ always() }}
         with:
           name: home-inbox-performance
@@ -734,7 +745,7 @@ jobs:
       - name: WebKit results by spec
         if: ${{ !cancelled() }}
         run: node scripts/e2e-live-report.mjs .cache/webkit/*.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: webkit-pr
@@ -760,7 +771,7 @@ jobs:
               npx playwright test e2e/first-run-solo.spec.ts --grep @first-run || failed=1
           done
           exit "$failed"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         with:
           name: d7-playwright
@@ -778,7 +789,7 @@ jobs:
           CONSOLE_APP_BIN: .cache/home-backend/console-app
         run: |
           npx playwright test e2e/authz/write-refusals.spec.ts --project=parallel
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         with:
           name: d10-playwright
@@ -795,7 +806,7 @@ jobs:
           PLAYWRIGHT_JSON_OUTPUT_FILE: .cache/beacon/playwright-beacon.json
           CONSOLE_APP_BIN: .cache/home-backend/console-app
         run: npx playwright test e2e/error-beacon.spec.ts --project=parallel
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && github.event_name == 'merge_group' }}
         with:
           name: beacon-playwright
@@ -820,39 +831,39 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: {node-version-file: .node-version, cache: npm}
       - run: npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() && needs.affected.outputs.web == 'true' }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', pattern: states-report-*, merge-multiple: true, path: .cache/d7-input}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', name: d7-playwright, path: .cache/d7-input}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', name: beacon-playwright, path: .cache/d7-input}
       - id: e2e
         if: ${{ !cancelled() }}
         run: python3 scripts/d7-evidence.py --source e2e .cache/d7-evidence .cache/d7-input/*.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() }}
         with:
           name: e2e-evidence
           path: .cache/d7-evidence/e2e.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', pattern: backend-test-results-*, path: .cache/d7-nextest}
       - id: nextest
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' }}
         run: python3 scripts/d7-evidence.py --source nextest .cache/d7-evidence .cache/d7-nextest
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' }}
         with:
           name: nextest-evidence
           path: .cache/d7-evidence/nextest.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && steps.e2e.outcome == 'success' && steps.nextest.outcome == 'success' }}
         with:
           name: d7-evidence
@@ -860,7 +871,7 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: ${{ needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
         with: {run-id: '${{ needs.affected.outputs.run-id }}', github-token: '${{ github.token }}', name: d10-playwright, path: .cache/d10-input}
       - run: node scripts/d10-census.mjs > .cache/d10-census.json
@@ -869,14 +880,14 @@ jobs:
         if: ${{ needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
       - run: python3 scripts/d8-evidence.py .cache/d8-evidence .cache/d7-evidence/e2e.json .cache/d10-input/*.json
         if: ${{ needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
         with:
           name: d8-evidence
           path: .cache/d8-evidence/*.json
           include-hidden-files: true
           if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: ${{ !cancelled() && needs.affected.outputs.backend == 'true' && needs.affected.outputs.web == 'true' }}
         with:
           name: d10-evidence
@@ -913,7 +924,7 @@ jobs:
           echo "TOOL_ROOT=${RUNNER_TEMP}/cargo-security-tools" >> "$GITHUB_ENV"
           echo "key=${CACHE_KEY}" >> "$GITHUB_OUTPUT"
           node .github/ci-proof.cjs "$CACHE_KEY" ci.yml push || echo "::warning::No trusted tool cache found; building the pinned tools"
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: steps.cache.outputs.run-id != ''
         with:
           name: ${{ steps.cache.outputs.key }}
@@ -959,7 +970,7 @@ jobs:
           test ! -e .npmrc || { echo "::error::a project .npmrc can narrow npm audit"; exit 1; }
           npm audit --package-lock-only --include=dev --offline=false --registry=https://registry.npmjs.org/ --audit-level=none --json > "$RUNNER_TEMP/npm-audit-full.json"
           node scripts/check-node-audit-exceptions.mjs --mode dev-codegen --audit-report "$RUNNER_TEMP/npm-audit-full.json"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         if: github.event_name == 'merge_group'
         with:
           name: ${{ steps.cache.outputs.key }}
@@ -980,15 +991,15 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with: {node-version-file: .node-version}
       - *playwright-version
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         with:
           name: ${{ needs.affected.outputs.tools }}
           path: .cache/dev-tools
           run-id: ${{ needs.affected.outputs.run-id }}
           github-token: ${{ github.token }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with: {name: '${{ needs.affected.outputs.tools }}', path: '.cache/dev-tools/cargo-*', retention-days: 90, if-no-files-found: error}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: ./.github/actions/download
         if: needs.affected.outputs.web == 'true'
         with:
           name: playwright-cache
@@ -1045,6 +1056,14 @@ jobs:
           fs.mkdirSync('.cache', { recursive: true });
           fs.writeFileSync('.cache/ci.json', JSON.stringify({ commit: process.env.GITHUB_SHA, jobs }));
           JS
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      # This job has no checkout, so no shared action: the two attempts of .github/actions/upload, written out.
+      - id: proof
         if: github.event_name == 'merge_group'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: {name: ci-proof, path: .cache/ci.json, include-hidden-files: true, retention-days: 1, if-no-files-found: error}
+      - if: steps.proof.outcome == 'failure'
+        run: sleep 30
+      - if: steps.proof.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with: {name: ci-proof, path: .cache/ci.json, include-hidden-files: true, retention-days: 1, if-no-files-found: error, overwrite: true}

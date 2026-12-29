@@ -116,11 +116,15 @@ async fn return_is_refused_on_the_payroll_api_when_the_tenant_policy_turned_it_o
         ("PENDING", "SUBMITTED")
     );
 
+    let version = fixtures::run_version(&pool, org, run).await;
+    let reject = json!({
+        "decision": "REJECT", "reason": "Supporting documents incomplete", "expected_version": version,
+    });
     let (status, body) = ctx
         .call(
             "POST",
             &format!("/api/v1/payroll/runs/{run}/decision"),
-            Some(json!({ "decision": "REJECT", "reason": "Supporting documents incomplete" })),
+            Some(reject),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "rejecting stays open: {body}");

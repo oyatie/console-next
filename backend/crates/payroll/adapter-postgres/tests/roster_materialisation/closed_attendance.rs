@@ -65,11 +65,11 @@ async fn closed_days(
     (from, to): (Date, Date),
 ) {
     sqlx::query(
-        "INSERT INTO attendance_close_snapshot_days (org_id,snapshot_id,employee_id,work_date,day_kind,scheduled_minutes, \
+        "INSERT INTO attendance_close_snapshot_days (org_id,snapshot_id,employee_id,work_date,day_kind,entry_kind,scheduled_minutes, \
            plain,night,overtime,overtime_night,holiday,holiday_night,holiday_overtime,holiday_overtime_night, \
            late_minutes,early_minutes,away_minutes,excess_open_minutes) \
          SELECT $1,$2,$3,d::date,CASE WHEN extract(isodow FROM d) < 6 THEN 'WORK' ELSE 'REST_DAY' END, \
-           m,m,0,0,0,0,0,0,0,0,0,0,0 \
+           CASE WHEN m > 0 THEN 'TIMES' END,m,m,0,0,0,0,0,0,0,0,0,0,0 \
          FROM generate_series($4::date,$5::date,interval '1 day') d \
          CROSS JOIN LATERAL (SELECT CASE WHEN extract(isodow FROM d) < 6 THEN 480 ELSE 0 END AS m) x",
     )

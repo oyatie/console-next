@@ -185,9 +185,9 @@ pub(crate) async fn revise_workplace_in_tx(
         draft: false,
     };
     let resolved_reason = resolved_reason(&input, before_reason.as_ref(), references)?;
-    // A draft (setup, or a workplace awaiting confirmation) is revised one fact at a time: the
-    // address and opening date may be left out and the record keeps the draft shape until both
-    // are known. A complete record is never revised back into a draft.
+    // A workplace that lacks its address or opening date (a draft, or one that went live without) is
+    // revised one fact at a time: what it lacks may stay out and the record keeps the draft shape
+    // until both are known. A complete record is never revised back into a draft.
     let (pending, incomplete, opening_missing): (bool, bool, bool) = sqlx::query_as(
         "SELECT w.needs_confirmation, COALESCE(l.incomplete, true), COALESCE(l.opening_missing, false) \
          FROM workplaces w LEFT JOIN LATERAL (SELECT NOT ((r.is_abstract OR r.address_id IS NOT NULL) \
@@ -201,7 +201,7 @@ pub(crate) async fn revise_workplace_in_tx(
     // A confirmed workplace whose opening date nobody entered is revised without one, in any phase,
     // until a person enters it: it is checked as if it had one and keeps the draft shape.
     let unentered = opening_missing && !pending && opening::blank(input.opened_on.as_deref());
-    let drafting = !unentered && incomplete && (admitted.phase == TenantPhase::Setup || pending);
+    let drafting = !unentered && incomplete;
     let checked = opening::checked(&input, unentered, today);
     let (mut draft, complete) =
         match validate_workplace_resolved(&checked, ctx, today, resolved_reason.as_ref()) {
@@ -294,7 +294,8 @@ pub(crate) async fn revise_workplace_in_tx(
     )
     .bind(draft.is_abstract)
     .bind(branch)
-    .bind(!complete && !unentered)
+    // What go-live confirmed waits for no confirmation again.
+    .bind(!complete && !unentered && (pending || admitted.phase == TenantPhase::Setup))
     .execute(tx.as_mut())
     .await?;
     let event = audit(

@@ -67,7 +67,7 @@ async fn a_2027_run_takes_employer_premiums_and_an_uncovered_year_is_refused_by_
     assert_eq!(premium["provisional"], true, "{detail}");
 
     // rls-arming: ok owner moves the run into a year the employer schedule does not cover yet.
-    sqlx::query("UPDATE payroll_draft_runs SET attribution_month='2028-01-01' WHERE id=$1")
+    sqlx::query("UPDATE payroll_draft_runs SET period_start='2028-01-01',period_end='2028-01-31' WHERE id=$1")
         .bind(paid.run)
         .execute(&pool)
         .await

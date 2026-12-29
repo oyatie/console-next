@@ -4,6 +4,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useParams } from "@tanstack/react-router";
 import type { PrivacyRightsReceipt } from "@console/api/pending";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
+import { jumpTo } from "../../../lib/react/announce";
 import { ReadReference } from "../../../lib/react/read-reference";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Button } from "../../../ui/button/button-base";
@@ -21,19 +23,19 @@ import { PrivacyRequest } from "./privacy-request";
 import s from "./account.module.css";
 
 const PrivacyIntakeWorkbench = lazy(() =>
-  import("./privacy-intake-workbench").then(m => ({ default: m.PrivacyIntakeWorkbench })),
+  chunk(() => import("./privacy-intake-workbench")).then(m => ({ default: m.PrivacyIntakeWorkbench })),
 );
 const PrivacyIntakeQueue = lazy(() =>
-  import("./privacy-intake-queue").then(m => ({ default: m.PrivacyIntakeQueue })),
+  chunk(() => import("./privacy-intake-queue")).then(m => ({ default: m.PrivacyIntakeQueue })),
 );
 const PrivacyIntakeInspector = lazy(() =>
-  import("./privacy-intake-inspector").then(m => ({ default: m.PrivacyIntakeInspector })),
+  chunk(() => import("./privacy-intake-inspector")).then(m => ({ default: m.PrivacyIntakeInspector })),
 );
 const PrivacyObjectionComposer = lazy(() =>
-  import("./privacy-objection-composer").then(m => ({ default: m.PrivacyObjectionComposer })),
+  chunk(() => import("./privacy-objection-composer")).then(m => ({ default: m.PrivacyObjectionComposer })),
 );
 const LazyLocationConsentPage = lazy(() =>
-  import("./location-consent-page").then(m => ({ default: m.LocationConsentPage })),
+  chunk(() => import("./location-consent-page")).then(m => ({ default: m.LocationConsentPage })),
 );
 
 export function LocationConsent() {
@@ -163,7 +165,7 @@ export function PrivacyRequests() {
                 if (search.view === "intake") {
                   void navigate({ search: { view: undefined }, replace: true, resetScroll: false });
                 }
-                document.getElementById(view.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                jumpTo(view.id);
               }}
             >
               {t(view.labelKey)}

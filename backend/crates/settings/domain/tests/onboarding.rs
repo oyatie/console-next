@@ -18,6 +18,7 @@ fn receipt_window_is_a_bounded_day_count_and_zero_disables_it() {
             unit: Unit::Days,
             min: Some(0),
             max: Some(365),
+            hour_of_day: false,
         }
     );
     for days in [0, 365] {

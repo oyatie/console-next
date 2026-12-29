@@ -117,6 +117,7 @@ struct OwnWeek52Dto {
     projected_minutes: i64,
     current_hours: f64,
     projected_hours: f64,
+    uncounted_days: u32,
     tone: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[serde(with = "time::serde::rfc3339::option")]
@@ -160,6 +161,7 @@ impl From<OwnWeek52Read> for OwnWeek52Dto {
             projected_minutes: value.projected_minutes,
             current_hours: super::read_dto::legacy_hours(value.current_minutes),
             projected_hours: super::read_dto::legacy_hours(value.projected_minutes),
+            uncounted_days: value.uncounted_days,
             tone: match value.tone {
                 Week52Tone::Ok => "OK",
                 Week52Tone::Warn => "WARN",
@@ -271,7 +273,7 @@ fn own_list_range(query: &OwnExceptionsQuery) -> Result<AttendanceDateRange, Res
     }
 }
 
-fn self_scope(principal: &console_platform_authz::Principal) -> SelfAttendanceScope {
+pub(super) fn self_scope(principal: &console_platform_authz::Principal) -> SelfAttendanceScope {
     SelfAttendanceScope {
         org_id: *principal.org_id.as_uuid(),
         user_id: *principal.user_id.as_uuid(),
@@ -324,6 +326,7 @@ mod tests {
             week_start: at.date(),
             current_minutes: 2400,
             projected_minutes: 2400,
+            uncounted_days: 0,
             tone: Week52Tone::Ok,
             acknowledged_at: Some(at),
         }))
@@ -345,6 +348,7 @@ mod tests {
             week_start: Date::from_calendar_date(2026, Month::July, 20).unwrap(),
             current_minutes: 1460,
             projected_minutes: 1920,
+            uncounted_days: 1,
             tone: Week52Tone::Warn,
             acknowledged_at: None,
         };
@@ -358,6 +362,7 @@ mod tests {
                     "projected_minutes": 1920,
                     "current_hours": 1460.0 / 60.0,
                     "projected_hours": 32.0,
+                    "uncounted_days": 1,
                     "tone": "WARN"
                 }
             })

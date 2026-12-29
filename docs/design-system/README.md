@@ -160,7 +160,7 @@ The thirteen page patterns a screen is drawn through, and how a route names its 
 | [Chain stepper](components/chain-stepper.md) | `ChainStepper` | `apps/web/src/ui/chain-stepper` |
 | [Change rows](components/change-rows.md) | `ChangeRows` | `apps/web/src/ui/change-rows` |
 | [Chip](components/chip.md) | `Chip` | `apps/web/src/ui/chip.tsx` |
-| [Choice](components/choice.md) | `ChoiceField`, `ChipChoice`, `Checks`, `GroupedChoice`, `ChoiceAdd` | `apps/web/src/ui/choice` |
+| [Choice](components/choice.md) | `ChoiceField`, `ChipChoice`, `Checks`, `ChoiceAdd` | `apps/web/src/ui/choice` |
 | [Command palette](components/command-palette.md) | `CommandPalette` | `apps/web/src/ui/command-palette` |
 | [Composer](components/composer.md) | `Composer`, `RoutingPreview`, `ReceiptReference` | `apps/web/src/ui/composer` |
 | [Date](components/date.md) | `DateField`, `DateInput`, `DateCalendar` | `apps/web/src/ui/date` |

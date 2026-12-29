@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, it } from "vitest";
-import { checkTimestampContract, responseTimestampProblems, timestampContract, timestampProblems } from "./check-timestamp-display.mjs";
+import { checkTimestampContract, cutInstants, responseTimestampProblems, timestampContract, timestampProblems } from "./check-timestamp-display.mjs";
 
 const spec = {
   paths: { "/events": { get: { responses: { "200": { content: { "application/json": { schema: { $ref: "#/components/schemas/Page" } } } } } } } },
@@ -104,4 +104,8 @@ it("resolves owned array elements in JSON pointers and refuses inherited schema 
   const choices = { schemas: [{ type: "string", format: "date-time" }] };
   expect(timestampProblems(choices, { $ref: "#/schemas/0" }, "")).toHaveLength(1);
   expect(() => timestampProblems(Object.create(choices), { $ref: "#/schemas/0" }, "")).toThrow("Unresolved schema");
+});
+it("finds a day or month cut out of an instant, and nothing else that is shortened", () => {
+  expect(cutInstants('a;\nfmtDate(d.requested_at.slice(0, 10));\nd.dueAt?.slice(0, 7);\nnew Date().toISOString().slice(0, 10)')).toEqual([2, 3, 4]);
+  expect(cutInstants('fmtDate(d.requested_at);\ntoday.slice(0, 7);\nnew Date(utc(d) + DAY).toISOString().slice(0, 10)')).toEqual([]);
 });

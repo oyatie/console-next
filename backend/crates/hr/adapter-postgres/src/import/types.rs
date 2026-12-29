@@ -38,6 +38,32 @@ pub struct EmployeeImportReport {
     /// Unresolved rows left out when `skip_unresolved` was set on apply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_rows: Vec<SkippedImportRow>,
+    /// Differences of the applied rows the import did not write; read with the report, never stored in it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held_rows: Vec<HeldImportRow>,
+}
+
+/// A row with differences left to another procedure, or to somebody else.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldImportRow {
+    pub sheet: String,
+    pub row: i32,
+    pub source_key: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub employee_number: Option<String>,
+    pub outcome: String,
+    pub deferred: Vec<HeldImportChange>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldImportChange {
+    pub field: String,
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
+    pub route: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -234,9 +260,14 @@ pub struct EmployeeImportDryRunSummary {
     /// W03: new people who come in unplaced, by reason (the apply button names it): with no
     /// workplace, or with a department text that bound no department.
     pub unplaced: Unplaced,
+    /// Rows without a name: never planned, left out by the apply.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub nameless_rows: Vec<SkippedImportRow>,
     /// W12: rows whose mobile phone is not stored: a person on file, whose
     /// phone is changed on the personnel card (a new person's phone is kept).
     pub phone_unstored_rows: usize,
+    /// Rows of people on file with leave numbers: the apply writes a balance for a new person only.
+    pub leave_unstored_rows: usize,
 }
 
 /// A decision entry the dry run took from the tenant's mapping memory.

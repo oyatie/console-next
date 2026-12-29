@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+x-console-authz: {"permission": "AttendanceOvertimeDecide", "scope": "any", "engine": "cedar"}
+tags: [attendance]
+security: [{ bearerAuth: [] }]
+operationId: decideAttendanceOvertimeDays
+summary: Approve the overtime still open on many person-days in one press, or take such approvals back
+parameters:
+  - { name: Idempotency-Key, in: header, required: true, schema: { type: string, minLength: 16, maxLength: 200 } }
+requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeDaysInput' } } } }
+responses:
+  '200': { description: 'What was decided, and each day left out with its reason', content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceOvertimeDaysReceipt' } } } }
+  '409': { description: The idempotency key was used for another request, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBody' } } } }
+  '401': { $ref: '#/components/responses/Unauthorized' }
+  '403': { $ref: '#/components/responses/Forbidden' }
+  '422': { $ref: '#/components/responses/ValidationError' }

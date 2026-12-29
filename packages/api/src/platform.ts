@@ -13,6 +13,11 @@ export type Platform = {
   refresh:
     | { kind: "cookie" }
     | { kind: "body"; load(): Promise<string | null>; save(token: string | null): Promise<void> };
+  /**
+   * That a sign-out was pressed here and the server has not answered it. Kept over a reload, which would renew the
+   * session from the cookie. Native has none: its sign-out deletes the token itself.
+   */
+  owedSignOut?: { get(): boolean; set(owed: boolean): void };
   /** WebAuthn ceremonies over the backend's JSON (base64url) option/credential shapes. */
   passkeys: {
     get(options: PublicKeyCredentialRequestOptionsJSON, how?: PasskeyGet): Promise<unknown | null>;

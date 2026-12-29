@@ -14,7 +14,7 @@ import { Button } from "../../../ui/button/button";
 import { Composer } from "../../../ui/composer/composer";
 import type { ActionDescription } from "../../../ui/composer/actions";
 import { ORG_READS } from "../../../reference/org/api";
-import { appendOp, dateDraft, submitDraft } from "../api";
+import { appendOp, dateDraft, STAYED, submitDraft } from "../api";
 import { currentName, fieldsOf, validate, type Field, type FieldError, type Intent, type Values } from "../domain/proposal";
 import { EffectiveDate, ReasonText } from "./propose-fields";
 import { useFreezeCheck } from "./use-freeze-check";
@@ -26,7 +26,7 @@ type Summary = components["schemas"]["OrgChangeSummary"];
 type Op = components["schemas"]["OrgProposalOp"];
 type Press = "draft" | "submit" | "append";
 /** What a press did. `failed`: the draft was saved but the follow-up (date and reason, or the submit) was not. */
-type Done = { draft: Change | Summary; unsent: boolean; submit: boolean; press: Press; failed?: string };
+type Done = { draft: Change | Summary; went: keyof typeof STAYED | "sent"; press: Press; failed?: string };
 export type Check = { tone: "ok" | "caution" | "block"; text: ReactNode; action?: ReactNode };
 /** What one intent puts into the card; the shell owns validation, the checks list, the decision bar and the submit flow. */
 type Spec = {
@@ -91,16 +91,15 @@ export function ProposalForm({ intent, v, set, onClose, spec }: { intent: Intent
 
   const propose = useCommand({
     run: async (press: Press, key: string): Promise<Done> => {
-      const submit = press === "submit";
       if (press === "append" && sp.append) {
         await appendOp(sp.append.into.id, sp.append.op);
-        return { draft: sp.append.into, unsent: false, submit, press };
+        return { draft: sp.append.into, went: "saved", press };
       }
       const draft = await sp.create(key);
       // From here the draft exists. A failure goes to it (its page fixes and submits it): pressing again here
       // would draft a second one.
       const saved = (what: "orgPropose.done.undated" | "orgPropose.done.notSent", e: unknown): Done =>
-        ({ draft, unsent: false, submit: false, press, failed: t(what, { code: draft.code, reason: failureText(e) }) });
+        ({ draft, went: "saved", press, failed: t(what, { code: draft.code, reason: failureText(e) }) });
       // A spec whose drafting URL takes neither the date nor the reason sends them in one PATCH.
       if (!sp.dated) {
         try {
@@ -109,18 +108,18 @@ export function ProposalForm({ intent, v, set, onClose, spec }: { intent: Intent
           return saved("orgPropose.done.undated", e);
         }
       }
-      if (!submit) return { draft, unsent: false, submit, press };
+      if (press !== "submit") return { draft, went: "saved", press };
       try {
-        return { draft, unsent: (await submitDraft(draft.id)) === "unsent", submit, press };
+        return { draft, went: await submitDraft(draft.id), press };
       } catch (e) {
         return saved("orgPropose.done.notSent", e);
       }
     },
     invalidates: ORG_READS,
-    announce: ({ draft, unsent, submit, press, failed }) =>
-      failed ?? (press === "submit" && submit && !unsent ? sentText(draft.code) : t(press === "append" ? "orgPropose.done.appended" : !submit ? "orgPropose.done.drafted" : "orgPropose.done.unsent", { code: draft.code })),
-    onSuccess: ({ draft, unsent, submit }) =>
-      void nav({ to: "/org/changes/$id", params: { id: draft.id }, search: { unsent: unsent || undefined, done: unsent ? undefined : submit ? "submitted" : "drafted" } }),
+    announce: ({ draft, went, press, failed }) =>
+      failed ?? (went === "sent" ? sentText(draft.code) : t(press === "append" ? "orgPropose.done.appended" : went === "saved" ? "orgPropose.done.drafted" : went === "unread" ? "org_change.refuse.warning_unacknowledged" : "orgPropose.done.unsent", { code: draft.code })),
+    onSuccess: ({ draft, went }) =>
+      void nav({ to: "/org/changes/$id", params: { id: draft.id }, search: went === "sent" ? { done: "submitted" } : STAYED[went] }),
   });
 
   const go = (press: Press) => {

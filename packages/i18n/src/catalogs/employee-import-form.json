@@ -365,8 +365,9 @@
       "key": "residence_status",
       "label": {
         "en": "Visa status",
-        "ko": "비자분류"
-      }
+        "ko": "체류자격"
+      },
+      "formerly": ["비자분류"]
     },
     {
       "key": "first_hire_date",

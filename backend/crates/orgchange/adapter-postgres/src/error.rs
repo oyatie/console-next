@@ -45,6 +45,15 @@ impl PgOrgChangeError {
         }
     }
 
+    /// The stable code of a refusal that has one.
+    #[must_use]
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::Domain(e) | Self::Frozen(e) => e.code,
+            _ => None,
+        }
+    }
+
     #[must_use]
     pub fn message(&self) -> String {
         match self {

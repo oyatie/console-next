@@ -29,3 +29,30 @@ properties:
   dependentsTotal:
     type: integer
     format: int64
+  passed:
+    type: array
+    description: Codes of the checks that ran and found nothing. Open-ended.
+    items:
+      type: string
+  effects:
+    type: array
+    description: What applying the change alters besides what it proposes, from a rehearsal that is rolled back. Open-ended codes; an effect the records cannot settle is left out.
+    items:
+      type: object
+      required: [code, count]
+      properties:
+        code:
+          type: string
+          description: ACCESS_SCOPE counts grants whose reach changes or ends; WORK_SCHEDULE and INSURANCE_WORKPLACE count people.
+        count:
+          type: integer
+          format: int64
+          description: 0 when it was compared and stays the same.
+  acknowledged:
+    type: array
+    description: Warning codes the drafter confirmed with the submission.
+    items:
+      type: string
+  receipt:
+    type: string
+    description: Identifies what this check showed. Send it with the submission, which then goes through on nothing else. Not stored.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -16,6 +16,8 @@ function check(states, failure = '') {
   const dir = mkdtempSync(join(tmpdir(), 'platform-source-verification-'));
   try {
     mkdirSync(join(dir, '.tmp/evidence'), {recursive:true});
+    mkdirSync(join(dir, 'deploy/ci'), {recursive:true});
+    copyFileSync(join(root, 'deploy/ci/cosign-retry.mjs'), join(dir, 'deploy/ci/cosign-retry.mjs'));
     writeFileSync(join(dir, 'states.json'), JSON.stringify(states));
     writeFileSync(join(dir, 'calls'), '');
     writeFileSync(join(dir, 'cosign'), `#!/usr/bin/env bash

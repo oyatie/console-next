@@ -13,7 +13,7 @@ const day = (v: unknown) => fmtDate(v, { style: "locale" });
 
 /** Builds a standalone printable payslip document via React static markup (no raw HTML concatenation). */
 export function buildPayslipPrintHtml(payload: PayslipPayload, fallbackMonth: string | null): string {
-  const month = payload.attributionMonth ?? fallbackMonth;
+  const month = payload.periodEnd?.slice(0, 7) ?? payload.attributionMonth ?? fallbackMonth;
   const heading = month ? `${fmtMonth(month)} ${t("payslip.title")}` : t("payslip.title");
   const periodRange =
     payload.periodStart && payload.periodEnd

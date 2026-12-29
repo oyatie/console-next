@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { todayKst } from "../../../lib/pure/today";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
@@ -13,10 +14,10 @@ import { ScheduleSection } from "./schedule-section";
 import { crewsQuery, type Crew, type ScheduleTree } from "../api";
 import { dateText, peopleText } from "../present";
 import type { AssignTarget } from "./assign-sheet";
-import { CrewMembersSheet } from "./crew-members-sheet";
 import { CrewSheet } from "./crew-sheet";
 import s from "./attendance.module.css";
 
+const CrewMembersSheet = lazy(() => chunk(import("./crew-members-sheet")).then((m) => ({ default: m.CrewMembersSheet })));
 const today = () => todayKst();
 
 /**
@@ -32,6 +33,7 @@ export function CrewsView({ tree, onAssign, onDone, consoleMode = false }: { tre
   const active = (q.data?.items ?? []).filter((c) => c.status === "ACTIVE");
   const crew = active.find((c) => c.id === selected);
   const current = (c: Crew) => c.members.filter((m) => m.valid_from <= today() && (!m.valid_to || m.valid_to > today()));
+  const joining = (c: Crew) => c.members.filter((m) => m.valid_from > today());
   const targets = (ids: string[]) => active.filter((c) => ids.includes(c.id)).map((c) => ({ kind: "CREW" as const, id: c.id, name: c.name }));
   const crewTools = !q.error ? (
     <>
@@ -54,7 +56,10 @@ export function CrewsView({ tree, onAssign, onDone, consoleMode = false }: { tre
             onSelect={setSelected}
             columns={[
               { header: t("attendanceCrews.crews.col.name"), cell: (c) => <><strong>{c.name}</strong><br /><span className="muted">{c.workplace_name}</span></> },
-              { header: t("attendanceCrews.crews.col.people"), cell: (c) => <span className="num">{peopleText(current(c).length)}</span>, fit: true },
+              { header: t("attendanceCrews.crews.col.people"), cell: (c) => {
+                const later = joining(c);
+                return <span className="num">{peopleText(current(c).length)}{later.length > 0 && <><br />{t("attendanceCrews.crews.joining", { count: later.length, from: dateText(later.map((m) => m.valid_from).sort()[0]!) })}</>}</span>;
+              }, fit: true },
               { header: t("attendanceCrews.crews.col.schedule"), cell: (c) => (c.layer ? t("attendanceCrews.crews.layer", { pattern: c.layer.pattern_name, from: dateText(c.layer.effective_from) }) : <span className="muted">{t("attendanceCrews.crews.noLayer")}</span>) },
               { header: t("attendanceCrews.crews.col.actions"), fit: true, cell: (c) => <Button size="sm" variant="ghost" onClick={() => onAssign(targets([c.id]))}>{t("attendanceSchedule.assign.open")}</Button> },
             ]}
@@ -91,16 +96,16 @@ export function CrewsView({ tree, onAssign, onDone, consoleMode = false }: { tre
         </Card>
       )}
       {crew && (consoleMode ? (
-        <ScheduleSection id="att-schedule-crew-members" title={t("attendanceCrews.crews.members", { name: crew.name, count: current(crew).length })} meta={t("attendanceCrews.crews.members.meta")} tools={<Button size="sm" onClick={() => setOpen(crew)}><Plus size={16} aria-hidden /> {t("attendanceCrews.crews.addPeople")}</Button>}>
+        <ScheduleSection id="att-schedule-crew-members" title={t("attendanceCrews.crews.members", { name: crew.name, count: crew.members.length })} meta={t("attendanceCrews.crews.members.meta")} tools={<Button size="sm" onClick={() => setOpen(crew)}><Plus size={16} aria-hidden /> {t("attendanceCrews.crews.addPeople")}</Button>}>
           {membersBody}
         </ScheduleSection>
       ) : (
-        <Card title={t("attendanceCrews.crews.members", { name: crew.name, count: current(crew).length })} meta={t("attendanceCrews.crews.members.meta")} flush tools={<Button size="sm" onClick={() => setOpen(crew)}><Plus size={16} aria-hidden /> {t("attendanceCrews.crews.addPeople")}</Button>}>
+        <Card title={t("attendanceCrews.crews.members", { name: crew.name, count: crew.members.length })} meta={t("attendanceCrews.crews.members.meta")} flush tools={<Button size="sm" onClick={() => setOpen(crew)}><Plus size={16} aria-hidden /> {t("attendanceCrews.crews.addPeople")}</Button>}>
           {membersBody}
         </Card>
       ))}
       <CrewSheet open={open === "crew"} workplaces={workplaces} onClose={() => setOpen(null)} onAdded={(c) => (setOpen(null), setSelected(c.id), onDone(t("attendanceCrews.crews.added", { name: c.name })))} />
-      <CrewMembersSheet crew={open && open !== "crew" ? open : null} onClose={() => setOpen(null)} onPlaced={(message) => (setOpen(null), onDone(message))} />
+      {open && open !== "crew" && <Suspense fallback={null}><CrewMembersSheet crew={open} onClose={() => setOpen(null)} onPlaced={(message) => (setOpen(null), onDone(message))} /></Suspense>}
     </>
   );
 }

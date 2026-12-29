@@ -11,7 +11,8 @@ export const meScreens = [
   {
     key: "me-attendance",
     path: "/me/attendance",
-    read: "/api/v1/hr/attendance-records/me",
+    // The desktop's main read; a phone stands on the clock records.
+    read: "/api/v1/attendance/me/month",
     states,
     registry: "me-attendance--record",
     live: "e2e/mock/me-console.spec.ts",

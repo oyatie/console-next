@@ -9,6 +9,7 @@ import {
   isKnownDeductionCode,
   parsePayslipPayload,
   payslipMonth,
+  payslipYear,
   selectPayslipDoc,
   stepBoundaries,
 } from "./payslip";
@@ -49,34 +50,31 @@ describe("payslip domain", () => {
     expect(selectPayslipDoc([], { month: "bad" })).toEqual({ active: null, month: null });
   });
 
-  test("stepBoundaries disables prev at oldest month and next at latest month", () => {
+  test("stepBoundaries names the oldest and the latest month there is", () => {
     const docs = [makeDoc("d-10", "2026-10"), makeDoc("d-09", "2026-09"), makeDoc("d-08", "2026-08")];
-    expect(stepBoundaries("2026-10", docs)).toMatchObject({
-      minMonth: "2026-08",
-      maxMonth: "2026-10",
-      disablePrev: false,
-      disableNext: true,
-    });
-    expect(stepBoundaries("2026-09", docs)).toMatchObject({
-      disablePrev: false,
-      disableNext: false,
-    });
-    expect(stepBoundaries("2026-08", docs)).toMatchObject({
-      disablePrev: true,
-      disableNext: false,
-    });
+    expect(stepBoundaries(docs)).toEqual({ minMonth: "2026-08", maxMonth: "2026-10", latestDoc: docs[0] });
+    expect(stepBoundaries([])).toEqual({ minMonth: null, maxMonth: null, latestDoc: null });
     expect(findDocForMonth(docs, "2026-09")?.id).toBe("d-09");
     expect(findDocForMonth(docs, "2026-07")).toBeNull();
   });
 
-  test("payslipMonth falls back from attribution_month to period_end then title", () => {
+  test("payslipMonth falls back from the period to the run's month, then the title", () => {
     const withTitleOnly = {
       title: "Statement 2026-07-01 ~ 2026-07-31",
       payslip_meta: null,
     };
     expect(payslipMonth(withTitleOnly)).toBe("2026-07");
+    expect(payslipMonth({ title: "", payslip_meta: { attribution_month: "2026-08", period_start: "", period_end: "" } })).toBe("2026-08");
     expect(formatShortMonthDay("2026-11-25")).toBe("11-25");
     expect(formatShortMonthDay("invalid")).toBeNull();
+  });
+
+  test("pay of December's work is December's, of that year, though its run is named January", () => {
+    const january = { attribution_month: "2027-01", period_start: "2026-12-01", period_end: "2026-12-31" };
+    expect(payslipMonth({ title: "", payslip_meta: january })).toBe("2026-12");
+    expect(payslipYear({ title: "", payslip_meta: january })).toBe("2026");
+    expect(payslipYear({ title: "2026-07", payslip_meta: null })).toBe("2026");
+    expect(payslipYear({ title: "", payslip_meta: null })).toBeNull();
   });
 
   test("parsePayslipPayload validates totals, nullable breakdowns, and deduction items", () => {
@@ -113,7 +111,7 @@ describe("payslip domain", () => {
     expect(isKnownDeductionCode(parsed!.deductions[1]!.code)).toBe(false);
     expect(buildEarningLines(parsed!)).toEqual([
       { kind: "base", amountWon: 3_100_000 },
-      { kind: "overtime", amountWon: 267_000, overtimeHours: 12 },
+      { kind: "overtime", amountWon: 267_000 },
       { kind: "meal", amountWon: 200_000 },
     ]);
     expect(buildWorkSummary(parsed!.workDays, parsed!.paidHolidayDays)).toEqual({

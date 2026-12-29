@@ -1,8 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { branchesQuery } from "../../../reference/org/api";
-import { treeQuery } from "../api";
 import { ScopePickerConsole } from "./scope-picker-console";
+import { useAttendanceRights, useScheduleTree } from "./use-attendance-rights";
 import s from "./records.module.css";
 
 const ALL_KEY = "__all__";
@@ -29,7 +29,8 @@ export function ScopePicker({
   compact?: boolean;
   includeEntities?: boolean;
 }) {
-  const tree = useQuery(treeQuery());
+  const { schedules } = useAttendanceRights();
+  const tree = useScheduleTree();
   const nodes = Array.isArray(tree.data?.nodes) ? tree.data.nodes : [];
   const treeEntities = includeEntities ? nodes.filter((n) => n.kind === "LEGAL_ENTITY") : [];
   const treePlaces = nodes.filter((n) => n.kind === "WORKPLACE");
@@ -83,6 +84,8 @@ export function ScopePicker({
     if (onSelectScope) onSelectScope({ kind: "WORKPLACE", id: next });
     else onChange(next);
   };
+  // A team is the whole range of whoever has only one: there is nothing to choose.
+  if (!schedules) return null;
   return (
     <div className={compact ? s.scopeCompact : s.scopeSelect}>
       <ScopePickerConsole

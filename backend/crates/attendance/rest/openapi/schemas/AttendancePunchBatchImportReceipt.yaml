@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
-required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, closes, opens]
+required: [dry_run, committed, filename, source, evidence_kind, parsed_rows, imported_cells, unchanged_cells, error_count, errors, long_spans, unnamed_rows, closes, opens]
 properties:
   dry_run: { type: boolean }
   committed: { type: boolean }
@@ -8,7 +8,9 @@ properties:
   filename: { type: string }
   source: { type: string }
   evidence_kind: { type: string }
-  parsed_rows: { type: integer }
+  parsed_rows:
+    description: The file's rows below its headings, those that could not be read among them.
+    type: integer
   imported_cells: { type: integer }
   unchanged_cells: { type: integer }
   error_count: { type: integer }
@@ -17,10 +19,11 @@ properties:
     type: array
     items:
       type: object
-      required: [employee_id, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
+      required: [employee_id, employee_name, work_date, value, span_minutes, threshold_minutes, source_rows, confirmed]
       properties:
         employee_id: { $ref: '#/components/schemas/Uuid' }
         employee_number: { type: string, nullable: true }
+        employee_name: { type: string }
         work_date: { type: string, format: date }
         value: { type: string }
         span_minutes: { type: integer, minimum: 0 }
@@ -35,14 +38,23 @@ properties:
     type: array
     items:
       type: object
-      required: [employee_id, work_date, value, source_rows]
+      required: [employee_id, employee_name, work_date, value, source_rows]
       properties:
         employee_id: { $ref: '#/components/schemas/Uuid' }
         employee_number: { type: string, nullable: true }
+        employee_name: { type: string }
         work_date: { type: string, format: date }
         value: { type: string }
         source_rows:
           type: array
           items: { type: integer, minimum: 1 }
+  unread_columns:
+    description: The file's column headings the import does not read. Absent when there are none.
+    type: array
+    items: { type: string }
+  unnamed_rows:
+    description: Rows with an employee number, no employee_id and no name, whose number nothing can check.
+    type: integer
+    minimum: 0
   closes: { $ref: '#/components/schemas/AttendanceMarkCounts' }
   opens: { $ref: '#/components/schemas/AttendanceMarkCounts' }

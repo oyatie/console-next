@@ -231,11 +231,11 @@ test("the shell sees the stream state, and closing leaves it offline", () => {
   expect(liveStatus.get()).toMatchObject({ state: "offline", lastEventAt: null });
   expect(fake.reconnected).toBeGreaterThan(0); expect(fake.closed).toBeGreaterThan(0);
 });
-test("recovery changes from the other operator survive this tab's recent-write window", async () => {
+test.each(["ops_recovery", "tenant_erase"])("a customer's %s step by somebody else survives this tab's recent-write window", async (type) => {
   const query = get("/api/platform/orgs/{id}/ops-recovery", { params: { path: { id: "o1" } } });
   await load(query);
   await qc.getMutationCache().build(qc, { mutationFn: async () => 1 }).execute(undefined);
-  frame("change", { type: "ops_recovery", id: "r1" });
+  frame("change", { type, id: "r1" });
   await vi.advanceTimersByTimeAsync(250);
   expect(isInvalidated(qc, query)).toBe(true);
 });

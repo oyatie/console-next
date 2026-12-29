@@ -16,9 +16,11 @@ const state = vi.hoisted(() => ({
   closeBoard: "ready" as "ready" | "error" | "stale",
   closeBranches: "ready" as "ready" | "error" | "stale",
   orgError: false,
+  ops: true,
 }));
 
 vi.mock("@tanstack/react-router", () => ({
+  useLocation: () => "entry",
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", date: "2026-10-06" }), useNavigate: () => vi.fn() }),
   Link: (props: { children: ReactNode }) => <>{props.children}</>,
 }));
@@ -64,7 +66,7 @@ vi.mock("@tanstack/react-query", async importOriginal => {
       if (text.includes("branches")) {
         return readResult(false, state.closeBranches === "ready" ? null : outage, state.closeBranches === "error" ? undefined : [{ id: "wp-1", name: "본사" }]);
       }
-      return readResult(false, state.orgError ? outage : null, { phase: "SETUP", entities: [] });
+      return readResult(false, state.orgError ? outage : null, { phase: "SETUP", entities: [], is_ops: state.ops, entries: [] });
     },
   };
 });
@@ -76,6 +78,7 @@ beforeEach(() => {
   state.closeBoard = "ready";
   state.closeBranches = "ready";
   state.orgError = false;
+  state.ops = true;
 });
 
 test("ScopePicker omits optional hint and never claims zero workplaces while loading or failed", () => {
@@ -90,6 +93,11 @@ test("ScopePicker omits optional hint and never claims zero workplaces while loa
     expect(html).not.toContain(t("attendanceRecords.scope.all", { count: 0 }));
     expect(html).toContain(">사업장 전체<");
   }
+});
+
+test("whoever may not read the workplaces is not asked to choose one", () => {
+  state.ops = false;
+  expect(renderToStaticMarkup(<ScopePicker value={undefined} onChange={() => {}} />)).toBe("");
 });
 
 test("CrewsView hides its create action when the crews read fails", () => {

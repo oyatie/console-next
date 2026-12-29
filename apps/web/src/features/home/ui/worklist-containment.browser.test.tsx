@@ -200,6 +200,18 @@ test("WorklistLower Monthly operations keeps UnlockReview, Open links, and 403 C
           expect(check).toEqual({ insideLeft: true, insideRight: true, insideViewport: true, flushRight: true, singleLine: true });
         }
 
+        // A system font can be wider than ours: drawn so, the table still fits and a name keeps a readable column.
+        const wide = await opsTable.evaluate(table => {
+          const style = document.head.appendChild(document.createElement("style"));
+          style.textContent = "*{letter-spacing:.055em!important}";
+          const task = table.querySelector<HTMLElement>("tbody td")!;
+          const measured = { over: table.scrollWidth - table.parentElement!.clientWidth, task: Math.round(task.clientWidth) };
+          style.remove();
+          return measured;
+        });
+        expect(wide.over).toBeLessThanOrEqual(1);
+        expect(wide.task).toBeGreaterThanOrEqual(width / 4);
+
         await opsTable.getByRole("button", { name: t("periodLocks.review.acknowledge"), exact: true }).click();
         const alert = opsTable.locator('[role="alert"], [role="status"]').first();
         await alert.waitFor();

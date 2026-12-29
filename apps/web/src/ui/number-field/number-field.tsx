@@ -13,13 +13,14 @@ import { TextInput } from "../field/text-input";
 import {
   formatNumberDisplay,
   krwAffix,
-  normalizeNumericInput,
   parseNumberText,
   stepNumericValue,
   validationProblem,
   valueToCanonical,
   type NumberVariant,
 } from "./number-format";
+import { useArrival } from "./use-arrival";
+import { normalizeNumericInput } from "./whole-amount";
 import s from "./number-field.module.css";
 
 export type { NumberVariant };
@@ -113,9 +114,9 @@ export function NumberField({
 }: NumberFieldProps) {
   const controlled = value !== undefined;
   const [internal, setInternal] = useState(() => valueToCanonical(defaultValue));
-  const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const inputNode = useRef<HTMLInputElement | null>(null);
+  const { focused, arrival } = useArrival(inputNode);
   const hiddenNode = useRef<HTMLInputElement | null>(null);
   const canonical = controlled ? valueToCanonical(value) : internal;
   const emitted = useRef<string | undefined>(undefined);
@@ -209,13 +210,14 @@ export function NumberField({
         aria-valuemax={max}
         aria-valuetext={displayAtRest || undefined}
         value={shown}
+        {...arrival}
         onFocus={(event) => {
-          setFocused(true);
-          setDraft(canonical);
+          arrival.onFocus();
+          if (!focused) setDraft(canonical);
           onFocus?.(event);
         }}
         onBlur={(event) => {
-          setFocused(false);
+          arrival.onBlur();
           onBlur?.(event);
         }}
         onChange={(event) => {

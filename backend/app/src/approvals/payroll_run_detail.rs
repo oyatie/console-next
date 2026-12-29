@@ -91,10 +91,8 @@ pub(super) fn build_projected_item(
     let net_sum: Option<i64> = row.try_get("net_sum").map_err(db)?;
     let provisional_lines: Option<i64> = row.try_get("provisional_lines").map_err(db)?;
     let due_at: Option<OffsetDateTime> = row.try_get("due_at").map_err(db)?;
-    let decided_count: i64 = row
-        .try_get::<Option<i64>, _>("decided_count")
-        .map_err(db)?
-        .unwrap_or(0);
+    let revision: i64 = row.try_get("revision").map_err(db)?;
+    let submission: i32 = row.try_get("submission").map_err(db)?;
     let last_decision: Option<String> = row.try_get("last_decision").map_err(db)?;
     let raw_route: Option<Value> = row.try_get("route").map_err(db)?;
     let has_real_steps = raw_route.is_some();
@@ -157,6 +155,7 @@ pub(super) fn build_projected_item(
         "id": format!("payroll_run:{id}"),
         "box": box_name,
         "title": title,
+        "pay_run": row.try_get::<Option<Value>, _>("pay_run").map_err(db)?,
         "summary": summary,
         "document_no": doc_no,
         // The requester sees it too: an unlinked submitter who is the only holder links first, then approves alone.
@@ -166,7 +165,8 @@ pub(super) fn build_projected_item(
         "requester": { "id": submitted_by, "name": submitter_name },
         "requested_at": req_iso,
         "due_at": due_iso,
-        "revision": decided_count + 1,
+        "revision": revision,
+        "submission": submission,
         "step_up_required": step_up_required,
         "delegated_from": (box_name == "pending").then_some(delegated_from).flatten(),
         "facts": facts,
@@ -213,6 +213,21 @@ async fn load_version_in_tx(
     Ok(fallback_revision.to_string())
 }
 
+/// What an approver saw, apart from whose turn it is and what the run is called: a release beside this one, or a
+/// renamed pay group, still means the same document. `Map::remove` would move the last key into the gap.
+fn fingerprint(document: &Value, revision: i64, version: &str) -> String {
+    let mut seen = document.clone();
+    for key in ["box", "decision_refusal", "delegated_from"] {
+        seen[key] = Value::Null;
+    }
+    if let Some(fields) = seen.as_object_mut() {
+        fields.retain(|key, _| key != "pay_run");
+    }
+    hex::encode(Sha256::digest(
+        json!([seen, revision, version]).to_string().as_bytes(),
+    ))
+}
+
 pub(super) async fn read(
     tx: &mut Tx<'_>,
     p: &Principal,
@@ -232,15 +247,7 @@ pub(super) async fn read(
     let step_up_required = document["step_up_required"].as_bool().unwrap_or(false);
     let revision = document["revision"].as_i64().unwrap_or(1);
     let version = load_version_in_tx(tx, p.org_id, id, revision).await?;
-    let mut facts_hash_input = document.clone();
-    facts_hash_input["box"] = Value::Null;
-    facts_hash_input["decision_refusal"] = Value::Null;
-    facts_hash_input["delegated_from"] = Value::Null;
-    let fingerprint = hex::encode(Sha256::digest(
-        json!([facts_hash_input, revision, &version])
-            .to_string()
-            .as_bytes(),
-    ));
+    let fingerprint = fingerprint(&document, revision, &version);
     document["body"] = document["facts"].clone();
     document["fingerprint"] = json!(fingerprint);
 
@@ -310,7 +317,17 @@ pub(super) async fn read(
 
 #[cfg(test)]
 mod tests {
-    use super::map_payroll_status;
+    use super::{fingerprint, map_payroll_status};
+    use serde_json::json;
+
+    /// An approver may read on a server of the previous release, which knows no `pay_run`, and decide on this one.
+    #[test]
+    fn the_name_of_a_run_leaves_its_fingerprint_as_the_previous_release_makes_it() {
+        let before = json!({ "box": null, "title": "x", "decision_refusal": null, "delegated_from": null, "effective_date": "2026-12-31" });
+        let now = json!({ "box": "pending", "title": "x", "pay_run": { "month": "2026-12" }, "decision_refusal": "r",
+            "delegated_from": { "id": "d" }, "effective_date": "2026-12-31" });
+        assert_eq!(fingerprint(&now, 3, "v"), fingerprint(&before, 3, "v"));
+    }
 
     #[test]
     fn maps_payroll_run_status_and_return_distinction() {

@@ -15,6 +15,8 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(async () => { await shell?.close(); });
 
+/** Whoever edits people in the whole tenant may register one without a place. */
+const REGISTRAR = [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }];
 const form = () => page.getByRole("region", { name: t("register.title"), exact: true });
 const nameField = () => form().locator('input[name="name"]');
 const hireField = () => form().getByRole("textbox", { name: new RegExp(`^${t("register.hire")}`) });
@@ -25,7 +27,7 @@ const runLink = () => page.getByRole("navigation", { name: t("register.mode.labe
 /** The registration page, reached from another one, with a name typed. */
 async function register(typed = "Hong Gildong") {
   await page.evaluate(() => { if (location.protocol !== "about:") localStorage.clear(); });
-  await shell.open("LINKED", { width: 1440 });
+  await shell.open("LINKED", { width: 1440, entries: REGISTRAR });
   await page.getByRole("button", { name: "go-register", exact: true }).click();
   await element(nameField()).toBeFocused();
   await page.keyboard.type(typed);
@@ -142,7 +144,7 @@ test("quick clicks inside the form each count while the warning shows", async ()
 
 /** The registration page reached while the shell holds it, by a link inside the held page or by one in the bar, which keeps the focus. */
 async function openHeld(link: "inside" | "bar") {
-  await shell.open("LINKED", { width: 1440 });
+  await shell.open("LINKED", { width: 1440, entries: REGISTRAR });
   await page.evaluate(link => {
     const root = document.getElementById("root")!;
     const go = [...document.querySelectorAll("button")].find(button => button.textContent === "go-register")!;

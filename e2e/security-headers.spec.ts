@@ -52,7 +52,9 @@ test("legacy console_refresh cookie is ignored while __Host-console_refresh rota
   // Reload with the host-bound cookie rotates it cleanly.
   const rotatedReq = admin.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/token/refresh");
   await admin.reload();
-  expect((await rotatedReq).status()).toBe(200);
+  const rotation = await rotatedReq;
+  expect(rotation.status()).toBe(200);
+  expect(await rotation.headerValue("set-cookie")).toContain("__Host-console_refresh=");
   const rotated = (await context.cookies()).find((cookie) => cookie.name === "__Host-console_refresh");
   expect(rotated?.value).not.toBe(hostCookie?.value);
   // Replacing __Host-console_refresh with legacy console_refresh is refused (401).
@@ -60,6 +62,8 @@ test("legacy console_refresh cookie is ignored while __Host-console_refresh rota
   await context.addCookies([{ ...rotated!, name: "console_refresh", path: "/api/v1/auth" }]);
   const legacyReq = admin.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/auth/token/refresh");
   await admin.reload();
-  expect((await legacyReq).status()).toBe(401);
-  expect((await context.cookies()).map((cookie) => cookie.name)).not.toContain("__Host-console_refresh");
+  const refusal = await legacyReq;
+  expect(refusal.status()).toBe(401);
+  // The cookie jar says nothing here: the sign-in page may have signed in by passkey already.
+  expect(await refusal.headerValue("set-cookie")).toBeNull();
 });

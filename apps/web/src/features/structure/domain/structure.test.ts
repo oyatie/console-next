@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { LegalEntity, OrgStructure, OrgStructureNode } from "@console/api/pending";
 import { buildStructure, pathTo, siteDirect } from "./model";
-import { collapseSelection, nameClash, verdicts } from "./rules";
+import { collapseSelection, movable, nameClash, orderStep, sortable, verdicts } from "./rules";
 import { expandedFor, isFar, layout, W } from "./layout";
 import { findHits } from "./search";
 
@@ -52,6 +52,44 @@ describe("rules", () => {
     expect(c.folded.map((x) => x.id)).toEqual(["d11"]);
   });
   test("names clash among siblings after NFC and trim", () => expect(nameClash(s.byId.get("w1")!, " d2 ")?.id).toBe("d2"));
+});
+
+describe("where the reader may change it", () => {
+  /** The chart as one who may change `ids` and nothing else is told it. */
+  const told = (phase: OrgStructure["phase"], ids: readonly string[]) => {
+    const mark = (x: OrgStructureNode): OrgStructureNode => ({ ...x, can_manage: ids.includes(x.id), children: x.children.map(mark) });
+    const s = tree();
+    return buildStructure({ ...s, phase, can_manage: false, entities: s.entities.map(mark) });
+  };
+  test("a department outside the right neither moves nor takes one", () => {
+    const s = told("OPERATING", ["w1", "d1", "d11", "d2"]);
+    expect([...s.byId.values()].filter(movable).map((x) => x.id)).toEqual(["d1", "d11", "d2"]);
+    const v = verdicts(s, [s.byId.get("d1")!]);
+    expect(v.get("d2")).toEqual({ ok: true });
+    expect(v.get("wx0")).toEqual({ ok: false, reason: "outOfReach" });
+  });
+  test("a department whose changes are only proposed stays open, and takes no direct one", () => {
+    const s = tree();
+    const mark = (x: OrgStructureNode): OrgStructureNode => ({ ...x, can_manage: false, can_propose: ["d1", "d11"].includes(x.id), children: x.children.map(mark) });
+    const built = buildStructure({ ...s, phase: "OPERATING", can_manage: false, entities: s.entities.map(mark) });
+    expect([...built.byId.values()].filter(movable).map((x) => [x.id, x.byProposal])).toEqual([["d1", true], ["d11", true]]);
+    expect(built.byId.get("w1")).toMatchObject({ locked: true, byProposal: false });
+  });
+  test("the order of departments takes the whole chart, that of workplaces their legal entity", () => {
+    const one = told("OPERATING", ["w1", "d1", "d11", "d2"]);
+    expect(orderStep(one, one.byId.get("d2")!, -1)).toBeUndefined();
+    expect(sortable(one, one.byId.get("w1")!)).toBe(false);
+    const entity = told("OPERATING", ["e1", "w1", "wx0", "d1", "d11", "d2"]);
+    expect(sortable(entity, entity.byId.get("w1")!)).toBe(true);
+    expect(sortable(entity, entity.byId.get("e1")!)).toBe(false);
+  });
+  test("in setup a department changes by batches, which take the whole company", () =>
+    expect([...told("SETUP", ["w1", "d1", "d2"]).byId.values()].filter(movable)).toEqual([]));
+  test("a server that does not say it closes nothing", () => {
+    const s = buildStructure({ ...tree(), phase: "OPERATING" });
+    expect([...s.byId.values()].some((x) => x.locked)).toBe(false);
+    expect(sortable(s, s.byId.get("w1")!)).toBe(true);
+  });
 });
 
 describe("layout", () => {

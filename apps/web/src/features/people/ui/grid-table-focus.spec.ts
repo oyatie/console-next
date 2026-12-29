@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, mount, expectWindowAt } from "./grid-table-fixture.playwright";
+import { TAB, expect, test, mount, expectWindowAt } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 const imeText = "\u3131";
@@ -7,16 +7,17 @@ const imeText = "\u3131";
 test("Shift+Tab restores the active cell after its row scrolls out of the window", async ({ page }) => {
   await mount(page, true);
   await page.locator("#grid-7-1").click();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press(TAB);
   await expect(page.locator("#after")).toBeFocused();
   await page.locator("#scroller").evaluate((el) => {
     el.scrollTop = 1000 * parseFloat(getComputedStyle(el).getPropertyValue("--row-h"));
   });
   await expectWindowAt(page, 1000);
-  await expect(page.locator("#grid-7-1")).toHaveCount(0);
+  await expect(page.locator("#grid-7-1")).not.toBeInViewport();
   await page.locator("#after").focus();
-  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press(`Shift+${TAB}`);
   await expect(page.locator("#grid-7-1 input")).toBeFocused();
+  await expect(page.locator("#grid-7-1")).toBeInViewport();
   await page.keyboard.press("ArrowDown");
   await expect(page.locator("#grid-8-1 input")).toBeFocused();
 });
@@ -36,6 +37,49 @@ test("Korean IME composition events preserve the first character", async ({ page
   await expect(cell).toHaveText(imeText);
   await expect(page.locator("#grid-1-2 input")).toBeFocused();
   await expectAxe(page, "Korean grid composition", { include: "#gallery-grid-table" });
+});
+
+test("a click on another cell keeps what was typed", async ({ page, browserName }) => {
+  await mount(page, true);
+  const [first, second, third] = [0, 1, 2].map((r) => page.locator(`#grid-${r}-2`));
+  const held = await third!.textContent();
+  await first!.click();
+  await page.keyboard.type("Welder");
+  await second!.click();
+  await expect(first!).toHaveText("Welder");
+  await expect(second!.locator("input")).toBeFocused();
+  await page.keyboard.type("Cook");
+  await page.locator("#grid-4-1").click({ modifiers: ["Shift"] });
+  await expect(second!).toHaveText("Cook");
+  await second!.click();
+  await page.keyboard.type("Driver");
+  await page.getByRole("rowheader").first().click();
+  await expect(second!).toHaveText("Driver");
+  // Opened to look at, and left the same way: nothing changes.
+  await third!.click();
+  await third!.dblclick();
+  await expect(third!.locator("input")).toHaveValue(held!);
+  await first!.click();
+  await expect(third!).toHaveText(held!);
+  // The last syllable of Korean text is still being composed when the pointer goes down.
+  if (browserName !== "chromium") return;
+  const ime = await page.context().newCDPSession(page);
+  for (const text of [imeText, imeText + imeText]) await ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  await second!.click();
+  await expect(first!).toHaveText(imeText + imeText);
+  await expect(second!.locator("input")).toBeFocused();
+  await expect(page.locator("[data-editing]")).toHaveCount(0);
+});
+
+test("a click inside the open cell only moves the caret", async ({ page }) => {
+  await mount(page, true);
+  const cell = page.locator("#grid-0-2"), input = cell.locator("input");
+  await cell.click();
+  await page.keyboard.type("Welder");
+  await input.click({ position: { x: 1, y: 8 } });
+  await page.keyboard.type("X");
+  await expect(cell).toHaveAttribute("data-editing", "true");
+  await expect(input).toHaveValue("XWelder");
 });
 
 test("a plain click collapses a rectangular selection", async ({ page }) => {
@@ -63,6 +107,7 @@ test("Shift+click extends the anchor into a rectangle", async ({ page }) => {
 
 test("Ctrl+D fills and Delete clears every column in the selection", async ({ page }) => {
   await mount(page, true);
+  await page.locator("#grid-0-0").click();
   await page.locator("#grid-0-0").evaluate((cell) => {
     const data = new DataTransfer();
     data.setData("text/plain", "F\tHQ\nM\tRemote\nM\tBranch");
@@ -72,7 +117,8 @@ test("Ctrl+D fills and Delete clears every column in the selection", async ({ pa
   });
   await page.locator("#grid-0-0").click();
   await page.locator("#grid-2-1").click({ modifiers: ["Shift"] });
-  await page.keyboard.press("Control+d");
+  // As an input mode of another script sends Ctrl+D: the key is another letter.
+  await page.locator("#grid-2-1 input").evaluate((el) => el.dispatchEvent(new KeyboardEvent("keydown", { key: "\u0432", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true })));
   for (const row of [0, 1, 2]) {
     await expect(page.locator(`#grid-${row}-0`)).toHaveText("F");
     await expect(page.locator(`#grid-${row}-1`)).toHaveText("HQ");
@@ -84,6 +130,7 @@ test("Ctrl+D fills and Delete clears every column in the selection", async ({ pa
 
 test("Backspace clears only the active cell and enters edit", async ({ page }) => {
   await mount(page, true);
+  await page.locator("#grid-0-0").click();
   await page.locator("#grid-0-0").evaluate((cell) => {
     const data = new DataTransfer();
     data.setData("text/plain", "F\tHQ\nM\tRemote");

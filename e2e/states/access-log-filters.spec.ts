@@ -44,7 +44,7 @@ test("access-log recovery choices respect read failure while the filter sheet is
     const sheet = page.getByRole("dialog", { name: "접속기록 필터" });
     await expect(sheet.getByRole("combobox", { name: "접속자", exact: true })).toBeVisible();
     await page.context().setOffline(true);
-    await expect(sheet.getByText("오프라인입니다 · 연결 후 다시 불러오십시오.", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("오프라인입니다 · 연결되면 이어서 표시합니다", { exact: true })).toBeVisible();
     await page.route(url => url.pathname === "/api/v1/access/access-log" && !url.searchParams.has("actor"),
       route => route.fulfill({ status: 403, json: { error: { code: "access_denied", message: "unavailable" } } }));
     await sheet.getByRole("button", { name: "다시 불러오기", exact: true }).click();
@@ -208,7 +208,7 @@ test("access-log explains an unavailable server filter @ui-state", async ({ page
     await page.route(url => url.pathname === "/api/v1/access/access-log", route => new URL(route.request().url()).searchParams.get("actor") === "unavailable" ? route.fulfill({
       status: 422, json: { error: { code: "filter_invalid", message: "choose an available option" } },
     }) : route.fallback());
-    await page.goto("/audit/access-log?actor=unavailable");
+    await page.goto("/audit/access-log?period=2026-10&actor=unavailable");
     await expect(page.getByText("필터의 선택 항목과 기간을 확인한 뒤 다시 조회하십시오.", { exact: true })).toBeVisible();
     await expect(page.getByRole("grid")).toHaveCount(0);
     await fits(page, "audit filter refusal");

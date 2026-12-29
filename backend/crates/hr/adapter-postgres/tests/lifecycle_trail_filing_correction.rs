@@ -14,7 +14,7 @@ use sqlx::PgPool;
 fn complete(version: i64, receipt: &str) -> RecordFiling {
     serde_json::from_value(json!({"expected_version":version,"action":"COMPLETE",
         "completed_on":today_kst().to_string(),"receipt_number":receipt,
-        "applicability_facts":{"monthly_hours":160,"weekly_hours":40,"continuous_months":1,
+        "applicability_facts":{"monthly_hours":160,"weekly_hours":40,"continuous_months":1,"monthly_income_won":2_500_000,
             "daily":false,"foreign":false,"director_without_worker_status":false}}))
     .unwrap()
 }
@@ -156,4 +156,53 @@ async fn undo_reopens_the_case_and_refiling_resolves_only_the_correction(pool: P
             .state,
         "CLOSED"
     );
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_report_to_employment_insurance_is_also_the_hires_report_to_accident_insurance(
+    pool: PgPool,
+) {
+    let f = fixture::fixture(pool.clone()).await;
+    let mut body = f.body("covered-hire", "REGULAR");
+    body.hire_date = Some(today_kst().to_string());
+    let employee = f.create(body).await.unwrap().employee_id();
+    let steps = async || {
+        let case = f.hr.employee_lifecycle_cases(f.principal.clone(), employee);
+        let case = case.await.unwrap().remove(0);
+        let mut steps: Vec<_> = case
+            .items
+            .iter()
+            .filter(|i| matches!(i.insurer.as_deref(), Some("EI" | "IACI")))
+            .map(|i| (i.item_key.clone(), i.status.clone()))
+            .collect();
+        steps.sort();
+        (case.trigger_id.unwrap(), steps)
+    };
+    let step = |key: &str, status: &str| (key.to_owned(), status.to_owned());
+    let (event, before) = steps().await;
+    assert_eq!(before, [step("F1", "OPEN"), step("F2", "OPEN")]);
+    let store = PgComplianceStore::new(pool.clone());
+    let register = store.statutory_register().await.unwrap();
+    let record = async |key: &str, body: RecordFiling| {
+        let target = (event, "ACQUIRE".to_owned(), "EI".to_owned());
+        f.hr.record_insurance_filing(
+            f.principal.clone(),
+            target,
+            key.into(),
+            body,
+            register.clone(),
+        )
+        .await
+        .unwrap();
+    };
+    record("covering", complete(0, "covering-proof")).await;
+    let done = [step("F1", "DONE_OBSERVED"), step("F2", "DONE_OBSERVED")];
+    assert_eq!(steps().await.1, done);
+
+    let undo = serde_json::from_value(json!({"expected_version":1,"action":"UNDO"})).unwrap();
+    record("covering-undo", undo).await;
+    let missing = |key: &str| step(key, "CORRECTION_NEEDED");
+    let again = |key: &str| step(key, "OPEN");
+    let after = [again("AH1"), again("AH2"), missing("F1"), missing("F2")];
+    assert_eq!(steps().await.1, after);
 }

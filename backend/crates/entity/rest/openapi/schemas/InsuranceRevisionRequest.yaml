@@ -8,8 +8,8 @@ properties:
   expected_version:
     type: integer
     minimum: 0
-    description: The highest four-social-insurance revision version of the workplace the client read (0 when it has none). A
-      change since is 409 stale_revision, with error.current_version.
+    description: The workplace's `insurance_version` the client read (0 when it has none). A change since, whatever its date, is
+      409 stale_revision, with error.current_version.
   effective_from:
     type: string
     format: date
@@ -19,5 +19,10 @@ properties:
   insurers:
     type: array
     minItems: 1
+    description: One row per insurer that changes. A field a row leaves out stays as that insurer's row in force on `effective_from`
+      has it (dated before its first row, as that first row has it); an explicit null clears it. A row that names a new value
+      does not take over what belonged to the old one - `main_workplace_id` belongs to `unit_mode`, the label and year to
+      `iaci_business_type_code`, the term to `iaci_business_form`; ESTABLISHED_NUMBER_PENDING drops the number, NOT_ESTABLISHED
+      the number and date. Insurance started again on a later day than its end is a new relation and takes nothing over.
     items:
       $ref: '#/components/schemas/InsurerInput'

@@ -46,6 +46,8 @@ properties:
     - org_change_scheduled
     - org_change_rejected
     - org_change_settle
+    - access_move
+    - setting_planned
     - hr_exit
     - hr_exit_confirm
     - hr_exit_confirm_hq
@@ -59,10 +61,16 @@ properties:
     - home_branch_review
     - unplaced
     - contract_renewal
+    - contract_pay
+    - residence_ending
     - period_unlock
     - grant_notice
     - account_security
+    - ops_handover
+    - former_job_roles
     - account_binding_review
+    - lost_phone
+    - login_code_failed
     - payroll_sole_holder_review
     - bank_account_sole_holder_review
     - setup_entity
@@ -72,6 +80,7 @@ properties:
     - setup_people
     - setup_passkey
     - setup_employees
+    - setup_logins
     - setup_roles
     - setup_overtime
     - setup_golive
@@ -245,12 +254,26 @@ properties:
         type: string
       command_id:
         type: [string, 'null']
+      refused:
+        type: object
+        required: [reason_code]
+        description: Present on an approved org change that could not take effect on its date; the recorded code of what stopped it.
+        properties:
+          reason_code:
+            type: [string, 'null']
       grants:
         type: array
         items:
           $ref: '#/components/schemas/AccessEffectiveEntry'
       is_ops:
         type: boolean
+      access_moves:
+        type: object
+        description: Access on a closing department, for whoever manages access there; closed once the department is.
+        required: [count, closed]
+        properties:
+          count: {type: integer, minimum: 1}
+          closed: {type: boolean}
       todo:
         type: object
         description: Present on a to-do request the caller made; the note is present only when it was sent back.

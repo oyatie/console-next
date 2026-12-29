@@ -8,7 +8,7 @@ import { todayKst } from "../../../lib/pure/today";
 type Change = components["schemas"]["OrgChangeSummary"];
 
 /** Why a row cannot be undone here, each with its own words (R27). */
-export type UndoBlock = "isUndo" | "undone" | "governed" | "phase" | "registration" | "departments" | "workplaces" | "people" | "later" | "parent" | "records" | "other";
+export type UndoBlock = "isUndo" | "undone" | "governed" | "phase" | "registration" | "departments" | "workplaces" | "people" | "later" | "parent" | "records" | "scope" | "other";
 export type FeedSource = "org" | "entity" | "change";
 export type FeedRow = {
   id: string;
@@ -34,7 +34,7 @@ export type FeedRow = {
   first?: string;
 };
 
-const WAITS: Record<string, UndoBlock> = { DEPARTMENTS: "departments", WORKPLACES: "workplaces", PEOPLE: "people", LATER_CHANGE: "later", PARENT: "parent", RECORDS: "records" };
+const WAITS: Record<string, UndoBlock> = { DEPARTMENTS: "departments", WORKPLACES: "workplaces", PEOPLE: "people", LATER_CHANGE: "later", PARENT: "parent", RECORDS: "records", SCOPE: "scope" };
 type Batch = { id: string; kind: string; undone_by?: string | null; undoable: boolean; undo_blocked_by?: string };
 const undoOf = (b: Batch): FeedRow["undo"] =>
   b.kind === "UNDO" ? { block: "isUndo" }

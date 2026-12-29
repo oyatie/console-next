@@ -15,7 +15,7 @@ import { MaskedField } from "../../../ui/masked-field/masked-field";
 import { SubHead } from "../../../ui/record/record-section";
 import { ListAdd, PathNote, RowActions } from "../../../ui/record-actions/record-actions";
 import { Composer } from "../../../ui/composer/composer";
-import { correctEmployee } from "../api";
+import { contactInput, correctContact } from "../api/list-entry";
 import { maskedPhone } from "../domain/card";
 import type { Card } from "./use-card";
 import type { Quick } from "./use-quick";
@@ -37,21 +37,14 @@ const basisLabel = (basis: string) => {
   return t(isMessageId(key) ? key : "empContact.basis.unknown");
 };
 
-const toInput = ({ name, relation, phone, contact_notified }: Contact): Contact => ({ name, relation, phone, contact_notified: contact_notified ?? false });
-
 function buildEmergencyContactWrite(
-  list: readonly Contact[],
-  at: number | null,
   draft: { name: string; relation: Contact["relation"] | ""; phone: string; notified: boolean },
-): { ok: true; contacts: Contact[] } | { ok: false; code: string } {
+): { ok: true; contact: Contact } | { ok: false; code: string } {
   if (!draft.notified) return { ok: false, code: EMERGENCY_CONTACT_REFUSAL_CODE };
   const trimmed = draft.name.trim();
   const e164 = draft.phone ? phoneE164(draft.phone) : null;
   if (!trimmed || !draft.relation || !e164) return { ok: false, code: "validation_failed" };
-  const entry: Contact = { name: trimmed, relation: draft.relation, phone: e164, contact_notified: true };
-  const clean = list.map(toInput);
-  const contacts = at === null ? [...clean, entry] : clean.map((x, i) => (i === at ? entry : x));
-  return { ok: true, contacts };
+  return { ok: true, contact: { name: trimmed, relation: draft.relation, phone: e164, contact_notified: true } };
 }
 
 /**
@@ -67,7 +60,7 @@ export function EmergencyContacts({ c, quick }: { c: Card; quick: Quick }) {
   const open = state ?? (act === "contact.add" ? { at: null } : null);
   const close = () => (setOpen(null), act === "contact.add" && void navigate({ search: (x) => ({ ...x, act: undefined }), replace: true }));
   const list = c.personal.data?.emergency_contacts ?? [];
-  const items = list.map(toInput);
+  const items = list.map(contactInput);
   // The list is written at the version of the read that drew it (the personal facts), as the career rows are.
   const at = c.personal.data?.updated_at ?? c.e.updated_at;
   const label = t("empCard.f.emergency");
@@ -88,7 +81,7 @@ export function EmergencyContacts({ c, quick }: { c: Card; quick: Quick }) {
                   <RowActions
                     field={t("empContact.of", { who: who(x) })}
                     onEdit={() => setOpen({ at: i })}
-                    end={{ verb: c.setup ? "delete" : "void", onPress: () => quick.save(label, { emergency_contacts: items.filter((_, j) => j !== i) }, { emergency_contacts: items }, at) }}
+                    end={{ verb: c.setup ? "delete" : "void", onPress: () => quick.remove(label, { emergency_contacts: items.filter((_, j) => j !== i) }, { emergency_contacts: items }, at) }}
                   />
                 )}
               </li>
@@ -103,7 +96,7 @@ export function EmergencyContacts({ c, quick }: { c: Card; quick: Quick }) {
   );
 }
 
-/** One contact added or edited: name, relation (no default), mobile, and confirmation that the contact was told; the rest of the list goes back unchanged. */
+/** One contact added or edited: name, relation (no default), mobile, and confirmation that the contact was told; the rest of the list stays as it is when this is saved. */
 export function ContactSheet({
   c,
   list,
@@ -117,19 +110,21 @@ export function ContactSheet({
   onClose: () => void;
   initialDraft?: { name?: string; relation?: Contact["relation"] | ""; phone?: string; notified?: boolean; tried?: boolean };
 }) {
-  const before = at === null ? null : list[at]!;
+  // The contact as the sheet opened on it, and the version it was read at: the list may change behind the sheet.
+  const [before] = useState(() => (at === null ? null : list[at]!));
+  const [opened] = useState(c.personal.data?.updated_at ?? c.e.updated_at);
   const [name, setName] = useState(initialDraft?.name ?? before?.name ?? "");
   const [relation, setRelation] = useState<Contact["relation"] | "">(initialDraft?.relation ?? before?.relation ?? "");
   const [phone, setPhone] = useState(initialDraft?.phone ?? (before ? toDomestic(before.phone) : ""));
   const [notified, setNotified] = useState(initialDraft?.notified ?? false);
   const [tried, setTried] = useState(initialDraft?.tried ?? false);
   const e164 = phone ? phoneE164(phone) : null;
-  const plan = buildEmergencyContactWrite(list, at, { name, relation, phone, notified });
+  const plan = buildEmergencyContactWrite({ name, relation, phone, notified });
   const ready = plan.ok;
   const run = useCommand({
     run: () => {
       if (!plan.ok) throw new Error(plan.code);
-      return correctEmployee(c.e.id, c.personal.data?.updated_at ?? c.e.updated_at, { emergency_contacts: plan.contacts }, QUICK);
+      return correctContact(c.e.id, c.personal.data, before ? { now: plan.contact, was: contactInput(before), at: opened } : { now: plan.contact }, QUICK);
     },
     invalidates: ["/api/v1/employees"],
     settle: true,
@@ -161,14 +156,14 @@ export function ContactSheet({
           </SelectInput>
         )}
       </Field>
-      <MaskedField label={t("empContact.phone")} required format={FORMATS.phone} value={phone} onChange={setPhone} error={tried && !e164 ? t("empContact.need.phone") : undefined} />
+      <MaskedField label={t("empContact.phone")} required format={FORMATS.phone} value={phone} onChange={setPhone} error={tried && !e164 ? t(phone ? "register.err.phone" : "empContact.need.phone") : undefined} />
       <Field
         label={t("empContact.notice.label")}
         required
         tag={<Muted>{t("empContact.basis.notice")}</Muted>}
         error={tried && !notified ? t("empContact.need.notice") : undefined}
       >
-        {() => <Check checked={notified} onChange={setNotified}>{t("empContact.notice.confirm")}</Check>}
+        {(p) => <Check {...p} checked={notified} onChange={setNotified}>{t("empContact.notice.confirm")}</Check>}
       </Field>
     </Composer>
   );

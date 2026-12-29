@@ -7,6 +7,8 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.tree.inherited": "{pattern} · {from} 기준",
   "attendanceSchedule.tree.noSchedule": "일정 없음",
   "attendanceSchedule.tree.missing": "일정 없음 {count, number}명",
+  "attendanceSchedule.notOnSheet": "{date}에는 이 근무표에 없는 직원입니다",
+  "attendanceSchedule.offSheet": "근태 대상 아님",
   "attendanceSchedule.unscheduled.banner": "근무 일정이 지정되지 않은 {count, number}명은 소정근로를 알 수 없어 미기록과 연장을 판정하지 않습니다 · 전체 {total, number}명",
   "attendanceSchedule.receipt.cancel": "적용 전 취소",
   // Scope tree
@@ -23,6 +25,9 @@ export const koAttendanceSchedule: Record<keyof typeof enAttendanceSchedule, str
   "attendanceSchedule.calendar.label": "{scope} {month} 근무 일정",
   "attendanceSchedule.calendar.scopeLine": "{pattern} · {shift} · {decided}",
   "attendanceSchedule.calendar.noSchedule": "{scope}에는 근무 일정이 없습니다 · 이 범위에 근무 일정을 지정하십시오",
+  "attendanceSchedule.calendar.working": "{count, number}명 근무",
+  "attendanceSchedule.calendar.notEmployed": "근무 기간이 아닌 달입니다",
+  "attendanceSchedule.calendar.toScope": "{scope} 달력 보기",
   "attendanceSchedule.side.label": "결정 순서와 이 달의 휴일",
   // Layer stack
   "attendanceSchedule.stack.title": "결정 순서",

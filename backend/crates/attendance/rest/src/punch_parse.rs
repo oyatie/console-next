@@ -32,26 +32,44 @@ pub(crate) const PUNCH_WORKBOOK_CAPS: WorkbookCaps = WorkbookCaps {
 struct ColumnMap {
     employee_id: Option<usize>,
     employee_number: Option<usize>,
+    employee_name: Option<usize>,
     work_date: Option<usize>,
     clock_in: Option<usize>,
     clock_out: Option<usize>,
+    unread: Vec<String>,
 }
 
-fn map_headers(headers: &[String]) -> Option<ColumnMap> {
+fn map_headers(headers: &[String]) -> Result<ColumnMap, PunchParseError> {
     let mut map = ColumnMap::default();
     for (idx, h) in headers.iter().enumerate() {
-        let key = h.trim_start_matches('\u{feff}').trim();
-        match key {
-            "employee_id" => map.employee_id = Some(idx),
-            "employee_number" => map.employee_number = Some(idx),
-            "work_date" => map.work_date = Some(idx),
-            "clock_in" => map.clock_in = Some(idx),
-            "clock_out" => map.clock_out = Some(idx),
-            _ => {}
+        let heading = h.trim_start_matches('\u{feff}').trim();
+        let slot = match heading {
+            "" => continue,
+            "employee_id" => &mut map.employee_id,
+            "employee_number" => &mut map.employee_number,
+            "employee_name" => &mut map.employee_name,
+            "work_date" => &mut map.work_date,
+            "clock_in" => &mut map.clock_in,
+            "clock_out" => &mut map.clock_out,
+            _ => {
+                map.unread.push(heading.to_owned());
+                continue;
+            }
+        };
+        if slot.replace(idx).is_some() {
+            let msg = format!("heading {heading} is there more than once");
+            return Err(PunchParseError::new(UNPROC, "heading_repeated", msg));
         }
     }
     let has_emp = map.employee_id.is_some() || map.employee_number.is_some();
-    (has_emp && map.work_date.is_some() && map.clock_in.is_some()).then_some(map)
+    if has_emp && map.work_date.is_some() && map.clock_in.is_some() {
+        return Ok(map);
+    }
+    let msg = format!(
+        "missing required headers: expected (employee_number or employee_id), work_date, clock_in; not read: {}",
+        map.unread.join(", ")
+    );
+    Err(PunchParseError::new(UNPROC, "headings_missing", msg))
 }
 
 fn parse_csv_line(line: &str, row_number: usize) -> Result<Vec<String>, PunchParseError> {
@@ -150,7 +168,7 @@ pub(crate) fn parse_kst_minutes_detail(
 fn parse_data_row(
     row: &WorkbookRow,
     cols: &ColumnMap,
-) -> Result<Option<ParsedPunchRow>, PunchImportRowError> {
+) -> Result<Option<ParsedPunchRow>, Box<PunchImportRowError>> {
     if row.cells.iter().all(|c| c.trim().is_empty()) {
         return Ok(None);
     }
@@ -160,11 +178,19 @@ fn parse_data_row(
             .map_or("", String::as_str)
             .trim()
     };
-    let fail = |code: &str, msg: &str| PunchImportRowError {
-        row_number: r,
-        source_rows: vec![r],
-        code: code.to_owned(),
-        message: msg.to_owned(),
+    let text = |i: Option<usize>| Some(cell(i).to_owned()).filter(|s| !s.is_empty());
+    let employee_number = text(cols.employee_number);
+    let employee_name = text(cols.employee_name);
+    let fail = |code: &str, msg: &str| {
+        Box::new(PunchImportRowError {
+            row_number: r,
+            source_rows: vec![r],
+            code: code.to_owned(),
+            message: msg.to_owned(),
+            employee_number: employee_number.clone(),
+            employee_name: employee_name.clone(),
+            person: None,
+        })
     };
     let employee_id = match cell(cols.employee_id) {
         "" => None,
@@ -173,8 +199,6 @@ fn parse_data_row(
                 .map_err(|_| fail("invalid_employee_id", "employee_id must be a valid UUID"))?,
         ),
     };
-    let emp_num = cell(cols.employee_number);
-    let employee_number = (!emp_num.is_empty()).then(|| emp_num.to_owned());
     if employee_id.is_none() && employee_number.is_none() {
         return Err(fail(
             "employee_missing",
@@ -222,23 +246,21 @@ fn parse_data_row(
         row_number: r,
         employee_id,
         employee_number,
+        employee_name,
         work_date,
         clock_in_minutes,
         clock_out_minutes,
     }))
 }
 
-fn parse_table(
-    rows: &[WorkbookRow],
-) -> Result<(Vec<ParsedPunchRow>, Vec<PunchImportRowError>), PunchParseError> {
+/// The rows read, the rows that could not be, and the headings that are not read.
+type Parsed = (Vec<ParsedPunchRow>, Vec<PunchImportRowError>, Vec<String>);
+
+fn parse_table(rows: &[WorkbookRow]) -> Result<Parsed, PunchParseError> {
     let Some((header_row, data_rows)) = rows.split_first() else {
         return Err(PunchParseError::validation("file is empty"));
     };
-    let Some(cols) = map_headers(&header_row.cells) else {
-        return Err(PunchParseError::validation(
-            "missing required headers: expected (employee_number or employee_id), work_date, clock_in",
-        ));
-    };
+    let cols = map_headers(&header_row.cells)?;
     if data_rows.len() > MAX_IMPORT_ROWS {
         return Err(PunchParseError::validation(format!(
             "file exceeds maximum {MAX_IMPORT_ROWS} rows"
@@ -249,16 +271,13 @@ fn parse_table(
         match parse_data_row(row, &cols) {
             Ok(Some(p)) => parsed.push(p),
             Ok(None) => {}
-            Err(e) => errors.push(e),
+            Err(e) => errors.push(*e),
         }
     }
-    Ok((parsed, errors))
+    Ok((parsed, errors, cols.unread))
 }
 
-pub(crate) fn parse_punch_bytes(
-    filename: &str,
-    bytes: &[u8],
-) -> Result<(Vec<ParsedPunchRow>, Vec<PunchImportRowError>), PunchParseError> {
+pub(crate) fn parse_punch_bytes(filename: &str, bytes: &[u8]) -> Result<Parsed, PunchParseError> {
     if bytes.is_empty() {
         return Err(PunchParseError::validation("uploaded file is empty"));
     }

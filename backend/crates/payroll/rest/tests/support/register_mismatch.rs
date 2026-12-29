@@ -129,10 +129,12 @@ async fn a_register_difference_holds_its_own_line_and_the_approval(pool: PgPool)
     let (status, detail) = act("calculate", token.clone(), None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
     held(&detail, "REGISTER_MISMATCH");
-    let approve = || Some(json!({"decision":"APPROVE"}));
+    let approve = |shown: &Value| {
+        Some(json!({"decision":"APPROVE", "expected_version": shown["decision_version"]}))
+    };
     for (step, token, body) in [
         ("submit", token.clone(), None),
-        ("decision", decider_token.clone(), approve()),
+        ("decision", decider_token.clone(), approve(&detail)),
     ] {
         let (status, refused) = act(step, token, body).await;
         assert_eq!(status, StatusCode::CONFLICT, "{refused}");
@@ -207,6 +209,6 @@ async fn a_register_difference_holds_its_own_line_and_the_approval(pool: PgPool)
     assert_eq!(detail["calculation"]["calculated_lines"], 2);
     let (status, detail) = act("submit", token, None).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
-    let (status, detail) = act("decision", decider_token, approve()).await;
+    let (status, detail) = act("decision", decider_token, approve(&detail)).await;
     assert_eq!(status, StatusCode::OK, "{detail}");
 }

@@ -15,11 +15,13 @@ use uuid::Uuid;
 
 use super::cedar::{DecideFacts, enforce_change_request_decide};
 use super::read::{change_request_from_row, hydrate_subject_meta};
+use super::values::readable_to_approve;
 use super::{
     ChangeRequestResponse, DecideChangeRequest, approval_class, note, reason_code, refusal,
 };
 use crate::authz::{HrReach, hr_reach, person_in_reach};
 use crate::corrections::{SecondPersonContext, apply_requested_correction_in_tx};
+use crate::pay_right::{asks_for_pay, pay_changeable, pay_right_required};
 use crate::{HrError, HrService, change_request_columns};
 
 fn close_refusal(refused: CloseRefusal) -> HrError {
@@ -146,8 +148,16 @@ impl HrService {
                 if decides && holds {
                     cedar()?;
                 }
+                // Nobody decides on a pay they may not change, nor on one they were not shown.
+                if decides
+                    && asks_for_pay(&current.payload)
+                    && pay_changeable(tx, &principal, &[current.subject_id]).await?.is_empty()
+                {
+                    return Err(pay_right_required());
+                }
                 // Kinds with something to carry out apply it in this transaction.
                 let mut events = if decision == ChangeRequestDecision::Apply {
+                    readable_to_approve(tx, &principal, &current).await?;
                     apply_requested_correction_in_tx(
                         tx,
                         &principal,
@@ -204,7 +214,7 @@ impl HrService {
     }
 }
 
-fn not_found() -> HrError {
+pub(super) fn not_found() -> HrError {
     HrError::from_kernel(KernelError::not_found(
         "change request was not found in this organization",
     ))

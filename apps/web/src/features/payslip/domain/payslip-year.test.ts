@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "vitest";
 import type { components } from "@console/api/schema";
-import { issuedOn, payslipYearRows, payslipYearSteps, payslipYearTotals } from "./payslip-year";
+import { issuedOn, payslipOfYear, payslipYearRows, payslipYearSteps, payslipYearTotals } from "./payslip-year";
 
 type Doc = components["schemas"]["InboxDocSummary"];
 type Meta = NonNullable<Doc["payslip_meta"]>;
@@ -53,6 +53,24 @@ test("a step passes over years without a payslip and stops at the ends", () => {
   expect(payslipYearSteps(items, "2023")).toMatchObject({ earlier: { id: "old" }, later: { id: "new" } });
   expect(payslipYearSteps(items, "2026")).toMatchObject({ earlier: { id: "mid" }, later: null });
   expect(payslipYearSteps(items, "2020")).toMatchObject({ earlier: null, later: { id: "mid" } });
+});
+
+test("any year can be chosen: one without a payslip gives the next one in the same direction", () => {
+  const items = [slip("new", "2026-02"), slip("mid", "2023-11"), slip("old", "2020-05")];
+  expect(payslipYearSteps(items, "2023")).toMatchObject({ oldestYear: "2020", newestYear: "2026" });
+  expect(payslipOfYear(items, "2026", "2020")?.id).toBe("old");
+  expect(payslipOfYear(items, "2026", "2022")?.id).toBe("old");
+  expect(payslipOfYear(items, "2020", "2023")?.id).toBe("mid");
+  expect(payslipOfYear(items, "2020", "2024")?.id).toBe("new");
+});
+
+test("December's work paid in January is counted in the year it was done, as the yearly withholding counts it", () => {
+  const paidInJanuary = slip("arrears", "2027-01", { period_start: "2026-12-01", period_end: "2026-12-31" });
+  const items = [slip("next", "2027-02", { period_start: "2027-01-01", period_end: "2027-01-31" }), paidInJanuary, slip("before", "2026-12")];
+  expect(payslipYearRows(items, "2026").map(row => row.doc.id)).toEqual(["arrears", "before"]);
+  expect(payslipYearRows(items, "2027").map(row => row.doc.id)).toEqual(["next"]);
+  expect(payslipYearSteps(items, "2026")).toMatchObject({ earlier: null, later: { id: "next" } });
+  expect(payslipYearSteps(items, "2027")).toMatchObject({ earlier: { id: "arrears" }, later: null });
 });
 
 test("a payslip issued after midnight in Korea is dated that day", () => {

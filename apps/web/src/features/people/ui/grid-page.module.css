@@ -12,6 +12,7 @@
 .note { font-size: var(--text-xs); color: var(--steel); }
 .gridWrap { container-type: inline-size; flex: 1; min-height: 0; scroll-padding-top: calc(var(--row-h) + var(--space-3)); scroll-padding-bottom: var(--space-3); margin: var(--space-3) var(--space-5) 0; overflow: auto; }
 .gridWrapFlush { padding-bottom: var(--space-1); container-type: inline-size; flex: 1; min-height: 0; scroll-padding-top: calc(var(--row-h) + var(--space-3)); scroll-padding-bottom: var(--space-3); overflow: auto; }
+.waiting { display: flex; flex-direction: column; max-height: 45%; }
 .keys { margin: 0; padding: var(--space-2) var(--space-5); font-size: var(--text-xs); color: var(--steel); }
 .bar { position: sticky; bottom: 0; gap: var(--space-3); margin-top: auto; border-top: 1px solid var(--border); }
 .barText { display: flex; flex: 1; flex-direction: column; gap: var(--space-1); min-width: 0; font-size: var(--text-sm); }

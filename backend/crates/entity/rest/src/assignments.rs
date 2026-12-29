@@ -35,7 +35,7 @@ pub(crate) async fn list_assignments(
     h: HeaderMap,
     axum::extract::Query(q): axum::extract::Query<AssignmentsQuery>,
 ) -> Result<Response> {
-    // Two ids and dates, nothing personal: readable by whoever reads the entities.
+    // Ids, dates and the entity list's own names, nothing personal: readable by whoever reads the entities.
     let (a, _) = actor(&s, &h, Need::Read, Target::Tenant).await?;
     Ok(
         Json(json!({ "items": s.store.list_assignments(&a, q.employee_id).await? }))

@@ -61,7 +61,7 @@ async function mockViewer(page: Page, options: { actions?: boolean; route?: bool
     const body = route.request().postDataJSON();
     decisions.push({ body, key: route.request().headers()["idempotency-key"] ?? null });
     if (options.stale && decisions.length === 1) {
-      current = { ...current, revision: 2, fingerprint: "sha256:approval-1-r2", body: [{ key: "change", label: "변경 내용", value: "수정된 조직 개편안" }] };
+      current = { ...current, revision: 2, submission: 2, fingerprint: "sha256:approval-1-r2", body: [{ key: "change", label: "변경 내용", value: "수정된 조직 개편안" }] };
       return route.fulfill({ status: 409, json: { error: { code: "approval_document_changed", message: "Document changed" } } });
     }
     decided = true;
@@ -99,7 +99,7 @@ for (const { width, theme } of [{ width: 1440, theme: "light" }, { width: 1440, 
     await expectAxe(page, `approval reason form ${width}px ${theme}`);
     await page.getByRole("button", { name: "돌아가기", exact: true }).click();
     await page.getByRole("button", { name: approveLabel, exact: true }).click();
-    await expect(page.locator("p[role=status]", { hasText: receipts.APPROVE })).toHaveText(receipts.APPROVE);
+    await expect(page.getByRole("main").getByRole("status").filter({ hasText: receipts.APPROVE })).toHaveText(receipts.APPROVE);
     await expect.poll(reads).toBe(2);
     // Console's status bar repeats the document's status; the document's own is in the page.
     await expect(page.getByRole("main").getByText(t("enum.orgChangeStatus.APPROVED"), { exact: true })).toBeVisible();
@@ -178,7 +178,7 @@ test("a changed approval is re-read before retrying with its latest fingerprint"
   await expect(page.getByText(t("approvals.viewer.revision", { revision: 2 }))).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("문서가 변경되었습니다");
   await page.getByRole("button", { name: approveLabel, exact: true }).click();
-  await expect(page.locator("p[role=status]", { hasText: receipts.APPROVE })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: receipts.APPROVE })).toBeVisible();
   expect(decisions.map(d => d.body)).toEqual([
     { decision: "APPROVE", seen_fingerprint: document.fingerprint, opinion: "" },
     { decision: "APPROVE", seen_fingerprint: "sha256:approval-1-r2", opinion: "" },
@@ -208,7 +208,7 @@ for (const action of [{ decision: "APPROVE" }, { decision: "REJECT", reason: "�
       await page.getByRole("radio", { name: action.reason, exact: true }).press("Space");
       await page.getByRole("button", { name: label, exact: true }).click();
     }
-    await expect(page.locator("p[role=status]", { hasText: receipts[action.decision] })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("status").filter({ hasText: receipts[action.decision] })).toBeVisible();
     expect(decisions.map(d => (d.body as { decision: string }).decision)).toEqual([action.decision]);
     expect(mock.unexpected).toEqual([]);
   });
@@ -246,7 +246,7 @@ for (const action of [
       await page.getByRole("textbox", { name: /^메모/ }).fill(" 보완할 내용을 확인했습니다. ");
     }
     await commit.click();
-    await expect(page.locator("p[role=status]", { hasText: receipts[action.decision] })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("status").filter({ hasText: receipts[action.decision] })).toBeVisible();
     expect(decisions[0]?.body).toEqual({ decision: action.decision, seen_fingerprint: document.fingerprint, opinion: "검토 의견",
       reason_code: other ? "OTHER" : action.code, ...(other ? { note: "보완할 내용을 확인했습니다." } : {}) });
     expect(decisions[0]?.key).toMatch(/^[0-9a-f-]{36}$/);
@@ -261,8 +261,8 @@ test("the receipt waits for the updated document", async ({ page }) => {
   await approve.click();
   await expect.poll(reads).toBe(2);
   await expect(approve).toBeDisabled();
-  await expect(page.locator("p[role=status]", { hasText: receipts.APPROVE })).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: receipts.APPROVE })).toHaveCount(0);
   resumeRead();
-  await expect(page.locator("p[role=status]", { hasText: receipts.APPROVE })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("status").filter({ hasText: receipts.APPROVE })).toBeVisible();
   await expect(page.getByRole("textbox", { name: /^의견/ })).toHaveCount(0);
 });

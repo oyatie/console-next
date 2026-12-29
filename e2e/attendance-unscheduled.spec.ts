@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible } from "./a11y";
-import { chooseRadio, go, kstDate, registerEmployee } from "./flows";
+import { chooseRadio, go, kstDate, registerEmployee, reloadAndWait } from "./flows";
 import { fillWeeklyPattern, openSchedule } from "./helpers/attendance";
 import { apiOf, bearerOf } from "./helpers/api";
 import { cellOf, pastWorkDay } from "./helpers/attendance-records";
@@ -41,9 +41,12 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await chooseRadio(assign, /기본 일정/);
   await assign.getByRole("button", { name: /^1명에게 .+부터 적용$/ }).click();
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);
-  await expect(admin.getByText(/3명 · 정상 1 · 일정 없음 2/)).toBeVisible();
+  // The day is today, so the person assigned waits for a record, or is off on a weekend or public holiday.
+  await expect(admin.getByText(/3명 · 일정 없음 2/)).toBeVisible();
+  const waiting = ledger.getByRole("term").filter({ hasText: new RegExp(`^${t("attendanceOverview.day.part.waiting")}$`) }).locator("..").getByRole("definition").filter({ hasText: /^1$/ });
+  await expect(waiting.or(admin.getByText(t("attendanceRecords.board.rest", { count: 1 })))).toBeVisible();
   // The filter survives a reload; the server, rather than loaded browser rows, owns the counts.
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByRole("button", { name: "일정 지정", exact: true })).toHaveCount(2);
 
   // A mixed group fills only its missing work record and reports unscheduled skips honestly.
@@ -53,9 +56,9 @@ test("일정 없음: warning → filtered people → assign one person; month sa
   await go(admin, `/attendance?tab=day&date=${date}`);
   await admin.getByRole("button", { name: "소정대로 기록", exact: true }).click();
   await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("일정 없음 2");
-  await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).toContainText("본인·마감 0");
+  await expect(admin.getByRole("status").filter({ hasText: "소정대로 1칸" })).not.toContainText("잠김");
 
-  // Once the scheduled record is saved, compact folds it; detail must restore the ledger population.
+  // Once the scheduled record is saved, the detail holds as many people as the figures count.
   await admin.getByRole("button", { name: "저장", exact: true }).click();
   const save = admin.getByRole("complementary", { name: /저장 · 초안 1칸/ });
   await chooseRadio(save, /출근부 \(종이\)/);

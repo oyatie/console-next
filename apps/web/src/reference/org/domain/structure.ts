@@ -11,6 +11,8 @@ export type Place = {
   workplace?: Node;
   /** Names from the legal entity down to the node's parent. */
   path: string[];
+  /** Whether the reader may change the whole chart, which the order of departments takes; absent when the server does not say. */
+  whole?: boolean;
 };
 export type Located = (Place & { kind: "entity" | "workplace" | "dept" }) | undefined;
 
@@ -19,7 +21,7 @@ export function placesOf(s: Structure): Map<string, Place> {
   const out = new Map<string, Place>();
   const walk = (n: Node, parent: Node | undefined, entity: Node, workplace: Node | undefined, path: string[]) => {
     const wp = n.kind === "WORKPLACE" ? n : workplace;
-    const place: Place = { node: n, parent, entity, workplace: wp, path };
+    const place: Place = { node: n, parent, entity, workplace: wp, path, whole: s.can_manage };
     out.set(n.id, place);
     if (n.kind === "WORKPLACE" && n.org_unit_id) out.set(n.org_unit_id, place);
     for (const c of n.children) walk(c, n, entity, wp, [...path, n.name]);

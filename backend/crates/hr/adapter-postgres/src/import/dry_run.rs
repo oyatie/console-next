@@ -146,6 +146,18 @@ fn summarize(
             _ => entry.skipped += 1,
         }
     }
+    let on_file = stored
+        .iter()
+        .zip(&rows)
+        .filter(|(_, plan)| matches!(plan.outcome, "update" | "unchanged"));
+    let leave_unstored_rows = on_file
+        .map(|(row, _)| &row.canonical)
+        .filter(|c| {
+            [&c.leave_accrued, &c.leave_used, &c.leave_remaining]
+                .iter()
+                .any(|v| v.is_some())
+        })
+        .count();
     let inserts = || rows.iter().filter_map(|row| row.new_person.as_ref());
     let bound = inserts().filter(|p| p.org_unit_id.is_some()).count();
     let mut unresolved: Vec<String> = rows
@@ -172,11 +184,13 @@ fn summarize(
         employment_type_empty_rows: employment_type_empty_rows(&rows),
         unplaced: unplaced(not_offered(import_rows, &rows, &review)),
         phone_unstored_rows: phone_unstored_rows(import_rows, &rows),
+        leave_unstored_rows,
         dry_run_digest,
         decisions,
         rows,
         review,
         remembered: Vec::new(),
+        nameless_rows: Vec::new(),
         setup_creates: None,
     }
 }
@@ -226,7 +240,16 @@ impl HrService {
                     plan: rows,
                     answers,
                     setup,
-                } = plan_run(tx, org_uuid, run_id, &decisions, rrn_vault.as_deref()).await?;
+                    ..
+                } = plan_run(
+                    tx,
+                    org_uuid,
+                    run_id,
+                    principal.user_id,
+                    &decisions,
+                    rrn_vault.as_deref(),
+                )
+                .await?;
                 let digest = plan_digest(&rows)?;
                 let review =
                     review_of(tx, org_uuid, run_id, &stored, &import_rows, &rows, &answers).await?;
@@ -243,7 +266,8 @@ impl HrService {
                 summary.setup_creates = SetupCreates::of(&setup);
                 sqlx::query(
                     "UPDATE data_import_runs SET status = 'DRY_RUN', dry_run_summary = $3, \
-                            dry_run_digest = $4, dry_run_decisions = $5, updated_at = now() \
+                            dry_run_digest = $4, dry_run_decisions = $5, updated_at = now(), \
+                            planned_by = array_append(array_remove(planned_by, $6), $6) \
                      WHERE org_id = $1 AND id = $2",
                 )
                 .bind(org_uuid)
@@ -251,9 +275,15 @@ impl HrService {
                 .bind(json!(&summary))
                 .bind(&summary.dry_run_digest)
                 .bind(json!(&summary.decisions))
+                .bind(principal.user_id.as_uuid())
                 .execute(tx.as_mut())
                 .await?;
-                // After the store: the changed note goes to a caller who reads it on the record.
+                summary.nameless_rows =
+                    crate::import::nameless::nameless_rows(tx, org_uuid, run_id).await?;
+                // After the store, for this reader: whose held line it is, and the changed note for a
+                // caller who reads it on the record.
+                crate::import::own_lines::say_whose(tx, org, principal.user_id, &mut summary.rows)
+                    .await?;
                 if crate::authz::authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage)
                     .is_ok()
                 {

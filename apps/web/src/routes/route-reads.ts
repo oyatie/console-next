@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import type { Requirement } from "../reference/authz/domain/access";
 import { routeAccess } from "./route-operation-access";
-export { overtimeReadAccess } from "./route-operation-access";
+export { alternativeRouteAccess, peopleReadAccess } from "./route-operation-access";
 export { alternativeRouteReads, routeReads } from "./route-read-data";
 
 /** Served routes require their own server permission decision before the register reads. */
@@ -24,6 +24,6 @@ export const servedRouteReads = {
   "/notifications": { access: notificationsAccess, reads: ["/api/v1/me/notifications"] },
 } as const;
 
-export function readRequirement(path: keyof typeof routeAccess): Requirement | { allOf: readonly Requirement[] } {
+export function readRequirement(path: keyof typeof routeAccess): Requirement | { allOf: readonly Requirement[] } | { destinations: readonly Requirement[] } {
   return routeAccess[path];
 }

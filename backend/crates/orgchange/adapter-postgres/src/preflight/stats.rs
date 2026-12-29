@@ -57,6 +57,42 @@ pub(crate) async fn scope_headcount(
     Ok(count)
 }
 
+/// Whom `request` may move, where its rehearsal ended before it could say: everyone in the
+/// departments it moves, or the people it names. A legacy branch or region counts its own.
+pub(crate) async fn people_in_reach(
+    tx: Tx<'_, '_>,
+    request: &RequestRow,
+) -> Result<i64, PgOrgChangeError> {
+    if request.kind == OrgChangeKind::Dissolve && request.target.kind != TargetKind::OrgUnit {
+        return scope_headcount(tx, &request.target).await;
+    }
+    let (mut units, mut people) = (Vec::<Uuid>::new(), Vec::<Uuid>::new());
+    for op in &request.proposal {
+        match op {
+            OrgProposalOp::MoveOrgUnit { org_unit_id, .. } => {
+                units.extend(subtree(tx, *org_unit_id).await?);
+            }
+            OrgProposalOp::ReassignOrgUnit {
+                employee_ids: Some(ids),
+                ..
+            } => people.extend(ids),
+            OrgProposalOp::ReassignOrgUnit { from_org_unit, .. } => {
+                units.extend(Uuid::parse_str(from_org_unit.trim()));
+            }
+            _ => {}
+        }
+    }
+    Ok(sqlx::query_scalar(
+        "SELECT count(*) FROM employees \
+         WHERE entity_employed_on(entity_today(), hire_on, exit_on, employment_status) \
+           AND (org_unit_id = ANY($1) OR id = ANY($2))",
+    )
+    .bind(units)
+    .bind(people)
+    .fetch_one(tx.as_mut())
+    .await?)
+}
+
 pub(crate) fn parse_ref_uuid(target: &OrgChangeTarget) -> Result<Uuid, PgOrgChangeError> {
     Uuid::parse_str(&target.target_ref).map_err(|_| {
         PgOrgChangeError::from(KernelError::validation(

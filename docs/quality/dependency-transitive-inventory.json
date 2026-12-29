@@ -13405,35 +13405,6 @@
     },
     {
       "kind": "cargo",
-      "name": "paste",
-      "direct": false,
-      "uses": [],
-      "callsites": [],
-      "evidence": [
-        "https://docs.rs/paste",
-        "https://crates.io/api/v1/crates/paste",
-        "backend/Cargo.lock",
-        "https://crates.io/api/v1/crates/paste"
-      ],
-      "pins": [
-        {
-          "version": "1.0.15",
-          "license": "MIT OR Apache-2.0",
-          "source": "registry+https://github.com/rust-lang/crates.io-index",
-          "repository": "https://github.com/dtolnay/paste"
-        },
-        {
-          "name": "paste",
-          "version": "1.0.15",
-          "source": "registry+https://github.com/rust-lang/crates.io-index",
-          "checksum": "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a",
-          "lockfile": "backend/Cargo.lock"
-        }
-      ],
-      "job": "Macros for all your token pasting needs"
-    },
-    {
-      "kind": "cargo",
       "name": "pastey",
       "direct": false,
       "uses": [],

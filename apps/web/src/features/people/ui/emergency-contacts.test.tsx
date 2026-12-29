@@ -71,6 +71,7 @@ function makeCard(contacts: unknown[] = []): Card {
       workplace_id: null,
       updated_at: "2026-10-20T00:00:00Z",
     } as Card["e"],
+    at: "2026-10-20T00:00:00Z",
     manage: true,
     editable: true,
     readable: true,
@@ -141,6 +142,13 @@ describe("EmergencyContacts privacy basis and notification confirmation", () => 
     expect(html).toContain("연락처 당사자 안내 확인");
     expect(html).toContain("직원이 이 비상연락처 대상자에게 등록 사실을 알렸음을 확인했습니다");
     expect(html).toContain('type="checkbox"');
+  });
+
+  test("tells a phone number that is not complete from one that is missing", () => {
+    const html = (phone: string) => renderToStaticMarkup(<ContactSheet c={makeCard()} list={[]} at={null} onClose={() => {}} initialDraft={{ name: "", relation: "", phone, notified: false, tried: true }} />);
+    expect(html("")).toContain(t("empContact.need.phone"));
+    expect(html("0101234")).toContain(t("register.err.phone"));
+    expect(html("0101234")).not.toContain(t("empContact.need.phone"));
   });
 
   test("refuses save without employee confirmation and sends typed confirmation when checked", () => {

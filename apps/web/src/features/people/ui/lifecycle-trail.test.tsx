@@ -135,7 +135,7 @@ test.each([
   { opens_in_days: 2 },
   { status: "PENDING_TRIGGER" },
 ])("an unopened item %j disables evidence entry and completion", (future) => {
-  const html = renderToStaticMarkup(<CaseItemAction caseId="case-1" item={item(future)} />);
+  const html = renderToStaticMarkup(<CaseItemAction caseId="case-1" item={item(future)} rowId="row" />);
   expect(html).toMatch(/<button[^>]*disabled=""/);
   expect(html).not.toContain("<input");
   expect(html).toContain(t("lifecycle.trail.attest"));

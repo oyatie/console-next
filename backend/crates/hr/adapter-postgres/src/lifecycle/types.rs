@@ -78,6 +78,9 @@ pub struct EmployeeLifecycleEventResponse {
     /// BW-11: the event this row corrects (same type) or rescinds (RESCIND).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voids_event_id: Option<Uuid>,
+    /// The answer to a transfer recorded for a day before one in effect: what stays on the record.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<super::late::KeptValue>,
     /// BW-11: the correction or RESCIND row that voided this event.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub voided_by: Option<Uuid>,
@@ -105,6 +108,11 @@ pub struct EmployeeLifecycleEventResponse {
     /// Catalog code for a system-authored line; absent on legacy and user-written notes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment_code: Option<String>,
+    /// An exit read by somebody with no part in it, or by the leaver: `comment` is empty and the codes
+    /// are omitted.
+    /// Omitted when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub reason_withheld: bool,
     pub signoffs: EmployeeLifecycleSignoffs,
     pub created_by: Uuid,
     /// The recorder's display name within the tenant; null when unknown.

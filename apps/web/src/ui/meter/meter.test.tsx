@@ -102,3 +102,11 @@ test("Meter maintains exactly 1 standing-text block so PeopleRoute pin stays unc
   const source = readFileSync(meterPath, "utf8");
   expect(blocks(meterPath, source)).toBe(1);
 });
+
+test("Meter marks the cells from `warnFrom` on, whatever their state", () => {
+  const out = html(<Meter value={11} pending={37} max={52} cells={52} warnFrom={40} label="Week" />);
+  expect(out.match(/data-over="true"/g)).toHaveLength(12);
+  expect(out.match(/data-state="pending" data-over="true"/g)).toHaveLength(8);
+  expect(out.match(/data-state="rest" data-over="true"/g)).toHaveLength(4);
+  expect(html(<Meter value={5} max={10} cells={10} label="No threshold" />)).not.toContain("data-over");
+});

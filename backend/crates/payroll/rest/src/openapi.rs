@@ -173,6 +173,15 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/payroll/runs/{id}/exceptions/resolve",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__exceptions__resolve.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve",
         operations: &[Operation {
             method: "post",
@@ -196,6 +205,15 @@ const PATHS: &[PathItem] = &[
             method: "get",
             body: include_str!(
                 "../openapi/paths/api__v1__payroll__runs__id__payslip-delivery.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/payroll/runs/{id}/pension-wish",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__payroll__runs__id__pension-wish.post.yaml"
             ),
         }],
     },
@@ -523,6 +541,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "ResolvePayrollExceptionRequest",
         body: include_str!("../openapi/schemas/ResolvePayrollExceptionRequest.yaml"),
+    },
+    NamedYaml {
+        name: "ResolvePayrollExceptionsRequest",
+        body: include_str!("../openapi/schemas/ResolvePayrollExceptionsRequest.yaml"),
     },
     NamedYaml {
         name: "SchedulePayrollDisbursementRequest",

@@ -29,6 +29,9 @@ use std::time::Duration;
 use time::Date;
 use tokio::sync::watch;
 
+mod tenant_erase;
+use tenant_erase::{run_tenant_erase_tick, should_erase};
+
 const DEV_TODAY_FILE_ENV: &str = "CONSOLE_DEV_LIFECYCLE_TODAY_FILE";
 
 pub struct LifecycleScheduleHandle {
@@ -86,6 +89,7 @@ pub fn spawn(
         // LC-B3: the day the case clock tick last finished in every tenant.
         let mut case_clock_day: Option<Date> = None;
         let mut staged_ttl_day: Option<Date> = None;
+        let mut erasure: Option<tokio::task::JoinHandle<()>> = None;
         let mut ticker = tokio::time::interval(period);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -158,10 +162,25 @@ pub fn spawn(
                         Ok(resumed) => tracing::info!(resumed, "bulk jobs resumed"),
                         Err(error) => tracing::warn!(%error, "bulk job resume pass failed"),
                     }
+                    // A number the release before this one brought in left the birth date empty, and it may still run beside.
+                    match console_hr_adapter_postgres::HrService::new(pool.clone()).fill_birth_dates_from_numbers().await {
+                        Ok(0) => {},
+                        Ok(filled) => tracing::info!(filled, "birth dates filled from the registration numbers on file"),
+                        Err(error) => tracing::warn!(error = %error.message, "birth date pass failed"),
+                    }
+                    // A large company takes minutes, and the other customers' steps do not wait for it.
+                    if should_erase(worker, dev_single_process, force_pool.is_some())
+                        && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                        // A server on a test date has no nightly release to keep clear of.
+                        let any_hour = today_file.is_some();
+                        let (pool, force_pool) = (pool.clone(), force_pool.clone());
+                        erasure = Some(tokio::spawn(async move {
+                            run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
+                        }));
+                    }
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
                     if worker {
-                        run_tenant_erase_tick(&pool, force_pool.as_ref()).await;
                         if let Some(targets) = &s3_purge_targets {
                             match console_platform_provisioning::PlatformProvisioner::drain_erased_tenant_objects(
                                 &pool,
@@ -216,9 +235,10 @@ pub fn spawn(
                                 Err(error) => tracing::warn!(%error, "lifecycle case clock tick failed"),
                             }
                         }
-                        // Once per KST day, a run never applied loses its staged import values at the TTL, though
-                        // its tenant never previews again.
+                        // Once per KST day: company names against the placements; and a run never applied loses its
+                        // staged import values at the TTL, though its tenant never previews again.
                         if staged_ttl_day != Some(today) {
+                            console_hr_adapter_postgres::HrService::new(pool.clone()).compare_companies_with_placements().await;
                             match console_hr_adapter_postgres::HrService::new(pool.clone())
                                 .purge_expired_import_stages()
                                 .await
@@ -262,22 +282,6 @@ pub fn spawn(
         }
     });
     LifecycleScheduleHandle { shutdown_tx }
-}
-
-async fn run_tenant_erase_tick(pool: &sqlx::PgPool, force_pool: Option<&sqlx::PgPool>) {
-    use console_platform_provisioning::PlatformProvisioner;
-    if let Some(force_pool) = force_pool {
-        match PlatformProvisioner::run_due_tenant_erases(force_pool).await {
-            Ok(erased) => {
-                metrics::counter!("console_platform_tenant_erase_total", "action" => "run")
-                    .increment(erased.cast_unsigned())
-            }
-            Err(error) => tracing::error!(%error, "tenant erasure worker failed"),
-        }
-    }
-    if let Err(error) = PlatformProvisioner::emit_pending_erase_witnesses(pool).await {
-        tracing::warn!(%error, "tenant erasure witness log emission failed");
-    }
 }
 
 #[cfg(all(test, feature = "test-postgres"))]

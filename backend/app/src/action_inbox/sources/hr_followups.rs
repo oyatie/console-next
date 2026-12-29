@@ -6,7 +6,7 @@ use console_action_inbox_application::{
 };
 use console_hr_adapter_postgres::authz::{Tier, hr_reach, hr_reach_in};
 use console_hr_adapter_postgres::directory::read_filters::{
-    EmployeeListFilters, EmployeeListQuery, counted_employees,
+    EmployeeListFilters, EmployeeListQuery, counted_without_person,
 };
 use console_kernel_core::{KernelError, Resolved};
 use console_platform_authz::{Feature, Principal};
@@ -16,7 +16,10 @@ use console_settings_domain::{SettingKey, SettingValue};
 use time::{Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
-type Row = (Uuid, String, OffsetDateTime, Option<OffsetDateTime>);
+/// A stay is extended before its last day; the task stands this many days ahead of it.
+const RESIDENCE_SOON_DAYS: i64 = 60;
+
+type Row = (Uuid, String, OffsetDateTime, Option<OffsetDateTime>, i64);
 
 pub(crate) async fn page(
     pool: &sqlx::PgPool,
@@ -25,7 +28,8 @@ pub(crate) async fn page(
     query: ActionInboxSourceQuery,
 ) -> Result<ActionInboxSourcePage, KernelError> {
     let contract = source == ActionInboxSource::HrContract;
-    let reach = if contract {
+    let residence = source == ActionInboxSource::HrResidence;
+    let reach = if contract || residence {
         hr_reach(principal, Feature::EmployeeDirectoryManage)
     } else {
         hr_reach_in(principal, Feature::EmployeeDirectoryRead, Tier::Tenant)
@@ -38,15 +42,18 @@ pub(crate) async fn page(
     let (namespace, kind) = match source {
         ActionInboxSource::HrIdentity => ("hr_identity", "identity_review"),
         ActionInboxSource::HrUnplaced => ("hr_unplaced", "unplaced"),
+        ActionInboxSource::HrResidence => ("hr_residence", "residence_ending"),
         _ => ("hr_contract", "contract_renewal"),
     };
+    let zone = UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC);
+    let today = query.now.to_offset(zone).date();
     with_org_conn::<_, _, console_hr_adapter_postgres::HrError>(pool, org, move |tx| {
         Box::pin(async move {
             let mut input = EmployeeListQuery {
                 status: Some(
                     if contract {
                         "ACTIVE,ON_LEAVE"
-                    } else if source == ActionInboxSource::HrUnplaced {
+                    } else if residence || source == ActionInboxSource::HrUnplaced {
                         "ACTIVE,ON_LEAVE,UNKNOWN,PRE_HIRE"
                     } else {
                         "ACTIVE,ON_LEAVE,UNKNOWN"
@@ -58,6 +65,7 @@ pub(crate) async fn page(
             match source {
                 ActionInboxSource::HrIdentity => input.identity_review_required = Some(true),
                 ActionInboxSource::HrUnplaced => input.home_branch_review_required = Some(true),
+                ActionInboxSource::HrResidence => {}
                 _ => {
                     let settings = resolve_in_tx(
                         tx.as_mut(),
@@ -78,33 +86,61 @@ pub(crate) async fn page(
                             ));
                         }
                     };
-                    let zone = UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC);
-                    input.contract_ending_before = Some(
-                        (query.now.to_offset(zone).date() + Duration::days(days + 1)).to_string(),
-                    );
+                    input.contract_ending_before =
+                        Some((today + Duration::days(days + 1)).to_string());
                 }
             }
             let filters = EmployeeListFilters::from_query(&input, &scope)?.with_reach(reach);
             let boundary = |q: &mut sqlx::QueryBuilder<sqlx::Postgres>| {
                 q.push(" AND e.created_at <= ").push_bind(query.as_of);
+                if source == ActionInboxSource::HrUnplaced {
+                    // Whoever has an open placement at a workplace is placed: placements of one person never overlap.
+                    // So the current placement is resolved, person by person, for the few others alone.
+                    q.push(
+                        " AND e.id NOT IN (SELECT a.employee_id FROM employment_assignments a \
+                         WHERE a.superseded_at IS NULL AND a.valid_to IS NULL AND a.workplace_id IS NOT NULL \
+                           AND a.valid_from <= entity_today())",
+                    );
+                }
+                if residence {
+                    q.push(
+                        " AND (e.org_id, e.id) IN (SELECT f.org_id, f.employee_id FROM employee_personal_facts f \
+                         WHERE f.residence_end_date <= ",
+                    )
+                    .push_bind(today + Duration::days(RESIDENCE_SOON_DAYS))
+                    .push(")");
+                }
             };
-            let mut count = counted_employees("SELECT count(*)", &filters);
-            boundary(&mut count);
-            let people: i64 = count.build_query_scalar().fetch_one(tx.as_mut()).await?;
-            let total = usize::try_from(people).unwrap_or(0);
             // The placement screen places everybody, so they are one row.
             let grouped = source == ActionInboxSource::HrUnplaced;
+            let after = query.after.as_ref().filter(|_| !grouped);
             let due = if contract {
                 "((p.contract_end_date + TIME '23:59:59.999999') AT TIME ZONE 'Asia/Seoul')"
+            } else if residence {
+                "(((SELECT f.residence_end_date FROM employee_personal_facts f WHERE f.org_id = e.org_id \
+                  AND f.employee_id = e.id) + TIME '23:59:59.999999') AT TIME ZONE 'Asia/Seoul')"
             } else {
                 "NULL::timestamptz"
             };
-            let select = format!("SELECT e.id, e.name, e.created_at, {due}");
-            let mut sql = counted_employees(&select, &filters);
+            // One scan counts everybody and reads the first page. A later page starts behind its cursor, so
+            // there everybody is counted apart.
+            let everybody = if after.is_none() {
+                "count(*) OVER ()"
+            } else {
+                "0::bigint"
+            };
+            // The name is the person's. With the page's LIMIT it is looked up after the sort, for the page alone.
+            let select = format!(
+                "SELECT e.id, (SELECT named.name FROM person_employees_current named \
+                   WHERE named.org_id = e.org_id AND named.id = e.id) AS name, \
+                 e.created_at, {due}, {everybody}"
+            );
+            let mut sql = counted_without_person(&select, &filters);
             boundary(&mut sql);
             let id = match source {
                 ActionInboxSource::HrIdentity => "('hr_identity:' || e.id::text)",
                 ActionInboxSource::HrUnplaced => "('hr_unplaced:' || e.id::text)",
+                ActionInboxSource::HrResidence => "('hr_residence:' || e.id::text)",
                 _ => "('hr_contract:' || e.id::text)",
             };
             console_platform_db::inbox::push_page(
@@ -112,11 +148,7 @@ pub(crate) async fn page(
                 due,
                 "e.created_at",
                 id,
-                query
-                    .after
-                    .as_ref()
-                    .filter(|_| !grouped)
-                    .map(|after| (after.due, after.created_at, after.id.clone())),
+                after.map(|after| (after.due, after.created_at, after.id.clone())),
                 if grouped {
                     0
                 } else {
@@ -124,6 +156,14 @@ pub(crate) async fn page(
                 },
             );
             let rows: Vec<Row> = sql.build_query_as().fetch_all(tx.as_mut()).await?;
+            let people = if after.is_none() {
+                rows.first().map_or(0, |row| row.4)
+            } else {
+                let mut count = counted_without_person("SELECT count(*)", &filters);
+                boundary(&mut count);
+                count.build_query_scalar().fetch_one(tx.as_mut()).await?
+            };
+            let total = usize::try_from(people).unwrap_or(0);
             let has_more = rows.len() > query.limit;
             if grouped {
                 metrics::counter!("hr_unplaced_flags_emitted_total", "surface" => "inbox")
@@ -132,7 +172,7 @@ pub(crate) async fn page(
             let mut items: Vec<_> = rows
                 .into_iter()
                 .take(query.limit)
-                .map(|(id, name, created_at, due)| ActionInboxSourceItem {
+                .map(|(id, name, created_at, due, _)| ActionInboxSourceItem {
                     due_basis: None,
                     context: Some(serde_json::json!({ "review_count": total })),
                     id: format!("{namespace}:{id}"),
@@ -142,7 +182,7 @@ pub(crate) async fn page(
                     site: None,
                     who: None,
                     due: due.map(|at| {
-                        at.to_offset(UtcOffset::from_hms(9, 0, 0).unwrap_or(UtcOffset::UTC))
+                        at.to_offset(zone)
                     }),
                     submitted: None,
                     created_at,

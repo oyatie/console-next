@@ -177,22 +177,27 @@ pub fn notes_json(notes: &[Note]) -> Value {
     )
 }
 
+/// The parse's reasons the review says; one that is missing here is stored and never shown.
+const KNOWN: [&str; 11] = [
+    "sheet_needs_mapping",
+    // The entity or workplace label above the header has nothing beside it.
+    "file_company_missing",
+    "file_workplace_missing",
+    "rrn_unavailable",
+    "rrn_invalid",
+    // W12: non-blocking notes of the parse.
+    "summary_row_skipped",
+    "phone_invalid",
+    // A row without a name; a home address, email or note that does not read.
+    "name_missing",
+    "fact_invalid",
+    // A number cell that is not one; days and hours without a pay period.
+    "number_invalid",
+    "work_period_missing",
+];
+
 /// The stored notes back (unknown reasons are skipped).
 pub fn notes_from(profile: &Value) -> Vec<Note> {
-    const KNOWN: [&str; 9] = [
-        "sheet_needs_mapping",
-        // The entity or workplace label above the header has nothing beside it.
-        "file_company_missing",
-        "file_workplace_missing",
-        "rrn_unavailable",
-        "rrn_invalid",
-        // W12: non-blocking notes of the parse.
-        "summary_row_skipped",
-        "phone_invalid",
-        // A number cell that is not one; days and hours without a pay period.
-        "number_invalid",
-        "work_period_missing",
-    ];
     profile["notes"]
         .as_array()
         .into_iter()
@@ -211,3 +216,7 @@ pub fn notes_from(profile: &Value) -> Vec<Note> {
         })
         .collect()
 }
+
+#[cfg(test)]
+#[path = "preview_tests.rs"]
+mod tests;

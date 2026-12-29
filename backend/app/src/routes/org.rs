@@ -12,6 +12,7 @@ use console_settings_rest::SettingsRestState;
 
 use super::TenantDeps;
 use crate::lifecycle;
+use crate::wiring::orgchange_effects::PgPlacedFactsPort;
 use crate::wiring::orgchange_ports::{PgEmploymentTransferPort, PgOrgUnitWritePort};
 
 /// Approvers return a request to its drafter (with bulk decisions and printing).
@@ -29,6 +30,11 @@ pub(super) fn org_change_store(deps: &TenantDeps<'_>) -> PgOrgChangeStore {
     let mut org_changes = PgOrgChangeStore::new(pool.clone())
         .with_employment_transfer(Arc::new(PgEmploymentTransferPort))
         .with_org_unit_write(Arc::new(PgOrgUnitWritePort))
+        .with_placed_facts(Arc::new(PgPlacedFactsPort))
+        .with_access(console_platform_access::AccessService::new(
+            pool.clone(),
+            state.policy_step_up.clone(),
+        ))
         .with_releases(OrgChangeReleases {
             returns: released(deps, RETURNS_RELEASE),
             policies: released(deps, POLICIES_RELEASE),
@@ -65,6 +71,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                     PgSettingsStore::new(pool.clone()),
                     state.jwt_verifier.clone(),
                 )
+                .with_passkey_step_up(state.policy_step_up.clone())
                 .with_approval_policies_released(released(deps, POLICIES_RELEASE)),
             )
             .layer(axum::middleware::from_fn(settings_plan_metrics)),

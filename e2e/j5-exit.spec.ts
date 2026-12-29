@@ -3,7 +3,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { clickCounter } from "./clicks";
 import { withLifecycleDate } from "./clock";
-import { go, kstDate, newContext, passkeyLogin, registerEmployee, routeReady, shownDate } from "./flows";
+import { go, gotoAndWait, kstDate, newContext, passkeyLogin, registerEmployee, routeReady, shownDate } from "./flows";
 import { authenticatorOf, virtualAuthenticator } from "./auth";
 import { cardVerbs, expectNoHrActs, openCard, openHistory } from "./record";
 import { staffedTenant } from "./setup-flows";
@@ -33,7 +33,7 @@ async function reportAndConfirm(admin: Page, c: ReturnType<typeof clickCounter>,
   if (opts.probe) {
     // The exit date has no default; committing without it names what is missing and focuses it (not a journey click).
     await sheet.getByRole("button", { name: "퇴직 보고 1명 적용" }).click();
-    await expect(sheet).toContainText("2개 항목을 채워야 합니다");
+    await expect(sheet).toContainText("남은 항목: 마지막 근무일, 퇴직 경위");
     await expect(sheet.getByRole("textbox", { name: /^마지막 근무일/ })).toBeFocused();
     await expectAccessible(admin, "J5: report sheet with missing fields");
   }
@@ -56,10 +56,10 @@ async function confirmAsHr(admin: Page, c: ReturnType<typeof clickCounter>, opts
   await expect(acks).toContainText("퇴직금·연차 정산 대상임을 확인했습니다");
   await expect(acks.getByRole("checkbox")).toHaveCount(4);
   if (opts.probe) {
-    // It applies the exit now (C21: red), and it is never a dead button: pressing it with the statements unticked says how many are left and focuses the first.
+    // It applies the exit now (C21: red), and it is never a dead button: pressing it with the statements unticked names them and focuses the first.
     await expect(commit).toHaveClass(/btn--danger/);
     await commit.click();
-    await expect(dialog).toContainText("4개 항목을 채워야 합니다");
+    await expect(dialog).toContainText("남은 항목: 확인 사항");
     await expect(acks.getByRole("checkbox").first()).toBeFocused();
   }
   await signOff(acks, c.click);
@@ -213,7 +213,7 @@ test("J5 exit case: two-person confirmation, settlement submission, and a reject
   await expect(exitPanel(exec)).toContainText("이임원님이 퇴직을 반려했습니다");
   expect(c.done("J5 reject from Home (reverses the exit)")).toBeLessThanOrEqual(3);
 
-  await admin.goto(employeePage);
+  await gotoAndWait(admin, employeePage);
   await expect(head(admin, "문반려").getByText("재직", { exact: true })).toBeVisible();
   await openHistory(admin);
   await expect(admin.getByRole("region", { name: "인사 이력" })).toContainText("이임원님이 문반려의 퇴직 처리를 되돌렸습니다");

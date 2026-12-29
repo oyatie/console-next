@@ -18,7 +18,7 @@ export const enRosterFields = {
   "rosterFields.active": "In use",
   "rosterFields.retired": "Retired",
   "rosterFields.none.title": "No fields added",
-  "rosterFields.none.manage": "Add the fields the personnel card keeps above. A roster import can then put matching columns into them.",
+  "rosterFields.none.manage": "Add the fields the personnel card keeps above.",
   "rosterFields.none.read": "Fields HR adds appear here.",
   "rosterFields.denied": "HR keeps these fields",
   "rosterFields.add": "Add a field",

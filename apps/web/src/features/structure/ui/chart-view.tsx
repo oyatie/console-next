@@ -3,11 +3,11 @@ import { Link } from "@tanstack/react-router";
 import { CornerDownRight, History } from "lucide-react";
 import { t } from "@console/i18n";
 import { CommandError } from "../../../lib/react/command-error";
-import { focusSoon } from "../../../lib/react/announce";
 import { OrgCanvas, type CanvasHandle } from "../../../ui/org-canvas/org-canvas";
 import { unzoomOf } from "../../../ui/org-canvas/use-view";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { ChangeReceipt } from "../../../reference/org/ui/change-receipt";
+import { OtherChanges } from "../../../reference/org/ui/other-changes";
 import { useChangeNote } from "../../../reference/org/ui/use-change-note";
 import { receiptAction } from "../../../ui/receipt/receipt-action";
 import { Button } from "../../../ui/button/button";
@@ -84,14 +84,15 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   const cursorBox = c.shown.get(c.cursor) ?? c.shown.get(drawnAt(s, c.shown, c.cursor) ?? "");
   // An open editor comes into view clear of the floating bars (its field must not sit under the zoom bar).
   const editing = c.L.boxes.find((b) => b.ghost) ?? (c.renaming ? c.shown.get(c.renaming) : undefined);
-  const editor = editing && { ...editing, w: Math.max(editing.w, EDITOR_SIZE.w), h: Math.max(editing.h, EDITOR_SIZE.h) };
+  const [editorHeight, setEditorHeight] = useState(0);
+  const editor = editing && { ...editing, w: Math.max(editing.w, EDITOR_SIZE.w), h: Math.max(editing.h, EDITOR_SIZE.h, editorHeight), unzoomed: true };
   // A new box's editor brings the keyboard's box (the chart's one tab stop: the box added under, or the last box added
   // there) with it: centred alone, that box was left under the top band's controls (a covered target).
   const besideEditor = editing?.ghost ? cursorBox : undefined;
   useLayoutEffect(() => {
     if (editor) canvas.current?.reveal(editor, besideEditor);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editor?.x, editor?.y, c.renaming]);
+  }, [editor?.x, editor?.y, editor?.h, c.renaming]);
 
   // The keyboard cursor follows into view, and DOM focus moves with it while it is on a box (never out of a field).
   const hitId = c.q.trim() ? c.hits.ids[c.hit] : undefined;
@@ -135,7 +136,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   }).slice(0, 1);
   const gestures: Gestures = { add: g.add, rename: g.rename, move: (n) => g.move(pickMoving(n)), remove: (n) => g.remove(n.kind === "site" ? [n] : pickMoving(n)), focusOn: g.focusOn, merge: g.merge, order: g.order, open: (n) => open(n) };
   const pickMoving = (n: ChartNode) => (c.sel.has(n.id) ? collapseSelection(s, c.sel).top : [n]).filter(movable);
-  const keys = useChartKeys(c, { ...gestures, open, menu: (n) => (setHover(n.id), setMenu(n.id)), find: () => focusSoon("structure-find") });
+  const keys = useChartKeys(c, { ...gestures, open, menu: (n) => (setHover(n.id), setMenu(n.id)) });
 
   // An org change made from the chart after go-live leaves its receipt in the same gutter (org-19).
   const note = useChangeNote();
@@ -162,7 +163,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
   ) : c.q.trim() ? (
     <FindStatus s={s} c={c} />
   ) : cmd.last ? receipt : note ? (
-    <ChangeReceipt />
+    <ChangeReceipt others={(found) => <OtherChanges found={found} />} />
   ) : null;
 
   const showChartTop = !consoleChrome || c.focus.kind !== "tenant" || Boolean(c.q.trim());
@@ -186,7 +187,7 @@ export function ChartView({ s, cmd, focusId, onFocus, sel, onSelect, pick, dimme
         gutter={gutter}
         layer={(zoom, visible, view) => (
           <>
-            <ChartEditors s={s} c={c} zoom={zoom} visible={visible} pending={cmd.pending} batch={cmd.last?.batchId} onAdd={g.create} onRename={g.saveName} />
+            <ChartEditors s={s} c={c} zoom={zoom} visible={visible} pending={cmd.pending} batch={cmd.last?.batchId} onHeight={setEditorHeight} onAdd={g.create} onRename={g.saveName} />
             {hitTile && hitId ? <HitPreview s={s} L={c.L} box={hitTile} hit={s.byId.get(hitId)!} at={c.hit + 1} total={c.hits.ids.length} />
               : hoverBox && (hoverBox.lod === "tile" || hoverBox.lod === "xs") && hoverBox.node.kind === "site" && <SitePreview L={c.L} box={hoverBox} />}
             {toolsBoxes.map((b) => <NodeTools key={b.node.id} box={b} layout={c.L} scale={unzoomOf(zoom)} view={view} visible={visible} g={gestures} canEdit={g.canEdit} />)}

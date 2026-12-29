@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! What a save checks and reports across its cells: each person-day is sent at most once,
-//! typed overtime is approved in the caller's name only as the preview showed it, and the
-//! marks it closes and opens are counted.
+//! a cell that cannot be written refuses the whole save, typed overtime is approved in the
+//! caller's name only as the preview showed it, and the marks it closes and opens are counted.
 
 use std::collections::{BTreeMap, HashSet};
 
 use console_attendance_application::CallerScope;
 use console_attendance_application::records::CellInput;
-use console_attendance_application::records_read::MarkCounts;
+use console_attendance_application::records_read::{CellPreview, Conflict, MarkCounts};
 use console_attendance_domain::records::EntryKind;
 use console_kernel_core::AuditEvent;
 use sqlx::{Postgres, Transaction};
@@ -111,4 +111,30 @@ pub(crate) fn deltas(judged: &[Judged]) -> (MarkCounts, MarkCounts) {
         opens.info += (j.after.info - j.before.info).max(0);
     }
     (closes, opens)
+}
+
+/// The refusal a save answers when any cell cannot be written as asked.
+pub(crate) fn refusal_of(judged: &[Judged]) -> Option<ScheduleStoreError> {
+    let conflicts: Vec<Conflict> = judged
+        .iter()
+        .filter_map(|j| match &j.outcome {
+            Outcome::Conflict(current) => Some(Conflict {
+                employee_id: j.cell.employee_id,
+                work_date: j.cell.work_date,
+                base_entry_id: j.cell.base_entry_id,
+                current: current.clone(),
+                mine: j.cell.value.clone(),
+            }),
+            _ => None,
+        })
+        .collect();
+    if !conflicts.is_empty() {
+        return Some(ScheduleStoreError::EntryConflict(conflicts));
+    }
+    let refused: Vec<CellPreview> = judged
+        .iter()
+        .filter(|j| matches!(j.outcome, Outcome::Refused(_)))
+        .map(|j| j.preview.clone())
+        .collect();
+    (!refused.is_empty()).then_some(ScheduleStoreError::CellsRefused(refused))
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { get, read } from "../../../lib/query";
+import { thenRenew } from "../../../reference/person/api";
 
 const prepareSelfBinding = (employeeId: string, confirmedName?: string) =>
   unwrap(api.POST("/api/v1/users/me/employee-link/prepare", { body: { employee_id: employeeId, confirmed_name: confirmedName } }));
@@ -18,11 +19,11 @@ export const selfBindingReceipt = () => get("/api/v1/users/me/employee-link");
 export async function bindOwnAccount(employeeId: string, confirmedName: string) {
   const binding = await prepareSelfBinding(employeeId, confirmedName);
   const step_up = await assertBoundPasskeyHash("EXCEPTION_DECIDE", binding.object_id, binding.payload_hash ?? "");
-  return unwrap(api.POST("/api/v1/users/me/employee-link", { body: { employee_id: employeeId, confirmed_name: confirmedName, step_up } }));
+  return thenRenew(unwrap(api.POST("/api/v1/users/me/employee-link", { body: { employee_id: employeeId, confirmed_name: confirmedName, step_up } })));
 }
 
 export async function withdrawOwnBinding(attestationId: string) {
-  return unwrap(api.POST("/api/v1/users/me/employee-link/withdraw", {
+  return thenRenew(unwrap(api.POST("/api/v1/users/me/employee-link/withdraw", {
     body: { attestation_id: attestationId, step_up: await assertPasskey() },
-  }));
+  })));
 }

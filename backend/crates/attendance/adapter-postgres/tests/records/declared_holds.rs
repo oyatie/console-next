@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Typed days against punches, payroll holds and writers outside the app.
 
-use console_attendance_adapter_postgres::{
-    PayrollHolds, ScheduleStoreError, payroll_holds_for_employees,
-};
+use console_attendance_adapter_postgres::{PayrollHolds, payroll_holds_for_employees};
 use console_attendance_application::punch_import::ParsedPunchRow;
 use serde_json::json;
 use sqlx::PgPool;
@@ -28,6 +26,7 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
         row_number,
         employee_id: Some(w.people[0]),
         employee_number: None,
+        employee_name: None,
         work_date,
         clock_in_minutes: 540,
         clock_out_minutes: Some(1080),
@@ -111,9 +110,13 @@ async fn punches_never_replace_hours_someone_typed(owner: PgPool) {
                 Vec::new(),
             )
             .await;
-        assert!(
-            matches!(refused, Err(ScheduleStoreError::Forbidden)),
-            "dry run {dry_run}: {refused:?}"
+        let (receipt, _) = refused.unwrap();
+        assert!(!receipt.committed && receipt.declared_kept.is_empty());
+        let errors = receipt.errors.iter().map(|e| e.code.as_str());
+        assert_eq!(
+            errors.collect::<Vec<_>>(),
+            ["not_on_roster"],
+            "dry run {dry_run}"
         );
     }
 }

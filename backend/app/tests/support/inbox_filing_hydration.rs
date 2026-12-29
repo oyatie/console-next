@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-//! The filing hydration statement of a measured first page, EXPLAINed with its own binds.
+//! The filing ranking and hydration statements of a measured first page, EXPLAINed with their own binds.
 use super::age_scale;
 use serde_json::Value;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-pub(super) async fn explain_filing_hydration(
-    pool: &PgPool,
-    org: Uuid,
-    page: &Value,
-    events: &[Value],
-) {
-    let sql = events
-        .iter()
-        .filter_map(|e| e["fields"]["db.statement"].as_str())
-        .find(|s| s.contains("WHERE inbox_id = ANY("))
-        .unwrap();
+pub(super) async fn explain_filings(pool: &PgPool, org: Uuid, page: &Value, events: &[Value]) {
+    let statement = |part: &str| {
+        events
+            .iter()
+            .filter_map(|e| e["fields"]["db.statement"].as_str())
+            .find(|s| s.contains(part))
+            .unwrap()
+    };
     let ids: Vec<String> = page["items"]
         .as_array()
         .unwrap()
@@ -31,7 +28,6 @@ pub(super) async fn explain_filing_hydration(
         !ids.is_empty(),
         "current hires must exercise filing hydration"
     );
-    // The read binds the selected tasks' event ids, then the task keys.
     let selected: Vec<Uuid> = ids
         .iter()
         .map(|id| id.split(':').nth(1).unwrap().parse().unwrap())
@@ -44,29 +40,27 @@ pub(super) async fn explain_filing_hydration(
     )
     .unwrap();
     let runtime = console_platform_test_support::runtime_role_pool(pool).await;
-    let statement = format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sql}");
-    let plan: Value = console_platform_db::with_org_conn::<_, _, console_platform_db::DbError>(
+    // Every filing of the tenant is ranked first; this is the longest statement of the page.
+    let ranking = plan(
         &runtime,
-        console_kernel_core::OrgId::from_uuid(org),
-        move |tx| {
-            Box::pin(async move {
-                sqlx::query("SET LOCAL jit=off")
-                    .execute(tx.as_mut())
-                    .await?;
-                Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(statement))
-                    .bind(org)
-                    .bind(bounds)
-                    .bind(as_of)
-                    .bind(&selected)
-                    .bind(&ids)
-                    .bind(as_of)
-                    .fetch_one(tx.as_mut())
-                    .await?)
-            })
-        },
+        org,
+        statement("array_agg(event_id)"),
+        (&bounds, as_of),
+        None,
     )
-    .await
-    .unwrap();
+    .await;
+    eprintln!(
+        "ranking EXPLAIN: planning_ms={}, execution_ms={}",
+        ranking[0]["Planning Time"], ranking[0]["Execution Time"]
+    );
+    let plan = plan(
+        &runtime,
+        org,
+        statement("WHERE inbox_id = ANY("),
+        (&bounds, as_of),
+        Some((selected, ids)),
+    )
+    .await;
     fn probes(node: &Value) -> u64 {
         let own = if node["Relation Name"] == "person_revisions" {
             node["Actual Loops"].as_u64().unwrap()
@@ -104,4 +98,40 @@ pub(super) async fn explain_filing_hydration(
         events <= wanted,
         "filing hydration read {events} lifecycle events for {wanted} selected tasks: {plan}"
     );
+}
+
+/// Both statements bind the tenant and its rule periods first, then the selected events, the page's moment, the
+/// selected tasks and that moment again.
+async fn plan(
+    runtime: &PgPool,
+    org: Uuid,
+    sql: &str,
+    (bounds, as_of): (&Value, time::OffsetDateTime),
+    selected: Option<(Vec<Uuid>, Vec<String>)>,
+) -> Value {
+    let (sql, bounds) = (
+        format!("EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {sql}"),
+        bounds.clone(),
+    );
+    console_platform_db::with_org_conn::<_, _, console_platform_db::DbError>(
+        runtime,
+        console_kernel_core::OrgId::from_uuid(org),
+        move |tx| {
+            Box::pin(async move {
+                sqlx::query("SET LOCAL jit=off")
+                    .execute(tx.as_mut())
+                    .await?;
+                let mut query = sqlx::query_scalar(sqlx::AssertSqlSafe(sql))
+                    .bind(org)
+                    .bind(bounds);
+                query = match selected {
+                    Some((events, tasks)) => query.bind(events).bind(as_of).bind(tasks),
+                    None => query.bind(as_of),
+                };
+                Ok(query.bind(as_of).fetch_one(tx.as_mut()).await?)
+            })
+        },
+    )
+    .await
+    .unwrap()
 }

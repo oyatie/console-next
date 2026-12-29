@@ -6,8 +6,9 @@ use sqlx::{Postgres, Row, Transaction};
 use time::Date;
 use uuid::Uuid;
 
-use super::{BoardReadAccess, BoardReadTarget};
+use super::BoardReadAccess;
 use crate::schedule::ScheduleStoreError;
+use crate::schedule::moves::{Move, left_after, load_moves};
 use crate::schedule::org::Person;
 
 #[derive(Debug, Clone)]
@@ -17,11 +18,14 @@ struct Span<T> {
     value: T,
 }
 
+impl<T> Span<T> {
+    fn covers(&self, date: Date) -> bool {
+        self.from <= date && self.to.is_none_or(|t| date < t)
+    }
+}
+
 fn covering<T: Copy>(spans: &[Span<T>], date: Date) -> Option<T> {
-    spans
-        .iter()
-        .find(|s| s.from <= date && s.to.is_none_or(|t| date < t))
-        .map(|s| s.value)
+    spans.iter().find(|s| s.covers(date)).map(|s| s.value)
 }
 
 #[derive(Debug, Clone)]
@@ -36,88 +40,80 @@ pub(crate) struct Member {
     places: Vec<Span<(Option<Uuid>, Option<Uuid>)>>,
     crews: Vec<Span<Uuid>>,
     departments: Vec<Span<Option<Uuid>>>,
+    moves: Vec<Move>,
+    today: Date,
 }
 
 impl Member {
+    /// The department held on `date`: the one the next move left, else the dated one. The period
+    /// that covers today reads the employee's own record, which setup and corrections change
+    /// without a dated event; so does a day no period covers.
+    fn unit_on(&self, date: Date) -> Option<Uuid> {
+        if let Some(left) = left_after(&self.moves, date) {
+            return left;
+        }
+        match self.departments.iter().find(|s| s.covers(date)) {
+            Some(period) if !period.covers(self.today) => period.value,
+            _ => self.unit,
+        }
+    }
+
     pub(crate) fn setting_entities(&self) -> impl Iterator<Item = Option<Uuid>> + '_ {
         self.places.iter().map(|span| span.value.0)
     }
 
-    /// Intersect each assignment with the department intervals the reader may
-    /// see. Never substitute today's department for an unknown historical owner.
-    /// The person card requires the entire employed portion of each assignment.
+    /// Keeps the days of `first..=last` whose workplace or department the reader may see, and says
+    /// whether any is left. Who may read a day is asked as who may write or decide it is: by
+    /// where the person was on it, never by where they are now.
     pub(super) fn restrict_to_grants(
         &mut self,
         access: &BoardReadAccess,
         first: Date,
         last: Date,
-        whole_month: bool,
     ) -> Result<bool, ScheduleStoreError> {
-        let department = |unit: Option<Uuid>, workplace: Option<Uuid>| match (unit, workplace) {
-            (Some(unit), Some(workplace)) => {
-                access(BoardReadTarget::Department { unit, workplace })
-            }
-            _ => Ok(false),
-        };
-        if !access(BoardReadTarget::Person {
-            workplace: self.current_workplace,
-        })? && !department(self.unit, self.current_workplace)?
-        {
-            return Ok(false);
-        }
-        let mut allowed = Vec::with_capacity(self.places.len());
-        for span in self.places.drain(..) {
-            let workplace = span.value.1;
-            if access(BoardReadTarget::Person { workplace })? {
-                allowed.push(span);
-                continue;
-            }
-            let start = first.max(span.from).max(self.hire_on.unwrap_or(first));
-            let end = last
-                .min(self.exit_on.unwrap_or(last))
+        let mut allowed: Vec<Span<_>> = Vec::new();
+        let mut day = first;
+        while day <= last {
+            let next = day
                 .next_day()
                 .ok_or(ScheduleStoreError::Corrupt("roster date"))?;
-            let end = end.min(span.to.unwrap_or(end));
-            let mut covered_until = start;
-            for owner in &self.departments {
-                let from = start.max(owner.from);
-                let until = end.min(owner.to.unwrap_or(end));
-                if from >= until || !department(owner.value, workplace)? {
-                    continue;
+            if let Some(at) = self.placed_on(day)
+                && super::reaches(access, self.unit_on(day), at.1)?
+            {
+                match allowed.last_mut() {
+                    Some(run) if run.to == Some(day) && run.value == at => run.to = Some(next),
+                    _ => allowed.push(Span {
+                        from: day,
+                        to: Some(next),
+                        value: at,
+                    }),
                 }
-                if whole_month && from > covered_until {
-                    return Ok(false);
-                }
-                covered_until = until;
-                allowed.push(Span {
-                    from,
-                    to: Some(until),
-                    value: span.value,
-                });
             }
-            if whole_month && covered_until < end {
-                return Ok(false);
-            }
+            day = next;
         }
         self.places = allowed;
         Ok(!self.places.is_empty())
     }
 
-    /// The person as placed on `date`, or nobody when not employed there. Every reader and
-    /// the month close judge a day by today's department; the dated ones only decide what a
-    /// reader may see.
-    pub fn on(&self, date: Date) -> Option<Person> {
+    /// The legal entity and workplace of `date`, or none when not employed there.
+    fn placed_on(&self, date: Date) -> Option<(Option<Uuid>, Option<Uuid>)> {
         if self.hire_on.is_some_and(|h| date < h) || self.exit_on.is_some_and(|x| date > x) {
             return None;
         }
-        let (legal_entity_id, workplace_id) = covering(&self.places, date)?;
+        covering(&self.places, date)
+    }
+
+    /// The person as placed on `date`, or nobody when not employed there. Every reader and
+    /// the month close judge a day by the department, workplace and crew held on it.
+    pub fn on(&self, date: Date) -> Option<Person> {
+        let (legal_entity_id, workplace_id) = self.placed_on(date)?;
         Some(Person {
             id: self.id,
             number: self.number.clone(),
             name: self.name.clone(),
             legal_entity_id,
             workplace_id,
-            unit: self.unit,
+            unit: self.unit_on(date),
             crew: covering(&self.crews, date),
         })
     }
@@ -126,7 +122,7 @@ impl Member {
 /// The current workplace is where the employee directory places a person: today's, or the last
 /// one held for someone who has left, so a reader who had them keeps the days they worked.
 const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
-     COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') AS name, \
+     CASE WHEN $5 THEN COALESCE(console_employee_facts(e.org_id, e.id)->>'legal_name', '') ELSE '' END AS name, \
      e.org_unit_id, e.hire_on, e.exit_on, \
      a.legal_entity_id, a.workplace_id, a.valid_from, a.valid_to, live.workplace_id AS current_workplace \
      FROM employees e JOIN employment_assignments a ON a.org_id = e.org_id AND a.employee_id = e.id \
@@ -141,6 +137,9 @@ const PEOPLE_SQL: &str = "SELECT e.id, e.employee_number, \
      ORDER BY e.employee_number NULLS LAST, name, e.id, a.valid_from";
 const CREWS_SQL: &str = "SELECT employee_id, crew_id, valid_from, valid_to FROM attendance_crew_members \
      WHERE valid_from <= $2 AND (valid_to IS NULL OR valid_to > $1) AND ($3::uuid[] IS NULL OR employee_id = ANY($3))";
+const DEPARTMENTS_SQL: &str = "SELECT employee_id, unit_id, valid_from, valid_to FROM employee_department_spans \
+     WHERE valid_from <= $2 AND (valid_to IS NULL OR valid_to > $1) AND ($3::uuid[] IS NULL OR employee_id = ANY($3)) \
+     ORDER BY employee_id, valid_from";
 
 /// Everyone employed at some point of [first, last], in employee number order.
 pub(crate) async fn load_members(
@@ -149,14 +148,37 @@ pub(crate) async fn load_members(
     last: Date,
     only: Option<&[Uuid]>,
 ) -> Result<Vec<Member>, ScheduleStoreError> {
+    load(tx, first, last, only, true).await
+}
+
+/// The same people without their names, whose lookup takes most of the time for a whole company.
+pub(crate) async fn load_unnamed(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: Option<&[Uuid]>,
+) -> Result<Vec<Member>, ScheduleStoreError> {
+    load(tx, first, last, only, false).await
+}
+
+async fn load(
+    tx: &mut Transaction<'_, Postgres>,
+    first: Date,
+    last: Date,
+    only: Option<&[Uuid]>,
+    named: bool,
+) -> Result<Vec<Member>, ScheduleStoreError> {
     let only: Option<Vec<Uuid>> = only.map(<[Uuid]>::to_vec);
+    let today = crate::schedule::universe::today_kst();
     let rows = sqlx::query(PEOPLE_SQL)
         .bind(first)
         .bind(last)
         .bind(&only)
-        .bind(crate::schedule::universe::today_kst())
+        .bind(today)
+        .bind(named)
         .fetch_all(tx.as_mut())
         .await?;
+    let mut moves = load_moves(tx, today, only.as_deref()).await?;
     let mut order: Vec<Uuid> = Vec::new();
     let mut by_id: BTreeMap<Uuid, Member> = BTreeMap::new();
     for r in rows {
@@ -184,6 +206,8 @@ pub(crate) async fn load_members(
                 places: vec![place],
                 crews: Vec::new(),
                 departments: Vec::new(),
+                moves: moves.remove(&id).unwrap_or_default(),
+                today,
             },
         );
     }
@@ -203,34 +227,14 @@ pub(crate) async fn load_members(
             });
         }
     }
-    Ok(order
-        .into_iter()
-        .filter_map(|id| by_id.remove(&id))
-        .collect())
-}
-
-/// Only the record readers need historical authorization. Load the interval
-/// set once per snapshot, including explicit nulls for unassigned periods.
-pub(super) async fn load_record_members(
-    tx: &mut Transaction<'_, Postgres>,
-    first: Date,
-    last: Date,
-    only: Option<&[Uuid]>,
-) -> Result<Vec<Member>, ScheduleStoreError> {
-    let mut members = load_members(tx, first, last, only).await?;
-    let mut by_id: std::collections::HashMap<_, _> =
-        members.iter_mut().map(|m| (m.id, m)).collect();
-    let rows = sqlx::query(
-        "SELECT employee_id, unit_id, valid_from, valid_to FROM employee_department_spans
-         WHERE valid_from <= $2 AND (valid_to IS NULL OR valid_to > $1)
-           AND ($3::uuid[] IS NULL OR employee_id = ANY($3)) ORDER BY employee_id, valid_from",
-    )
-    .bind(first)
-    .bind(last)
-    .bind(only)
-    .fetch_all(tx.as_mut())
-    .await?;
-    for r in rows {
+    // Unassigned periods are explicit nulls.
+    for r in sqlx::query(DEPARTMENTS_SQL)
+        .bind(first)
+        .bind(last)
+        .bind(&only)
+        .fetch_all(tx.as_mut())
+        .await?
+    {
         if let Some(member) = by_id.get_mut(&r.try_get::<Uuid, _>("employee_id")?) {
             member.departments.push(Span {
                 from: r.try_get("valid_from")?,
@@ -239,7 +243,10 @@ pub(super) async fn load_record_members(
             });
         }
     }
-    Ok(members)
+    Ok(order
+        .into_iter()
+        .filter_map(|id| by_id.remove(&id))
+        .collect())
 }
 
 /// The caller's own employee record, whose attendance they may read but not write.
@@ -285,6 +292,8 @@ mod tests {
                 },
             ],
             departments: Vec::new(),
+            moves: Vec::new(),
+            today: date!(2026 - 10 - 20),
             crews: vec![Span {
                 from: date!(2026 - 10 - 12),
                 to: None,
@@ -296,5 +305,61 @@ mod tests {
         assert_eq!((p.workplace_id, p.crew), (Some(b), Some(crew)));
         assert!(m.on(date!(2026 - 10 - 21)).is_none(), "after 퇴직");
         assert!(m.on(date!(2026 - 01 - 01)).is_none(), "before 입사");
+    }
+
+    #[test]
+    fn a_day_belongs_to_the_department_held_on_it() {
+        let [head, first, second] = [1, 2, 3].map(Uuid::from_u128);
+        fn span<T>(from: Date, to: Option<Date>, value: T) -> Span<T> {
+            Span { from, to, value }
+        }
+        let mut m = Member {
+            id: Uuid::from_u128(9),
+            number: None,
+            name: "x".into(),
+            unit: Some(head),
+            current_workplace: None,
+            hire_on: None,
+            exit_on: None,
+            places: vec![span(date!(2026 - 01 - 01), None, (None, None))],
+            crews: Vec::new(),
+            departments: vec![
+                span(
+                    date!(2026 - 03 - 01),
+                    Some(date!(2026 - 05 - 01)),
+                    Some(first),
+                ),
+                span(date!(2026 - 05 - 01), Some(date!(2026 - 06 - 01)), None),
+                span(
+                    date!(2026 - 06 - 01),
+                    Some(date!(2026 - 12 - 01)),
+                    Some(first),
+                ),
+                span(date!(2026 - 12 - 01), None, Some(second)),
+            ],
+            moves: Vec::new(),
+            today: date!(2026 - 10 - 20),
+        };
+        let on = |date| m.on(date).unwrap().unit;
+        assert_eq!(on(date!(2026 - 04 - 30)), Some(first));
+        assert_eq!(
+            on(date!(2026 - 05 - 01)),
+            None,
+            "recorded as in no department"
+        );
+        assert_eq!(
+            on(date!(2026 - 12 - 01)),
+            Some(second),
+            "a move already recorded ahead"
+        );
+        // Setup and corrections change the employee's record alone, for the period they are in.
+        assert_eq!(on(date!(2026 - 06 - 01)), Some(head));
+        assert_eq!(
+            on(date!(2026 - 02 - 01)),
+            Some(head),
+            "no history that early"
+        );
+        m.departments.clear();
+        assert_eq!(m.on(date!(2026 - 04 - 30)).unwrap().unit, Some(head));
     }
 }

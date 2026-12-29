@@ -115,6 +115,9 @@ async fn dry_run_domain_refusals_match_write_and_expose_earliest(pool: PgPool) {
     let past = (time::OffsetDateTime::now_utc() - time::Duration::days(1))
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap();
+    let soon = (time::OffsetDateTime::now_utc() + time::Duration::hours(1))
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap();
     for (key, change, status, code) in [
         (
             PATH.to_owned(),
@@ -136,7 +139,7 @@ async fn dry_run_domain_refusals_match_write_and_expose_earliest(pool: PgPool) {
         ),
         (
             PATH.to_owned(),
-            json!({"value": 60, "reason_code": "POLICY_REVIEW"}),
+            json!({"value": 60, "reason_code": "POLICY_REVIEW", "effective_from": soon}),
             StatusCode::CONFLICT,
             "setting_loosening_too_soon",
         ),

@@ -41,24 +41,19 @@ pub(super) async fn invalidate_stale_line_for_retro_in_tx(
     run_id: Uuid,
     employee_id: Uuid,
 ) -> Result<(), LifecycleError> {
-    sqlx::query(
+    sqlx::query(concat!(
         r#"
-        UPDATE payroll_draft_lines l
+        UPDATE payroll_draft_lines
         SET calculation_status = 'BLOCKED_LEGAL_GATE',
             blockers = '["RETRO_ADJUSTMENT_RECALCULATION_REQUIRED"]'::jsonb,
             updated_at = now()
-        WHERE l.run_id = $1
-          AND l.employee_id = $2
-          AND l.calculation_status <> 'VOID'
-          AND EXISTS (
-              SELECT 1
-              FROM payroll_current_line_calculations c
-              WHERE c.org_id = l.org_id
-                AND c.run_id = l.run_id
-                AND c.line_id = l.id
-          )
+        WHERE id IN (
+              SELECT l.id FROM payroll_draft_lines l JOIN "#,
+        calculation_in_force!("$1"),
+        r#"
+              WHERE l.run_id = $1 AND l.employee_id = $2)
         "#,
-    )
+    ))
     .bind(run_id)
     .bind(employee_id)
     .execute(tx.as_mut())

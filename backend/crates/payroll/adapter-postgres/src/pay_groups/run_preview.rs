@@ -71,6 +71,8 @@ pub struct RunPreview {
     pub attendance_cutoff_date: Option<Date>,
     /// People employed in the period with no legal entity: in no pay group, so the run leaves them out.
     pub people_without_legal_entity: i64,
+    /// Of those, the people placed from a day after the period.
+    pub people_placed_later: i64,
 }
 
 #[path = "run_preview_roster.rs"]
@@ -161,7 +163,7 @@ impl PgPayrollStore {
                     return Err(error.into());
                 }
                 // The header and its roster are created together or not at all.
-                crate::roster::materialise_roster_in_tx(
+                let people = crate::roster::materialise_roster_in_tx(
                     tx,
                     *org.as_uuid(),
                     id,
@@ -169,6 +171,13 @@ impl PgPayrollStore {
                     preview.period_end,
                 )
                 .await?;
+                if people == 0 {
+                    return Err(KernelError::conflict(
+                        "nobody of this pay group's legal entity is placed in the period",
+                    )
+                    .with_code("payroll_run_without_people")
+                    .into());
+                }
                 let row = crate::run_detail::fetch_run_row(tx, id)
                     .await?
                     .ok_or_else(|| KernelError::internal("created payroll run was not readable"))?;
@@ -221,13 +230,15 @@ impl PgPayrollStore {
         .bind(input.kind.as_str())
         .fetch_all(tx.as_mut())
         .await?;
-        let month = next_attribution_month(today, &occupied)?;
         let calendar = super::work_calendar::WorkCalendar::load(tx, org, group.id)
             .await?
             .ok_or_else(|| {
                 KernelError::unavailable("work calendar is not loaded")
                     .with_code("holiday_calendar_missing")
             })?;
+        let month = next_attribution_month(today, group.pay_date_rule, &occupied, |day| {
+            calendar.business_day(day)
+        })?;
         let schedule = derive_schedule(
             month,
             group.pay_date_rule,
@@ -251,13 +262,14 @@ impl PgPayrollStore {
             .with_code("pay_group_roster_ambiguous")
             .into());
         }
-        let people_without_legal_entity = roster_guard::people_without_legal_entity_in_tx(
-            tx,
-            *org.as_uuid(),
-            schedule.base_start,
-            schedule.base_end,
-        )
-        .await?;
+        let (people_without_legal_entity, people_placed_later) =
+            roster_guard::people_without_legal_entity_in_tx(
+                tx,
+                *org.as_uuid(),
+                schedule.base_start,
+                schedule.base_end,
+            )
+            .await?;
         let attendance_cutoff_date = group
             .attendance_cutoff_rule
             .map(|rule| derive_cutoff_date(month, rule, schedule.pay_date))
@@ -275,6 +287,7 @@ impl PgPayrollStore {
             variable_period_end: schedule.variable_end,
             attendance_cutoff_date,
             people_without_legal_entity,
+            people_placed_later,
         })
     }
 }

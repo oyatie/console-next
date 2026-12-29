@@ -12,5 +12,8 @@
 .pageActions > :first-child { flex-basis: min(100%, var(--panel-w)); }
 .pageActions > span:first-child { flex-direction: column-reverse; }
 .commit { width: 100%; }
+/* Over the commit, so filling the last field does not move the button. */
+.waits { order: -1; flex-basis: 100%; }
+.inlineFoot .waits { order: 0; }
 .inlineFoot { display: flex; flex-direction: column; gap: var(--space-3); }
 .page > [inert], .actions > [inert], .pageActions > [inert] { opacity: 0.5; }

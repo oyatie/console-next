@@ -73,3 +73,33 @@
     var(--surface) var(--pend-pct, 100%) 100%
   );
 }
+
+/* Past `warnFrom`: the same states in the warning colour; an empty cell stays empty. */
+.cell[data-over]:is([data-state="used"], [data-state="partial-used"]) {
+  border-color: var(--warn-solid);
+}
+
+.cell[data-over][data-state="used"] {
+  background: var(--warn-solid);
+}
+
+.cell[data-over][data-state="partial-used"] {
+  background: linear-gradient(
+    to right,
+    var(--warn-solid) 0 var(--pct, 0%),
+    var(--warn-bg) var(--pct, 0%) var(--pend-pct, var(--pct, 0%)),
+    var(--surface) var(--pend-pct, var(--pct, 0%)) 100%
+  );
+}
+
+.cell[data-over]:is([data-state="pending"], [data-state="partial-pending"]) {
+  border-color: var(--warn-solid);
+}
+
+.cell[data-over][data-state="pending"] {
+  background: var(--warn-bg);
+}
+
+.cell[data-over][data-state="partial-pending"] {
+  background: linear-gradient(to right, var(--warn-bg) 0 var(--pct, 0%), var(--surface) var(--pct, 0%) 100%);
+}

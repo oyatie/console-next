@@ -12,7 +12,7 @@ import { LifecycleMenu } from "./lifecycle-menu";
 import { reasonCodesQuery } from "../../../lib/reason-codes";
 import { employeeQuery, fixedTermQuery, jobTitlesQuery } from "../api";
 import { personalFactsQuery } from "../api/record";
-import { fmtDay, receiptKey, whyText } from "../present";
+import { fmtDay, receiptKey, whyText, withStay } from "../present";
 import type { LifecycleEvent } from "../api";
 import { CancelSheet } from "./lifecycle-cancel";
 import { CancelHost } from "./cancel-sheet";
@@ -21,7 +21,6 @@ import { GroupTransferSheet } from "./group-transfer-sheet";
 import { LifecycleSheet } from "./lifecycle-sheet";
 import { RehireSheet } from "./register-rehire";
 import { ProfileHost } from "./profile-host";
-import { FixHost } from "./fix-host";
 import { CaseSheet } from "./lifecycle-trail";
 import type { Card } from "./use-card";
 import s from "./person.module.css";
@@ -187,10 +186,10 @@ export function ActHost({ d, act, back, events, onClose, onOpen, onRecorded }: {
   const kind = r.offer.event_type;
   const receipt = (out: LifecycleEvent, done: string, settlement?: Done["settlement"]) =>
     onRecorded({
-      message:
+      message: withStay(
         r.seed?.mode === "correct" ? t("lifecycle.receipt.corrected", { name: e.name, action: label(LIFECYCLE_EVENT, kind), date: fmtDay(out.effective_date) })
         : out.state === "SCHEDULED" ? t("lifecycle.receipt.scheduled", { name: e.name, action: label(LIFECYCLE_EVENT, kind), date: fmtDay(out.effective_date) })
-        : done,
+        : done, out),
       reference: out.command_id ?? out.id,
       eventId: out.id,
       back: snap.back,
@@ -225,11 +224,6 @@ export function CardActions({ c, act, back, onClose, onOpen, onRecorded }: { c: 
   return <>
     {act && <ActHost d={c.d} act={act} back={back} events={c.events} onClose={onClose} onOpen={onOpen} onRecorded={onRecorded} />}
     <ProfileHost d={c.d} act={act} onClose={onClose} />
-    <FixHost c={c} act={act} onClose={onClose} onAct={onOpen} />
     {act?.startsWith("case:") && <CaseSheet id={act.slice(5)} onClose={onClose} />}
   </>;
 }
-
-export { StepForm } from "./exit-axis";
-export { CloseForm } from "./exit-close";
-export { ReportForm } from "./exit-report";

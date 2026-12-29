@@ -13,7 +13,7 @@ mod pay_view;
 #[path = "support/bank_transfer_refused.rs"]
 mod refused;
 
-use bank_file::{bank, calculate, download, last_export};
+use bank_file::{bank, calculate, download, last_export, question_emptied};
 use harness::{Harness, call};
 use http::StatusCode;
 use sqlx::PgPool;
@@ -146,6 +146,7 @@ async fn a_different_second_file_replaces_the_first_only_when_asked(pool: PgPool
         console_payroll_adapter_postgres::exports::sha256_hex(&file),
         "the audit never digests the file's numbers"
     );
+    question_emptied(&h, run).await;
     assert_eq!(
         download(&app, &token, &csv).await.0,
         StatusCode::OK,

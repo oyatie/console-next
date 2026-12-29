@@ -57,7 +57,7 @@ jobs:
             const {emit} = await import(`${process.env.GITHUB_WORKSPACE}/deploy/ci/gates.mjs`);
             await emit(github, core, process.env.CANDIDATE_SHA, process.env.GATES_BASE,
               `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}/attempts/${process.env.GITHUB_RUN_ATTEMPT}`);
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: ./.github/actions/upload
         with:
           name: console-gates-${{ inputs.sha }}
           path: console-gates.json

@@ -7,9 +7,9 @@ import { fmtNumber } from "@console/i18n/format";
 import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useSettled } from "../../../lib/react/settled";
 import { Button } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
-import { Chip } from "../../../ui/chip";
 import { Checks } from "../../../ui/choice/checks";
 import { ChoiceField } from "../../../ui/choice/choice-field";
 import { Composer } from "../../../ui/composer/composer";
@@ -28,15 +28,16 @@ import {
   submitPayrollRun,
   withdrawPayrollRun,
 } from "../api";
+import type { DisbursementStatus } from "../domain/disbursement";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { issuedReceipt, payrollLifecycleError, preflightNote, refusedSource, runStatus, unpaidByBankFile } from "../present";
+import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource, runStatus, unpaidByBankFile } from "../present";
 
 import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
+import { PreflightFinding } from "./preflight-finding";
+import { usePaymentStep } from "./use-payment-step";
 import s from "./payroll-console.module.css";
-
-type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
 
 export function RunLifecycleSheet({
   kind,
@@ -56,12 +57,17 @@ export function RunLifecycleSheet({
   const [attest, setAttest] = useState<string[]>([]);
   const [decision, setDecision] = useState<"APPROVE" | "REJECT">("APPROVE");
   const [decisionReason, setDecisionReason] = useState("");
+  // The run as it stood when the sheet opened, so figures read again under the pointer are never decided unseen. A
+  // refusal says they changed; from then on the ones on screen are decided, once they have been there for a moment.
+  const [opened, setOpened] = useState(detail.decision_version);
+  const deciding = opened ?? detail.decision_version;
+  const settled = useSettled(deciding);
   const [scheduledDate, setScheduledDate] = useState(detail.run.pay_date ?? "");
   const [scheduledTime, setScheduledTime] = useState("");
   const [invalidDate, setInvalidDate] = useState(false);
   const [checkedAt, setCheckedAt] = useState(Date.now);
   const scheduledAt = `${scheduledDate}T${scheduledTime}:00+09:00`;
-  const [disbursementStatus, setDisbursementStatus] = useState<DisbursementStatus>("PAID");
+  const payment = usePaymentStep(detail.disbursement?.status);
   const [disbursementReason, setDisbursementReason] = useState("");
   // Whom the bank file leaves unpaid, shown before anyone attests it paid.
   const unpaid = unpaidByBankFile(detail.bank_transfer);
@@ -83,7 +89,11 @@ export function RunLifecycleSheet({
         case "decide":
           return decidePayrollRun(detail.run.id, {
             decision,
+            expected_version: deciding ?? undefined,
             ...(decisionReason.trim() ? { reason: decisionReason.trim() } : {}),
+          }).catch((error) => {
+            if (isStaleVersion(error)) setOpened(undefined);
+            throw error;
           });
         case "withdraw":
           return withdrawPayrollRun(detail.run.id);
@@ -91,9 +101,9 @@ export function RunLifecycleSheet({
           return schedulePayrollDisbursement(detail.run.id, scheduledAt);
         case "attestDisbursement":
           return attestPayrollDisbursement(detail.run.id, {
-            status: disbursementStatus,
+            status: payment.step!,
             ...(disbursementReason.trim() ? { reason: disbursementReason.trim() } : {}),
-          });
+          }).catch(payment.refused);
         case "issuePayslips":
           return issuePayrollPayslips(detail.run.id);
       }
@@ -151,7 +161,7 @@ export function RunLifecycleSheet({
 
   const actionMode = {
     calculate: "calculate", submit: "request", withdraw: "withdraw", scheduleDisbursement: "schedule",
-    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "complete",
+    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "record",
     decide: decision === "APPROVE" ? "approve" : "reject",
   } as const;
 
@@ -165,16 +175,16 @@ export function RunLifecycleSheet({
       return t("payrollRun.blocked.exceptionsOpen", { count: detail.exceptions_open });
     }
     if (kind === "submit" && heldLines > 0) return t("payroll.run.attentionNote");
-    if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) {
-      return t("payrollRun.decision.rejectRequiresReason");
-    }
-    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) {
-      return t("payrollRun.disbursement.scheduledAt");
-    }
+    if (kind === "decide" && detail.run.status !== "SUBMITTED" && !cmd.isPending) return t("approvals.viewer.unavailable");
+    if (kind === "decide" && !settled) return t("payrollRun.error.stale_version");
+    if (kind === "decide" && decision === "REJECT" && !decisionReason.trim()) return t("payrollRun.decision.rejectRequiresReason");
+    if (kind === "scheduleDisbursement" && (invalidDate || !scheduledDate)) return t("payrollRun.disbursement.scheduledAt");
     if (kind === "scheduleDisbursement" && !(Date.parse(scheduledAt) > checkedAt)) {
       return t("payrollRun.disbursement.futureTime");
     }
-    if (kind === "attestDisbursement" && disbursementStatus === "FAILED" && !disbursementReason.trim()) {
+    if (kind === "attestDisbursement" && !payment.step) return t("payrollRun.disbursement.status.PAID");
+    if (kind === "attestDisbursement" && !payment.settled) return t("crud.refused.stale_revision");
+    if (kind === "attestDisbursement" && payment.step === "FAILED" && !disbursementReason.trim()) {
       return t("payrollRun.disbursement.failedRequiresReason");
     }
     return null;
@@ -184,14 +194,15 @@ export function RunLifecycleSheet({
     <Composer
       open
       title={title}
-      action={{ kind: "payrollRun", mode: actionMode[kind] }}
+      action={{ kind: kind === "attestDisbursement" ? "payment" : "payrollRun", mode: actionMode[kind] }}
       tone={kind === "decide" && decision === "REJECT" ? "danger" : "primary"}
       onClose={onClose}
       pending={cmd.isPending}
       loading={kind === "closeAttendance" && preflight.isPending}
       error={cmd.error}
       notice={<CommandError error={cmd.error} own={payrollLifecycleError}>{refused && <div><bdi>{refused}</bdi></div>}</CommandError>}
-      consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
+      consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence")
+        : kind === "attestDisbursement" && payment.step === "SUBMITTED_TO_BANK" ? t("payrollRun.disbursement.copyOnly") : undefined}
       dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
       onSubmit={() => {
@@ -231,7 +242,7 @@ export function RunLifecycleSheet({
       />
 
       {kind === "calculate" && detail.lines.some(line => line.time_source === "CLOSED_ATTENDANCE") && <p>{t("payrollRun.calculate.closedHours")}</p>}
-      {kind === "calculate" && <RunWageSources lines={detail.lines} selection={source} onChange={setSource} />}
+      {kind === "calculate" && <RunWageSources lines={detail.lines} selection={source} onChange={next => { setSource(next); if (next.rows) cmd.reset(); }} />}
       {kind === "closeAttendance" && (
         <>
           {preflight.isError && (
@@ -246,14 +257,10 @@ export function RunLifecycleSheet({
               label={t("payrollRun.tool.preflight")}
               items={preflight.data.checks.map((c, i) => ({
                 key: `${c.key}-${i}`,
-                label: c.key === "workplace_attendance_close" ? t("payroll.preflight.workplaceClose")
-                  : c.key === "period_lock" ? t("attendance.close.periodLock") : (c.label_ko ?? c.key),
+                label: preflightLabel(c),
                 value: (
                   <div className={s.headActions}>
-                    <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
-                      {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                    </Chip>
-                    {preflightNote(c.note) && <span>{preflightNote(c.note)}</span>}
+                    <PreflightFinding check={c} />
                     {c.key === "attendance_material" && c.note?.startsWith("attendance_missing:") && (
                       <Link to="/attendance" search={{ tab: "close", month: (detail.run.variable_period_start ?? detail.run.period_start).slice(0, 7) }} className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
                         {t("attendance.tab.close")}
@@ -291,15 +298,15 @@ export function RunLifecycleSheet({
 
       {kind === "attestDisbursement" && (
         <>
-          <ChoiceField
+          {payment.step && <ChoiceField
             label={t("payrollRun.disbursement.statusLabel")} required
-            options={(["SCHEDULED", "SUBMITTED_TO_BANK", "PAID", "FAILED"] as const).map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
-            value={disbursementStatus} onChange={(next) => setDisbursementStatus(next as DisbursementStatus)}
-          />
-          {disbursementStatus === "PAID" && unpaid && (
+            options={payment.steps.map((status) => ({ value: status, label: t(`payrollRun.disbursement.status.${status}`) }))}
+            value={payment.step} onChange={(next) => payment.choose(next as DisbursementStatus)}
+          />}
+          {payment.step === "PAID" && unpaid && (
             <KeyValue readOnly density="dense" label={unpaid.title} items={unpaid.rows.map((row) => ({ key: row.key, label: row.name, value: `${row.net} · ${row.reason}` }))} />
           )}
-          {disbursementStatus === "FAILED" && (
+          {payment.step === "FAILED" && (
             <Field label={t("payrollRun.decision.reasonLabel")} required>
               {(props) => <TextArea {...props} value={disbursementReason} onChange={(e) => setDisbursementReason(e.target.value)} />}
             </Field>

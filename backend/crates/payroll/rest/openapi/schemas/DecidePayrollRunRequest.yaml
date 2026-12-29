@@ -13,7 +13,8 @@ properties:
     description: Optional optimistic concurrency step identifier.
   expected_version:
     type: string
-    description: Optional optimistic concurrency version token.
+    description: The decision_version of the run detail the decider read. A missing one, or one of a run that
+      changed since, is refused with 409 stale_version.
   step_up:
     $ref: '#/components/schemas/PasskeyStepUpAssertion'
     description: Fresh passkey step-up assertion when approval.step_up.payroll_run is enabled (428 passkey_step_up_required when absent).

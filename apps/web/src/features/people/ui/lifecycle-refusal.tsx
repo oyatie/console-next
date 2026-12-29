@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
+import { Link } from "@tanstack/react-router";
 import { supportReferenceFromError } from "../../../lib/support-reference";
 import { t } from "@console/i18n";
 import { LIFECYCLE_EVENT, actor, label } from "../../../lib/labels";
@@ -7,9 +8,11 @@ import { CommandError } from "../../../lib/react/command-error";
 import { failureText } from "../../../lib/refusal";
 import { BlockedPanel } from "../../../ui/blocker/blocked-panel";
 import { Button } from "../../../ui/button/button";
+import { buttonClass } from "../../../ui/button/button-class";
 import { refusalOf } from "../api";
 import { FIXED_TERM_GROUNDS } from "../domain/fixed-term";
 import { fmtDay } from "../present";
+import { PlaceFirst } from "./place-first";
 import { peopleRefusal } from "./register-text";
 import { TransferCrossEntity, type CrossEntity } from "./transfer-refusal";
 import s from "./lifecycle.module.css";
@@ -118,6 +121,20 @@ export function LifecycleRefusal({ error, kind, onLeave, target, onCancelEvent, 
     return (
       <BlockedPanel domain="hr" supportRef={supportReferenceFromError(error)} kind="route" title={t("lifecycle.blocker.state.title")} code={r.code} unblockers={you} actions={<Button onClick={() => onHistory()}>{t("lifecycle.blocker.history")}</Button>}>
         {r.message}
+      </BlockedPanel>
+    );
+  if (r?.code === "employee_unassigned") return <PlaceFirst error={error} />;
+  const starts = r?.code === "effective_date_before_placement" && (r.events[0] as unknown as { placed_from?: string } | undefined)?.placed_from;
+  if (starts)
+    return (
+      <BlockedPanel domain="hr" supportRef={supportReferenceFromError(error)} title={t("people.placement.early")} code="effective_date_before_placement" unblockers={you} actions={null}>
+        {t("people.placement.early.why", { date: fmtDay(starts) })}
+      </BlockedPanel>
+    );
+  if (r?.code === "placement_in_closed_payroll")
+    return (
+      <BlockedPanel domain="hr" supportRef={supportReferenceFromError(error)} kind="route" title={t("lifecycle.blocker.period_locked")} code={r.code} unblockers={you} actions={<Link to="/people/period-locks" className={buttonClass()}>{t("periodLocks.title")}</Link>}>
+        {t("people.refusal.placement_in_closed_payroll")}
       </BlockedPanel>
     );
   if (r?.code === "transfer_cross_entity") return <TransferCrossEntity supportRef={supportReferenceFromError(error)} target={r.events[0] as unknown as CrossEntity | undefined} onFocusTarget={onFocusTarget} onGroupTransfer={onGroupTransfer} />;

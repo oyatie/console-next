@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
-import { Building2, CalendarDays, MapPin, UserPlus } from "lucide-react";
+import { Building2, CalendarDays, MapPin } from "lucide-react";
 import { focusSoon } from "../../../lib/react/announce";
 import { EmployeePayLink } from "../../../reference/payroll/ui/employee-pay-link";
 import { Button } from "../../../ui/button/button";
+import { InviteButton } from "./invite-button";
 import { RecordBannerBand } from "../../../ui/patterns/record-banner-band";
 import { tabClass } from "../../../ui/tabs/tab-class";
 import { TabCount, TabNav } from "../../../ui/tabs/tabs";
@@ -45,7 +46,6 @@ export function CardConsoleNotes({
   open: (next: string, from?: string) => void;
   onTab: (t: CardTab) => void;
 }) {
-  const navigate = useNavigate();
   const { e } = c;
   return (
     <>
@@ -103,13 +103,9 @@ export function CardConsoleNotes({
         {e.status !== "EXITED" && (c.readable || c.users) ? (
           <div className="row" role="group" aria-label={t("person.record.actions")}>
             {c.readable ? <EndActions id={e.id} onAct={open} onOpenCase={() => (onTab("card"), focusSoon("exit"))} /> : null}
-            {c.users && eligibleInvite ? (
-              <Button
-                size="sm"
-                onClick={() => void navigate({ to: "/people", search: { view: "accounts", act: "invite", employee: e.id } })}
-              >
-                <UserPlus size={14} aria-hidden="true" /> {t("people.account.invite")}
-              </Button>
+            {/* Its place is held: shown late or taken away, it would wrap this line and push the record down. */}
+            {c.users ? (
+              <InviteButton size="sm" employeeId={e.id} className={eligibleInvite ? undefined : s.hidden} disabled={!eligibleInvite} />
             ) : null}
           </div>
         ) : null}

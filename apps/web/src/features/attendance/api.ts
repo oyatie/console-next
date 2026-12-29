@@ -55,8 +55,10 @@ export const overtimeDecisionsQuery = (employee_id: string, work_date: string) =
   get("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, query: { work_date } } });
 export const recordOvertimeDecision = (employee_id: string, body: OvertimeDecisionInput, key: string) =>
   unwrap(api.POST("/api/v1/attendance/people/{employee_id}/overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
-export const recordDeclaredOvertimeDecision = (employee_id: string, body: S["AttendanceDeclaredOvertimeDecisionInput"], key: string) =>
-  unwrap(api.POST("/api/v1/attendance/people/{employee_id}/declared-overtime-decisions", { params: { path: { employee_id }, ...idem(key) }, body }));
+export type OvertimeDaysInput = S["AttendanceOvertimeDaysInput"];
+export type OvertimeDay = OvertimeDaysInput["days"][number];
+export type OvertimeDaysReceipt = S["AttendanceOvertimeDaysReceipt"];
+export const decideOvertimeDays = (body: OvertimeDaysInput, key: string) => unwrap(api.POST("/api/v1/attendance/overtime-decisions", { params: idem(key), body }));
 export type Week52Row = S["AttendanceWeek52Row"];
 
 // Previews write nothing: they answer what a command would do, and the server re-checks it at commit.
@@ -126,9 +128,9 @@ export const dayBoardQuery = (
   return { ...board, queryFn: async (context?: { signal?: AbortSignal }): Promise<DayBoard> => {
     try { return await board.queryFn(context); }
     catch (error) {
-      // N-1 servers reject unknown query fields; retry once with their existing request shape.
+      // N-1 servers reject unknown query fields and values; retry once with a request they know, which lists no fewer rows.
       if (!rows || !(error instanceof ApiError) || error.status !== 400 || error.code !== "invalid_query") throw error;
-      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: undefined } as DayBoardQuery } }).queryFn(context);
+      return get("/api/v1/attendance/days", { params: { query: { ...query, rows: rows === "all" ? undefined : "all" } as DayBoardQuery } }).queryFn(context);
     }
   } };
 };
@@ -164,6 +166,7 @@ export type ClosePreflight = S["AttendanceClosePreflight"];
 export type AttendanceSubstitution = S["AttendanceSubstitution"];
 export type AttendanceImportPreview = S["AttendanceImportPreviewResponse"];
 export type AttendanceImportDryRun = S["AttendanceImportDryRunSummary"];
+export type AttendanceImportApplied = S["AttendanceImportApplyReport"];
 export type AttendanceImportSummaryItem = S["AttendanceImportSummaryItem"];
 
 export const preflightClose = (month: string, branch_scope?: string | null) =>
@@ -174,12 +177,6 @@ export const preflightClose = (month: string, branch_scope?: string | null) =>
 export const confirmClose = (month: string, branch_scope?: string | null) =>
   unwrap(api.POST("/api/v1/attendance/closes", {
     body: { month, ...(branch_scope && branch_scope !== "org" ? { branch_scope } : {}), attest: true },
-  }));
-
-export const amendClose = (close_id: string, body: S["AttendanceCloseAmendmentRequest"], key: string) =>
-  unwrap(api.POST("/api/v1/attendance/closes/{close_id}/amendments", {
-    params: { path: { close_id }, ...idem(key) },
-    body,
   }));
 
 export const raiseException = (body: S["RaiseAttendanceExceptionRequest"], key: string) =>

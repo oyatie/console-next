@@ -101,13 +101,20 @@ async fn job_dependency_recheck_stores_a_refusal_without_reversing_any_person(po
         .await
         .unwrap();
     // A sign-in account is linked to the run's person after filing (in setup a later edit no
-    // longer holds a rollback; a linked account still does).
+    // longer holds a rollback; the account of somebody else still does).
+    let linked = console_platform_test_support::seed_active_user(
+        &i.owner,
+        i.org(),
+        "SUPER_ADMIN",
+        "Linked Person",
+    )
+    .await;
     sqlx::query(
         "UPDATE users SET employee_id = (SELECT id FROM employees WHERE org_id = $1 LIMIT 1) \
           WHERE org_id = $1 AND id = $2",
     )
     .bind(i.org())
-    .bind(*i.f.principal.user_id.as_uuid())
+    .bind(linked.as_uuid())
     .execute(&i.owner)
     .await
     .unwrap();

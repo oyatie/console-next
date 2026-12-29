@@ -40,6 +40,42 @@ test("a user command still exempts its own result", async () => {
   expect(await page.evaluate(() => window.__shifts)).toEqual([]);
 });
 
+test.each([["sends a command", "POST", false], ["only starts a read", "GET", true]] as const)("a slow drag that %s as it is let go: what moves with the answer is charged: %s", async (_, method, charged) => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(method => {
+    addEventListener("pointerup", async () => {
+      await fetch("/api/v1/order", { method });
+      await new Promise(resolve => setTimeout(resolve, 600));
+      document.getElementById("content")!.style.marginTop = "200px";
+    }, { once: true });
+  }, method);
+  await page.mouse.move(100, 200);
+  await page.mouse.down();
+  await page.mouse.move(100, 300, { steps: 4 });
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 400)));
+  expect((await page.evaluate(() => window.__shifts!)).length > 0).toBe(charged);
+});
+
+test("what a read that answered during a press moves just after the mouse comes up is charged", async () => {
+  await page.goto("https://stability.test/");
+  await page.evaluate(() => {
+    addEventListener("pointerdown", async () => {
+      await fetch("/api/v1/status");
+      document.title = "answered";
+    }, { once: true });
+    addEventListener("pointerup", () => setTimeout(() => { document.getElementById("content")!.style.marginTop = "200px"; }, 250), { once: true });
+  });
+  await page.mouse.move(100, 200);
+  await page.mouse.down();
+  await page.waitForFunction(() => document.title === "answered");
+  await page.mouse.up();
+  await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
+  await expect.poll(() => page.evaluate(() => window.__shifts!.length)).toBeGreaterThan(0);
+});
+
 test.each(["GET", "POST"])("a command waits for its slow %s refresh before the rendering window", async method => {
   await page.goto("https://stability.test/");
   await page.route("**/api/v1/refresh", async route => {
@@ -257,6 +293,26 @@ test("a command sent from a typed field keeps its exemption when the page then l
   await page.waitForFunction(() => document.getElementById("content")!.style.marginTop === "200px");
   await settle();
   expect(await page.evaluate(() => window.__shifts)).toEqual([]);
+});
+
+// A slow machine paints what the typing drew later than a fixed time (74 ms on CI), a read landed in between: that
+// first frame is still the typing's own. The frame after it is not.
+test.each([["what the typing drew in its slow first frame", false], ["what was drawn in the frame after it", true]] as const)("%s is charged: %s", async (_, load) => {
+  const day = await fieldOverControl();
+  await day.evaluate((input, load) => {
+    const draw = () => { document.getElementById("line")!.style.height = "60px"; };
+    const busy = (ms: number) => { for (const end = performance.now() + ms; performance.now() < end;); };
+    (input as HTMLInputElement).oninput = () => {
+      if (!load) draw();
+      busy(5);
+      // Refused before it leaves the page: a read that lands without letting a frame in first.
+      void fetch("https://").catch(() => busy(80));
+      if (load) requestAnimationFrame(() => requestAnimationFrame(draw));
+    };
+  }, load);
+  await day.fill("2026-10-26");
+  await settle();
+  expect((await page.evaluate(() => window.__shifts ?? [])).some(shift => shift.control)).toBe(load);
 });
 
 // A query whose key the typing replaced aborts its read: that read draws nothing, so it is no response landing under

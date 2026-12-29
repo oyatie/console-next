@@ -9,7 +9,7 @@ import yaml from "js-yaml";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { atBase, baselineGrowth, qualityRef } from "./quality/ratchet.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -315,15 +315,17 @@ export function operationsAtBase(base, unreleasedOnly = false) {
   return Object.fromEntries(gaps.map((op) => [op, {}]));
 }
 
+/** The base's facts file, loaded from a copy outside the checkout: what it imports from beside itself is named in full. */
+export async function loadFacts(source) {
+  const file = path.join(mkdtempSync(path.join(tmpdir(), "reach-")), "facts.ts");
+  writeFileSync(file, source.replace(/ from "(\.[^"]+)"/g, (_, from) => ` from "${pathToFileURL(path.join(ROOT, "e2e/record-actions", from))}"`));
+  return import(file);
+}
+
 async function atBaseOf(base, operations) {
   const json = atBase(ROOT, base, "scripts/reach-baseline.json");
   const facts = atBase(ROOT, base, "e2e/record-actions/facts.ts");
-  let untracked;
-  if (facts !== undefined) {
-    const file = path.join(mkdtempSync(path.join(tmpdir(), "reach-")), "facts.ts");
-    writeFileSync(file, facts);
-    ({ UNTRACKED: untracked } = await import(file));
-  }
+  const untracked = facts === undefined ? undefined : (await loadFacts(facts)).UNTRACKED;
   const data = json === undefined ? undefined : JSON.parse(json);
   // Promotion may seed existing dormant APIs; already shipped APIs retain the shrink-only baseline.
   const added = Object.keys(callAllowances(operations)).some(op => !Object.hasOwn(data?.operations ?? {}, op));

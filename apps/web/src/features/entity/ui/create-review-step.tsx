@@ -8,6 +8,7 @@ import { FORMATS } from "../../../lib/pure/formats";
 import { orgStructureRef } from "../../../reference/entity/api";
 import { Button } from "../../../ui/button/button";
 import { Chip } from "../../../ui/chip";
+import { wholeOf } from "../../../ui/number-field/whole-amount";
 import { isFounding, type WizardStep } from "../domain/create";
 import type { CreateState } from "./use-create";
 import s from "./entity-create.module.css";
@@ -23,8 +24,8 @@ function reviewRowsFor(c: CreateState): Row[] {
     { key: "basics", step: "basics", title: t("entityCreate.review.basics"), text: [d.bizKind && label(BIZ_KIND, d.bizKind), d.name.trim(), d.displayName.trim() && t("entityCreate.review.short", { name: d.displayName.trim() })].filter(Boolean).join(" · "), state: "ok" },
     ...(founding ? [] : [{
       key: "certificate", step: "certificate" as const, title: t(d.bizKind === "ID_NUMBER_ORG" ? "entityCreate.step.idCert" : "entityCreate.step.certificate"),
-      text: [d.brnPendingReason ? t("entity.field.brnPending") : d.brn && FORMATS.bizRegNo.display(d.brn), d.taxType && label(TAX_TYPE, d.taxType), d.openedOn && t("entityCreate.review.opened", { date: fmtDate(d.openedOn) }), d.businessAddress?.road, d.businessTypes.filter((b) => b.sector.trim()).map((b) => `${b.sector}/${b.item}`).join(", ")].filter(Boolean).join(" · ") || t("entityCreate.review.empty"),
-      state: c.registers ? ("ok" as const) : ("todo" as const),
+      text: [d.brnPendingReason ? t("entity.field.brnPending") : d.brn && FORMATS.bizRegNo.display(d.brn), d.taxType && label(TAX_TYPE, d.taxType), d.openedOn && t("entityCreate.review.opened", { date: fmtDate(d.openedOn) }), d.businessAddress?.road, d.businessTypes.map((b) => [b.sector.trim(), b.item.trim()].filter(Boolean).join("/")).filter(Boolean).join(", ")].filter(Boolean).join(" · ") || t("entityCreate.review.empty"),
+      state: c.certGaps.length ? ("todo" as const) : ("ok" as const),
     }]),
     // company-08: a entity being founded has no certificate yet; it is typed when it arrives.
     ...(founding ? [{ key: "founding", step: "registry" as const, title: t("entityOps.founding.chip"), text: t("entityOps.founding.review"), state: "todo" as const }] : []),
@@ -94,7 +95,7 @@ function registryText(c: CreateState) {
   const parts = [
     reps.length ? reps.join(", ") : t("entityCreate.review.noRep"),
     d.incorporatedOn && t("entityCreate.review.incorporated", { date: fmtDate(d.incorporatedOn) }),
-    d.capitalWon && t("entity.won", { amount: fmtNumber(Number(d.capitalWon)) }),
+    wholeOf(d.capitalWon) !== null && t("entity.won", { amount: fmtNumber(wholeOf(d.capitalWon)!) }),
     d.fiscalYearEndMonth && t("entityCreate.review.fiscal", { m: d.fiscalYearEndMonth }),
     d.directors.length ? t("entityCreate.review.directors", { count: d.directors.length }) : null,
   ];
@@ -105,6 +106,7 @@ const count = (n: OrgStructureNode, kind: OrgStructureNode["kind"]): number => n
 
 /** "All" (never the account's name, decision #29), its entities as they are, and the new one marked "new" (a text tag, never colour alone). */
 function Preview({ c }: { c: CreateState }) {
+  // Until the structure is there nothing is counted: a company with people never reads as one without.
   const tree = useQuery(orgStructureRef).data;
   const ents = tree?.entities ?? [];
   const total = ents.reduce((a, e) => a + e.headcount, 0);
@@ -113,8 +115,8 @@ function Preview({ c }: { c: CreateState }) {
   return (
     <div className={s.preview}>
       <div className={s.root}>
-        <span className={s.rootLine}><b>{t("entityCreate.review.rootKicker")}</b><b className="num">{t("entityCreate.review.people", { count: total })}</b></span>
-        <Muted>{t("entityCreate.review.rootCounts", { entities: ents.length, sites, depts })}</Muted>
+        <span className={s.rootLine}><b>{t("entityCreate.review.rootKicker")}</b>{tree && <b className="num">{t("entityCreate.review.people", { count: total })}</b>}</span>
+        {tree && <Muted>{t("entityCreate.review.rootCounts", { entities: ents.length, sites, depts })}</Muted>}
       </div>
       <ul className={s.kids}>
         {ents.map((e) => <li key={e.id} className={s.kid}><b>{e.name}</b><span className="num">{fmtNumber(e.headcount)}</span></li>)}

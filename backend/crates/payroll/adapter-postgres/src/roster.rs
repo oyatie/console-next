@@ -13,13 +13,23 @@ mod placement;
 #[macro_use]
 mod sql;
 mod projection;
+#[macro_use]
+mod unrecorded;
+mod pay_kept;
+mod unlisted;
+pub(crate) use closed_sql::held_from;
 use closed_sql::{
-    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
-    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
+    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, REFRESH_CLOSED_TIME_SQL,
+    RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
 };
+use pay_kept::ASK_ABOUT_KEPT_PAY_SQL;
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
+pub(crate) use unlisted::question_detail;
+use unlisted::{ASK_ABOUT_UNLISTED_DAYS_SQL, UNLISTED_DAYS_CAME_UP_SQL};
+use unrecorded::NO_ATTENDANCE_DAYS_SQL;
+pub(crate) use unrecorded::unrecorded_days_in_tx;
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since, or
 /// someone it took out belongs on the run again.
@@ -68,6 +78,16 @@ async fn restore_returned_in_tx(
     sqlx::query(
         "UPDATE payroll_draft_lines SET calculation_status = 'BLOCKED_LEGAL_GATE', \
            blockers = '[\"ATTENDANCE_NOT_CLOSED\"]'::jsonb, updated_at = now() WHERE id = ANY($1)",
+    )
+    .bind(&back)
+    .execute(tx.as_mut())
+    .await?;
+    // An answer given while they were off the run did not look at their pay: ask again.
+    sqlx::query(
+        "UPDATE payroll_run_exceptions e SET status = 'OPEN', resolved_at = NULL, resolved_by = NULL, \
+           resolved_reason = NULL, updated_at = now() FROM payroll_draft_lines l \
+         WHERE l.id = ANY($1) AND e.run_id = l.run_id AND e.employee_id = l.employee_id \
+           AND e.kind = 'OVERTIME_ALLOWANCE' AND e.status <> 'OPEN'",
     )
     .bind(&back)
     .execute(tx.as_mut())
@@ -179,6 +199,27 @@ pub(crate) async fn review_withdrawn_exits_in_tx(
     Ok(added.execute(tx.as_mut()).await?.rows_affected())
 }
 
+/// Shows on the run the days of its pay group's people that neither it nor another run lists, or
+/// that one lists without a record of the planned work.
+/// Returns how many people it adds.
+pub(crate) async fn ask_about_unlisted_days_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(ASK_ABOUT_UNLISTED_DAYS_SQL).bind(run_id);
+    Ok(added.execute(tx.as_mut()).await?.rows_affected())
+}
+
+/// Shows on the run whose recognised time changed while their entered pay stayed.
+/// Returns how many people it adds or asks about again.
+pub(crate) async fn ask_about_kept_pay_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<u64, sqlx::Error> {
+    let added = sqlx::query(ASK_ABOUT_KEPT_PAY_SQL).bind(run_id);
+    Ok(added.execute(tx.as_mut()).await?.rows_affected())
+}
+
 /// The refusal while a run reads closed attendance that changed: calculate again once the
 /// month is closed again.
 pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
@@ -188,6 +229,38 @@ pub(crate) fn attendance_changed() -> crate::lifecycle::LifecycleError {
         )
         .with_code("attendance_changed"),
     )
+}
+
+/// Refuses while days that no run lists came up since the calculation: calculating again stores
+/// the question, which this refusal undoes.
+pub(crate) async fn refuse_days_not_listed_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<(), crate::lifecycle::LifecycleError> {
+    ask_about_unlisted_days_in_tx(tx, run_id).await?;
+    let (open, _) = crate::lifecycle::exception_counts_in_tx(tx, run_id).await?;
+    if open == 0 {
+        return Ok(());
+    }
+    Err(crate::lifecycle::LifecycleError::Refused(
+        console_kernel_core::KernelError::conflict(
+            "days that no run lists came up since the calculation; calculate the run again",
+        )
+        .with_code("days_not_listed"),
+    ))
+}
+
+/// Whether the run must be calculated again before anyone can approve it.
+pub(crate) async fn outdated_in_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    run_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(attendance_changed_in_tx(tx, run_id).await?
+        || crate::lifecycle::open_time::unasked_in_tx(tx, run_id).await?
+        || sqlx::query_scalar(UNLISTED_DAYS_CAME_UP_SQL)
+            .bind(run_id)
+            .fetch_one(tx.as_mut())
+            .await?)
 }
 
 /// Statuses a run may be closed from, and so the only ones whose lines may be

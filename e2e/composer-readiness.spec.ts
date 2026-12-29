@@ -30,7 +30,7 @@ test("empty composers explain their blocks, keep focus and reveal access field e
   const bulk = admin.getByRole("dialog", { name: "일괄 발령", exact: true });
   await expect(bulk.getByRole("region", { name: t("composer.section.effects") })).toContainText(t("bulk.consequence.none", { count: 0 }));
   // Setup supplies today and asks no reason. The pasted targets and action are missing.
-  await blocked(bulk.getByRole("button", { name: t("composer.commit", { action: t("composer.action.appointment"), verb: t("composer.verb.apply") }), exact: true }), t("bulk.missing", { count: 2 }));
+  await blocked(bulk.getByRole("button", { name: t("composer.commit", { action: t("composer.action.appointment"), verb: t("composer.verb.apply") }), exact: true }), t("composer.missing", { fields: `${t("bulk.paste.label")}, ${t("bulk.kind")}` }));
   await bulk.getByRole("button", { name: t("composer.dismiss"), exact: true }).click();
 
   await go(admin, "/people?view=accounts");
@@ -42,7 +42,7 @@ test("empty composers explain their blocks, keep focus and reveal access field e
   await invite.getByRole("textbox", { name: /^이름/ }).fill("홍길동");
   await invite.getByRole("textbox", { name: /^아이디/ }).fill("홍길동");
   await blocked(invitePrimary, "한글이나 전각 문자는 쓸 수 없습니다. 한/영 키를 확인하십시오.");
-  await invite.getByRole("button", { name: "돌아가기" }).click();
+  await invite.getByRole("button", { name: t("composer.dismiss"), exact: true }).click();
 
   await go(admin, "/access/grants/bulk");
   const preview = admin.getByRole("button", { name: "0명 미리보기", exact: true });

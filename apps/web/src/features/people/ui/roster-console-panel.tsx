@@ -26,7 +26,7 @@ import { EndActions } from "./end-actions";
 import { ExitPeek } from "./exit-peek";
 import { buildPanelBasicItems, buildPanelSummaryItems } from "./roster-console-panel-data";
 import { RosterPanelTabBody } from "./roster-console-panel-tabs";
-import { StatusChip } from "./roster-table";
+import { StatusChip } from "./status-chip";
 import { useCard } from "./use-card";
 import { useLinkedAccount } from "./use-linked-account";
 import s from "./roster.module.css";
@@ -93,7 +93,7 @@ function ConsolePeek({
   );
   const attMonth = useQuery({ ...personMonthPeekQuery(e.id, month), enabled: canAttendance && tab === "attendance", retry: false });
   const payDraft = useQuery({ ...payslipDraftPeekQuery(e.id, month, payDate), enabled: canPayroll && tab === "payroll", retry: false });
-  const { linked } = useLinkedAccount(e, c.users);
+  const { mine, linked } = useLinkedAccount(e, c.users);
 
   const placeParts = [c.place.entity, ...(e.workplace_id ? [c.place.workplace, ...c.place.path] : [t("empCard.unplaced")])].filter(Boolean);
   const place = placeParts.join(" › ");
@@ -222,7 +222,7 @@ function ConsolePeek({
               certsItems={certs.data?.items ?? []}
               attMonthData={attMonth.data}
               next={next}
-              linked={linked}
+              account={mine.isSuccess ? { linked } : undefined}
               openCard={openCard}
             />
           )}

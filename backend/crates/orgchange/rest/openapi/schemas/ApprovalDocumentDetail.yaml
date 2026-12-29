@@ -20,6 +20,19 @@ allOf:
       type: object
       description: Current names of same-tenant organization units referenced by the proposal, covered by the fingerprint.
       additionalProperties: {type: string}
+    access_moves:
+      type: array
+      description: What happens to the access given on the departments the change closes, covered by the fingerprint.
+      items:
+        type: object
+        required: [state, role_name, unit_name]
+        properties:
+          state: {$ref: '#/components/schemas/OrgChangeAccessMoveState'}
+          code: {type: [string, 'null'], description: Why it was not moved, or ended by itself.}
+          account_name: {type: [string, 'null'], description: Null for an approver who reads part of the organization.}
+          role_name: {type: string}
+          unit_name: {type: string}
+          to_name: {type: [string, 'null'], description: Where it moves; null when it does not.}
     revision:
       type: integer
       description: Source event sequence length plus one; the fingerprint also covers edits without new events.

@@ -228,7 +228,12 @@ test('the scan handles repeated verified SBOMs and fails closed on verification 
   try {
     for (const [name, source] of Object.entries({
       docker:'#!/usr/bin/env bash\ncat > /dev/null\n',
-      cosign:'#!/usr/bin/env bash\ncat "$ATTESTATIONS"\nexit "${VERIFY_STATUS:-0}"\n',
+      cosign:`#!/usr/bin/env bash
+echo verify >> "$CALLS.verify"
+if [[ -n "$THROTTLED" ]] && (( $(wc -l < "$CALLS.verify") == 1 )); then echo 'GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute' >&2; exit 1; fi
+cat "$ATTESTATIONS"
+exit "\${VERIFY_STATUS:-0}"
+`,
       grype:`#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
@@ -241,16 +246,21 @@ process.exit(Number(process.env.GRYPE_STATUS ?? 0));
     const run = (statements, extra = {}) => {
       writeFileSync(attestations, statements.map(value => JSON.stringify(value)).join('\n'));
       writeFileSync(calls, '');
+      writeFileSync(`${calls}.verify`, '');
       const result = spawnSync('bash', ['-e', '-o', 'pipefail', '-c', scan.run], {encoding:'utf8',env:{
         ...process.env, PATH:`${dir}:${process.env.PATH}`, RUNNER_TEMP:dir, ATTESTATIONS:attestations, CALLS:calls,
-        IMAGE:`example.invalid/console@sha256:${digest}`, REGISTRY_TOKEN:'fixture',
+        IMAGE:`example.invalid/console@sha256:${digest}`, REGISTRY_TOKEN:'fixture', NODE_OPTIONS:'--import=data:text/javascript,Atomics.wait=()=>0',
         GITHUB_SERVER_URL:'https://github.com', GITHUB_REPOSITORY:'example/console', GITHUB_ACTOR:'fixture', ...extra,
       }});
-      return {...result, calls:readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))};
+      return {...result, verifies:readFileSync(`${calls}.verify`, 'utf8').trim().split('\n').length, calls:readFileSync(calls, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line))};
     };
     const single = run([envelope('first')]);
     assert.equal(single.status, 0, single.stderr);
     assert.equal(single.calls.length, 1);
+    const throttled = run([envelope('first')], {THROTTLED:'1'});
+    assert.equal(throttled.status, 0, throttled.stderr);
+    assert.equal(throttled.verifies, 2);
+    assert.deepEqual(throttled.calls, single.calls);
     const repeated = run([[envelope('first')], envelope('second'), envelope('unrelated', 'b'.repeat(64))]);
     assert.equal(repeated.status, 0, repeated.stderr);
     assert.deepEqual(repeated.calls.map(call => call.sbom.name), ['first','second']);
@@ -263,6 +273,7 @@ process.exit(Number(process.env.GRYPE_STATUS ?? 0));
     const unverified = run([envelope('unverified')], {VERIFY_STATUS:'1'});
     assert.notEqual(unverified.status, 0);
     assert.equal(unverified.calls.length, 0);
+    assert.equal(unverified.verifies, 1, 'a refused attestation is not asked for again');
     const vulnerable = run([envelope('vulnerable'), envelope('second')], {GRYPE_STATUS:'2'});
     assert.equal(vulnerable.status, 2);
     assert.equal(vulnerable.calls.length, 1, 'a vulnerability failure must stop the scan');
@@ -287,12 +298,14 @@ const attempt = fs.readFileSync(process.env.CALLS,'utf8').split('\\n').filter(li
 const unanswered = image.includes('/console@') ? process.env.NO_ANSWER_SIGNED : image.includes('unsigned') ? process.env.NO_ANSWER_UNSIGNED : process.env.NO_ANSWER_WRONG;
 // The apiserver's own error when the webhook gives no answer, as a platform run printed it.
 if (attempt <= Number(unanswered ?? 0)) { console.error('Error from server (InternalError): error when creating "STDIN": Internal error occurred: failed calling webhook "policy.sigstore.dev": failed to call webhook: Post "https://webhook.sigstore-system.svc:443/validations?timeout=10s": '+(process.env.NO_ANSWER_CAUSE || 'context deadline exceeded')); process.exit(1); }
-if (process.env.SIGNED_FAILURE && image.includes('/console@')) { console.error('Error from server (BadRequest): error when creating "STDIN": admission webhook "policy.sigstore.dev" denied the request: validation failed: '+process.env.SIGNED_FAILURE); process.exit(1); }
+if (process.env.THROTTLED && attempt === 1) { console.error('admission webhook "policy.sigstore.dev" denied the request: validation failed: failed policy: console-attestations: no valid bundles exist in registry failed policy: console-signature: GET https://ghcr.io/v2/example/console/manifests/sha256:0: TOOMANYREQUESTS: retry-after: 120.878µs, allowed: 44000/minute'); process.exit(1); }
+if (process.env.SIGNED_FAILURE && image.includes('/console@') && attempt <= Number(process.env.SIGNED_FAILURE_ASKS ?? Infinity)) { console.error('Error from server (BadRequest): error when creating "STDIN": admission webhook "policy.sigstore.dev" denied the request: validation failed: '+process.env.SIGNED_FAILURE); process.exit(1); }
 if (image.includes('unsigned') && !process.env.ADMIT_UNSIGNED) { console.error('policy.sigstore.dev: '+(process.env.REGISTRY_FAILURE ? 'UNAUTHORIZED: authentication required' : 'no valid bundles exist in registry')); process.exit(1); }
 if (image.includes('wrong-identity') && !process.env.ADMIT_WRONG) { console.error('policy.sigstore.dev: '+(process.env.WRONG_FAILURE || 'failed to verify certificate identity: no matching CertificateIdentity found')); process.exit(1); }
 `, {mode:0o755});
     writeFileSync(join(dir, 'cosign'), `#!/usr/bin/env node
 require('node:fs').appendFileSync(process.env.CALLS, JSON.stringify(process.argv.slice(2))+'\\n');
+if (process.env.THROTTLED && require('node:fs').readFileSync(process.env.CALLS, 'utf8').split('certificate-oidc-issuer').length === 2) { console.error('error during command execution: GET https://ghcr.io/v2/: TOOMANYREQUESTS: retry-after: 2.205µs, allowed: 44000/minute'); process.exit(1); }
 if (process.env.BAD_SIGNATURE) process.exit(1);
 ` , {mode:0o755});
     execFileSync('mkdir', ['-p', join(dir,'.tmp/exit-bundle'), join(dir,'.tmp/evidence')]);
@@ -301,7 +314,8 @@ if (process.env.BAD_SIGNATURE) process.exit(1);
     const env = {...process.env, PATH:`${dir}:${process.env.PATH}`, CALLS:join(dir,'calls'), PLATFORM_WORKFLOW_IDENTITY:identity, PLATFORM_PULL_SECRET:'fixture-registry'};
     // Only the probe's wall clock runs 60 times faster, so its fixed 120 s bound lasts 2 s; its 500 ms pause stays real.
     writeFileSync(join(dir, 'clock.mjs'), 'const now = Date.now, start = now(); Date.now = () => start + (now() - start) * 60;\n');
-    const result = spawnSync(process.execPath,[...(fastClock ? ['--import','./clock.mjs'] : []), join(root,'deploy/ci/image-admission.mjs')],{cwd:dir,env:{...env,...extra},encoding:'utf8',timeout:60_000});
+    writeFileSync(join(dir, 'no-wait.mjs'), 'Atomics.wait = () => 0;\n');
+    const result = spawnSync(process.execPath,['--import','./no-wait.mjs', ...(fastClock ? ['--import','./clock.mjs'] : []), join(root,'deploy/ci/image-admission.mjs')],{cwd:dir,env:{...env,...extra},encoding:'utf8',timeout:60_000});
     const calls = readFileSync(env.CALLS, 'utf8');
     const count = name => calls.split('\n').filter(line => line === name).length;
     return {...result, calls, wrongIdentityImage, identity, attempts:{signed:count(image), unsigned:count(unsignedImage), wrong:count(wrongIdentityImage)}};
@@ -341,6 +355,35 @@ test('each refusal waits for the webhook to answer and is then checked once', ()
   assert.deepEqual(result.attempts, {signed:1, unsigned:2, wrong:3});
   assert.match(result.stdout, /the unsigned image was asked 2 times/);
   assert.match(result.stdout, /the other signer's image was asked 3 times/);
+});
+
+// The registry throttled the webhook in two recovery jobs of one run; the signed images it denied were admitted later.
+test('a denial that reports registry throttling is neither an admission nor a refusal, so the image is asked again', () => {
+  const result = imageAdmission({THROTTLED:'1'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.attempts, {signed:2, unsigned:2, wrong:2});
+  assert.equal(result.calls.split('certificate-oidc-issuer').length - 1, 2, 'cosign asks a throttled registry again');
+  assert.ok(result.calls.lastIndexOf('certificate-oidc-issuer') < result.calls.indexOf('\nexample.invalid'), 'its wait is not taken from the bound of the images');
+});
+
+// Six of one run's thirteen throttled denials of signed images named only the bundles that the webhook could not download.
+// The unsigned image's own refusal has that text too, and is taken at the first ask.
+const unreadBundles = 'failed policy: console-attestations: spec.containers[0].image\nexample.invalid/console attestation keyless validation failed for authority authority-0 for example.invalid/console: no valid bundles exist in registry';
+test('missing bundles of the signed image alone are asked for again', () => {
+  const result = imageAdmission({SIGNED_FAILURE:unreadBundles, SIGNED_FAILURE_ASKS:'1'});
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.attempts, {signed:2, unsigned:1, wrong:1});
+  const wrong = imageAdmission({WRONG_FAILURE:unreadBundles});
+  assert.match(wrong.stderr, /PLAT_IMAGE_IDENTITY: certificate identity refusal was not proven/);
+  assert.deepEqual(wrong.attempts, {signed:1, unsigned:1, wrong:1});
+});
+
+test('a signed image whose bundles never appear fails at the bound', () => {
+  const result = imageAdmission({SIGNED_FAILURE:unreadBundles}, {fastClock:true});
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /no valid bundles exist in registry/);
+  assert.ok(result.attempts.signed > 1, 'the signed image is asked again until the bound');
+  assert.deepEqual([result.attempts.unsigned, result.attempts.wrong], [0, 0]);
 });
 
 for (const cause of ['context deadline exceeded', 'tls: failed to verify certificate: x509: certificate signed by unknown authority', 'dial tcp 10.96.0.1:443: connect: connection refused']) {

@@ -65,7 +65,7 @@ async fn concurrent_unrelated_transfer_is_excluded_from_proposal_impact(pool: Pg
         org,
         async move {
             store
-                .preflight(actor, Uuid::parse_str(&request).unwrap())
+                .preflight(actor, Uuid::parse_str(&request).unwrap(), false)
                 .await
         },
     ));

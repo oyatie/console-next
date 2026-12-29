@@ -3,11 +3,13 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtDate, fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
+import { useSettled } from "../../../lib/react/settled";
+import { useSteadyRows } from "../../../lib/react/steady-rows";
 import { Banner } from "../../../ui/banner/banner";
+import { Check } from "../../../ui/button/button";
 import { Button } from "../../../ui/button/button-base";
 import { buttonClass } from "../../../ui/button/button-class";
 import { Card } from "../../../ui/card/card";
@@ -17,31 +19,49 @@ import { Field } from "../../../ui/field/field";
 import { KeyValue } from "../../../ui/key-value/key-value";
 import { TextArea } from "../../../ui/field/text-area";
 import { Pager } from "../../../ui/pager";
-import { Table } from "../../../ui/table";
 import {
   payrollClosePreflightQuery,
   payrollExceptionsQuery,
-  payrollPayslipDeliveryQuery,
   resolvePayrollException,
+  resolvePayrollExceptions,
   type PayrollException,
 } from "../api";
-import { payrollLifecycleError, preflightNote } from "../present";
+import { isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource } from "../present";
 import type { PayrollRunDetail } from "../domain/run-register";
-import { UnlinkedRecipients, UnpaidHeld } from "./run-delivery-unlinked";
+import { AnswerSelected } from "./answer-selected";
+import { CarriedPay, ExceptionAbout, ExceptionSummary } from "./exception-about";
+import { PensionQuestion } from "./pension-wish";
+import { PreflightFinding } from "./preflight-finding";
+import { DayLinks } from "./day-links";
+import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
-import { UnpaidByBankFile } from "./run-unpaid-transfers";
+import { UninsuredAnswer } from "./uninsured-answer";
 import s from "./payroll-console.module.css";
 
 export type RunSideTab = "preflight" | "exceptions" | "delivery";
 
-const PAGE_SIZE = 50;
+/** People answered together are on one page. */
+const QUESTIONS = 200;
+const about = (exc: PayrollException) => JSON.stringify(exc.detail);
+const withheld = (exc: PayrollException) => Boolean(exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length);
+/** An open question that a correction has to come before. */
+const awaitsCorrection = (exc: PayrollException) => withheld(exc) && !exc.carried_from_run_id;
+/** A question the server takes neither answer to before a new pay source. */
+const awaitsSource = (exc: PayrollException) => exc.status === "OPEN" && Boolean(exc.detail.requires_itemization) && !withheld(exc) && !exc.carried_from_run_id;
+
+/** What a hold pays now, and first how to leave unapproved hours out. Hours that are withheld aren't in what was calculated. */
+const holdEffect = ({ detail }: PayrollException) => detail.attendance_holds?.length || detail.declared_holds?.length ? undefined
+  : <div>{[detail.overtime_open_minutes && t("payrollRun.exceptions.holdLeaveOut"), t("payrollRun.exceptions.holdPays")].filter(Boolean).join(" ")}</div>;
 
 export function RunLifecyclePane({
   tab,
   detail,
+  onFind,
 }: {
   tab: RunSideTab;
   detail: PayrollRunDetail;
+  /** Shows a person's line in the register, by name. */
+  onFind?: (name: string) => void;
 }) {
   const [offset, setOffset] = useState(0);
   const preflight = useQuery({
@@ -49,19 +69,60 @@ export function RunLifecyclePane({
     enabled: tab === "preflight",
   });
   const exceptions = useQuery({
-    ...payrollExceptionsQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
+    ...payrollExceptionsQuery(detail.run.id, { offset, limit: QUESTIONS }),
     enabled: tab === "exceptions",
   });
-  const delivery = useQuery({
-    ...payrollPayslipDeliveryQuery(detail.run.id, { offset, limit: PAGE_SIZE }),
-    enabled: tab === "delivery",
-  });
-  const [holdTarget, setHoldTarget] = useState<PayrollException | null>(null);
+  const shown = exceptions.data?.decision_version;
+  // The hold form keeps the version it opened over until a refusal says the run was calculated again.
+  const [holdTarget, setHoldTarget] = useState<{ exception: PayrollException; opened?: typeof shown } | null>(null);
   const [holdReason, setHoldReason] = useState("");
+  // What each ticked question was about, and the run the first tick was made on: a press answers those and no later ones.
+  const [ticks, setTicks] = useState<{ at?: typeof shown; about: Readonly<Record<string, string>> }>({ about: {} });
+  // Whose reason of last year another one is picked for: the press that keeps them leaves these out.
+  const [picked, setPicked] = useState<Readonly<Record<string, boolean>>>({});
+  const deciding = holdTarget?.opened ?? shown;
+  const settled = useSettled(deciding);
+  const questions = useSteadyRows(tab === "exceptions" && exceptions.data ? `${offset}:${shown}` : null, exceptions.data?.items ?? []);
+  // Several people's questions of one kind take one answer.
+  const open = questions.rows.filter(exc => exc.status === "OPEN");
+  const unapproved = open.filter(exc => exc.detail.overtime_open_minutes);
+  // The server takes no confirmation of these before a correction or a new pay source.
+  const apart = unapproved.filter(exc => exc.detail.requires_itemization || exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length);
+  const kinds = ([
+    { label: "payrollRun.exceptions.selectUnapproved", apart, rows: unapproved.filter(exc => !apart.includes(exc)) },
+    { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
+    { label: "payrollRun.exceptions.selectHoursChanged", rows: open.filter(exc => exc.detail.hours_changed) },
+    { label: "payrollRun.exceptions.selectBirthDateMissing", under60: true, rows: open.filter(exc => exc.detail.birth_date_missing) },
+    { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
+    { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },
+    { label: "payrollRun.exceptions.selectUninsuredAgain", uninsured: true, again: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.last_reason) },
+  ] satisfies { label: Parameters<typeof t>[0]; apart?: PayrollException[]; under60?: boolean; after60?: boolean; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
+    const ticked = kind.rows.filter(exc => ticks.about[exc.id] != null);
+    return {
+      ...kind,
+      selected: ticked.filter(exc => ticks.about[exc.id] === about(exc)).map(exc => exc.id),
+      // A question that changed after it was ticked is not ticked any more, and the form names it.
+      changed: ticked.filter(exc => ticks.about[exc.id] !== about(exc)),
+    };
+  });
+  const tick = (label: string, ids: readonly string[]) => setTicks({ at: kinds.some(kind => kind.selected.length) ? ticks.at : shown,
+    about: Object.fromEntries(kinds.flatMap(kind => kind.rows.flatMap(exc => ((kind.label === label ? ids : kind.selected).includes(exc.id) ? [[exc.id, about(exc)]]
+      : kind.changed.includes(exc) ? [[exc.id, ticks.about[exc.id]!]] : [])))) });
+  // Rows move when one leaves the list, and when a card above them that answers several appears, grows or goes away. One that
+  // offers last year's reasons takes another form with the first tick.
+  const forms = kinds.map(kind => `${kind.label}:${kind.again && kind.selected.length > 0}:${kind.changed.length}`);
+  const still = useSettled(exceptions.data && `${questions.gone}:${forms.join()}:${ticks.at}`);
+  const moving = !settled || !still;
 
   const resolveCmd = useCommand({
-    run: ({ exceptionId, action, reason }: { exceptionId: string; action: "CONFIRM" | "HOLD"; reason?: string }) =>
-      resolvePayrollException(detail.run.id, exceptionId, { action, ...(reason ? { reason } : {}) }),
+    run: async ({ exceptionId, ...answer }: { exceptionId: string } & Parameters<typeof resolvePayrollException>[2]) => {
+      try {
+        questions.settle(await resolvePayrollException(detail.run.id, exceptionId, answer));
+      } catch (error) {
+        if (isStaleVersion(error)) setHoldTarget(target => target && { exception: target.exception });
+        throw error;
+      }
+    },
     invalidates: ["/api/v1/payroll"],
     awaitFirstRead: true,
     announce: () => t("payrollRun.exceptions.resolvedDone"),
@@ -70,6 +131,22 @@ export function RunLifecyclePane({
       setHoldReason("");
     },
   });
+
+  const resolveSelected = useCommand({
+    run: (answer: Parameters<typeof resolvePayrollExceptions>[1]) => resolvePayrollExceptions(detail.run.id, answer).catch((error) => {
+      if (isStaleVersion(error)) setTicks(({ about }) => ({ about }));
+      throw error;
+    }),
+    invalidates: ["/api/v1/payroll"],
+    awaitFirstRead: true,
+    announce: () => t("payrollRun.exceptions.resolvedDone"),
+    onSuccess: () => setTicks({ about: {} }),
+  });
+  const pending = resolveCmd.isPending || resolveSelected.isPending;
+  // Any other refusal was about the figures the answer was for, and goes away with them.
+  const refused = (cmd: typeof resolveCmd | typeof resolveSelected) =>
+    cmd.isPending || isStaleVersion(cmd.error) || cmd.variables?.expected_version === (shown ?? undefined) ? cmd.error : null;
+  const refusal = refused(resolveCmd) ?? refused(resolveSelected);
 
   if (tab === "preflight") {
     return (
@@ -82,18 +159,10 @@ export function RunLifecyclePane({
                 label={t("payrollRun.tool.preflight")}
                 items={data.checks.map((c, idx) => ({
                   key: `${c.key}-${idx}`,
-                  label:
-                    c.key === "workplace_attendance_close"
-                      ? t("payroll.preflight.workplaceClose")
-                      : c.key === "period_lock"
-                        ? t("attendance.close.periodLock")
-                        : (c.label_ko ?? c.key),
+                  label: preflightLabel(c),
                   value: (
                     <div className={s.headActions}>
-                      <Chip tone={c.ok && !c.warn ? "ok" : c.warn ? "warn" : "danger"}>
-                        {c.ok && !c.warn ? t("enum.checklistState.DONE") : c.warn ? t("attendance.close.warningChip") : t("attendance.close.blockerChip")}
-                      </Chip>
-                      {preflightNote(c.note) && <span>{preflightNote(c.note)}</span>}
+                      <PreflightFinding check={c} />
                       {c.key === "period_lock" && !c.ok && <LockRunPeriod run={detail.run} check={c} />}
                     </div>
                   ),
@@ -106,86 +175,43 @@ export function RunLifecyclePane({
     );
   }
 
-  if (tab === "delivery") {
-    return (
-      <div className={s.paneDetail}>
-        {detail.disbursement && (
-          <Card title={t("payrollRun.delivery.title")}>
-            <KeyValue
-              density="dense"
-              label={t("payrollRun.delivery.title")}
-              items={[
-                {
-                  key: "status",
-                  label: t("payrollRun.disbursement.statusLabel"),
-                  value: (
-                    <Chip tone={detail.disbursement.status === "PAID" ? "ok" : detail.disbursement.status === "FAILED" ? "danger" : "info"}>
-                      {t(`payrollRun.disbursement.status.${detail.disbursement.status}`)}
-                    </Chip>
-                  ),
-                },
-                { key: "scheduled", label: t("payrollRun.disbursement.scheduledAt"), value: fmtDateTime(detail.disbursement.scheduled_at) },
-                ...(detail.disbursement.attested_at
-                  ? [{ key: "attested", label: t("attendance.close.pane.attestedAt"), value: fmtDateTime(detail.disbursement.attested_at) }]
-                  : []),
-              ]}
-            />
-          </Card>
-        )}
-        <UnpaidByBankFile summary={detail.bank_transfer} />
-        <QueryState q={delivery} compact>
-          {(summary) => (
-            <>
-              <UnlinkedRecipients people={summary.unlinked_employees ?? []} />
-              <UnpaidHeld people={summary.unpaid_held ?? []} />
-              <Card title={summary.total ? t("payrollRun.delivery.issuedCount", { issued: summary.issued, acknowledged: summary.acknowledged }) : t("payrollRun.delivery.empty")}>
-                {summary.items.length > 0 && (
-                  <Table
-                    label={t("payrollRun.delivery.title")}
-                    rows={summary.items}
-                    rowId={(item) => item.inbox_doc_id}
-                    density="compact"
-                    mobileLayout="compact"
-                    columns={[
-                      {
-                        header: t("payroll.run.col.name"),
-                        card: "title",
-                        cell: (item) => item.employee_display_name,
-                      },
-                      { header: t("attendance.close.closedAt"), card: "fact", cell: (item) => fmtDateTime(item.issued_at) },
-                    ]}
-                  />
-                )}
-                <Pager offset={offset} limit={PAGE_SIZE} total={summary.total} onPage={setOffset} />
-                <div className={s.headActions}>
-                  <Link to="/statutory" className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
-                    {t("payrollRun.tool.statutory")}
-                  </Link>
-                </div>
-              </Card>
-            </>
-          )}
-        </QueryState>
-      </div>
-    );
-  }
+  if (tab === "delivery") return <RunDeliveryPane detail={detail} />;
 
+  const held = holdTarget && (exceptions.data?.items.find(exc => exc.id === holdTarget.exception.id) ?? holdTarget.exception);
+  const answerSelected = (ids: readonly string[], action: "CONFIRM" | "HOLD", reason?: string) =>
+    resolveSelected.mutate({ action, reason, exception_ids: [...ids], expected_version: ticks.at ?? shown ?? undefined });
   const confirmException = (exc: PayrollException) => {
-    resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM" });
+    resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", expected_version: deciding ?? undefined });
   };
 
   return (
     <div className={s.paneDetail}>
-      <CommandError error={resolveCmd.error} own={payrollLifecycleError} />
+      <CommandError error={refusal} own={payrollLifecycleError}>{refusedSource(refusal) && <div><bdi>{refusedSource(refusal)}</bdi></div>}</CommandError>
       <QueryState q={exceptions} compact>
         {(page) => {
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {page.items.map((exc) => (
+              {kinds.map(({ label, apart, under60, after60, uninsured, again, rows, selected, changed }) => {
+                const kept = again ? rows.filter(exc => !picked[exc.id]).map(exc => exc.id) : [];
+                return <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
+                  own={under60
+                    ? <Button size="sm" variant="primary" disabled={pending || moving || !selected.length} onClick={() => answerSelected(selected, "CONFIRM")}>{t("payrollRun.exceptions.under60Selected", { count: selected.length })}</Button>
+                    : after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
+                  keep={kept.length} onKeep={() => resolveSelected.mutate({ action: "CONFIRM", exception_ids: kept, expected_version: shown ?? undefined })}
+                  open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
+                  apart={apart?.map(exc => exc.employee_display_name)} holdEffect={apart && holdEffect(rows[0]!)}
+                  onSelect={ids => tick(label, ids)} pending={pending || moving}
+                  onAnswer={(action, reason) => answerSelected(selected, action, reason)} />;
+              })}
+              {questions.rows.map((exc) => {
+                const kind = kinds.find(({ rows }) => rows.includes(exc));
+                return (
                 <Card
                   key={exc.id}
-                  title={exc.employee_display_name}
+                  title={kind
+                    ? <Check checked={kind.selected.includes(exc.id)} onChange={on => tick(kind.label, on ? [...kind.selected, exc.id] : kind.selected.filter(id => id !== exc.id))}>{exc.employee_display_name}</Check>
+                    : exc.employee_display_name}
                   tools={
                     <Chip tone={exc.status === "OPEN" ? (exc.severity === "danger" ? "danger" : "warn") : "ok"}>
                       {t(`payrollRun.exceptions.status.${exc.status}`)}
@@ -193,26 +219,9 @@ export function RunLifecyclePane({
                   }
                 >
                   <div className={s.sectionStack}>
-                    <div>{exceptionSummary(exc)}</div>
-                    {exc.detail.attendance_holds?.map(hold => <div key={`${hold.entry_id}-${hold.from_minutes}-${hold.to_minutes}`}>
-                      <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
-                      {t("payrollRun.exceptions.interval", { start: shiftTime(hold.from_minutes), end: shiftTime(hold.to_minutes) })}
-                      {hold.prior_rejection_reason && <> · {hold.prior_rejection_reason}</>}
-                      <details><summary>{t("payrollRun.exceptions.workEvidence")}</summary>
-                        <div>{t("payrollRun.exceptions.entry", { id: hold.entry_id })}</div>
-                        {hold.prior_rejection_id && <div>{t("payrollRun.exceptions.rejection", { id: hold.prior_rejection_id })}</div>}
-                      </details>
-                    </div>)}
-                    {exc.detail.declared_holds?.map(hold => <div key={hold.entry_id}>
-                      <time dateTime={hold.work_date}>{fmtDate(hold.work_date)}</time>{" · "}
-                      {t("payrollRun.exceptions.typed", { hours: `${Math.floor(hold.minutes / 60)}:${String(hold.minutes % 60).padStart(2, "0")}` })}
-                      <details><summary>{t("payrollRun.exceptions.workEvidence")}</summary>
-                        <div>{t("payrollRun.exceptions.entry", { id: hold.entry_id })}</div>
-                      </details>
-                    </div>)}
-                    {exc.amount_delta_won != null && (
-                      <div className="muted">{t("payroll.employee.won", { amount: fmtNumber(exc.amount_delta_won) })}</div>
-                    )}
+                    <ExceptionAbout exc={exc} line={detail.lines.find(({ id }) => id === exc.line_id)} onFind={() => onFind?.(exc.employee_display_name)} />
+                    {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
+                    <CarriedPay exc={exc} />
                     <div className={s.headActions}>
                       {exc.status === "HELD" && <Chip tone="info">{t("payroll.run.heldPaid")}</Chip>}
                       {exc.carried_from_run_id && <Chip tone="info">{t("payrollRun.exceptions.carried")}</Chip>}
@@ -222,54 +231,70 @@ export function RunLifecyclePane({
                           {t("payroll.run.openCard")}
                         </Link>
                       )}
+                      {exc.detail.no_pay_group && (
+                        <Link to="/payroll/setup/members" className={buttonClass("ghost", { size: "sm", className: s.nowrap })}>
+                          {t("payroll.members.title")}
+                        </Link>
+                      )}
                       {exc.status === "OPEN" && (
                         <>
+                          <DayLinks exc={exc} />
+                          {exc.detail.continues_won != null && exc.employee_id ? (
+                            <PensionQuestion run={detail.run.id} employees={[exc.employee_id]} won={exc.detail.continues_won} listed={Boolean(kind)} blocked={pending || moving} />
+                          ) : exc.detail.pension_not_insured ? (
+                            <UninsuredAnswer last={exc.detail.last_reason} onPick={reason => setPicked({ ...picked, [exc.id]: reason !== exc.detail.last_reason })} blocked={pending || moving} onAnswer={reason =>
+                              resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", reason, expected_version: deciding ?? undefined })} />
+                          ) : <>
                           <Button
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={resolveCmd.isPending || Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id)}
+                            disabled={pending || moving || awaitsCorrection(exc) || awaitsSource(exc)}
                             onClick={() => confirmException(exc)}
                           >
-                            {t("payrollRun.exceptions.confirm")}
+                            {t(exc.detail.birth_date_missing ? "payrollRun.exceptions.under60" : "payrollRun.exceptions.confirm")}
                           </Button>
-                          <Button
+                          {!exc.detail.birth_date_missing && <Button
                             size="sm"
                             variant="secondary"
                             className={s.nowrap}
-                            disabled={resolveCmd.isPending}
+                            disabled={pending || awaitsSource(exc)}
                             onClick={() => {
-                              setHoldTarget(exc);
+                              setHoldTarget({ exception: exc, opened: shown });
                               setHoldReason("");
                             }}
                           >
                             {t("payrollRun.exceptions.hold")}
-                          </Button>
+                          </Button>}
+                          </>}
                         </>
                       )}
                     </div>
                   </div>
                 </Card>
-              ))}
-              <Pager offset={offset} limit={PAGE_SIZE} total={page.total} onPage={setOffset} />
+                );
+              })}
+              <Pager offset={offset} limit={page.limit} total={page.total} onPage={setOffset} />
             </div>
           );
         }}
       </QueryState>
-      {holdTarget && (
+      {held && (
         <Composer
           open
           title={t("payrollRun.exceptions.hold")}
-          subtitle={holdTarget.employee_display_name}
+          subtitle={<>{held.employee_display_name} · <ExceptionSummary exc={held} /></>}
           action={{ kind: "payrollRun", mode: "record" }}
           onClose={() => setHoldTarget(null)}
           pending={resolveCmd.isPending}
           error={resolveCmd.error}
           notice={<CommandError error={resolveCmd.error} own={payrollLifecycleError} />}
+          consequence={holdEffect(held)}
           dirty={Boolean(holdReason)}
-          blocked={!holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}
+          blocked={!settled ? { reason: t("payrollRun.error.stale_version") }
+            : !holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}
           onSubmit={() => {
-            resolveCmd.mutate({ exceptionId: holdTarget.id, action: "HOLD", reason: holdReason.trim() });
+            resolveCmd.mutate({ exceptionId: held.id, action: "HOLD", reason: holdReason.trim(), expected_version: deciding ?? undefined });
           }}
         >
           <Field label={t("payrollRun.exceptions.holdReason")} required>
@@ -279,17 +304,4 @@ export function RunLifecyclePane({
       )}
     </div>
   );
-}
-
-function exceptionSummary(exc: PayrollException): string {
-  const base = t(`payrollRun.exceptions.kind.${exc.kind}`);
-  const hours = typeof exc.detail.overtime_hours === "number" ? exc.detail.overtime_hours : null;
-  if (exc.kind === "OVERTIME_ALLOWANCE" && hours !== null && hours > 0) {
-    return t("payrollRun.exceptions.overtimeSummary", { summary: base, hours: fmtNumber(hours) });
-  }
-  return base || exc.summary_ko;
-}
-
-function shiftTime(minutes: number) {
-  return String(Math.floor(minutes / 60)).padStart(2, "0") + ":" + String(minutes % 60).padStart(2, "0");
 }

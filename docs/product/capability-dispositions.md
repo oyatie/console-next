@@ -47,7 +47,7 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/auth/device-login/approve-session` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `POST /api/v1/auth/device-login/poll` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
 | `POST /api/v1/auth/device-login/start` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
-| `POST /api/v1/auth/passkey/enroll-handoff` | hidden | allow-list | Existing operation entry in `scripts/reach-baseline.json` (owner, reason and release gate). |
+| `POST /api/v1/auth/passkey/enroll-handoff` | exposed | expose | `/account` · `FurtherPhone` shows the code for one further phone. |
 | `POST /api/v1/branches` | hidden | allow-list | Organization structure: Only legacy region and branch closures remain supported. These pre-workplace cleanup commands stay outside the primary organization editor until place-model compatibility retirement. Release gate: place-model compatibility retirement. |
 | `GET /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Only legacy region and branch closures remain supported. These pre-workplace cleanup commands stay outside the primary organization editor until place-model compatibility retirement. Release gate: place-model compatibility retirement. |
 | `PATCH /api/v1/branches/{id}` | hidden | allow-list | Organization structure: Separate branch and region drafting is retired under the workplace model. Workplace changes own placement; retain these protocol URLs until compatibility retirement. Release gate: place-model compatibility retirement. |
@@ -151,11 +151,13 @@ Partially exposed operations keep their current route and component; their refus
 | --- | --- | --- | --- |
 | `POST /api/v1/attendance/closes` | exposed | expose | `/attendance?tab=close` · `CloseConsoleView` executes monthly attendance close. |
 | `POST /api/v1/attendance/closes/preflight` | exposed | expose | `/attendance?tab=close` · `CloseConsoleView` evaluates preflight checks before closing. |
-| `POST /api/v1/attendance/closes/{close_id}/amendments` | exposed | expose | `/attendance?tab=close` · `CloseConsoleView` files post-close amendments. |
+| `POST /api/v1/attendance/closes/{close_id}/amendments` | hidden | internal | Deprecated: it only stored a note, and a closed month changes through a period unlock. Saved amendments stay readable on `/attendance?tab=close`. |
+| `POST /api/v1/attendance/people/{employee_id}/declared-overtime-decisions` | hidden | internal | Deprecated: `POST /api/v1/attendance/overtime-decisions` approves days typed as hours and by the clock alike. Pages opened before it still send this one. |
 | `POST /api/v1/attendance/exceptions` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` opens attendance exceptions from the board. |
 | `GET /api/v1/attendance/exceptions/{exception_id}` | exposed | expose | `/attendance` · `IssuesConsoleView` loads attendance exception details and evidence in the side record pane. |
 | `POST /api/v1/attendance/exceptions/{exception_id}/resolve` | exposed | expose | `/attendance?tab=issues` · `IssuesConsoleView` resolves open attendance exceptions. |
 | `GET /api/v1/attendance/me/exceptions` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's attendance exceptions. |
+| `GET /api/v1/attendance/me/month` | exposed | expose | `/me/attendance` · `MeAttendanceDesk` displays the signed-in employee's own days, weeks, overtime decisions and corrections. |
 | `GET /api/v1/attendance/me/schedule` | exposed | expose | `/leave` · `LeaveRequestPage` reads the signed-in employee's work schedule to count scheduled workdays across multi-day leave ranges. |
 | `GET /api/v1/attendance/me/week52` | exposed | expose | `/me/attendance` · `MeAttendanceSections` displays the signed-in employee's weekly 52-hour projection. |
 | `GET /api/v1/attendance/substitution-candidates` | exposed | expose | `/attendance?tab=day` · `SubstitutionsSheet` searches eligible shift substitution candidates. |
@@ -175,7 +177,9 @@ Partially exposed operations keep their current route and component; their refus
 | `POST /api/v1/payroll/runs/{id}/decision` | exposed | expose | `/payroll/runs/$id` · `RunConsole` records approve or return decisions on submitted runs. |
 | `POST /api/v1/payroll/runs/{id}/disbursement/attest` | exposed | expose | `/payroll/runs/$id` · `RunConsole` attests payroll disbursement completion. |
 | `GET /api/v1/payroll/runs/{id}/exceptions` | exposed | expose | `/payroll/runs/$id` · `RunConsole` lists open and carried payroll exceptions. |
+| `POST /api/v1/payroll/runs/{id}/exceptions/resolve` | exposed | expose | `/payroll/runs/$id` · `RunConsole` gives several payroll exceptions one answer. |
 | `POST /api/v1/payroll/runs/{id}/exceptions/{exceptionId}/resolve` | exposed | expose | `/payroll/runs/$id` · `RunConsole` resolves or acknowledges payroll exceptions. |
+| `POST /api/v1/payroll/runs/{id}/pension-wish` | exposed | expose | `/payroll/runs/$id` · `RunConsole` records whether somebody pays a pension they do not owe: for the month they start in, or after 60. |
 | `POST /api/v1/payroll/runs/{id}/issue-payslips` | exposed | expose | `/payroll/runs/$id` · `RunConsole` issues employee payslips for approved runs. |
 | `GET /api/v1/payroll/runs/{id}/payslip-delivery` | exposed | expose | `/payroll/runs/$id` · `RunConsole` tracks payslip issuance and delivery status. |
 | `POST /api/v1/payroll/runs/{id}/schedule-disbursement` | exposed | expose | `/payroll/runs/$id` · `RunConsole` schedules payroll disbursement dates. |

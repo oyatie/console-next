@@ -262,6 +262,15 @@ impl ActionInboxSourcePort for PgActionInboxSources {
         Box::pin(async move {
             let span = tracing::debug_span!("action_inbox.source", source = ?source,
                 permit_wait_seconds = tracing::field::Empty, work_seconds = tracing::field::Empty);
+            // The insurance filings take longer than all others and so set the page's length: they take their
+            // place first, together with the exits, which load the register both need while the filings read
+            // their periods. The list of sources keeps its order, which is the order of `unavailable`.
+            if !matches!(
+                source,
+                ActionInboxSource::HrInsurance | ActionInboxSource::HrExit
+            ) {
+                tokio::task::yield_now().await;
+            }
             let waiting = std::time::Instant::now();
             let permit = self.read_permits.acquire().await;
             let permit_wait_seconds = waiting.elapsed().as_secs_f64();
@@ -286,6 +295,8 @@ impl ActionInboxSourcePort for PgActionInboxSources {
                     | ActionInboxSource::AccountBindingReview
                     | ActionInboxSource::HrUnplaced
                     | ActionInboxSource::HrContract
+                    | ActionInboxSource::HrContractPay
+                    | ActionInboxSource::HrResidence
                     | ActionInboxSource::HrRegister
                     | ActionInboxSource::HrLifecycle
                     | ActionInboxSource::HrExit

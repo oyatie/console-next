@@ -15,7 +15,7 @@ pub(super) async fn minutes_approvals(
     employee: Uuid,
     date: Date,
 ) -> Result<Vec<MinutesApprovalRead>, Error> {
-    let rows = sqlx::query_as::<_, (Uuid, Uuid, i32, Uuid, String, time::OffsetDateTime, Option<Uuid>, bool)>(
+    let rows = sqlx::query_as::<_, (Uuid, Uuid, i32, Option<Uuid>, String, time::OffsetDateTime, Option<Uuid>, bool)>(
         "SELECT a.id, a.entry_id, a.minutes, a.approver_employee_id, a.reason, a.recorded_at, a.cancels_id,
                 EXISTS(SELECT 1 FROM attendance_declared_overtime_approvals c WHERE c.org_id = a.org_id AND c.cancels_id = a.id)
          FROM attendance_declared_overtime_approvals a

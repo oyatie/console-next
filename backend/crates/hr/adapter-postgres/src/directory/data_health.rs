@@ -1,23 +1,31 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! People data-health aggregation endpoint (`GET /api/v1/hr/people/data-health`), reading via
-//! `person_employees_current` with Cedar D1 visibility lowering and zero raw PII projection.
+//! `person_employees_current` with Cedar D1 visibility lowering. It names people as the directory
+//! list does and projects no other personal value.
+
+use std::cmp::Reverse;
+use std::collections::BTreeSet;
 
 use console_platform_authz::{Feature, Principal};
 use console_platform_db::with_audits;
+use serde::Deserialize;
+use serde::de::value::{Error as ValueError, StrDeserializer};
 use serde_json::json;
 use sqlx::{Postgres, QueryBuilder, Row};
 use uuid::Uuid;
 
+use super::data_health_people::push_scoped_cte;
+use super::data_health_rights::mark_recordable;
 pub use super::data_health_types::*;
+use super::data_health_work::{Asked, MAX_PEOPLE};
+pub use super::next_payday::{NextPayday, NextPaydayFuture, NextPaydayPort};
 use crate::authz::{Tier, hr_reach_in};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
-use crate::directory::read_filters::{EmployeeListFilters, EmployeeListQuery};
-use crate::directory::read_from::push_facets_from;
+use crate::directory::read_filters::{EmployeeListFilters, EmployeeListQuery, FacetGroup};
 use crate::rrn::record::directory;
 use crate::{HrError, HrService};
 
 const DEFAULT_DRILLDOWN_LIMIT: i64 = 20;
-const MAX_DRILLDOWN_LIMIT: i64 = 50;
 
 const ALLOWED_CATEGORIES: [&str; 17] = [
     "birth",
@@ -39,49 +47,21 @@ const ALLOWED_CATEGORIES: [&str; 17] = [
     "emergency_contact_pending",
 ];
 
-fn push_scoped_cte(q: &mut QueryBuilder<Postgres>, filters: &EmployeeListFilters) {
-    q.push(concat!(
-        "WITH scoped AS ( \
-           SELECT e.id, e.employee_number, \
-                  entity_employment_status_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) AS live_status, \
-                  e.id_type, ",
-        crate::register_review_sql!(),
-        " AS register_gap, ",
-        crate::register_missing_fields_sql!(),
-        " AS reg_missing, ",
-        crate::identity_review_sql!(),
-        " AS identity_gap, \
-                  EXISTS (SELECT 1 FROM employee_rrn er WHERE er.org_id = e.org_id AND er.employee_id = e.id) AS rrn_recorded, \
-                  (cp.employee_id IS NOT NULL) AS is_placed, \
-                  (e.merged_into_employee_id IS NULL \
-                    AND entity_employed_on(entity_today(), e.hire_on, e.exit_on, e.employment_status) \
-                    AND (e.org_unit_id IS NULL OR e.org_unit_id NOT IN (SELECT department_unit_ids())) \
-                    AND e.id NOT IN (SELECT supervised_without_department_employee_ids())) AS no_department, \
-                  EXISTS (SELECT 1 FROM employee_bank_accounts b \
-                    WHERE b.org_id = e.org_id AND b.employee_id = e.id) AS bank_ok, \
-                  (SELECT epf.nationality FROM employee_personal_facts epf \
-                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS nationality, \
-                  (SELECT epf.residence_status FROM employee_personal_facts epf \
-                    WHERE epf.org_id = e.org_id AND epf.employee_id = e.id) AS residence_status, \
-                  (fe.id IS NOT NULL) AS has_failed, \
-                  EXISTS (SELECT 1 FROM employee_emergency_contacts c WHERE c.org_id = e.org_id \
-                    AND c.employee_id = e.id AND c.voided_at IS NULL AND c.source = 'IMPORT' \
-                    AND NOT c.contact_notified) AS contact_pending",
-    ));
-    push_facets_from(q, filters);
-    // A foreign registration with no nationality; a foreign nationality with no residence status.
-    q.push(
-        "), gaps AS ( \
-           SELECT scoped.*, \
-                  (id_type IN ('ARC', 'DOMESTIC_RESIDENCE') AND nationality IS NULL) AS nationality_gap, \
-                  (nationality IS NOT NULL AND nationality <> 'KR' AND residence_status IS NULL) AS residence_gap \
-           FROM scoped)",
-    );
+fn parse_steps(raw: Option<&str>) -> Result<BTreeSet<Step>, HrError> {
+    raw.unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|step| !step.is_empty())
+        .map(|step| {
+            Step::deserialize(StrDeserializer::<ValueError>::new(step))
+                .map_err(|_| HrError::validation(format!("unknown data health step: {step}")))
+        })
+        .collect()
 }
 
 impl HrService {
-    /// Return tenant-scoped, branch- and Cedar-visible people data-health aggregates plus
-    /// zero-PII drilldown items and `EmployeeDirectoryManage`-gated `latest_import`.
+    /// Return tenant-scoped, branch- and Cedar-visible people data-health aggregates, the missing
+    /// details by the step they block, and `EmployeeDirectoryManage`-gated `latest_import`.
     pub async fn people_data_health(
         &self,
         principal: Principal,
@@ -100,17 +80,25 @@ impl HrService {
                 "unknown data health category: {cat}"
             )));
         }
-        let limit = query
-            .limit
-            .unwrap_or(DEFAULT_DRILLDOWN_LIMIT)
-            .clamp(1, MAX_DRILLDOWN_LIMIT);
+        let limit = usize::try_from(query.limit.unwrap_or(DEFAULT_DRILLDOWN_LIMIT))
+            .unwrap_or(1)
+            .clamp(1, MAX_PEOPLE);
 
         let reach = hr_reach_in(&principal, Feature::EmployeeDirectoryRead, Tier::Branch)?;
         let org = principal.org_id;
         let org_uuid = *org.as_uuid();
-        let mut filters =
-            EmployeeListFilters::from_query_for_reach(&EmployeeListQuery::default(), reach)?;
+        let (legal_entity, workplace) = (query.legal_entity_id, query.workplace_id);
+        let asked_steps = parse_steps(query.steps.as_deref())?;
+        let chosen = EmployeeListQuery {
+            status: query.status,
+            legal_entity_id: legal_entity,
+            workplace_id: workplace,
+            ids: query.employee_id.map(|id| id.to_string()),
+            ..EmployeeListQuery::default()
+        };
+        let mut filters = EmployeeListFilters::from_query_for_reach(&chosen, reach)?;
 
+        let hr = self.clone();
         with_audits::<_, _, HrError>(&self.pool, org, move |tx| {
             Box::pin(async move {
                 filters
@@ -120,7 +108,11 @@ impl HrService {
 
                 // Batch Query 1: single-pass cohort + statutory + id + placement + bank + review + failed.
                 let mut agg = QueryBuilder::<Postgres>::new("");
-                push_scoped_cte(&mut agg, &filters);
+                push_scoped_cte(
+                    &mut agg,
+                    &filters,
+                    &[FacetGroup::Status, FacetGroup::LegalEntity, FacetGroup::Workplace],
+                );
                 agg.push(
                     " SELECT \
                         count(*)::BIGINT AS total, \
@@ -157,55 +149,44 @@ impl HrService {
                 );
                 let row = agg.build().fetch_one(tx.as_mut()).await?;
 
-                // Batch Query 2: bounded zero-PII drilldown items.
-                let mut drill = QueryBuilder::<Postgres>::new("");
-                push_scoped_cte(&mut drill, &filters);
-                // Nationality and residence status are personal facts: only a manager of the record
-                // sees who lacks them.
-                let manages_sql = if manages { "TRUE" } else { "FALSE" };
-                drill.push(format!(
-                    ", flagged AS ( \
-                       SELECT id, employee_number, live_status, register_gap, \
-                              reg_missing || array_remove(ARRAY[ \
-                                CASE WHEN NOT rrn_recorded AND id_type IS DISTINCT FROM 'NOT_ISSUED' THEN 'rrn_missing' END, \
-                                CASE WHEN NOT is_placed THEN 'unplaced' END, \
-                                CASE WHEN no_department THEN 'department_missing' END, \
-                                CASE WHEN NOT bank_ok THEN 'bank_account_missing' END, \
-                                CASE WHEN identity_gap THEN 'identity_review' END, \
-                                CASE WHEN has_failed THEN 'failed_action' END, \
-                                CASE WHEN nationality_gap AND {manages_sql} THEN 'nationality_missing' END, \
-                                CASE WHEN residence_gap AND {manages_sql} THEN 'residence_missing' END, \
-                                CASE WHEN contact_pending AND {manages_sql} THEN 'emergency_contact_pending' END \
-                              ], NULL) AS missing_categories \
-                       FROM gaps WHERE live_status IN ('ACTIVE', 'ON_LEAVE', 'PRE_HIRE') \
-                     ) \
-                     SELECT id, employee_number, live_status, missing_categories \
-                     FROM flagged WHERE cardinality(missing_categories) > 0",
-                ));
-                if let Some(cat) = category.as_deref() {
-                    if cat == "register_incomplete" {
-                        drill.push(" AND register_gap");
-                    } else {
-                        drill.push(" AND ");
-                        drill.push_bind(cat.to_owned());
-                        drill.push(" = ANY(missing_categories)");
-                    }
-                }
-                drill.push(" ORDER BY cardinality(missing_categories) DESC, id ASC LIMIT ");
-                drill.push_bind(limit);
-                let drill_rows = drill.build().fetch_all(tx.as_mut()).await?;
-                let mut drilldown_items = Vec::with_capacity(drill_rows.len());
-                let mut subjects = Vec::with_capacity(drill_rows.len());
-                for r in drill_rows {
-                    let employee_id: Uuid = r.try_get("id")?;
-                    subjects.push(employee_id);
-                    drilldown_items.push(DataHealthDrilldownItem {
-                        employee_id,
-                        employee_number: r.try_get("employee_number")?,
-                        employment_status: r.try_get("live_status")?,
-                        missing_categories: r.try_get("missing_categories")?,
-                    });
-                }
+                // Batch Query 2: one row per person with something missing, folded in memory.
+                let (people, steps) = hr
+                    .missing_details(tx, &principal, &filters, manages)
+                    .await?;
+                let asked = Asked {
+                    legal_entity,
+                    workplace,
+                    steps: asked_steps,
+                    checked: row.try_get("total")?,
+                };
+                let mut work = steps.work(&people, &asked);
+                mark_recordable(tx, &principal, manages, &mut work.rows).await?;
+                let mut drilldown: Vec<_> = people
+                    .iter()
+                    .filter(|person| person.is_at(legal_entity, workplace))
+                    .filter(|person| match category.as_deref() {
+                        None => !person.categories.is_empty(),
+                        Some("register_incomplete") => person.register_gap,
+                        Some(category) => person.categories.iter().any(|c| c == category),
+                    })
+                    .collect();
+                drilldown.sort_by_key(|person| (Reverse(person.categories.len()), person.employee_id));
+                drilldown.truncate(limit);
+                let drilldown_items: Vec<_> = drilldown
+                    .into_iter()
+                    .map(|person| DataHealthDrilldownItem {
+                        employee_id: person.employee_id,
+                        employee_number: person.employee_number.clone(),
+                        employment_status: person.status.clone(),
+                        missing_categories: person.categories.clone(),
+                    })
+                    .collect();
+                let subjects: BTreeSet<Uuid> = drilldown_items
+                    .iter()
+                    .map(|item| item.employee_id)
+                    .chain(work.rows.iter().flat_map(|row| row.employee_ids.iter().copied()))
+                    .collect();
+                let subjects: Vec<Uuid> = subjects.into_iter().collect();
 
                 // Batch Query 3: latest import summary gated by EmployeeDirectoryManage.
                 let latest_import = if manages {
@@ -260,18 +241,22 @@ impl HrService {
                             career: row.try_get("miss_career")?,
                         },
                     },
-                    id_summary: IdHealthSummary {
-                        rrn_recorded: row.try_get("rrn_recorded")?,
-                        not_issued: row.try_get("not_issued")?,
-                        missing: row.try_get("id_missing")?,
-                        by_type: IdTypeBreakdown {
-                            rrn: row.try_get("id_rrn")?,
-                            arc: row.try_get("id_arc")?,
-                            domestic_residence: row.try_get("id_dom")?,
-                            not_issued: row.try_get("not_issued")?,
-                            unset: row.try_get("id_unset")?,
-                        },
-                    },
+                    id_summary: manages
+                        .then(|| -> Result<IdHealthSummary, sqlx::Error> {
+                            Ok(IdHealthSummary {
+                                rrn_recorded: row.try_get("rrn_recorded")?,
+                                not_issued: row.try_get("not_issued")?,
+                                missing: row.try_get("id_missing")?,
+                                by_type: IdTypeBreakdown {
+                                    rrn: row.try_get("id_rrn")?,
+                                    arc: row.try_get("id_arc")?,
+                                    domestic_residence: row.try_get("id_dom")?,
+                                    not_issued: row.try_get("not_issued")?,
+                                    unset: row.try_get("id_unset")?,
+                                },
+                            })
+                        })
+                        .transpose()?,
                     placement_summary: PlacementHealthSummary {
                         placed: row.try_get("placed")?,
                         unplaced: row.try_get("unplaced")?,
@@ -299,6 +284,7 @@ impl HrService {
                         .then(|| row.try_get("contacts_pending"))
                         .transpose()?,
                     drilldown_items,
+                    work,
                     latest_import,
                 };
                 Ok((response, vec![event]))

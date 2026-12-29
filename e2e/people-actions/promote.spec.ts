@@ -2,7 +2,7 @@ import { addTitle } from "../helpers/titles";
 import { todayPreset } from "../sheet";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../a11y";
-import { go, registerEmployee } from "../flows";
+import { go, kstDate, registerEmployee } from "../flows";
 import { staffedTenant } from "../setup-flows";
 import { apiOf, bearerOf, codeOf } from "../helpers/api";
 import { OUT, shot, VIEW } from "../parity/shot";
@@ -53,9 +53,9 @@ test("bulk promotion: a suggestion per person, never applied until accepted; the
   expect(await events("김사원")).toHaveLength(0);
   // At the API a promotion with no title is the same refusal, and still nothing is recorded.
   const ids = ((await (await api(`/employees?search=${encodeURIComponent("김사원")}&limit=1`)).json()) as { items: { id: string }[] }).items.map((x) => x.id);
-  const bare = await api("/employees/lifecycle-events/bulk", "POST", { event_type: "PROMOTE", employee_ids: ids, effective_date: new Date().toISOString().slice(0, 10), comment: "x" }, { "Idempotency-Key": crypto.randomUUID() });
-  expect(bare.status()).toBe(422);
-  expect(await codeOf(bare)).not.toBeNull();
+  const bare = await api("/employees/lifecycle-events/bulk", "POST", { event_type: "PROMOTE", employee_ids: ids, effective_date: kstDate(), comment: "x" }, { "Idempotency-Key": crypto.randomUUID() });
+  expect([bare.status(), await codeOf(bare)]).toEqual([422, "validation"]);
+  expect(await bare.text()).toContain("PROMOTE needs to_position, to_job_title_id or to_grade_id");
   expect(await events("김사원")).toHaveLength(0);
   await expectAccessible(admin, "E6-promote: suggestions offered");
   if (OUT) await shot(admin, "E6-promote");

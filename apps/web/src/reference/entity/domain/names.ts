@@ -6,15 +6,17 @@ export const primaryCertificate = (e: LegalEntity) => {
   const id = e.workplaces.find((w) => w.is_primary)?.registration_id;
   return e.registrations.find((r) => r.id === id) ?? (e.registrations.length === 1 ? e.registrations[0] : undefined);
 };
+/** An entity's names, whether from its own record or from another answer that names it. */
+export type EntityNamed = { current?: { name: string; display_name?: string | null; english_name?: string | null } | null };
 /** English shows the English name when set; the short name is a Korean-only alias. */
-export const entityNames = (e: Pick<LegalEntity, "current"> | null | undefined) => {
+export const entityNames = (e: EntityNamed | null | undefined) => {
   const name = e?.current?.name ?? "";
   const english = e?.current?.english_name || null;
   if (i18n.locale === "en") return { name: english ?? name, aliases: [] as string[] };
   return { name, aliases: [e?.current?.display_name || null, english].filter((a): a is string => Boolean(a) && a !== name) };
 };
 /** Canonical display name; call sites should not read `current.name` directly. */
-export const entityName = (e: Pick<LegalEntity, "current"> | null | undefined) => entityNames(e).name;
+export const entityName = (e: EntityNamed | null | undefined) => entityNames(e).name;
 export const legalNameTaken = (name: string, entities: readonly Pick<LegalEntity, "current" | "closed_on">[]) =>
   name.trim() !== "" && entities.some((e) => !e.closed_on && e.current?.name.trim() === name.trim());
 /** The server's typed identity problems (one rule, owned by the backend). */

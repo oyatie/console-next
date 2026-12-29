@@ -20,6 +20,15 @@ const EXTERNAL_SCHEMAS: &[&str] = &["Uuid"];
 
 const PATHS: &[PathItem] = &[
     PathItem {
+        path: "/api/v1/attendance/overtime-decisions",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../openapi/paths/api__v1__attendance__overtime-decisions.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions",
         operations: &[Operation {
             method: "post",
@@ -219,6 +228,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/me/month",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__attendance__me__month.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/me/schedule",
         operations: &[Operation {
             method: "get",
@@ -378,6 +394,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "AttendanceOvertimeDecisionInput",
         body: include_str!("../openapi/schemas/AttendanceOvertimeDecisionInput.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDaysInput",
+        body: include_str!("../openapi/schemas/AttendanceOvertimeDaysInput.yaml"),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDaysReceipt",
+        body: include_str!("../openapi/schemas/AttendanceOvertimeDaysReceipt.yaml"),
     },
     NamedYaml {
         name: "AttendanceDeclaredOvertimeDecisionInput",
@@ -760,6 +784,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/CancelAttendanceSubstitutionRequest.yaml"),
     },
     NamedYaml {
+        name: "OwnAttendanceEntry",
+        body: include_str!("../openapi/schemas/OwnAttendanceEntry.yaml"),
+    },
+    NamedYaml {
         name: "OwnAttendanceException",
         body: include_str!("../openapi/schemas/OwnAttendanceException.yaml"),
     },
@@ -770,6 +798,10 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "OwnAttendanceExceptionResolution",
         body: include_str!("../openapi/schemas/OwnAttendanceExceptionResolution.yaml"),
+    },
+    NamedYaml {
+        name: "OwnAttendanceMonth",
+        body: include_str!("../openapi/schemas/OwnAttendanceMonth.yaml"),
     },
     NamedYaml {
         name: "OwnAttendanceWeek52",

@@ -28,6 +28,7 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                 console_hr_rest::statutory::router(
                     console_hr_adapter_postgres::HrService::new(pool.clone()),
                     console_compliance_adapter_postgres::PgComplianceStore::new(pool.clone()),
+                    state.policy_step_up.clone(),
                 ),
                 state.jwt_verifier.clone(),
                 pool.clone(),
@@ -50,7 +51,8 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
                 console_platform_request_context::record_access::outcome::Reader(
                     crate::requests::read_certificate_outcome,
                 ),
-            )),
+            ))
+            .layer(axum::Extension(crate::requests::PAY_READER)),
         )
         // A sole operator's own record, created and bound in one command (HR and identity).
         .merge(crate::own_record::router(
@@ -60,9 +62,10 @@ pub(super) fn mount(router: Router, deps: &TenantDeps<'_>) -> Router {
         ))
         // EMP-RECORD HR record card sections (MR-31/33/35), behind the request context.
         .merge(console_platform_request_context::with_request_context(
-            console_hr_rest::record::router(console_hr_adapter_postgres::HrService::new(
-                pool.clone(),
-            )),
+            console_hr_rest::record::router(
+                console_hr_adapter_postgres::HrService::new(pool.clone()),
+                state.policy_step_up.clone(),
+            ),
             state.jwt_verifier.clone(),
             pool.clone(),
         ))

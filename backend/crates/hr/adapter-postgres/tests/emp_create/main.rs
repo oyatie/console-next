@@ -38,5 +38,6 @@ mod void_destroy_catalog;
 mod void_destroy_scope;
 mod void_governed;
 mod void_linked;
+mod void_merged;
 mod void_race;
 mod void_setup_reason;

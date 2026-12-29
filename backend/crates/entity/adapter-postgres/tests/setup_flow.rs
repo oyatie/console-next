@@ -10,12 +10,16 @@ mod assign_entity;
 #[path = "setup_flow/assign_opening.rs"]
 mod assign_opening;
 mod common;
+#[path = "setup_flow/company_name.rs"]
+mod company_name;
 #[path = "setup_flow/draft_revise.rs"]
 mod draft_revise;
 #[path = "setup_flow/go_live_from_import.rs"]
 mod go_live_from_import;
 #[path = "setup_flow/import_drafts.rs"]
 mod import_drafts;
+#[path = "setup_flow/incomplete_certificate.rs"]
+mod incomplete_certificate;
 #[path = "setup_flow/setup_mode.rs"]
 mod setup_mode;
 

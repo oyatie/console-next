@@ -180,28 +180,26 @@ mod tests {
     use time::macros::date;
 
     #[test]
-    fn provisional_codes_follow_each_premiums_own_date() {
+    fn provisional_codes_follow_the_month_worked_not_the_pay_date() {
         // Settled 2026 rates on both dates: nothing is provisional.
         assert!(
             provisional_deduction_codes(date!(2026 - 11 - 25), date!(2026 - 11 - 30))
                 .unwrap()
                 .is_empty()
         );
-        // A December line paid in January: only employment insurance reads the pay date.
-        assert_eq!(
-            provisional_deduction_codes(date!(2027 - 01 - 10), date!(2026 - 12 - 31)).unwrap(),
-            ["EMPLOYMENT_INSURANCE"]
+        // December wages keep December's settled rates though they are paid in January, and
+        // January's carry the rates not settled yet though they are paid in December.
+        assert!(
+            provisional_deduction_codes(date!(2027 - 01 - 10), date!(2026 - 12 - 31))
+                .unwrap()
+                .is_empty()
         );
-        // Employment insurance on a settled rate while the health band is carried forward:
-        // health insurance and the long-term care computed from it stay provisional.
-        assert_eq!(
-            provisional_deduction_codes(date!(2026 - 12 - 31), date!(2027 - 01 - 31)).unwrap(),
-            ["HEALTH_INSURANCE", "LONG_TERM_CARE"]
-        );
-        assert_eq!(
-            provisional_deduction_codes(date!(2027 - 01 - 31), date!(2027 - 01 - 31)).unwrap(),
-            ["HEALTH_INSURANCE", "LONG_TERM_CARE", "EMPLOYMENT_INSURANCE"]
-        );
+        for pay_date in [date!(2026 - 12 - 31), date!(2027 - 01 - 31)] {
+            assert_eq!(
+                provisional_deduction_codes(pay_date, date!(2027 - 01 - 31)).unwrap(),
+                ["HEALTH_INSURANCE", "LONG_TERM_CARE", "EMPLOYMENT_INSURANCE"]
+            );
+        }
     }
 
     #[test]

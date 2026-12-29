@@ -14,7 +14,9 @@ use crate::command::{Outcome, claim, finish};
 use crate::org_batch::BatchMode;
 use crate::org_tree;
 use crate::org_units::OrgUnitSetupWritePort;
-use crate::org_usage::{department, dissolve_refusal, erase_refusal, refuse, usage};
+use crate::org_usage::{
+    department, department_or_dissolved, dissolve_refusal, erase_refusal, refuse, usage,
+};
 use crate::{Admitted, PgEntityError, PgEntityStore, audit, read_phase};
 
 /// One way to end the unit: offered, or refused with a stable code.
@@ -71,8 +73,30 @@ pub struct OrgUnitErased {
 }
 
 impl PgEntityStore {
+    /// Whether department `id` and every unit under it lie inside `actor`'s reach: the rule its
+    /// direct writes refuse by.
+    ///
+    /// # Errors
+    /// Database faults.
+    pub async fn unit_within(&self, actor: &Actor, id: Uuid) -> Result<bool, PgEntityError> {
+        let actor = actor.clone();
+        with_org_conn(&self.pool, actor.org, move |tx| {
+            Box::pin(async move {
+                let mut units = org_tree::subtree(tx, &[id]).await?;
+                units.push(id);
+                match org_tree::require_reach(tx, &actor, &units).await {
+                    Ok(()) => Ok(true),
+                    Err(PgEntityError::Refused(_)) => Ok(false),
+                    Err(fault) => Err(fault),
+                }
+            })
+        })
+        .await
+    }
+
     /// Which way the department `id` ends (deletion or abolition), and why the
-    /// other is not offered.
+    /// other is not offered. One that was dissolved ends no more; its answer still
+    /// says who may open it again.
     ///
     /// # Errors
     /// `org_unit_not_found`, `site_is_a_workplace`, or database faults.
@@ -97,9 +121,12 @@ impl PgEntityStore {
                     .await?;
                 }
                 let phase = read_phase(tx, false).await?;
-                let head = department(tx, id).await?;
+                let head = department_or_dissolved(tx, id).await?;
+                // What both ends answer for one that has ended already.
+                let ended = (!head.active()).then_some("org_unit_not_found");
                 let u = usage(tx, id).await?;
-                let routed = phase == TenantPhase::Operating
+                let operating = phase == TenantPhase::Operating;
+                let routed = operating
                     && port
                         .org_changes_routed(tx, org)
                         .await
@@ -109,8 +136,10 @@ impl PgEntityStore {
                     name: head.name().to_owned(),
                     version: head.version,
                     phase: phase.as_str(),
-                    delete: EndOffer::from(erase_refusal(&u)),
-                    dissolve: EndOffer::from(dissolve_refusal(&u, routed)),
+                    delete: EndOffer::from(ended.or_else(|| erase_refusal(&u))),
+                    dissolve: EndOffer::from(
+                        ended.or_else(|| dissolve_refusal(&u, operating, routed)),
+                    ),
                     members: u.members,
                     people_ever: u.people_ever,
                     units: i64::try_from(u.units.len()).unwrap_or(i64::MAX),
@@ -157,6 +186,7 @@ impl PgEntityStore {
                 let mut lock = org_tree::subtree(tx, &[id]).await?;
                 lock.push(id);
                 org_tree::lock_units(tx, &lock).await?;
+                org_tree::require_reach(tx, &actor, &lock).await?;
                 let head = department(tx, id).await?;
                 let current = i32::try_from(head.version).unwrap_or(i32::MAX);
                 if current != expected_version {
@@ -164,7 +194,7 @@ impl PgEntityStore {
                 }
                 let u = usage(tx, id).await?;
                 if let Some(code) = erase_refusal(&u) {
-                    return Err(refuse(code));
+                    return Err(refuse(code).into());
                 }
                 let mut events = Vec::with_capacity(u.units.len());
                 for unit in &u.units {
@@ -206,8 +236,8 @@ impl PgEntityStore {
 
     /// Abolish a used department and its empty sub-departments now, in either
     /// phase (after go-live recorded GOVERNED; [`admit_direct`] refuses it
-    /// while org changes are routed, for a never-used unit, or while people
-    /// are in it).
+    /// while org changes are routed, for a never-used unit, while people are in
+    /// it, or while access is given on it).
     ///
     /// # Errors
     /// As [`admit_direct`], `stale_revision`, `site_is_a_workplace`.

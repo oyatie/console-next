@@ -18,6 +18,7 @@ import { InboxRead } from "../features/home/ui/inbox-read";
 import { isInboxRow, useInboxRead } from "../features/home/ui/use-inbox-read";
 import { entitiesRef } from "../reference/entity/api";
 import { unitsQuery } from "../reference/org/api";
+import { ChangeReceipt } from "../reference/org/ui/change-receipt";
 import { readRequirement } from "./route-reads";
 
 const RECEIPT_NEED = readRequirement("/setup/go-live");
@@ -26,7 +27,7 @@ const ORG_NEED = readRequirement("/org");
 
 /** Setup and operating work share the same server queue. */
 export function HomeScreen() {
-  return <InboxRead preview><HomeContent /></InboxRead>;
+  return <InboxRead preview><HomeContent /><ChangeReceipt on="inbox" /></InboxRead>;
 }
 
 function HomeContent() {
@@ -37,10 +38,10 @@ function HomeContent() {
   const receipt = useReceipt(RECEIPT_NEED, HISTORY_NEED);
   const [settled, setSettled] = useState(false);
   // Receipt (with its record), phase band and setup links arrive with the inbox; later refreshes keep Home visible.
-  const ready = inbox.isError || (!inbox.isPending && (!inbox.isFetching || inbox.isFetchedAfterMount) && (!phase.settled || !receipt.arriving) && (!during || reads.some((q) => q.isError) || reads.every((q) => q.isSuccess && !q.isFetching)));
+  const ready = inbox.isError || (!inbox.isPending && (!inbox.isFetching || inbox.isFetchedAfterMount) && !receipt.arriving && (!during || reads.some((q) => q.isError) || reads.every((q) => q.isSuccess && !q.isFetching)));
   const pending = !settled && !ready;
-  // Under the phase band's hold Home lays out unseen; it latches its arrival only once the band decides, so a receipt
-  // record that the decided phase calls for is still waited on before Home shows.
+  // Drawn once: under the phase band's hold too it waits for the receipt, since drawing it, taking it away for a receipt
+  // record and drawing it again asks for every list twice. Its arrival latches once the band decides.
   if (!pending && !settled && phase.settled) setSettled(true);
   useLiveHold(phase.settled && !pending && !!inbox.data?.pages.some((page) => page.items.some((item) => isInboxRow(item.kind, during))), true);
   if (pending) return <ReadSkeleton layout="list" />;

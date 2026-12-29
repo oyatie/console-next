@@ -26,13 +26,15 @@ export function CardContent<R>({ row, columns, titleId }: { row: R; columns: Lon
 /**
  * Compact 2-line operational row (`52–68px`) for phone viewports (`mobileLayout="compact"`). On a phone outside Classic
  * a 2-line row's status and actions stand across both lines; a name or fact line that holds a 44px control grows it.
+ * Its facts stand without their headers, so one that could be read as another names itself with `cardHeader`; one with
+ * nothing in it is left out.
  */
 export function CompactCardContent<R>({ row, columns, titleId }: { row: R; columns: LongColumn<R>[]; titleId: string }) {
   const roles = cardRoles(columns);
   const title = cardTitle(columns, roles);
   const titles = columns.filter((_column, index) => roles[index] === "title");
   const statuses = columns.filter((_column, index) => roles[index] === "status");
-  const facts = columns.filter((_column, index) => roles[index] === "fact");
+  const facts = columns.filter((_column, index) => roles[index] === "fact").map(column => ({ ...column, value: column.cell(row) })).filter(({ value }) => value != null);
   const actions = columns.filter((_column, index) => roles[index] === "action");
   return (
     <div className={css.compactRow}>
@@ -56,7 +58,7 @@ export function CompactCardContent<R>({ row, columns, titleId }: { row: R; colum
           {facts.map((column, idx) => (
             <Fragment key={column.id}>
               {idx > 0 ? <bdi aria-hidden="true"> · </bdi> : null}
-              <bdi>{column.cell(row)}</bdi>
+              <bdi>{column.cardHeader}{column.cardHeader && " "}{column.value}</bdi>
             </Fragment>
           ))}
         </div>

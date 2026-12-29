@@ -124,7 +124,7 @@ export const enOrgPropose = {
   "orgPropose.reassignTarget": "Transfer the members of {name}",
   "orgPropose.done.submitted": "Submitted · {code}",
   "orgPropose.done.applied": "Applied · {code}",
-  "orgPropose.done.scheduled": "Scheduled · {code} · applies on {date}",
+  "orgPropose.done.scheduled": "Scheduled · {code} · effective {date}",
   "orgPropose.done.drafted": "Draft saved · {code}",
   "orgPropose.append": "Add to my draft {code}",
   "orgPropose.append.note": "Adding it to {code} sends it for approval together with that draft. It keeps that draft's effective date ({date}) and reason; submit it from the draft.",

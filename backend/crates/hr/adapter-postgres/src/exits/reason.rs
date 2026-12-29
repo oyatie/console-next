@@ -2,12 +2,13 @@
 //! code, system or the tenant's active one, with the report's note when the
 //! code requires one. Checked inside the report's transaction.
 
-use console_kernel_core::OrgId;
+use console_kernel_core::{KernelError, OrgId};
 use console_settings_domain::code_lists::{ReasonDomain, ValidReason};
 use sqlx::{Postgres, Transaction};
 
+use super::types::EmployeeExitCaseResponse;
 use crate::HrError;
-use crate::lifecycle::title_reason::validate_reason_code;
+use crate::lifecycle::title_reason::{recorded_reason, validate_reason_code};
 
 /// The trimmed code, or `None`; 422 `reason_code_invalid` /
 /// `reason_note_required` keep their codes.
@@ -23,6 +24,22 @@ pub(super) async fn checked_exit_reason(
     validate_reason_code(tx.as_mut(), org, ReasonDomain::ExitReason, code, Some(note))
         .await
         .map(Some)
+}
+
+/// Whoever confirms without being shown the reported reason names none: they would not know that they replace it,
+/// nor learn it by trying. `shown` is the case as the page answers them.
+///
+/// # Errors
+/// 409 `exit_reason_reported`.
+pub(super) fn keeps_unread_reason(shown: &EmployeeExitCaseResponse) -> Result<(), HrError> {
+    if !shown.reason_withheld || shown.reason_missing {
+        return Ok(());
+    }
+    Err(crate::lifecycle::title_reason::coded(
+        KernelError::conflict("the exit was reported with a reason")
+            .with_code("exit_reason_reported")
+            .with_field("exit_reason_code"),
+    ))
 }
 
 /// HR resolves a missing report reason or replaces it before the case takes effect.
@@ -54,12 +71,10 @@ pub(super) async fn confirmation_reason(
             )
         }
     })?;
-    validate_reason_code(
-        tx.as_mut(),
-        org,
-        ReasonDomain::ExitReason,
-        code.trim(),
-        Some(&context.site_manager_note),
-    )
-    .await
+    let (tx, code) = (tx.as_mut(), code.trim());
+    let note = Some(context.site_manager_note.as_str());
+    if stored.as_deref() == Some(code) {
+        return recorded_reason(tx, org, ReasonDomain::ExitReason, code, note).await;
+    }
+    validate_reason_code(tx, org, ReasonDomain::ExitReason, code, note).await
 }

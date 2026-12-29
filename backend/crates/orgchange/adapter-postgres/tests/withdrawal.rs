@@ -119,6 +119,29 @@ async fn an_administrator_withdraws_a_change_with_a_reason_the_drafter_is_told(p
     assert_eq!(notices(&pool, maker).await.len(), 1);
 }
 
+/// A reason is asked for only where the server sends it to someone: the drafter of a change
+/// in approval that somebody else withdraws.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_cancellation_nobody_is_told_of_needs_no_reason(pool: PgPool) {
+    let org = OrgId::new();
+    seed_org_and_super_admin(&pool, *org.as_uuid(), "withdrawal-quiet").await;
+    let maker = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "maker").await;
+    let admin = seed_active_user(&pool, *org.as_uuid(), "MEMBER", "admin").await;
+    org_change_fixtures::grant_levels(&pool, admin, "org", &["view", "edit"]).await;
+    let store = PgOrgChangeStore::new(runtime_role_pool(&pool).await);
+    let (own, _) = request(&pool, org, maker).await;
+    let others_draft: Uuid = sqlx::query_scalar("INSERT INTO org_change_requests(org_id,code,kind,status,target_kind,target_ref,target_label,effective_date,reason,proposal,drafted_by,idempotency_key,request_fingerprint) VALUES($1,'OC-2026-0002','REORG','DRAFT','REGION','region','Region',CURRENT_DATE,'Review','[]',$2,$3,repeat('a',64)) RETURNING id")
+        .bind(org.as_uuid()).bind(maker.as_uuid()).bind(Uuid::new_v4().to_string()).fetch_one(&pool).await.unwrap();
+    for (actor, id) in [(maker, own), (admin, others_draft)] {
+        let cancelled = scope_org(org, store.cancel(actor, id, "  ".into(), false))
+            .await
+            .unwrap();
+        assert_eq!(cancelled.summary.status, OrgChangeStatus::Cancelled);
+        assert_eq!(cancelled.events.last().unwrap().reason, None);
+    }
+    assert!(notices(&pool, maker).await.is_empty());
+}
+
 /// The drafter's notices: (category, body).
 async fn notices(pool: &PgPool, user: UserId) -> Vec<(String, String)> {
     sqlx::query_as("SELECT category, body FROM notifications WHERE recipient_user_id = $1")

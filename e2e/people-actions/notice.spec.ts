@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { todayPreset } from "../sheet";
 import { expectAccessible } from "../a11y";
-import { go, registerEmployee } from "../flows";
+import { go, kstDate, registerEmployee } from "../flows";
 import { staffedTenant } from "../setup-flows";
 import { apiOf, bearerOf, codeOf } from "../helpers/api";
 import { forgetResize } from "../stability";
@@ -50,7 +50,7 @@ test("notice: a bulk transfer's 발령 공고 takes the next number; the same ac
   await admin.getByRole("button", { name: /^공고 작성/ }).click();
 
   // The document: 「인 사 발 령」 with the number, one section of two transfers, nothing personal beyond name and 사번.
-  const year = new Date().getFullYear();
+  const year = kstDate().slice(0, 4);
   const doc = admin.getByRole("article", { name: new RegExp(`인사발령 제${year}-0001호`) });
   await expect(doc).toBeVisible({ timeout: 15_000 });
   await expect(doc).toContainText("1. 전보 (2명)");

@@ -20,6 +20,12 @@ function kstParts(d: Date): { y: string; m: string; day: string; h: string; min:
   };
 }
 
+/** Today's calendar date in Korea as YYYY-MM-DD: what a paper signed today carries. */
+export function todayKst(): string {
+  const p = kstParts(new Date());
+  return `${p.y}-${p.m}-${p.day}`;
+}
+
 export function formatUtcTimestamp(iso: string | null | undefined): string {
   if (!iso) return `${COPY.observed.unknownPrefix}missing timestamp`;
   const d = new Date(iso);

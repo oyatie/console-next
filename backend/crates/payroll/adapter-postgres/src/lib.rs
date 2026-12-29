@@ -10,6 +10,11 @@
 //! Pay groups separately persist explicit legal-entity pay rules, without defaults.
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+#[macro_use]
+mod calculation_in_force;
+#[macro_use]
+mod run_name;
+
 pub mod annual;
 pub mod approval_steps;
 pub mod contract_source;
@@ -63,7 +68,7 @@ pub struct PayrollRunPage {
     pub offset: i64,
 }
 
-/// A caller's own draft-line rows across runs (self-service). Readiness only:
+/// A caller's own lines across runs, once their payslip was issued (self-service):
 /// hours and `*_source_present`. Never a `*_won` amount. Trimmed of the
 /// admin-only source-import bookkeeping columns.
 #[derive(Debug, Clone, Serialize)]
@@ -94,7 +99,7 @@ pub struct MyPayrollLine {
 #[derive(Debug, Clone)]
 pub struct PayrollActionInboxItem {
     pub id: Uuid,
-    pub source_label: String,
+    pub name: String,
     pub submitted_at: OffsetDateTime,
 }
 
@@ -180,7 +185,7 @@ impl PgPayrollStore {
         .await
     }
 
-    /// Self-scoped page of the caller's own draft-line rows across runs,
+    /// Self-scoped page of the caller's own issued lines across runs,
     /// newest run period first. `employee_id` must already be resolved from
     /// the authenticated principal (never accepted from client input).
     pub async fn list_my_lines(
@@ -229,13 +234,15 @@ impl PgPayrollStore {
                 .bind(&visible)
                 .fetch_one(tx.as_mut())
                 .await?;
-                let mut query = QueryBuilder::<Postgres>::new(
-                    "SELECT id, source_label, submitted_at \
+                let mut query = QueryBuilder::<Postgres>::new(concat!(
+                    "SELECT id, ",
+                    run_name!("payroll_draft_runs"),
+                    " AS name, submitted_at \
                      FROM payroll_draft_runs \
                      WHERE status = 'SUBMITTED' \
                        AND submitted_by IS NOT NULL \
-                       AND submitted_by <> ",
-                );
+                       AND submitted_by <> "
+                ));
                 query
                     .push_bind(caller_id)
                     .push(" AND submitted_at IS NOT NULL AND submitted_at <= ")
@@ -259,7 +266,7 @@ impl PgPayrollStore {
                     .map(|row| {
                         Ok(PayrollActionInboxItem {
                             id: row.try_get("id")?,
-                            source_label: row.try_get("source_label")?,
+                            name: row.try_get("name")?,
                             submitted_at: row.try_get("submitted_at")?,
                         })
                     })

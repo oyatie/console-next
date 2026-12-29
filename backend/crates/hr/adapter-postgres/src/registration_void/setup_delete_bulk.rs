@@ -58,6 +58,20 @@ pub struct BulkSetupDeleteResponse {
     pub results: Vec<BulkSetupDeleteResult>,
 }
 
+/// Whether another record was merged into `$employee`: such people go last, as the duplicate, selected with them, has
+/// to go first. `$1` is the organization.
+/// shortcut: one step deep, so the last of a chain of merges may need a second press; order by depth if chains turn up.
+macro_rules! merged_into {
+    ($employee:literal) => {
+        concat!(
+            $employee,
+            " IN (SELECT r.merged_into_employee_id FROM employee_identity_resolutions r \
+                   WHERE r.org_id = $1 AND r.merged_into_employee_id IS NOT NULL)"
+        )
+    };
+}
+pub(crate) use merged_into;
+
 impl HrService {
     /// # Errors
     /// 403 without org-wide `employee_directory_manage`; 409 `phase_not_setup` after go-live;
@@ -90,6 +104,15 @@ impl HrService {
         with_audits::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
                 open_setup_delete_batch(tx, org).await?;
+                let ids: Vec<Uuid> = sqlx::query_scalar(concat!(
+                    "SELECT id FROM unnest($2::uuid[]) id ORDER BY ",
+                    merged_into!("id"),
+                    ", id"
+                ))
+                .bind(org)
+                .bind(&ids)
+                .fetch_all(tx.as_mut())
+                .await?;
                 let mut results = Vec::with_capacity(ids.len());
                 let mut events = Vec::with_capacity(ids.len() + 1);
                 for &id in &ids {
@@ -97,6 +120,7 @@ impl HrService {
                     results.push(result);
                     events.extend(event);
                 }
+                results.sort_by_key(|result| result.employee_id);
                 events.push(batch_event(&principal, &results)?);
                 Ok((BulkSetupDeleteResponse { results }, events))
             })
@@ -180,7 +204,7 @@ pub(crate) async fn setup_delete_one(
     principal: &Principal,
     id: Uuid,
 ) -> Result<AuditEvent, HrError> {
-    setup_delete_in_tx(tx, principal, id, SETUP_DELETE, (None, false))
+    setup_delete_in_tx(tx, principal, id, SETUP_DELETE, (None, &[]))
         .await
         .map(|(_, event)| event)
 }

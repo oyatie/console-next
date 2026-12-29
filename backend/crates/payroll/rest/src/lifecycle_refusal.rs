@@ -52,6 +52,14 @@ impl RestError {
                 }
                 Self::from_kernel(err.into_kernel_error()).with_details(Some(details))
             }
+            E::NotUninsured {
+                ref names,
+                insured_from_won,
+                ..
+            } => {
+                let details = json!({ "names": names, "insured_from_won": insured_from_won });
+                Self::from_kernel(err.into_kernel_error()).with_details(Some(details))
+            }
             E::StepUpRequired => Self::new(
                 StatusCode::PRECONDITION_REQUIRED,
                 "passkey_step_up_required",
@@ -69,18 +77,6 @@ impl RestError {
             E::Validation(message) => {
                 Self::new(StatusCode::UNPROCESSABLE_ENTITY, "validation", message)
             }
-            E::AssessmentYearSplit {
-                period_end,
-                ref attribution_month,
-            } => Self::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "assessment_year_split",
-                err.to_string(),
-            )
-            .with_details(Some(json!({
-                "period_end": period_end.to_string(),
-                "attribution_month": attribution_month,
-            }))),
             E::Db(err) => {
                 tracing::error!(error = %err, "payroll lifecycle db error");
                 Self::new(

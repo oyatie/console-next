@@ -34,8 +34,6 @@ test("person labels and deliberate namesake selection work in all five adopted p
     await submitRegistration(admin, { name: "선택동명", number, unit: SETUP_DEPARTMENT, hired: kstDate(-60) });
     if (first) {
       await chooseRadio(registerSheet(admin), /다른 사람입니다 · 동명이인으로 등록/);
-      await chooseRadio(registerSheet(admin).getByRole("radiogroup", { name: /^동명이인으로 등록하는 사유/ }), /^기타$/);
-      await registerSheet(admin).getByRole("textbox", { name: /^사유 설명/ }).fill("사번이 다른 별도 직원");
       await pressRegister(admin);
     }
     const receipt = admin.getByRole("status").filter({ hasText: `사번 ${number}` });

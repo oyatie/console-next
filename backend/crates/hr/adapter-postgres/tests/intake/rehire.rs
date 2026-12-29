@@ -204,6 +204,7 @@ async fn a_future_rehire_is_pre_hire_with_a_scheduled_onboard(pool: PgPool) {
     .unwrap();
     assert!(states.contains(&("REHIRE".into(), "APPLIED".into())));
     assert!(states.contains(&("ONBOARD".into(), "SCHEDULED".into())));
+    crate::starts_on_the_day(&f, &pool, id, &kst_day(14)).await;
     // A first day on or before the last exit is not a new period.
     let early = exited(&f, &pool, "fr-3").await;
     let refused =
@@ -297,3 +298,5 @@ async fn released_rehire_without_pay_unit_uses_recorded_terms_or_keeps_unknown(p
 
 #[path = "rehire_stages.rs"]
 mod stages;
+#[path = "rehire_untyped.rs"]
+mod untyped;

@@ -13,12 +13,13 @@ pub async fn calculation_labels_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
 ) -> Result<Value, LifecycleError> {
-    Ok(sqlx::query_scalar(
-        "SELECT COALESCE(jsonb_agg(jsonb_build_array(c.line_id, p.labels_as_of, p.org_unit_label, \
-                p.org_unit_revision, p.position_label) ORDER BY c.line_id), '[]'::jsonb) \
-         FROM payroll_current_line_calculations c \
-         JOIN payroll_line_calculations p ON p.id = c.id WHERE c.run_id = $1",
-    )
+    Ok(sqlx::query_scalar(concat!(
+        "SELECT COALESCE(jsonb_agg(jsonb_build_array(c.line_id, c.labels_as_of, c.org_unit_label, \
+                c.org_unit_revision, c.position_label) ORDER BY c.line_id), '[]'::jsonb) \
+         FROM payroll_draft_lines l JOIN ",
+        calculation_in_force!("$1"),
+        " WHERE l.run_id = $1",
+    ))
     .bind(run_id)
     .fetch_one(tx.as_mut())
     .await?)

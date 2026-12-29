@@ -53,7 +53,7 @@ const boxes = () => mounted.page.locator("[data-width] [role=region]").evaluateA
 const shown = async ({ total }: Page) => {
   const text = mounted.page.getByText(t("people.index.total", { total }), { exact: true });
   await expect.poll(() => text.count()).toBe(3);
-  const gaps = await text.evaluateAll(els => els.map(el => Math.round(el.parentElement!.getBoundingClientRect().right - el.getBoundingClientRect().right) || 0));
+  const gaps = await text.evaluateAll(els => els.map(el => Math.round(el.closest("[data-align=end]")!.getBoundingClientRect().right - el.getBoundingClientRect().right) || 0));
   expect(gaps, `${total} flush`).toEqual([0, 0, 0]);
   expect(await mounted.page.locator("[data-width] [role=region] button").count(), "no pager").toBe(CHOSUNG_COUNT * 3);
 };

@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 
 use console_entity_application::{
-    LegalEntityState, LegalEntityView, ReadOptions, ReadPoint, RegularWorkers,
+    LegalEntityState, LegalEntityView, Personal, ReadOptions, ReadPoint, RegularWorkers,
 };
 use console_entity_domain::codes::{
     BizKind, CloseReason, RepresentationMode, VatUnitBasis, VatUnitMode,
@@ -45,14 +45,14 @@ pub(crate) async fn entities(
     personal: bool,
 ) -> Result<Vec<LegalEntityView>, PgEntityError> {
     let point = ReadPoint::new(today_kst(tx).await?, ReadOptions::default());
-    entities_at(tx, only, granted, personal, point).await
+    entities_at(tx, only, granted, &personal.into(), point).await
 }
 
 pub(crate) async fn entities_at(
     tx: &mut Tx<'_>,
     only: Option<Uuid>,
     granted: Option<&[Uuid]>,
-    personal: bool,
+    personal: &Personal,
     point: ReadPoint,
 ) -> Result<Vec<LegalEntityView>, PgEntityError> {
     let mut entities = entity_records_at(tx, only, granted, personal, point).await?;
@@ -65,7 +65,7 @@ pub(crate) async fn entity_records_at(
     tx: &mut Tx<'_>,
     only: Option<Uuid>,
     granted: Option<&[Uuid]>,
-    personal: bool,
+    personal: &Personal,
     point: ReadPoint,
 ) -> Result<Vec<LegalEntityView>, PgEntityError> {
     let heads = sqlx::query(
@@ -85,9 +85,9 @@ pub(crate) async fn entity_records_at(
         .iter()
         .map(|r| r.try_get("id"))
         .collect::<Result<_, _>>()?;
-    let mut states = entity_states(tx, &ids, point, personal).await?;
+    let mut states = entity_states(tx, &ids, point, personal.entity).await?;
     let mut registrations =
-        crate::asof::registrations::registrations(tx, &ids, point, personal).await?;
+        crate::asof::registrations::registrations(tx, &ids, point, personal.entity).await?;
     let mut workplaces =
         crate::workplace_views::views_at(tx, &ids, granted, point, personal).await?;
     let mut entities = heads
@@ -95,7 +95,11 @@ pub(crate) async fn entity_records_at(
         .map(|r| {
             let id: Uuid = r.try_get("id")?;
             let kind: Option<String> = r.try_get("biz_kind")?;
-            let (current, scheduled) = states.remove(&id).unwrap_or_default();
+            let States {
+                current,
+                scheduled,
+                newest_version,
+            } = states.remove(&id).unwrap_or_default();
             let wps = workplaces.remove(&id).unwrap_or_default();
             Ok(LegalEntityView {
                 read: point.stamp(),
@@ -120,6 +124,7 @@ pub(crate) async fn entity_records_at(
                 name_reviews: Vec::new(),
                 current,
                 scheduled,
+                newest_version,
                 registrations: registrations.remove(&id).unwrap_or_default(),
                 regular_workers: RegularWorkers::hold(wps.iter().map(|w| w.headcount).sum()),
                 workplaces: wps,
@@ -127,7 +132,7 @@ pub(crate) async fn entity_records_at(
         })
         .collect::<Result<Vec<_>, sqlx::Error>>()
         .map_err(PgEntityError::from)?;
-    let mut reviews = if personal {
+    let mut reviews = if personal.entity {
         crate::name_review::open(tx, &ids).await?
     } else {
         HashMap::new()
@@ -143,7 +148,7 @@ pub(crate) async fn entity_records_at(
         for r in e
             .registrations
             .iter_mut()
-            .filter_map(|r| r.current.as_mut())
+            .flat_map(|r| r.current.iter_mut().chain(&mut r.scheduled))
         {
             if e.biz_kind != Some(BizKind::Individual) || r.trade_name.is_empty() {
                 r.trade_name.clone_from(&name);
@@ -186,14 +191,19 @@ fn blank_unreached_workplaces(entities: &mut [LegalEntityView]) {
     }
 }
 
-type States = HashMap<Uuid, (Option<LegalEntityState>, Vec<LegalEntityState>)>;
+#[derive(Default)]
+struct States {
+    current: Option<LegalEntityState>,
+    scheduled: Vec<LegalEntityState>,
+    newest_version: i32,
+}
 
 async fn entity_states(
     tx: &mut Tx<'_>,
     ids: &[Uuid],
     point: ReadPoint,
     personal: bool,
-) -> Result<States, PgEntityError> {
+) -> Result<HashMap<Uuid, States>, PgEntityError> {
     let rows = sqlx::query(
         "SELECT r.*, (SELECT array_agg(p.name ORDER BY p.seq) FROM legal_entity_representatives p \
                       WHERE p.org_id = r.org_id AND p.revision_id = r.id) AS reps, \
@@ -213,7 +223,7 @@ async fn entity_states(
         .filter_map(|r| r.try_get("head_office_address_id").ok().flatten())
         .collect();
     let addresses = load_addresses(tx, &address_ids).await?;
-    let mut out: States = HashMap::new();
+    let mut out: HashMap<Uuid, States> = HashMap::new();
     for r in &rows {
         let entity: Uuid = r.try_get("legal_entity_id")?;
         let addr: Option<Uuid> = r.try_get("head_office_address_id")?;
@@ -256,17 +266,18 @@ async fn entity_states(
             change_mode: r.try_get("change_mode")?,
         };
         let slot = out.entry(entity).or_default();
+        slot.newest_version = slot.newest_version.max(state.version);
         if state.effective_from <= point.as_of {
-            slot.0 = Some(state); // rows are ordered: the last one on or before today wins
+            slot.current = Some(state); // rows are ordered: the last one on or before today wins
         } else {
-            slot.1.push(state);
+            slot.scheduled.push(state);
         }
     }
     for slot in out.values_mut() {
-        if slot.0.is_none() && !slot.1.is_empty() {
-            let mut first = slot.1.remove(0);
+        if slot.current.is_none() && !slot.scheduled.is_empty() {
+            let mut first = slot.scheduled.remove(0);
             first.before_first_record = true;
-            slot.0 = Some(first);
+            slot.current = Some(first);
         }
     }
     Ok(out)

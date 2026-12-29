@@ -53,6 +53,7 @@ test("every column the server diff can emit is in the field catalog, including s
   const history = readFileSync("backend/crates/entity/adapter-postgres/src/history.rs", "utf8");
   const meta = new Set([...history.match(/const META: &str = "([\s\S]*?)";/)![1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]));
   meta.add("evidence_document_id"); // history.rs removes provenance before diffing.
+  meta.add("withdrawn_at"); // Likewise: the mark of a change that was taken back is told apart from its values.
   const tables = [...history.matchAll(/\b((?:legal_entity|business_registration|workplace|workplace_insurance)_revisions)\b/g)].map((m) => m[1]!);
   expect(new Set(tables).size).toBe(4);
   for (const table of tables) {

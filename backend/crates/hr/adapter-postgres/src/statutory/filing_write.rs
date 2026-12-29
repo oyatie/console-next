@@ -282,6 +282,7 @@ async fn write(
         receipt,
         &body.action,
         reason.as_deref(),
+        register,
     )
     .await?;
     task = load(tx, p, query(), register)

@@ -704,7 +704,7 @@ catalog defines every id.
 | Prop | Required | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `current` | yes | `string` |  |  |
-| `items` | yes | `{ id: string; no: number; title: string; count?: number \| undefined; }[]` |  |  |
+| `items` | yes | `{ id: string; no: number; title: string; count?: number \| null \| undefined; }[]` |  |  |
 | `onJump` | yes | `(id: string) => void` |  |  |
 
 <!-- /ds:props -->

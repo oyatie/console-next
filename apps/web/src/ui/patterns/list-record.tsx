@@ -97,6 +97,7 @@ export function ListRecord({
                     band
                     title={head.title}
                     titleId={head.titleId}
+                    crumbs={head.crumbs}
                     meta={available ? head.meta : undefined}
                     asOf={available ? head.asOf : undefined}
                     filters={filterNode}

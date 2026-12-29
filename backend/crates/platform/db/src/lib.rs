@@ -27,6 +27,7 @@
 mod locking_snapshot;
 pub use locking_snapshot::with_org_locking_snapshot;
 
+mod act_day;
 pub mod approval_heads;
 mod audit_batch_tx;
 mod audit_snapshot;
@@ -51,6 +52,7 @@ mod tenant_keys_rotation;
 mod tenant_keys_sql;
 pub mod versioning;
 
+pub use audit_snapshot::store_default_settings;
 pub use audit_tx::{
     SubjectAuthzFreshness, insert_audit_event, read_subject_authz_freshness, with_audit,
     with_audited_snapshot, with_audits, with_org_conn, with_org_rollback, with_org_snapshot,
@@ -63,6 +65,6 @@ pub use governance_finding::{
 };
 pub use period_lock::{
     PERIOD_LOCKED, PeriodLockDomain, assert_employee_payroll_period_open, assert_period_open,
-    assert_period_open_range, await_period_lock_key, lock_period_lock_key,
+    assert_period_open_range, await_period_lock_key, lock_period_lock_key, period_lock_overlaps,
 };
 pub use versioning::{ObjectVersionRecord, ObjectVersions};

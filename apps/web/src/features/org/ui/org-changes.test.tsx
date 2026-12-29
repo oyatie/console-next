@@ -11,6 +11,7 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, search: to, "aria-current": current }: { children: import("react").ReactNode; search?: { filter?: string; effective_from?: string }; "aria-current"?: "page" }) => <span role="link" data-to={to?.filter ?? "open"} data-range={to?.effective_from ?? ""} aria-current={current}>{children}</span>,
 }));
 const state = vi.hoisted(() => ({
+  routed: false,
   counts: { data: undefined as Record<string, number> | undefined, isError: false, isPending: true, error: null as unknown },
   list: { data: { items: [] as object[], total: 0 }, isError: false, isPending: false, isPlaceholderData: false, error: null as unknown },
   mine: { data: { items: [], total: 0 } as { items: []; total: number } | undefined, isError: false },
@@ -25,12 +26,13 @@ vi.mock("../../../lib/react/query-state", () => ({
     q.isError ? <div role="alert" /> : (children?.(q.data) ?? null),
 }));
 vi.mock("./use-change-names", () => ({ useChangeNames: () => ({}) }));
-vi.mock("./use-org-routed", () => ({ useOrgRouted: () => false }));
+vi.mock("./use-org-routed", () => ({ useOrgRouted: () => state.routed }));
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
   vi.mocked(useQuery).mockReset().mockImplementationOnce(() => state.counts as never).mockImplementationOnce(() => state.list as never).mockImplementation(() => state.mine as never);
   Object.assign(state.counts, { data: undefined, isError: false, isPending: true, error: null });
   search.now = {};
+  state.routed = false;
   Object.assign(state.list, { data: { items: [], total: 0 }, isError: false, isPending: false, isPlaceholderData: false, error: null });
   Object.assign(state.mine, { data: { items: [], total: 0 }, isError: false });
 });
@@ -73,6 +75,13 @@ test("the history draws its own page under the same lanes, with no filter by a d
   expect(html).toContain('data-to="history" data-range="" aria-current="page"');
   expect(html).not.toContain(t("orgChange.date"));
   expect(JSON.stringify(vi.mocked(useQuery).mock.calls[0]![0])).toBe(JSON.stringify(orgChangeCountsQuery()));
+});
+test.each([true, false])("the history is told whether changes go through approval (%s), which decides how it names their author", (routed) => {
+  search.now = { filter: "history" };
+  state.routed = routed;
+  const told = vi.fn(() => null);
+  renderToStaticMarkup(<OrgChanges history={told} />);
+  expect(told).toHaveBeenCalledWith(expect.objectContaining({ routed }));
 });
 test("a lane keeps the date range and the history drops it", () => {
   const html = tabs();

@@ -8,7 +8,8 @@
 use super::seed::{
     PERIOD_END, PERIOD_START, materialise, seed_employee, seed_import, seed_org_and_run,
 };
-use console_payroll_adapter_postgres::lifecycle::{calculate_run_in_tx, resolve_exception_in_tx};
+use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
+use console_payroll_adapter_postgres::lifecycle::{calculate_run_in_tx, resolve_exceptions_in_tx};
 use sqlx::PgPool;
 
 // The raw-header path reads the workbook's own Korean headers: work days, regular, overtime,
@@ -149,18 +150,23 @@ async fn an_unreadable_time_cell_is_reported_on_the_line(pool: PgPool) {
         .await
         .unwrap();
     let mut tx = pool.begin().await.unwrap();
-    let resolved = resolve_exception_in_tx(
+    let version = load_payroll_decision_version_in_tx(&mut tx, f.org, f.run)
+        .await
+        .unwrap()
+        .unwrap();
+    let resolved = resolve_exceptions_in_tx(
         &mut tx,
         f.run,
-        review,
+        [review],
         reviewer,
         "CONFIRM",
         Some("No overtime worked"),
+        &version,
     )
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    assert_eq!(resolved.status, "CONFIRMED");
+    assert_eq!(resolved[0].status, "CONFIRMED");
 }
 
 /// A row whose cells are blank says nothing, so it is not source material.

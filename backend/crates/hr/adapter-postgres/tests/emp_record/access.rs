@@ -82,13 +82,9 @@ async fn two_employments_of_one_person_share_entries_and_access_is_closed(pool: 
     );
 }
 
-/// The record tables are RESTRICT children of `organizations`, so tenant
-/// force-remove's catalog sweep clears them before `users` and `persons` go.
-/// (The whole removal of a tenant with Person bindings is refused on trunk by
-/// `employee_person_bindings` → `employees` RESTRICT, a pre-existing gap the
-/// TENANT-REMOVE lane's sweep owns; this proves only this lane's tables.)
+/// Records hold on to the person, the person to the employment and both to the company.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
-async fn tenant_force_remove_sweeps_the_record_tables(pool: PgPool) {
+async fn erasing_the_company_takes_its_people_and_their_records(pool: PgPool) {
     let f = fixture(pool).await;
     let emp = f.employee("E-6").await;
     let fields = create(education("한국고"));
@@ -101,16 +97,29 @@ async fn tenant_force_remove_sweeps_the_record_tables(pool: PgPool) {
     )
     .await
     .unwrap();
-    // rls-arming: ok owner-pool platform maintenance
-    sqlx::query("SELECT platform_force_remove_direct_org_children($1)")
+    let platform = *OrgId::platform().as_uuid();
+    let approver =
+        console_platform_test_support::seed_org_and_super_admin(&f.owner, platform, "erase").await;
+    sqlx::query("UPDATE organizations SET status = 'ARCHIVED' WHERE id = $1")
         .bind(f.org)
         .execute(&f.owner)
         .await
         .unwrap();
+    console_platform_test_support::governed_erase::due(&f.owner, f.org, *approver.as_uuid()).await;
+    // rls-arming: ok owner-pool platform maintenance
+    let erased: i64 =
+        sqlx::query_scalar("SELECT platform_run_tenant_erase(platform_claim_due_tenant_erase())")
+            .fetch_one(&f.owner)
+            .await
+            .unwrap();
+    assert_eq!(erased, 1);
     for table in [
         "person_record_entries",
         "person_record_revisions",
         "person_record_import_batches",
+        "employee_person_bindings",
+        "employees",
+        "persons",
     ] {
         let sql = format!("SELECT count(*) FROM {table} WHERE org_id = $1");
         // rls-arming: ok owner-pool assertion

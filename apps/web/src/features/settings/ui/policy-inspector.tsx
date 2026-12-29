@@ -2,7 +2,7 @@
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMessageId, t } from "@console/i18n";
-import { fmtDate } from "@console/i18n/format";
+import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { reasonLabel } from "../../../lib/reason-codes";
 import { ApiError, settingHistoryQuery } from "../../../reference/settings/api";
@@ -17,10 +17,12 @@ import {
   formatEntryDefault,
   formatEntryLabel,
   formatEntryValue,
+  formatValueInForce,
   isSettingEditable,
   type SettingEntry,
 } from "../domain/catalog";
 import { type SummaryCopy } from "../domain/summaries";
+import { PlannedChanges } from "./planned-changes";
 import s from "./settings-hub.module.css";
 
 const settingsCopy: SummaryCopy = (id, values) => (isMessageId(id) ? t(id, values) : t("settingsHub.unknown"));
@@ -43,7 +45,7 @@ export function PolicyInspector({
   canChange: boolean;
   onEdit: () => void;
 }) {
-  const history = useQuery(settingHistoryQuery(entry.key));
+  const history = useQuery(settingHistoryQuery(entry.key, scopeEntityId));
   const editable = isSettingEditable(entry, canChange);
   const defaultText = formatEntryDefault(entry, settingsCopy);
   const governanceText = t(`settingsHub.governance.${entry.governance}`);
@@ -77,7 +79,7 @@ export function PolicyInspector({
             {
               key: "current",
               label: formatEntryLabel(entry, settingsCopy),
-              value: formatEntryValue(entry, entry.value, settingsCopy),
+              value: formatValueInForce(entry, settingsCopy),
             },
             {
               key: "layer",
@@ -130,18 +132,7 @@ export function PolicyInspector({
         </RecordPaneSection>
       )}
 
-      {entry.scheduled.length > 0 && (
-        <RecordPaneSection title={t("settingsHub.inspector.scheduled")}>
-          <div className={s.stack}>
-            {entry.scheduled.map((next) => (
-              <div key={next.id} className={s.row}>
-                <span>{fmtDate(next.effective_from)}</span>
-                <Chip tone="warn">{formatEntryValue(entry, next.value, settingsCopy)}</Chip>
-              </div>
-            ))}
-          </div>
-        </RecordPaneSection>
-      )}
+      {entry.scheduled.length > 0 && <PlannedChanges entry={entry} scopeEntityId={scopeEntityId} canCancel={editable} />}
 
       <RecordPaneSection title={t("settingsHub.inspector.history")}>
         {historyDenied ? (
@@ -159,10 +150,12 @@ export function PolicyInspector({
                 <div>
                   <div>{formatEntryValue(entry, item.value, settingsCopy)}</div>
                   <div className="muted">
-                    {t("shellRoutes.pair", {
-                      primary: fmtDate(item.effective_from),
-                      secondary: [reasonLabel("settings_change", item.reason_code), item.reason_note].filter(Boolean).join(" · "),
-                    })}
+                    {[
+                      fmtDateTime(item.effective_from),
+                      item.set_by_name,
+                      reasonLabel("settings_change", item.reason_code),
+                      item.reason_note,
+                    ].filter(Boolean).join(" · ")}
                   </div>
                 </div>
                 <div className={s.chips}>
@@ -171,6 +164,7 @@ export function PolicyInspector({
                       {t(`settingsHub.policy.direction.${item.direction}`)}
                     </Chip>
                   )}
+                  {item.step_up_assertion_id && <Chip tone="neutral">{t("settingsHub.inspector.signed")}</Chip>}
                   {item.onboarding_exempt && <Chip tone="ok">{t("settingsHub.inspector.exempt")}</Chip>}
                 </div>
               </div>

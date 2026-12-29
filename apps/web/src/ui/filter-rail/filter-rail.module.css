@@ -54,7 +54,7 @@
 }
 
 .children {
-  padding-inline-start: var(--space-5);
+  padding-inline-start: var(--space-3);
   margin-top: var(--space-half);
 }
 
@@ -79,13 +79,18 @@
   padding: 0;
 }
 
+/* A box or an arrow reached by keyboard comes to rest above the foot that stays in view. */
+.rail :is(:global(.check input), .chevBtn) {
+  scroll-margin-block-end: calc(var(--control-h) + var(--space-2) * 2);
+}
+
+/* As wide as the arrow's button, so the boxes of one level stand under each other. */
 .chevSpacer {
   flex: none;
-  width: var(--space-4);
+  width: var(--target);
 }
 
 .checkWrap,
-.childRow,
 .groupItem {
   flex: 1 1 auto;
   min-width: 0;
@@ -112,6 +117,8 @@
 
 .rail :global(.check > .btn__count) {
   margin-inline-start: auto;
+  /* Room for 9,999, so a count that falls under 1,000 stays where it is. */
+  min-width: 4.5ch;
   flex: none;
   font-variant-numeric: tabular-nums;
   font-weight: var(--fw-semibold);
@@ -121,6 +128,9 @@
 
 .foot {
   flex: none;
+  /* Below the desktop width the page scrolls and the column is as long as its list: the foot stays put as either grows. */
+  position: sticky;
+  inset-block-end: 0;
   padding: var(--space-2) var(--space-3);
   border-block-start: 1px solid var(--border);
   background: var(--surface);

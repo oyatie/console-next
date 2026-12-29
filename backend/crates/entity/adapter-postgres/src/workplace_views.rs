@@ -4,8 +4,7 @@
 use std::collections::HashMap;
 
 use console_entity_application::{
-    ReadOptions, ReadPoint, RegularWorkers, WORKPLACE_PERSONAL_FIELDS, WorkplaceState,
-    WorkplaceView,
+    Personal, ReadOptions, ReadPoint, RegularWorkers, WorkplaceState, WorkplaceView,
 };
 use console_entity_domain::codes::{BizKind, OperatingStatus, WithholdingMode};
 use console_entity_domain::workplace::{WithholdingFacts, withholding_target};
@@ -17,8 +16,8 @@ use crate::read::fmt_phone;
 use crate::{PgEntityError, Tx};
 
 /// Every non-voided workplace of `entities`, keyed by entity. The workplace's
-/// own representative, mobile phone and email are personal: only for
-/// `personal` callers (INTEG-6, the same rule as the entity's representative).
+/// own representative, mobile phone and email are personal: only for whoever
+/// may change that workplace, as `personal` answers.
 pub(crate) async fn views(
     tx: &mut Tx<'_>,
     entities: &[Uuid],
@@ -31,7 +30,7 @@ pub(crate) async fn views(
         entities,
         granted,
         ReadPoint::new(today, ReadOptions::default()),
-        personal,
+        &personal.into(),
     )
     .await
 }
@@ -41,18 +40,18 @@ pub(crate) async fn views_at(
     entities: &[Uuid],
     granted: Option<&[Uuid]>,
     point: ReadPoint,
-    personal: bool,
+    personal: &Personal,
 ) -> Result<HashMap<Uuid, Vec<WorkplaceView>>, PgEntityError> {
     // SameAsRegistration reuses the certificate address ID; Own inserts a distinct immutable row.
     let rows = sqlx::query(
-        "SELECT entity_workplace_opens_on(w.id, $4) AS placement_opens_on, entity_workplace_opened_on_basis(w.id) AS opened_on_basis, w.id, w.legal_entity_id, w.registration_id, w.sub_serial, w.default_branch_id, w.kind_code, w.code, w.head_employee_id, w.head_since, \
+        "SELECT entity_workplace_opens_on(w.id, $4) AS placement_opens_on, entity_workplace_admits_from(w.id) AS placement_admits_from, entity_workplace_opened_on_basis(w.id) AS opened_on_basis, w.id, w.legal_entity_id, w.registration_id, w.sub_serial, w.default_branch_id, w.kind_code, w.code, w.head_employee_id, w.head_since, \
                 (SELECT p.name FROM person_employees_current p WHERE p.id = w.head_employee_id) AS head_name, w.needs_confirmation, \
                 w.closed_on, w.not_registered_reason_code, w.not_registered_reason_label, w.not_registered_reason_version, \
                 COALESCE(w.is_abstract, false) AS is_abstract, \
                 COALESCE(w.registration_id, (SELECT reg.id FROM business_registrations reg WHERE reg.legal_entity_id = w.legal_entity_id AND reg.voided_at IS NULL AND reg.closed_on IS NULL ORDER BY reg.holder_workplace_id = e.primary_workplace_id DESC NULLS LAST, reg.created_at LIMIT 1)) AS filing_registration_id, \
                 e.biz_kind, e.primary_workplace_id, e.head_office_workplace_id, e.head_office_has_no_workplace, \
                 r.version, r.effective_from, r.name, COALESCE(cert.business_address_id, r.address_id) AS address_id, \
-                cert.business_address_id IS NOT NULL AS same_address_as_registration, r.mail_address_id, r.opened_on, r.representative_name, \
+                cert.business_address_id IS NOT NULL AS same_address_as_registration, r.mail_address_id, newest.opened_on, newest.version AS newest_version, r.representative_name, \
                 r.main_product, r.phone, r.fax, r.mobile, r.email, r.is_construction_site, r.status, r.status_since, r.status_until, \
                 r.withholding_mode, r.bulk_filed_on, r.independent_lsa_unit, r.independent_lsa_evidence, r.change_mode, r.pick, r.pick AND r.effective_from > $2 AS before_first, \
                 r.not_registered_reason_code AS rev_reason_code, r.not_registered_reason_label AS rev_reason_label, r.not_registered_reason_version AS rev_reason_version, \
@@ -60,12 +59,13 @@ pub(crate) async fn views_at(
                 0::bigint AS headcount \
          FROM (SELECT (jsonb_populate_record(NULL::workplaces, entity_known_row(to_jsonb(b), $4))).* FROM workplaces b) w \
          JOIN (SELECT (jsonb_populate_record(NULL::legal_entities, entity_known_row(to_jsonb(b), $4))).* FROM legal_entities b) e ON e.id = w.legal_entity_id \
-         LEFT JOIN LATERAL (SELECT (jsonb_populate_record(NULL::workplace_revisions, \
-                            to_jsonb(x) - CASE WHEN $5 THEN ARRAY[]::text[] ELSE $6 END)).*, x.pick \
+         LEFT JOIN LATERAL (SELECT x.* \
                             FROM (SELECT x.*, row_number() OVER (ORDER BY x.effective_from > $2, abs(x.effective_from - $2), x.version DESC) = 1 AS pick \
                                   FROM workplace_revisions x WHERE x.workplace_id = w.id \
                                   AND ($4::timestamptz IS NULL OR x.created_at <= $4)) x \
                             WHERE x.pick OR x.effective_from > $2) r ON true \
+         LEFT JOIN LATERAL (SELECT x.version, x.opened_on FROM workplace_revisions x WHERE x.workplace_id = w.id \
+                            AND ($4::timestamptz IS NULL OR x.created_at <= $4) ORDER BY x.version DESC LIMIT 1) newest ON true \
          LEFT JOIN LATERAL (SELECT x.business_address_id FROM business_registration_revisions x \
                             WHERE x.registration_id = w.registration_id \
                             AND EXISTS (SELECT 1 FROM business_registration_revisions linked \
@@ -82,8 +82,6 @@ pub(crate) async fn views_at(
     .bind(point.as_of)
     .bind(granted)
     .bind(point.known_at)
-    .bind(personal)
-    .bind(WORKPLACE_PERSONAL_FIELDS.iter().map(|field| field.name()).collect::<Vec<_>>())
     .fetch_all(tx.as_mut())
     .await?;
     let represented = crate::asof::placements::represented(tx, point).await?;
@@ -213,6 +211,7 @@ pub(crate) async fn views_at(
             head_office_has_no_workplace: r.try_get("head_office_has_no_workplace")?,
         });
         let headcount: i64 = r.try_get("headcount")?;
+        let insured = insurance.remove(&id).unwrap_or_default();
         let appointed = heads.remove(&id).unwrap_or_default();
         let legacy_head = r
             .try_get::<Option<Uuid>, _>("head_employee_id")?
@@ -227,6 +226,7 @@ pub(crate) async fn views_at(
             .transpose()?;
         out.entry(entity).or_default().push(WorkplaceView {
             placement_opens_on: r.try_get("placement_opens_on")?,
+            placement_admits_from: r.try_get("placement_admits_from")?,
             opened_on_basis: r.try_get("opened_on_basis")?,
             read: point.stamp(),
             id,
@@ -257,12 +257,18 @@ pub(crate) async fn views_at(
                 .filter(|d| *d <= point.as_of),
             current,
             scheduled: Vec::new(),
-            insurance: insurance.remove(&id).unwrap_or_default(),
+            newest_version: r
+                .try_get::<Option<i32>, _>("newest_version")?
+                .unwrap_or_default(),
+            insurance: insured.now,
+            insurance_scheduled: insured.scheduled,
+            insurance_version: insured.version,
             withholding,
             headcount,
             org_unit_id: represented.get(&id).copied(),
             regular_workers: RegularWorkers::hold(headcount),
         });
     }
+    out.values_mut().flatten().for_each(|w| personal.mask(w));
     Ok(out)
 }

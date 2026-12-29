@@ -96,3 +96,42 @@ async fn a_leavers_missing_details_are_counted_and_listed_alike(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{list}");
     assert_eq!(list["items"].as_array().unwrap().len(), 2, "{list}");
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn every_page_names_the_count_of_the_whole_list(pool: PgPool) {
+    let (org, user) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let ctx = http::ctx(&pool, org, user, &["SUPER_ADMIN"], None).await;
+    for name in ["one", "two", "three", "four", "five"] {
+        let employee = followup_person(&pool, org, name).await;
+        sqlx::query("UPDATE employees SET identity_review_required=true WHERE id=$1")
+            .bind(employee)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let whole = inbox(&ctx).await;
+    assert_eq!(items_of(&whole, "identity_review").len(), 5, "{whole}");
+    let (mut walked, mut cursor) = (BTreeSet::new(), String::new());
+    loop {
+        let (status, page) = ctx
+            .call("GET", &format!("{INBOX}?limit=2{cursor}"), None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{page}");
+        assert_eq!(page["total"], whole["total"], "{page}");
+        for (kind, people) in [("identity_review", 5), ("unplaced", 5)] {
+            for row in items_of(&page, kind) {
+                assert_eq!(row["context"]["review_count"], people, "{page}");
+                assert!(walked.insert(row["id"].to_string()), "{page}");
+            }
+        }
+        let Some(next) = page["next_cursor"].as_str() else {
+            break;
+        };
+        cursor = format!("&cursor={next}");
+    }
+    assert_eq!(
+        walked.len(),
+        6,
+        "five people to check and one row for the unplaced"
+    );
+}

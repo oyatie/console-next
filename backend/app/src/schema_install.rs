@@ -2,9 +2,10 @@
 //! The caller holds SQLx's database lock on a dedicated owner connection.
 
 use std::borrow::Cow;
+use std::time::Duration;
 
 use sqlx::PgConnection;
-use sqlx::migrate::{Migrate, Migration, Migrator};
+use sqlx::migrate::{Migrate, MigrateError, Migration, Migrator};
 
 #[path = "schema_install_lineage.rs"]
 mod lineage;
@@ -14,6 +15,11 @@ use crate::{AppError, MIGRATOR};
 
 static BASELINE: Migrator = sqlx::migrate!("../crates/platform/db/baseline");
 const BASELINE_THROUGH: i64 = 225;
+
+/// How often one install waits for tables in use, over all of its migrations. Each try may hold up
+/// other requests on those tables for as long as it asks for the lock.
+const LOCK_WAITS: u32 = 10;
+const LOCK_WAIT: Duration = Duration::from_secs(5);
 
 pub(super) async fn run(connection: &mut PgConnection) -> Result<(), AppError> {
     let exists: bool =
@@ -59,10 +65,55 @@ pub(super) async fn run(connection: &mut PgConnection) -> Result<(), AppError> {
         ));
     }
     tracing::info!(fresh_baseline = fresh, "validated schema install lineage");
-    migrator
-        .run(&mut *connection)
-        .await
-        .map_err(migration_error)
+    apply(&migrator, connection, async || {
+        tokio::time::sleep(LOCK_WAIT).await
+    })
+    .await
+}
+
+/// The release in use keeps serving during an upgrade, so a migration asks for each table's lock for
+/// a few seconds only. A longer request may refuse it, and so may one that takes the same tables in
+/// another order. A caller takes a failed install as final. So after a refused lock it waits and
+/// goes on from the first missing migration.
+async fn apply(
+    migrator: &Migrator,
+    connection: &mut PgConnection,
+    mut wait: impl AsyncFnMut(),
+) -> Result<(), AppError> {
+    let mut waits = 0;
+    loop {
+        let Err(error) = migrator.run(&mut *connection).await else {
+            return Ok(());
+        };
+        let Some(version) = refused_a_lock(migrator, &error) else {
+            return Err(migration_error(error));
+        };
+        if waits == LOCK_WAITS {
+            return Err(AppError::Internal(format!(
+                "migration run failed: {error}; a table was still in use after {waits} waits, and nothing of migration {version} was applied"
+            )));
+        }
+        waits += 1;
+        tracing::warn!(
+            version,
+            waits,
+            most = LOCK_WAITS,
+            "a table is in use; the migration was rolled back and is tried again"
+        );
+        wait().await;
+    }
+}
+
+/// The migration that was refused a lock, by its time limit (55P03) or to end a deadlock (40P01), if
+/// its transaction took back all it had done. One without a transaction may leave something behind,
+/// such as an INVALID index.
+fn refused_a_lock(migrator: &Migrator, error: &MigrateError) -> Option<i64> {
+    let MigrateError::ExecuteMigration(sqlx::Error::Database(refusal), version) = error else {
+        return None;
+    };
+    let is_whole = |migration: &Migration| migration.version == *version && !migration.no_tx;
+    (matches!(refusal.code().as_deref(), Some("55P03" | "40P01")) && migrator.iter().any(is_whole))
+        .then_some(*version)
 }
 
 /// `locking: false`: the caller retains the same SQLx lock through Apalis
@@ -78,7 +129,7 @@ fn install_migrator(migrations: Vec<Migration>) -> Migrator {
     }
 }
 
-fn migration_error(error: sqlx::migrate::MigrateError) -> AppError {
+fn migration_error(error: MigrateError) -> AppError {
     AppError::Internal(format!("migration run failed: {error}"))
 }
 
@@ -192,3 +243,7 @@ async fn require_empty_schema(connection: &mut PgConnection) -> Result<(), AppEr
 #[cfg(test)]
 #[path = "schema_install_tests.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "test-postgres"))]
+#[path = "schema_install_lock_tests.rs"]
+mod lock_tests;

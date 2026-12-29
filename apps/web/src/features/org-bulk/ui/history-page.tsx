@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtClock, fmtDate } from "@console/i18n/format";
-import { ORG_CHANGE_STATUS, actor, labeled } from "../../../lib/labels";
+import { actor } from "../../../lib/labels";
+import { changeStatus } from "../../../reference/org/present";
 import { focusSoon } from "../../../lib/react/announce";
 import { readGroup } from "../../../lib/react/query-view";
 import { todayKst } from "../../../lib/pure/today";
@@ -118,7 +119,7 @@ const columns = (rows: readonly FeedRow[], onUndo: (id: string) => void, routed?
     header: t("orgHistory.col.content"),
     card: "title",
     cell: r => {
-      const status = r.change && labeled(ORG_CHANGE_STATUS, r.change.status);
+      const status = r.change && changeStatus(r.change);
       return <div className={s.what}>
         {r.change ? <div className={s.code}><Link to="/org/changes/$id" params={{ id: r.change.id }} className="code">{r.change.code}</Link><Chip tone={status!.tone}>{status!.label}</Chip></div> : <strong>{headline(r, rows)}</strong>}
         <bdi className="muted">{detail(r, rows)}</bdi>

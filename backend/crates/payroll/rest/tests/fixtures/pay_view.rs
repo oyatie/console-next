@@ -67,6 +67,17 @@ pub(crate) async fn grant_bank_levels(
     grant_lines(pool, org, actor, None, "bank", levels).await
 }
 
+/// Editing the records of one legal entity's people.
+#[allow(dead_code)] // Only the data check's suite holds a limited record manager.
+pub(crate) async fn grant_records_in(
+    pool: &PgPool,
+    org: OrgId,
+    actor: UserId,
+    entity: Uuid,
+) -> Uuid {
+    grant_domain(pool, org, actor, Some(entity), "hr_basic", "edit").await
+}
+
 #[allow(dead_code)] // Some consumers only exercise ordinary payroll access.
 pub(crate) async fn grant_sensitive(
     pool: &PgPool,

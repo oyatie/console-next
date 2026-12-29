@@ -44,7 +44,7 @@ pub(super) async fn require(
         return Ok(());
     }
     if actor
-        .subject
+        .subject()
         .grants
         .iter()
         .any(|g| actor.may(Domain::Audit, level, &g.scope))

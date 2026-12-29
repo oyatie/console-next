@@ -233,18 +233,14 @@ test("A exports the employee register of one workplace", { tag: "@persona" }, as
   const a = await as("A");
   const place = world.workplaces.find((w) => w.id === world.scopes.B.workplace)!;
   const j = journey(a, "A", "register-export");
-  await j.step("the people list", () => j.open("/people"));
-  await j.step("open the register export", async () => {
-    await go(a, "/people?export=register", true);
-    await expect(a.getByRole("heading", { name: t("empDoc.reg.title") })).toBeVisible();
-  }, null);
+  await j.step("open the register", () => j.open(`/statutory?tab=register&site=${place.id}`));
   await j.step("choose and download", async () => {
-    await offered(j, a.getByRole("radiogroup", { name: new RegExp(t("empDoc.reg.site")) }).getByText(place.name), "pick the workplace");
-    await offered(j, a.getByRole("radiogroup", { name: new RegExp(t("empDoc.reg.purpose").split(" · ")[0]!) }).getByText(t("roster.export.purpose.AUDIT_RESPONSE"), { exact: true }), "pick the purpose");
-    await offered(j, a.getByText(t("empDoc.reg.privacy.all"), { exact: true }), "pick how personal data is shown");
+    await expect(a.getByRole("grid", { name: t("statutory.register"), exact: true })).toBeVisible();
+    await offered(j, a.getByRole("button", { name: new RegExp(t("statutory.purpose")) }), "open the purposes");
+    await offered(j, a.getByRole("option", { name: t("roster.export.purpose.AUTHORITY_SUBMISSION"), exact: true }), "pick the purpose");
     const file = a.waitForEvent("download", { timeout: 30_000 }).catch(() => null);
-    if (await offered(j, a.getByRole("button", { name: t("empDoc.reg.commit"), exact: true }), "download the register")) {
-      expect((await file)?.suggestedFilename() ?? "", "a register file was downloaded").toMatch(/\.(csv|xlsx)$/);
+    if (await offered(j, a.getByRole("button", { name: t("statutory.xlsx"), exact: true }), "download the register")) {
+      expect((await file)?.suggestedFilename() ?? "", "a register file was downloaded").toMatch(/\.xlsx$/);
     }
   }, null);
   await j.done();

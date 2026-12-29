@@ -3,11 +3,11 @@
 //! workplace writes take their own Cedar action `legal_entity_manage`
 //! (decisions #14.2), decided with the scope facts (decisions #15) and failing
 //! closed; placement writes take `employee_directory_manage`. Restricted
-//! personal fields (representatives, joint business operators) go only to
-//! callers who may manage the record.
+//! personal fields (representatives, joint business operators, a workplace's
+//! contacts) go only to callers who may manage the record itself.
 
 use axum::http::HeaderMap;
-use console_entity_application::{Actor, EntityScope, Target};
+use console_entity_application::{Actor, EntityScope, Personal, Target};
 use console_entity_domain::Refusal;
 use console_kernel_core::{ErrorKind, KernelError, TraceContext};
 use console_platform_authz::access::NodeKind;
@@ -103,6 +103,15 @@ impl Gate {
     pub(crate) fn may(&self, resource: &[Uuid]) -> bool {
         may_manage(&self.principal, &self.scope, resource)
     }
+
+    /// Whose restricted fields the reader is shown: the legal entity's as `entity` says, and each
+    /// workplace's where they may change that workplace.
+    pub(crate) fn personal(&self, entity: bool) -> Personal {
+        let (principal, scope) = (self.principal.clone(), self.scope.clone());
+        Personal::by_workplace(entity, move |legal_entity, workplace| {
+            entity || may_manage(&principal, &scope, &[legal_entity, workplace])
+        })
+    }
 }
 
 /// Any authenticated active tenant user (for tenant-scoped reference reads
@@ -159,6 +168,27 @@ pub(crate) async fn read_gate_for(
     Ok((actor, personal, gate))
 }
 
+/// A reader of `unit`'s records within the caller's reach (its end options and head
+/// appointments), and whether it may act on them.
+pub(crate) async fn unit_reader(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+    unit: Uuid,
+) -> Result<(Actor, bool)> {
+    let principal = principal(s, headers).await?;
+    authorize_capability(&principal, Action::new(Feature::OrgChangeRead))?;
+    let reader = scoped(s, &principal).await?;
+    let can = match units::changes_units_in(&principal) {
+        Some(scope) => {
+            let mut writer = reader.clone();
+            writer.scope = scope;
+            s.store.unit_within(&writer, unit).await?
+        }
+        None => false,
+    };
+    Ok((reader, can))
+}
+
 /// A write's actor: its `Idempotency-Key` (a UUID) is the command id, so a
 /// retried request is applied once (INTEG-1).
 fn with_key(mut actor: Actor, headers: &HeaderMap) -> Result<Actor> {
@@ -180,6 +210,16 @@ fn with_key(mut actor: Actor, headers: &HeaderMap) -> Result<Actor> {
 pub(crate) async fn writer(s: &EntityRestState, headers: &HeaderMap, need: Need) -> Result<Actor> {
     let (actor, _, gate) = read_gate(s, headers, need, Target::Tenant).await?;
     with_key(whole_tenant(actor, &gate.principal, need)?, headers)
+}
+
+/// [`writer`]'s door for a rehearsal of the write behind it: nothing is kept, so no key.
+pub(crate) async fn rehearser(
+    s: &EntityRestState,
+    headers: &HeaderMap,
+    need: Need,
+) -> Result<Actor> {
+    let (actor, _, gate) = read_gate(s, headers, need, Target::Tenant).await?;
+    whole_tenant(actor, &gate.principal, need)
 }
 
 /// The capability a door of `need` checks.
@@ -266,9 +306,24 @@ pub(crate) async fn manager_or_ops(
     let actor = scoped(s, &principal).await?;
     let resource = s.store.target_ids(&actor, target).await?;
     if !may_manage(&principal, &actor.scope, &resource) {
-        return Err(KernelError::forbidden("legal_entity_manage is not allowed").into());
+        return Err(not_managed(&principal, target));
     }
     Ok((with_key(actor, headers)?, principal.is_tenant_ops))
+}
+
+/// Why `legal_entity_manage` is refused on `target`: not held at all, or held elsewhere.
+fn not_managed(principal: &Principal, target: Target) -> RestError {
+    let refused = KernelError::forbidden("legal_entity_manage is not allowed");
+    let held = principal
+        .scopes_for(Feature::LegalEntityManage)
+        .next()
+        .is_some();
+    match target {
+        _ if !held => refused,
+        Target::Tenant => refused.with_code("scope_tenant_wide_only"),
+        _ => refused.with_code("out_of_scope"),
+    }
+    .into()
 }
 
 /// A bulk legal entity and workplace writer (MR-29): `legal_entity_manage` on
@@ -291,7 +346,7 @@ pub(crate) async fn manager_of(
     } {
         let resource = s.store.target_ids(&actor, target).await?;
         if !may_manage(&principal, &actor.scope, &resource) {
-            return Err(KernelError::forbidden("legal_entity_manage is not allowed").into());
+            return Err(not_managed(&principal, target));
         }
     }
     if write {
@@ -302,39 +357,6 @@ pub(crate) async fn manager_of(
 }
 
 // --- lane: CRUD ---
-/// Cedar `org_unit_manage` (direct department erase, abolition, department
-/// head and code): its one fact is a tenant-wide `org_change_apply` door (the
-/// ops account holds it).
-fn may_change_units(principal: &Principal) -> bool {
-    let facts =
-        console_platform_authz::cedar_pbac::actions::org_unit_manage::decision_facts(principal);
-    let resource = AuthorizationResource::org_wide(principal.org_id, "org_unit");
-    console_platform_authz::cedar_pbac::enforce::enforce_action(
-        principal,
-        Feature::OrgUnitManage,
-        resource,
-        &facts,
-    )
-    .is_ok()
-}
-
-/// A direct department writer: 403 unless Cedar allows `org_unit_manage`.
-pub(crate) async fn unit_manager(s: &EntityRestState, headers: &HeaderMap) -> Result<Actor> {
-    let principal = principal(s, headers).await?;
-    if !may_change_units(&principal) {
-        return Err(KernelError::forbidden("org_unit_manage is not allowed").into());
-    }
-    with_key(actor_of(&principal), headers)
-}
-
-/// A reader of a unit's records within the caller's reach (its end options and head
-/// appointments), and whether it may act on them.
-pub(crate) async fn unit_reader(s: &EntityRestState, headers: &HeaderMap) -> Result<(Actor, bool)> {
-    let principal = principal(s, headers).await?;
-    authorize_capability(&principal, Action::new(Feature::OrgChangeRead))?;
-    Ok((scoped(s, &principal).await?, may_change_units(&principal)))
-}
-
 /// A reader of a legal entity's or workplace's end options, and whether it may manage `target`.
 pub(crate) async fn record_reader(
     s: &EntityRestState,
@@ -351,3 +373,7 @@ mod tests;
 #[path = "auth_placement.rs"]
 mod placement;
 pub(crate) use placement::placement_writer;
+
+#[path = "auth_units.rs"]
+mod units;
+pub(crate) use units::{mark_chart, mark_proposals, unit_manager};

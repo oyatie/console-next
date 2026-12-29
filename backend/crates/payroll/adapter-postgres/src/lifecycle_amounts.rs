@@ -124,30 +124,40 @@ fn extract_source_amounts(canonical_row: &Value) -> Option<Result<SourceAmounts,
     }))
 }
 
-/// Writes one calculation version of a line, with the unit and title the payslip prints as
-/// they stood at the run's period end: the line's period-end department under the name its
+/// What one line's calculation stores.
+#[derive(serde::Serialize)]
+pub(super) struct LineCalculation {
+    pub line_id: Uuid,
+    pub gross_won: i64,
+    pub deductions: Vec<Value>,
+    pub total_deductions_won: i64,
+    pub net_won: i64,
+    pub tax_table_version: String,
+    pub base_pay_won: Option<i64>,
+    pub overtime_pay_won: Option<i64>,
+    pub meal_allowance_won: Option<i64>,
+    pub taxable_won: Option<i64>,
+    pub employer_contributions: Option<Value>,
+    pub retro_adjustment_won: i64,
+    pub wage_source_kind: &'static str,
+    pub provisional_rate_codes: Vec<&'static str>,
+    pub insurance_basis_won: i64,
+    pub pension_standard_monthly_income_won: Option<i64>,
+    pub earning_items: Option<Vec<console_payroll_domain::earnings::StatementItem>>,
+}
+
+/// Writes one calculation version of the lines, in one statement however many there are, with the
+/// unit and title each payslip prints as they stood at the run's period end: the line's period-end
+/// department under the name its
 /// last revision before then gave it (a unit named only later reads its name at calculation),
 /// and the title a later title change left. The line's placement already carries the
 /// period-end department.
 /// shortcut: a job title's label has no history, so a title renamed after the period end
 /// prints its new label; upgrade when job title labels keep revisions.
-#[allow(clippy::too_many_arguments)]
-pub(super) async fn insert_line_calculation_in_tx(
+pub(super) async fn insert_calculations_in_tx(
     tx: &mut Transaction<'_, Postgres>,
-    line_id: Uuid,
     version: i32,
-    gross_won: i64,
-    deductions: &[Value],
-    total_deductions_won: i64,
-    net_won: i64,
-    tax_table_version: &str,
-    breakdown: [Option<i64>; 4],
-    employer_contributions: Option<Value>,
-    earning_items: Option<sqlx::types::Json<Vec<console_payroll_domain::earnings::StatementItem>>>,
-    retro_adjustment_won: i64,
-    wage_source_kind: &str,
-    provisional_rate_codes: &[&str],
-    (insurance_basis_won, pension_standard_monthly_income_won): (i64, Option<i64>),
+    lines: &[LineCalculation],
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO payroll_line_calculations \
@@ -157,10 +167,20 @@ pub(super) async fn insert_line_calculation_in_tx(
           employer_contributions, retro_adjustment_won, wage_source_kind, \
           provisional_rate_codes, insurance_basis_won, pension_standard_monthly_income_won, \
           labels_as_of, org_unit_label, org_unit_revision, position_label, earning_items) \
-         SELECT l.org_id, l.run_id, l.id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
+         SELECT l.org_id, l.run_id, l.id, $1, n.gross_won, n.deductions, \
+                n.total_deductions_won, n.net_won, n.tax_table_version, \
+                n.base_pay_won, n.overtime_pay_won, n.meal_allowance_won, n.taxable_won, \
+                n.employer_contributions, n.retro_adjustment_won, n.wage_source_kind, \
+                n.provisional_rate_codes, n.insurance_basis_won, n.pension_standard_monthly_income_won, \
                 r.period_end, COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')), ou.version, \
-                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')), $18 \
-         FROM payroll_draft_lines l \
+                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')), n.earning_items \
+         FROM jsonb_to_recordset($2) AS n( \
+             line_id uuid, gross_won bigint, deductions jsonb, total_deductions_won bigint, net_won bigint, \
+             tax_table_version text, base_pay_won bigint, overtime_pay_won bigint, meal_allowance_won bigint, \
+             taxable_won bigint, employer_contributions jsonb, retro_adjustment_won bigint, wage_source_kind text, \
+             provisional_rate_codes text[], insurance_basis_won bigint, \
+             pension_standard_monthly_income_won bigint, earning_items jsonb) \
+         JOIN payroll_draft_lines l ON l.id = n.line_id \
          JOIN payroll_draft_runs r ON r.org_id = l.org_id AND r.id = l.run_id \
          LEFT JOIN employees e ON e.org_id = l.org_id AND e.id = l.employee_id \
          LEFT JOIN LATERAL ( \
@@ -177,27 +197,10 @@ pub(super) async fn insert_line_calculation_in_tx(
                                WHERE x.org_id = h.org_id AND x.voids_event_id = h.id AND x.state = 'APPLIED') \
              ORDER BY entity_try_iso_date(h.effective_date), h.created_at, h.id LIMIT 1 \
          ) title ON TRUE \
-         LEFT JOIN job_titles jt ON jt.org_id = l.org_id AND jt.id = COALESCE(title.from_job_title_id, e.job_title_id) \
-         WHERE l.id = $1",
+         LEFT JOIN job_titles jt ON jt.org_id = l.org_id AND jt.id = COALESCE(title.from_job_title_id, e.job_title_id)",
     )
-    .bind(line_id)
     .bind(version)
-    .bind(gross_won)
-    .bind(Value::Array(deductions.to_vec()))
-    .bind(total_deductions_won)
-    .bind(net_won)
-    .bind(tax_table_version)
-    .bind(breakdown[0])
-    .bind(breakdown[1])
-    .bind(breakdown[2])
-    .bind(breakdown[3])
-    .bind(employer_contributions)
-    .bind(retro_adjustment_won)
-    .bind(wage_source_kind)
-    .bind(provisional_rate_codes)
-    .bind(insurance_basis_won)
-    .bind(pension_standard_monthly_income_won)
-    .bind(earning_items)
+    .bind(sqlx::types::Json(lines))
     .execute(tx.as_mut())
     .await?;
     Ok(())

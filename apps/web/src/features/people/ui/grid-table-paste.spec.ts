@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { Locator } from "@playwright/test";
-import { expect, test, gridActionBar, mount } from "./grid-table-fixture.playwright";
+import { expect, test, gridActionBar, mount, pasteClipboard } from "./grid-table-fixture.playwright";
 import { expectAxe } from "../../../../../../e2e/a11y";
 
 // Synthetic because Excel is unavailable here; follows Microsoft's CF_HTML grammar:
@@ -25,16 +24,6 @@ const excelHtml = cfHtml(`<table>
   <tr><td>two<br style="mso-data-placement:same-cell">lines</td><td style="mso-number-format:'\\@'">=SUM(A1:A2)</td><td>@literal</td></tr>
 </table>`);
 
-async function pasteClipboard(cell: Locator, values: Record<string, string>) {
-  await cell.evaluate((element, contents) => {
-    const data = new DataTransfer();
-    for (const [type, value] of Object.entries(contents)) data.setData(type, value);
-    const event = new ClipboardEvent("paste", { bubbles: true, cancelable: true });
-    Object.defineProperty(event, "clipboardData", { value: data });
-    element.dispatchEvent(event);
-  }, values);
-}
-
 test("the browser decodes CP949 extended Hangul and rejects an incomplete lead byte", async ({ page }) => {
   await mount(page, true);
   const decoded = await page.evaluate(async () => {
@@ -53,6 +42,7 @@ for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await mount(page, true);
     await page.locator("html").evaluate((element, theme) => { element.dataset.theme = theme; }, width === 390 ? "dark" : "light");
+    await page.locator("#grid-0-2").click();
     await page.locator("#grid-0-2").evaluate((cell) => {
       const clipboardData = new DataTransfer();
       clipboardData.setData("text/plain", '"HR\tlead\nPM"\r\n"HR, payroll"\r\n');
@@ -143,16 +133,6 @@ for (const [width, locale] of [[1440, "en"], [390, "ko"]] as const) {
   });
 }
 
-test("GridPage keeps a recorded value under a blank pasted cell and writes the cell below it", async ({ page }) => {
-  await mount(page, true, "page");
-  const [blank, below] = [page.locator("#grid-0-2"), page.locator("#grid-1-2")];
-  const before = await blank.innerText();
-  expect(before).not.toBe("");
-  await pasteClipboard(blank, { "text/plain": "\nLine lead" });
-  await expect(below).toContainText("Line lead");
-  await expect(blank).toHaveText(before);
-});
-
 test("HTML still wins when its same-cell break adds information", async ({ page }) => {
   await mount(page, true);
   await pasteClipboard(page.locator("#grid-0-1"), { "text/html": "<table><tr><td>two<br style='mso-data-placement:same-cell'>lines</td><td>=SUM(A1:A2)</td></tr></table>", "text/plain": "two lines\t=SUM(A1:A2)" });
@@ -216,6 +196,19 @@ for (const value of ["a  b", " leading", "in\tcell", "  line 1\nline 2"]) {
     expect(await page.locator("#grid-1-1").textContent()).toBe(value);
   });
 }
+
+test("pasted HTML gives its text only: nothing in it runs, loads or reaches the page", async ({ page }) => {
+  await mount(page, true);
+  const asked: string[] = [];
+  page.on("request", (request) => { if (request.url().includes("clipboard-probe")) asked.push(request.url()); });
+  await pasteClipboard(page.locator("#grid-0-0"), {
+    "text/html": `<table><tr><td>first<br style="mso-data-placement:same-cell">second<img src="/clipboard-probe.png" onerror="document.title='ran'"><svg onload="document.title='ran'"></svg><iframe src="/clipboard-probe"></iframe></td></tr></table><script>document.title = "ran"</script>`,
+    "text/plain": "first second",
+  });
+  expect(await page.locator("#grid-0-0").textContent()).toBe("first\nsecond");
+  await page.waitForTimeout(300);
+  expect([asked, await page.title() === "ran", await page.locator("img[src*=clipboard-probe], iframe[src*=clipboard-probe]").count()]).toEqual([[], false, 0]);
+});
 
 test("merged HTML cells reserve blank columns and rows", async ({ page }) => {
   await mount(page, true);

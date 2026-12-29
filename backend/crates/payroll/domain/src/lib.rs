@@ -21,11 +21,11 @@ pub const KR_RATE_TABLE_VERSION: &str = "statutory-rates-2026-12-11";
 mod statutory_rates;
 mod withholding_annex;
 pub use line_calculation::{
-    LineCalculation, LineCalculationInput, build_line_calculation,
+    LineCalculation, LineCalculationInput, PremiumShare, build_line_calculation,
     build_line_calculation_for_assessment,
 };
-use premium_bands::national_pension_standard_income;
-pub use premium_bands::{health_premium_band_on, health_premium_bands, national_pension_limit_on};
+use premium_bands::national_pension_basis;
+pub use premium_bands::*;
 pub use statutory_rates::{reference_value, statutory_contribution_rates};
 pub use withholding_annex::{
     simplified_withholding_table_instruments, withholding_table_instrument_on,
@@ -1109,6 +1109,8 @@ pub fn build_statutory_insurance_draft(
     build_statutory_insurance_draft_for_assessment(input, input.pay_date)
 }
 
+/// Every premium is one of the month the wages were earned in, `assessment_date`'s, whenever they
+/// are paid; the pay date decides the withholding table alone.
 pub fn build_statutory_insurance_draft_for_assessment(
     input: &StatutoryInsuranceInput,
     assessment_date: Date,
@@ -1133,15 +1135,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
     let mut health_provisional = false;
 
     for (code, label_ko) in PIPELINE_ORDER {
-        let rate_date = match code {
-            ContributionCode::EmploymentUnemployment | ContributionCode::IndustrialAccident => {
-                input.pay_date
-            }
-            ContributionCode::NationalPension
-            | ContributionCode::HealthInsurance
-            | ContributionCode::LongTermCare => assessment_date,
-        };
-        let rate = contribution_rate_on(code, rate_date)?;
+        let rate = contribution_rate_on(code, assessment_date)?;
         // Industrial accident insurance's per-industry rate lives in the
         // annexed form of Ministry of Employment and Labor Public Notice No.
         // 2025-91, which is NOT ingested. The employee rate is a true 0
@@ -1153,10 +1147,9 @@ pub fn build_statutory_insurance_draft_for_assessment(
         // nothing", the silently-zero failure this engine refuses.
         // `employee_won` stays None via `ShareRule::EmployerOnly`.
         let basis_won = match rate.basis {
-            ContributionBasis::MonthlyStandardIncome => Some(national_pension_standard_income(
-                input
-                    .pension_standard_monthly_income_won
-                    .unwrap_or(input.monthly_remuneration_won),
+            ContributionBasis::MonthlyStandardIncome => Some(national_pension_basis(
+                input.pension_standard_monthly_income_won,
+                input.monthly_remuneration_won,
                 national_pension_limit_on(assessment_date)?,
             )),
             ContributionBasis::MonthlyRemuneration => Some(input.monthly_remuneration_won),
@@ -1173,7 +1166,7 @@ pub fn build_statutory_insurance_draft_for_assessment(
         };
 
         let mut component =
-            statutory_component::statutory_component(rate_date, rate, label_ko, basis_won)?;
+            statutory_component::statutory_component(assessment_date, rate, label_ko, basis_won)?;
         if code == ContributionCode::HealthInsurance {
             health_total_won = component.total_won;
             health_provisional = component.provisional;
@@ -1539,6 +1532,7 @@ fn deduction(
 
 #[cfg(test)]
 mod tests {
+    use super::premium_bands::national_pension_standard_income;
     use super::*;
 
     fn closed_june_prerequisites() -> PayrollClosePrerequisites {

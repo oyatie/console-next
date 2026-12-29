@@ -22,6 +22,8 @@ properties:
     description: >-
       The request's details. In `changes`, a birth date, address, phone or personal email is the
       reveal mask, never the value; only POST /api/v1/employees/{id}/reveal returns a recorded one.
+      `base_pay` and `pay_unit` are null for a reader who neither filed the request nor holds the
+      payroll right over the person.
   reason_code:
     type: string
   note:

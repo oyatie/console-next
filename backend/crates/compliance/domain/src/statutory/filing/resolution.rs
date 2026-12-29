@@ -72,7 +72,8 @@ pub fn validate_not_applicable(
     Ok(())
 }
 /// A claimed exemption must be an allowed cited ground; actual filing waits for its opening.
-/// A rule whose applicability the register has not verified still takes the operator's record.
+/// A rule whose applicability the register has not verified still takes the operator's record, and so does one whose
+/// income threshold is not published yet: that answer is not the operator's to give.
 pub fn validate_completion(
     rule: &FilingRule,
     anchors: &FilingAnchors,
@@ -93,9 +94,19 @@ pub fn validate_completion(
         )
         .with_code("filing_remuneration_required"));
     }
+    let mut answerable = rule.clone();
+    answerable.exclusions.retain(|r| {
+        !matches!(
+            r,
+            super::Exclusion::Income {
+                threshold_won: None,
+                ..
+            }
+        )
+    });
     if !rule.applicability_unverified
         && !matches!(
-            super::applicability::applies(rule, anchors, facts)?,
+            super::applicability::applies(&answerable, anchors, facts)?,
             Applicability::Applies
         )
     {

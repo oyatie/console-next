@@ -156,7 +156,7 @@ export function saeonHeroPayslipDraft(employeeId = SAEON_HERO_ID): S["PayrollPay
         employee_rounding: "HALF_EVEN",
         instrument: pensionInstrument,
         share_instrument: pensionInstrument,
-        provenance_ko: t("payroll.run.rateNote.taxable", { rate: "4.5" }),
+        provenance_ko: t("payroll.run.rateNote.rate", { rate: "4.5" }),
       },
       {
         code: "HealthInsurance",
@@ -173,7 +173,7 @@ export function saeonHeroPayslipDraft(employeeId = SAEON_HERO_ID): S["PayrollPay
         employee_rounding: "HALF_EVEN",
         instrument: healthInstrument,
         share_instrument: healthInstrument,
-        provenance_ko: t("payroll.run.rateNote.taxable", { rate: "3.545" }),
+        provenance_ko: t("payroll.run.rateNote.rate", { rate: "3.545" }),
       },
     ],
     minimum_wage_check: {

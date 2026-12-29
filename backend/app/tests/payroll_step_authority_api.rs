@@ -53,11 +53,17 @@ async fn decision_of(pool: &PgPool, step: Uuid) -> (String, Option<Uuid>, Option
     .unwrap()
 }
 
-async fn approve_natively(ctx: &http::Ctx, run: Uuid) -> (StatusCode, serde_json::Value) {
+async fn approve_natively(
+    pool: &PgPool,
+    org: Uuid,
+    ctx: &http::Ctx,
+    run: Uuid,
+) -> (StatusCode, serde_json::Value) {
+    let version = fixtures::run_version(pool, org, run).await;
     ctx.call(
         "POST",
         &format!("/api/v1/payroll/runs/{run}/decision"),
-        Some(json!({ "decision": "APPROVE" })),
+        Some(json!({ "decision": "APPROVE", "expected_version": version })),
     )
     .await
 }
@@ -100,7 +106,7 @@ async fn a_step_naming_a_grant_is_decided_only_by_a_holder_of_that_grant(pool: P
     assert_eq!(status, StatusCode::OK, "{seen}");
     let ctx = fixtures::ctx(&pool, org, clerk, &["EXECUTIVE"], None).await;
     assert!(fixtures::pending_payroll(&ctx).await.is_empty());
-    let (status, body) = approve_natively(&ctx, run).await;
+    let (status, body) = approve_natively(&pool, org, &ctx, run).await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
     let approve =
         json!({ "decision": "APPROVE", "seen_fingerprint": seen["fingerprint"], "opinion": "" });
@@ -206,7 +212,7 @@ async fn payroll_delegations_follow_the_kst_calendar_in_any_session_zone(pool: P
         );
         let ctx = fixtures::ctx(&pool, org, decider, &["EXECUTIVE"], Some(zone)).await;
         for (run, step_id) in &named {
-            let (status, body) = approve_natively(&ctx, *run).await;
+            let (status, body) = approve_natively(&pool, org, &ctx, *run).await;
             assert_eq!(status, StatusCode::CONFLICT, "{zone}: {body}");
             assert_eq!(decision_of(&pool, *step_id).await.0, "PENDING", "{zone}");
         }

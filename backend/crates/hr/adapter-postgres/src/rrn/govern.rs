@@ -47,24 +47,34 @@ pub(crate) fn refused(status: http::StatusCode, code: &'static str, message: &st
     }
 }
 
-pub(crate) async fn within_rate(
+/// Keep a count and its committed access event serial across this actor's requests.
+pub(crate) async fn one_at_a_time(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
-    actions: &[&str],
-) -> Result<bool, HrError> {
-    // Keep the count and its committed access event serial across this actor's requests.
+) -> Result<(), HrError> {
     sqlx::query("SELECT id FROM users WHERE org_id=$1 AND id=$2 FOR UPDATE")
         .bind(principal.org_id.as_uuid())
         .bind(principal.user_id.as_uuid())
         .execute(tx.as_mut())
         .await?;
+    Ok(())
+}
+
+/// Whether one more reveal is within the hourly limit. What a decision on a request shows has a
+/// limit of its own ([`crate::requests::values`]).
+pub(crate) async fn within_rate(
+    tx: &mut Transaction<'_, Postgres>,
+    principal: &Principal,
+    actions: &[&str],
+) -> Result<bool, HrError> {
+    one_at_a_time(tx, principal).await?;
     let key = SettingKey::PrivacyRevealRatePerHour;
     let settings = settings_in_tx(tx, *principal.org_id.as_uuid(), &[key]).await?;
     let limit = settings
         .get(&key)
         .and_then(|v| v.as_int())
         .ok_or_else(|| HrError::internal("reveal policy did not resolve"))?;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE org_id=$1 AND actor=$2 AND action=ANY($3) AND created_at > now() - interval '1 hour'")
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE org_id=$1 AND actor=$2 AND action=ANY($3) AND NOT COALESCE(after_snap ? 'change_request_id', false) AND created_at > now() - interval '1 hour'")
         .bind(principal.org_id.as_uuid()).bind(principal.user_id.as_uuid()).bind(actions).fetch_one(tx.as_mut()).await?;
     Ok(count < limit)
 }
@@ -186,6 +196,14 @@ pub(super) async fn authorize(
 }
 
 // Storage failures stop the transaction; invalid or stale assertions become Cedar facts.
+pub(crate) fn not_authorized() -> HrError {
+    refused(
+        http::StatusCode::UNAUTHORIZED,
+        "passkey_step_up_failed",
+        "the passkey assertion does not authorize this reveal",
+    )
+}
+
 pub(crate) async fn verify_binding(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -208,11 +226,7 @@ pub(crate) async fn verify_binding(
             ) {
                 return HrError::internal("passkey verification storage failed");
             }
-            refused(
-                http::StatusCode::UNAUTHORIZED,
-                "passkey_step_up_failed",
-                "the passkey assertion does not authorize this reveal",
-            )
+            not_authorized()
         })?;
     if !fresh {
         return Err(refused(

@@ -2,6 +2,8 @@ import { lazy, Suspense, useId, useRef, useState, type ButtonHTMLAttributes, typ
 import { t } from "@console/i18n";
 import { chunk } from "../../lib/chunk-guard";
 import type { ErrorSummaryItem } from "../error-summary";
+import type { ControlProps } from "../field/field";
+import { labelText } from "../field/label-text";
 import type { ButtonSize, ButtonVariant } from "./button-class";
 import { Button } from "./button-base";
 export { Button, IconButton } from "./button-base";
@@ -45,16 +47,10 @@ export function Form({ onSubmit, children, onChangeCapture, ...rest }: Omit<Form
     return invalid.map((el, index) => {
       el.id ||= `${formId}-${index}`;
       const label = el.labels?.[0];
-      const text = new Range();
-      if (label) {
-        text.selectNode(label);
-        const marker = label.querySelector("[data-marker]");
-        if (marker) text.setEndBefore(marker);
-      }
       const flag = Object.keys(ValidityState.prototype).find(key => el.validity[key as keyof ValidityState]);
       return {
         field: el.id,
-        message: `${label ? text : el.name}: ${el.validity.customError ? el.validationMessage : t(`uiField.${flag as Exclude<keyof ValidityState, "valid" | "customError">}`)}`,
+        message: `${label ? labelText(label) : el.name}: ${el.validity.customError ? el.validationMessage : t(`uiField.${flag as Exclude<keyof ValidityState, "valid" | "customError">}`)}`,
       };
     });
   };
@@ -85,19 +81,19 @@ export function Form({ onSubmit, children, onChangeCapture, ...rest }: Omit<Form
  * A checkbox with a visible statement, or an accessible label for table selection. `switch` is for a setting that is
  * on or off and applies as soon as the box changes: the same box, with the switch role, so it is announced as on or off.
  */
-export function Check({ checked, onChange, children, count, switch: asSwitch, "aria-label": label, "aria-describedby": describedBy }: {
+export function Check({ checked, onChange, disabled, children, count, switch: asSwitch, "aria-label": label, ...control }: Partial<ControlProps> & {
   checked: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
   children?: ReactNode;
   /** Optional facet or item count shown beside the checkbox statement. */
   count?: ReactNode;
   switch?: boolean;
   "aria-label"?: string;
-  "aria-describedby"?: string;
 }) {
   return (
     <label className="check">
-      <input type="checkbox" role={asSwitch ? "switch" : undefined} checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} aria-describedby={describedBy} />
+      <input {...control} type="checkbox" role={asSwitch ? "switch" : undefined} checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
       {children != null && <span>{children}</span>}
       {count !== undefined && <data className="btn__count" aria-hidden="true" value={typeof count === "number" || typeof count === "string" ? String(count) : undefined}>{count}</data>}
     </label>

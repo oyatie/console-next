@@ -39,3 +39,22 @@ properties:
     - SETUP_BIND
     - MIGRATION
     - MIGRATION_UNMAPPED
+  legal_entity_names:
+    type: object
+    description: The legal entity's names today, on reads, where the caller's own list of legal entities shows it. Absent otherwise.
+    required:
+    - name
+    properties:
+      name:
+        type: string
+      display_name:
+        type:
+        - string
+        - 'null'
+      english_name:
+        type:
+        - string
+        - 'null'
+  workplace_name:
+    type: string
+    description: The workplace's name today, on reads, where the caller's own list of legal entities shows it. Absent otherwise.

@@ -8,7 +8,7 @@ use sqlx::PgPool;
 use time::macros::date;
 
 use super::save::{cell, save};
-use super::support::{TestReads, assign, key, office, seed, world};
+use super::support::{TestReads, add_people, assign, key, office, seed, world};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn unscheduled_filter_keeps_only_unscheduled_rows_and_clears_hidden_in_a_mixed_group(
@@ -20,13 +20,7 @@ async fn unscheduled_filter_keeps_only_unscheduled_rows_and_clears_hidden_in_a_m
          UPDATE employment_assignments SET workplace_id = '{workplace}' WHERE employee_id = '{person}';",
         team = w.team, person = w.people[2], workplace = w.workplaces[0],
     )).await;
-    seed(&w.owner, format!(
-        "WITH added AS (INSERT INTO employees (id, org_id, company, name, position, source_filename, source_sheet, source_row, source_key, hire_date, hire_on, employee_number, org_unit_id, employment_status) \
-         SELECT gen_random_uuid(), '{org}', 'Co', '일정대상' || n, '사원', 'console', 'console', n, 'detail-' || n, '2020-01-02', '2020-01-02', 'D-' || n, '{team}', 'ACTIVE' FROM generate_series(1, 2) n RETURNING id) \
-         INSERT INTO employment_assignments (org_id, employee_id, legal_entity_id, workplace_id, valid_from, cause, actor_id, command_id) \
-         SELECT '{org}', id, '{entity}', '{workplace}', '2020-01-02', 'HIRE', '{actor}', gen_random_uuid() FROM added;",
-        org = w.org, entity = w.entity, team = w.team, workplace = w.workplaces[0], actor = w.admin,
-    )).await;
+    add_people(&w, w.workplaces[0], Some(w.team), 2).await;
     let (pattern, _) = w
         .store
         .create_pattern(&w.hr(), &key(), office("사무"))
@@ -63,7 +57,7 @@ async fn unscheduled_filter_keeps_only_unscheduled_rows_and_clears_hidden_in_a_m
         .await
         .unwrap();
     assert_eq!(all.groups.len(), 1);
-    assert_eq!((all.groups[0].rows.len(), all.groups[0].hidden), (3, 2));
+    assert_eq!((all.groups[0].rows.len(), all.groups[0].hidden), (5, 0));
     assert!(
         all.groups[0]
             .rows
@@ -147,4 +141,19 @@ async fn unscheduled_filter_keeps_only_unscheduled_rows_and_clears_hidden_in_a_m
             .iter()
             .all(|r| r.day.plan.kind == DayKind::NoSchedule)
     );
+
+    // Up to 200 people everybody is named; with one more, the two in order are folded.
+    let shown = async || {
+        let query = BoardQuery {
+            date: Some(day),
+            ..Default::default()
+        };
+        let board = w.store.day_board(&w.hr(), query).await.unwrap();
+        let group = &board.groups[0];
+        (board.ledger.people, group.rows.len(), group.hidden)
+    };
+    add_people(&w, w.workplaces[0], Some(w.team), 195).await;
+    assert_eq!(shown().await, (200, 200, 0));
+    add_people(&w, w.workplaces[0], Some(w.team), 1).await;
+    assert_eq!(shown().await, (201, 199, 2));
 }

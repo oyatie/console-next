@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 import { load } from "js-yaml";
 import { headings, guides } from "./guides.mjs";
 
-const attendance = { permission: "EmployeeDirectoryRead", scope: "any", engine: "cedar" };
+const attendance = { permissions: ["attendance:view", "EmployeeDirectoryRead"], scope: "any", engine: "cedar" };
 const payroll = { permission: "pay:view", scope: "any" };
 
 // Examples and instructions describe a read a tenant can perform. Review the permission
@@ -28,9 +28,9 @@ const routes = [
     "Find directory members", "Requires directory viewing rights. A branch filter can narrow your results. Use the same search and increase offset by the number of items returned.",
     { permission: "EmployeeDirectoryRead", scope: "hr" }],
   ["/api/v1/attendance/month", "readAttendanceMonthGrid", "?month=2026-11&limit=100",
-    "Read monthly attendance", "Requires employee viewing rights. Match cells by date. Transfers may hide days outside your scope. Use next_cursor to request the next page until it is absent or null.", attendance],
+    "Read monthly attendance", "Requires attendance or employee viewing rights. Match cells by date. Transfers may hide days outside your scope. Use next_cursor to request the next page until it is absent or null.", attendance],
   ["/api/v1/attendance/days", "readAttendanceDayBoard", "?date=2026-11-19",
-    "Review a day of attendance", "Requires employee viewing rights for the current assignment and the assignment on the selected date. A missing row alone cannot establish an absence.", attendance],
+    "Review a day of attendance", "Requires attendance or employee viewing rights for the current assignment and the assignment on the selected date. A missing row alone cannot establish an absence.", attendance],
   ["/api/v1/attendance/people/{employee_id}/month", "readAttendancePersonMonth", "?month=2026-11",
     "Review one employee’s full month", "Use employee_id from an authorized month row. A full month requires permission for every assignment. If only part is visible, use the monthly attendance grid.", attendance],
   ["/api/v1/payroll/payslips/me/annual", "reviewMyAnnualWithholding", "?year=2026",

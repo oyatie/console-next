@@ -6,8 +6,10 @@ use console_hr_application::statutory::{FilingAssessment, FilingInput};
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use sqlx::{Row, postgres::PgRow};
 
+/// `insurer`: a ranked row stands for several.
 pub(super) fn assessment(
     row: &PgRow,
+    insurer: &str,
     register: &StatutoryRegister,
 ) -> Result<Option<FilingAssessment>, HrError> {
     let date = |column| -> Result<_, HrError> {
@@ -20,7 +22,7 @@ pub(super) fn assessment(
     let assessment = console_hr_application::statutory::assess(
         FilingInput {
             kind: row.try_get("kind")?,
-            insurer: row.try_get("insurer")?,
+            insurer,
             on: parse_yyyy_mm_dd(row.try_get("effective_date")?)?,
             acquired_on: date("acquired_on")?,
             ended_on: date("ended_on")?,
@@ -38,6 +40,7 @@ pub(super) fn assessment(
             action: row.try_get("action")?,
             employment_filed: row.try_get::<Option<String>, _>("ei_action")?.as_deref()
                 == Some("COMPLETE"),
+            acquisition_filed: row.try_get("acquisition_filed")?,
             request: row
                 .try_get::<Option<uuid::Uuid>, _>("source_event_id")?
                 .is_some(),
@@ -64,7 +67,7 @@ pub(super) fn task(
     let is_request = row
         .try_get::<Option<uuid::Uuid>, _>("source_event_id")?
         .is_some();
-    let Some(assessment) = assessment(&row, register)? else {
+    let Some(assessment) = assessment(&row, &insurer, register)? else {
         return Ok(None);
     };
     let on = assessment.on;

@@ -25,7 +25,8 @@ use console_payroll_domain::ProfessionalReviewerKind;
 use console_payroll_domain::{DeductionCode, LineCalculationInput};
 #[path = "lifecycle_amounts.rs"]
 mod amounts;
-use amounts::{SourceAmounts, insert_line_calculation_in_tx, select_source_amounts};
+use crate::approval_steps::load_payroll_decision_version_in_tx;
+use amounts::{LineCalculation, SourceAmounts, insert_calculations_in_tx, select_source_amounts};
 use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Row, Transaction};
@@ -60,13 +61,16 @@ pub use dto::{CalculationOutcome, RunCalcSummary};
 mod delivery;
 mod employer_source;
 pub mod issuance;
+pub mod not_insured;
+pub(crate) mod open_time;
 pub mod overtime;
 pub mod overtime_holds;
 pub mod professional_release;
 mod recipients;
 mod release_gate;
+mod under_sixty;
 pub mod wage_sources;
-pub use delivery::payslip_delivery_in_tx;
+pub use delivery::{payslip_delivery_in_tx, record_payslip_deliveries_in_tx};
 pub(crate) use issuance::register_calc_summary_in_tx;
 pub use issuance::{IssuanceLine, RunHead, latest_calc_summary_in_tx, load_payslip_issuance_in_tx};
 use issuance::{invalid_state, run_head};
@@ -88,6 +92,7 @@ pub struct PayrollException {
     pub linked_refs: Value,
     pub status: String,
     pub resolved_by: Option<Uuid>,
+    pub resolved_by_name: Option<String>,
     #[serde(with = "console_kernel_core::timestamp::option")]
     pub resolved_at: Option<OffsetDateTime>,
     pub resolved_reason: Option<String>,
@@ -98,6 +103,8 @@ pub struct PayrollException {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ExceptionPage {
+    /// The run's version these rows were read at; a resolution names it.
+    pub decision_version: Option<String>,
     pub items: Vec<PayrollException>,
     pub total: i64,
     pub open: i64,
@@ -200,6 +207,7 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
         linked_refs: row.try_get("linked_refs")?,
         status: row.try_get("status")?,
         resolved_by: row.try_get("resolved_by")?,
+        resolved_by_name: row.try_get("resolved_by_name")?,
         resolved_at: row.try_get("resolved_at")?,
         resolved_reason: row.try_get("resolved_reason")?,
         carried_from_run_id: row.try_get("carried_from_run_id")?,
@@ -208,11 +216,14 @@ fn exception_from_row(row: &sqlx::postgres::PgRow) -> Result<PayrollException, L
 }
 
 /// An exception row that still counts: nobody can resolve one whose line left the run, and it
-/// counts again if the line returns. One carried from another run names no line and stays.
+/// counts again if the line returns, nor one of days that a run has come to list, of a pension
+/// base that was corrected or of time that was approved since. One carried from another run names no line and stays.
 macro_rules! of_a_line_on_the_run {
     () => {
         "NOT EXISTS (SELECT 1 FROM payroll_draft_lines off \
-           WHERE off.id = line_id AND off.calculation_status = 'VOID')"
+           WHERE off.id = line_id AND off.calculation_status = 'VOID') AND detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb \
+           AND detail->'pension_not_insured' IS DISTINCT FROM 'false'::jsonb \
+           AND detail->'overtime_open_minutes' IS DISTINCT FROM 'null'::jsonb"
     };
 }
 pub(crate) use of_a_line_on_the_run;
@@ -225,17 +236,21 @@ pub async fn list_exceptions_in_tx(
     limit: Option<i64>,
     offset: Option<i64>,
 ) -> Result<Option<ExceptionPage>, LifecycleError> {
-    if run_head(tx, run_id, false).await?.is_none() {
+    let Some(run) = run_head(tx, run_id, false).await? else {
         return Ok(None);
-    }
+    };
+    // Before the rows: a recalculation in between leaves a version that is refused, never one that covers rows not read.
+    let decision_version = load_payroll_decision_version_in_tx(tx, run.org_id, run_id).await?;
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = offset.unwrap_or(0).max(0);
     let (open, total) = exception_counts_in_tx(tx, run_id).await?;
     let rows = sqlx::query(concat!(
         "SELECT id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
-                resolved_at, resolved_reason, carried_from_run_id, created_at \
-         FROM payroll_run_exceptions WHERE run_id = $1 AND ",
+                amount_delta_won, summary_ko, ",
+        crate::roster::question_detail!(),
+        " AS detail, linked_refs, status, resolved_by, \
+                (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name, resolved_at, resolved_reason, carried_from_run_id, created_at \
+         FROM payroll_run_exceptions x WHERE run_id = $1 AND ",
         of_a_line_on_the_run!(),
         " ORDER BY (status <> 'OPEN'), \
                   CASE severity WHEN 'danger' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, \
@@ -252,6 +267,7 @@ pub async fn list_exceptions_in_tx(
         .map(exception_from_row)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Some(ExceptionPage {
+        decision_version,
         items,
         total,
         open,
@@ -260,66 +276,78 @@ pub async fn list_exceptions_in_tx(
     }))
 }
 
-pub async fn resolve_exception_in_tx(
+/// Gives exceptions one answer, all of them or none; each is named once.
+///
+/// `expected_version`: the page's [`ExceptionPage::decision_version`]. A recalculation opens a resolved overtime review
+/// again under the same id with its new hours, so without it an old screen would confirm hours nobody had read. It is
+/// read once for all of them: the run is locked, and an answer does not change it.
+pub async fn resolve_exceptions_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     run_id: Uuid,
-    exception_id: Uuid,
+    exceptions: impl IntoIterator<Item = Uuid>,
     actor: Uuid,
     action: &str,
     reason: Option<&str>,
-) -> Result<PayrollException, LifecycleError> {
+    expected_version: &str,
+) -> Result<Vec<PayrollException>, LifecycleError> {
     let Some(run) = run_head(tx, run_id, true).await? else {
         return Err(LifecycleError::NotFound);
     };
     if run.status != "CALCULATED" {
         return Err(invalid_state("resolve exceptions for", &run.status));
     }
+    let current = load_payroll_decision_version_in_tx(tx, run.org_id, run_id).await?;
+    if current.as_deref() != Some(expected_version) {
+        return Err(LifecycleError::StaleVersion);
+    }
     let new_status = match action {
         "CONFIRM" => "CONFIRMED",
-        "HOLD" => {
-            if reason.is_none_or(|r| r.trim().is_empty()) {
-                return Err(LifecycleError::Validation(
-                    "a reason is required to hold an exception to the next run".to_owned(),
-                ));
-            }
-            "HELD"
+        "HOLD" if reason.is_none_or(|r| r.trim().is_empty()) => {
+            return Err(LifecycleError::Validation(
+                "a reason is required to hold an exception to the next run".to_owned(),
+            ));
         }
+        "HOLD" => "HELD",
         other => {
             return Err(LifecycleError::Validation(format!(
                 "unknown resolve action: {other}"
             )));
         }
     };
-    let current: Option<String> = sqlx::query_scalar(
-        "SELECT status FROM payroll_run_exceptions WHERE id = $1 AND run_id = $2 FOR UPDATE",
+    let asked = Vec::from_iter(exceptions);
+    let found: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM payroll_run_exceptions WHERE run_id = $1 AND id = ANY($2) FOR UPDATE",
     )
-    .bind(exception_id)
     .bind(run_id)
-    .fetch_optional(tx.as_mut())
+    .bind(&asked)
+    .fetch_all(tx.as_mut())
     .await?;
-    match current.as_deref() {
-        None => return Err(LifecycleError::NotFound),
-        Some("OPEN") => {}
-        Some(_) => return Err(LifecycleError::AlreadyResolved),
+    if found.len() != asked.len() {
+        return Err(LifecycleError::NotFound);
     }
-    overtime_holds::verify_resolution(tx, run_id, exception_id, action).await?;
-    let row = sqlx::query(
-        "UPDATE payroll_run_exceptions \
-         SET status = $3, resolved_by = $4, resolved_at = now(), resolved_reason = $5, \
-             updated_at = now() \
-         WHERE id = $1 AND run_id = $2 \
-         RETURNING id, run_id, line_id, employee_id, employee_display_name, kind, severity, \
-                   amount_delta_won, summary_ko, detail, linked_refs, status, resolved_by, \
-                   resolved_at, resolved_reason, carried_from_run_id, created_at",
+    if found.iter().any(|status| status != "OPEN") {
+        return Err(LifecycleError::AlreadyResolved);
+    }
+    overtime_holds::verify_resolutions(tx, run_id, &asked, action).await?;
+    not_insured::verify_answers(tx, run_id, &asked, action, reason).await?;
+    sqlx::query(
+        "WITH resolved AS (UPDATE payroll_run_exceptions \
+             SET status = $3, resolved_by = $4, resolved_at = now(), \
+                 resolved_reason = COALESCE($5, detail->>'last_reason'), \
+                 updated_at = now() \
+             WHERE run_id = $1 AND id = ANY($2) RETURNING *) \
+         SELECT *, (SELECT u.display_name FROM users u WHERE u.id = resolved_by) AS resolved_by_name FROM resolved ORDER BY id",
     )
-    .bind(exception_id)
     .bind(run_id)
+    .bind(&asked)
     .bind(new_status)
     .bind(actor)
     .bind(reason)
-    .fetch_one(tx.as_mut())
-    .await?;
-    exception_from_row(&row)
+    .fetch_all(tx.as_mut())
+    .await?
+    .iter()
+    .map(exception_from_row)
+    .collect()
 }
 
 pub async fn exception_counts_in_tx(
@@ -357,52 +385,6 @@ mod disbursement;
 pub use disbursement::{
     attest_disbursement_in_tx, get_disbursement_in_tx, schedule_disbursement_in_tx,
 };
-
-// ---------------------------------------------------------------------------
-// Payslip issuance (release-gated) + delivery readback
-// ---------------------------------------------------------------------------
-
-/// Record the delivered inbox docs and flip the run to ISSUED. Idempotent:
-/// links insert `ON CONFLICT DO NOTHING`, and re-issuance on an already-ISSUED
-/// run delivers any newly linked employees without duplicating prior deliveries.
-pub async fn record_payslip_deliveries_in_tx(
-    tx: &mut Transaction<'_, Postgres>,
-    run_id: Uuid,
-    deliveries: &[(Uuid, Uuid, Uuid)],
-) -> Result<(), LifecycleError> {
-    let Some(run) = run_head(tx, run_id, true).await? else {
-        return Err(LifecycleError::NotFound);
-    };
-    if run.status != "PAID" && run.status != "ISSUED" {
-        return Err(invalid_state("record payslip deliveries for", &run.status));
-    }
-    if deliveries.is_empty() {
-        return Err(LifecycleError::NoDeliverablePayslips);
-    }
-    for (line_id, employee_id, inbox_doc_id) in deliveries {
-        sqlx::query(
-            "INSERT INTO payroll_payslip_deliveries \
-             (org_id, run_id, line_id, employee_id, inbox_doc_id) \
-             SELECT r.org_id, r.id, $2, $3, $4 FROM payroll_draft_runs r WHERE r.id = $1 \
-             ON CONFLICT (org_id, run_id, line_id) DO NOTHING",
-        )
-        .bind(run_id)
-        .bind(line_id)
-        .bind(employee_id)
-        .bind(inbox_doc_id)
-        .execute(tx.as_mut())
-        .await?;
-    }
-    if run.status == "PAID" {
-        sqlx::query(
-            "UPDATE payroll_draft_runs SET status = 'ISSUED', updated_at = now() WHERE id = $1",
-        )
-        .bind(run_id)
-        .execute(tx.as_mut())
-        .await?;
-    }
-    Ok(())
-}
 
 #[cfg(test)]
 mod tests {

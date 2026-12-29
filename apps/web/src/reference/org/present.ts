@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t } from "@console/i18n";
 import type { components } from "@console/api/schema";
-import { label, ORG_CHANGE_KIND, UNIT_KIND } from "../../lib/labels";
+import { label, labeled, ORG_CHANGE_KIND, ORG_CHANGE_STATUS, UNIT_KIND } from "../../lib/labels";
 
 type Unit = components["schemas"]["OrgUnitHead"];
 type Summary = components["schemas"]["OrgChangeSummary"];
@@ -219,10 +219,17 @@ export function describeOp(op: Op, n: Names): string {
       return op.employeeIds
         ? t("orgChange.op.reassignSome", { from: unit(op.fromOrgUnit), to: unit(op.toOrgUnit), count: op.employeeIds.length })
         : t("org.change.op.REASSIGN_ORG_UNIT", { from: unit(op.fromOrgUnit), to: unit(op.toOrgUnit) });
-    case "CREATE_ORG_UNIT": return t("org.change.op.CREATE_ORG_UNIT", { kind: label(UNIT_KIND, op.kind), parent: unit(op.parentId), name: op.name });
+    case "CREATE_ORG_UNIT": {
+      const v = { kind: label(UNIT_KIND, op.kind), name: op.name };
+      return op.parentId ? t("org.change.op.CREATE_ORG_UNIT", { ...v, parent: unit(op.parentId) }) : t("org.change.op.CREATE_ORG_UNIT.top", v);
+    }
     case "RENAME_ORG_UNIT": return t("org.change.op.RENAME_ORG_UNIT", { unit: unit(op.orgUnitId), name: op.name });
     case "MOVE_ORG_UNIT": return t("org.change.op.MOVE_ORG_UNIT", { unit: unit(op.orgUnitId), parent: unit(op.parentId) });
     case "DISSOLVE_ORG_UNIT":
       return op.mergedInto ? t("orgChange.op.merge", { unit: unit(op.orgUnitId), into: unit(op.mergedInto) }) : t("org.change.op.DISSOLVE_ORG_UNIT", { unit: unit(op.orgUnitId) });
   }
 }
+
+/** Where a change stands; one its schedule could not apply says so, and not that it is scheduled. */
+export const changeStatus = (c: Pick<Summary, "refused" | "status">) =>
+  c.refused ? { label: t("orgChange.status.refused"), tone: "danger" as const } : labeled(ORG_CHANGE_STATUS, c.status);

@@ -14,7 +14,7 @@ use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
 
 use super::cedar::AccessSlice;
-pub use super::dept::dept_path;
+pub use super::dept::{dept_path, dept_paths_of};
 pub(crate) use super::dept::{dept_paths, dept_paths_for};
 use super::load_attach::attach_lines;
 use super::model::{AccessSubject, GrantState, HeldGrant, NodeKind, NodePath, NodeRef};

@@ -4,7 +4,7 @@ import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
 import { inviteAccount } from "./access-flows";
-import { firstSignIn, go } from "./flows";
+import { firstSignIn, go, reloadAndWait } from "./flows";
 import { barControl } from "./shell";
 import { forgetResize } from "./stability";
 import { homeRail, setupRail, startOperations, tenantInSetup } from "./setup-flows";
@@ -90,7 +90,7 @@ test("Home keeps healthy work through a source failure, retries it, and asks a r
     } });
   });
   const reads = counter(admin, /^\/api\/v1\/me\/action-inbox(\?|$)/);
-  await admin.reload();
+  await reloadAndWait(admin);
   const { main: inbox, rows } = worklist(admin);
   const failed = inbox.getByRole("alert").filter({ hasText: "변경 요청 업무를 불러오지 못했습니다." });
   await expect(failed).toBeVisible();
@@ -111,7 +111,7 @@ test("Home keeps healthy work through a source failure, retries it, and asks a r
   await admin.unroute(inboxPath);
   await admin.route(inboxPath, (route) => route.fulfill(refused));
   const deniedReads = counter(admin, /^\/api\/v1\/me\/action-inbox(\?|$)/);
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(inbox.getByRole("region", { name: "이 화면에 접근 권한이 없습니다" })).toBeVisible();
   await expect(inbox.getByRole("heading", { name: "처리할 업무가 없습니다" })).toHaveCount(0);
   await expectAccessible(admin, "Home with a refused unified inbox");

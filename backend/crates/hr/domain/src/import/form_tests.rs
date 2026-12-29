@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::import::classification::employee_import_target_for_header;
 use crate::import::detect::{MappingSource, SheetDetection, detect};
 use crate::import::grid::{Cell, GridRow, GridSheet};
 use crate::import::normalize::{employment_type_code, leave_type_code, status_code};
@@ -219,11 +220,18 @@ fn the_forms_own_labels_name_their_fields() {
 
 #[test]
 fn a_form_downloaded_before_a_label_was_renamed_still_maps_by_key() {
-    for (key, old) in [
-        ("workplace", "Statutory workplace"),
-        ("position", "Position"),
-    ] {
+    let renamed: Vec<_> = form_spec()
+        .columns
+        .iter()
+        .flat_map(|c| c.formerly.iter().map(|old| (c.key.as_str(), old.as_str())))
+        .collect();
+    // The visa status had an everyday Korean name, on forms and rosters alike.
+    let keys: Vec<_> = renamed.iter().map(|(key, _)| *key).collect();
+    assert_eq!(keys, ["workplace", "position", "residence_status"]);
+    for (key, old) in renamed {
         assert_eq!(form_target_for_header(old), Some(key));
+        // Any other roster that still writes the old word maps too.
+        assert_eq!(employee_import_target_for_header(old), Some(key));
         let mut header = headers(false);
         let at = form_columns(false)
             .iter()

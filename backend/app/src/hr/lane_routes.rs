@@ -22,6 +22,19 @@ use super::{
     HrState, import_employees, preview_attendance_import, preview_employee_import,
 };
 
+// --- lane: PEOPLE-B --- the hr-rest directory handlers take the HrService.
+impl axum::extract::FromRef<HrState> for Option<PasskeyService> {
+    fn from_ref(state: &HrState) -> Self {
+        state.passkey_step_up.clone()
+    }
+}
+
+impl axum::extract::FromRef<HrState> for HrService {
+    fn from_ref(state: &HrState) -> Self {
+        state.hr.clone()
+    }
+}
+
 impl HrState {
     /// The step-up verifier for the BW-18 corrections (see [`merge`]).
     #[must_use]
@@ -50,6 +63,7 @@ pub(super) fn merge(router: Router, state: &HrState) -> Router {
         .merge(fixed_term::router(hr.clone()))
         .merge(console_hr_rest::exit_guards::router(hr.clone()))
         .merge(job_title::router(hr.clone()))
+        .merge(console_hr_rest::people_names::router(hr.clone()))
         .merge(console_hr_rest::roster_field::router(hr.clone()))
         .merge(lifecycle_void::router(
             hr.clone(),

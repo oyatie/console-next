@@ -37,12 +37,14 @@ export type PreviewConsoleParts = {
  * How the server read the workbook: each sheet's header row and columns (set them where it could not tell), what
  * each column becomes, and sample rows; then the dry run. A sheet still to map keeps the dry run closed, with why.
  */
-export function PreviewStep({ preview, picks, mapping, rereading, remapError, onRemap, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
+export function PreviewStep({ preview, picks, mapping, rereading, remapError, signal, onRemap, onPeriod, onDryRun, onExpired, onRestart, restartLabel = t("import.otherFile"), consoleShell }: {
   preview: ImportPreview;
   picks: Picks;
   mapping: Mapping;
   rereading: boolean;
   remapError?: unknown;
+  /** Ends the check when the user leaves this page. */
+  signal?: AbortSignal;
   onRemap: (m: Mapping) => void;
   /** Reads the file again with the pay period its days and hours worked belong to. */
   onPeriod?: (period: { start: string; end: string }) => void;
@@ -54,7 +56,7 @@ export function PreviewStep({ preview, picks, mapping, rereading, remapError, on
   consoleShell?: (parts: PreviewConsoleParts) => ReactNode;
 }) {
   const dry = useCommand({
-    run: () => dryRun(preview.run_id, picks),
+    run: () => dryRun(preview.run_id, picks, signal),
     onSuccess: onDryRun,
   });
   const shown = preview.columns.filter((c) => c.preview_allowed);

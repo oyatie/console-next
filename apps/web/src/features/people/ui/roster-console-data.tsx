@@ -2,9 +2,10 @@
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
-import { AlertTriangle, Check as CheckIcon } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { type StatRowItem } from "../../../ui/key-value/key-value";
 import { selectionCount, type Selection } from "../../../ui/long-table/selection";
+import { HeldCount } from "../../../ui/widest/widest";
 import type { Review, StatusView } from "../domain/roster";
 import type { RosterOrder } from "../domain/roster-order";
 import type { EmploymentType } from "../domain/register";
@@ -67,23 +68,24 @@ export function buildStatItems({
 }: {
   status: StatusView;
   review: readonly Review[];
-  statusTotals: Partial<Record<"ACTIVE" | "ON_LEAVE" | "PRE_HIRE" | "EXITED", number>>;
+  statusTotals: Partial<Record<"current" | "ACTIVE" | "ON_LEAVE" | "PRE_HIRE" | "EXITED", number>>;
   registerMissingCount: number;
   setFilter: (patch: { status?: StatusView; review?: Review[] }) => void;
 }): StatRowItem[] {
-  const isActiveView = status === "ACTIVE" || status === "current";
   return [
     {
+      key: "current",
+      label: t("roster.view.current"),
+      value: statusTotals.current !== undefined ? fmtNumber(statusTotals.current) : "—",
+      active: status === "current" && !review.includes("register"),
+      onPress: () => setFilter({ status: "current", review: [] }),
+    },
+    {
       key: "active",
-      label: (
-        <>
-          {isActiveView && !review.includes("register") ? <CheckIcon size={12} aria-hidden="true" /> : null}
-          <bdi>{t(isActiveView ? "people.stat.activeViewing" : "roster.status.ACTIVE")}</bdi>
-        </>
-      ),
+      label: t("roster.status.ACTIVE"),
       value: statusTotals.ACTIVE !== undefined ? fmtNumber(statusTotals.ACTIVE) : "—",
-      active: isActiveView && !review.includes("register"),
-      onPress: () => setFilter({ status: "ACTIVE", review: [] }),
+      active: status === "ACTIVE" && !review.includes("register"),
+      onPress: () => setFilter({ status: status === "ACTIVE" ? "current" : "ACTIVE", review: [] }),
     },
     {
       key: "leave",
@@ -125,12 +127,14 @@ export function buildStatItems({
 export function buildConsoleStatusSegments({
   status,
   rangeTotal,
+  filterKey,
   sel,
   openPerson,
   sort,
 }: {
   status: StatusView;
   rangeTotal: number;
+  filterKey: string;
   sel: Selection;
   openPerson: { name: string; employee_number?: string | null } | undefined;
   sort: RosterOrder;
@@ -145,22 +149,18 @@ export function buildConsoleStatusSegments({
   const order = toOrderField(sort);
   const activeSortLabel = order.field === "employee_number" ? t("people.col.number") : order.field === "hire_date" ? t("people.col.hired") : t("people.col.name");
 
+  const statusLabel = t(
+    status === "ON_LEAVE"
+      ? "roster.status.ON_LEAVE"
+      : status === "PRE_HIRE"
+        ? "people.stat.preHire"
+        : status === "EXITED"
+          ? "people.stat.exited"
+          : "roster.status.ACTIVE",
+  );
+
   return [
-    {
-      id: "statusCount",
-      content: t("people.status.barCount", {
-        status: t(
-          status === "ON_LEAVE"
-            ? "roster.status.ON_LEAVE"
-            : status === "PRE_HIRE"
-              ? "people.stat.preHire"
-              : status === "EXITED"
-                ? "people.stat.exited"
-                : "roster.status.ACTIVE",
-        ),
-        count: rangeTotal,
-      }),
-    },
+    { id: "statusCount", content: <HeldCount key={filterKey} n={rangeTotal} text={t("people.status.barCount", { status: statusLabel, count: rangeTotal })} /> },
     ...(selectedStatusText ? [{ id: "selected", tone: "strong" as const, content: selectedStatusText }] : []),
     { id: "sort", content: `${t("people.status.barSort", { label: activeSortLabel })} ${order.direction === "desc" ? "↓" : "↑"}` },
   ];

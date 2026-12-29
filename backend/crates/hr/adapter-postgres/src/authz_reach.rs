@@ -100,7 +100,7 @@ pub fn scope_tenant_wide_only(principal: &Principal, feature: Feature) -> HrErro
         errors: None,
         status: StatusCode::FORBIDDEN,
         code: "scope_tenant_wide_only",
-        message: "this works on the whole tenant; a grant over 전체 is needed".to_owned(),
+        message: "this works on the whole tenant; a grant over all of it is needed".to_owned(),
         refusals: Some(Box::new(held_scopes(principal, feature))),
     }
 }
@@ -247,7 +247,7 @@ fn push_placed_units(builder: &mut QueryBuilder<Postgres>, scope: &HrScope) {
 /// legal entity (`le`) where the unit sits: its own open placement on a live workplace, else the nearest such
 /// placement above it, as `dept_paths_for` resolves a department's chain. A unit placed nowhere up its chain has no
 /// row (uncorrelated).
-fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site: &str) {
+pub(super) fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site: &str) {
     builder.push(format!(
         "(WITH RECURSIVE {HEADS}, \
          site AS (SELECT p.org_unit_id, p.workplace_id AS wp, w.legal_entity_id AS le \
@@ -271,7 +271,7 @@ fn push_sited_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid], site
 }
 
 /// `(<subquery>)`: `roots` and every unit under them (uncorrelated).
-fn push_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid]) {
+pub(crate) fn push_subtree(builder: &mut QueryBuilder<Postgres>, roots: &[Uuid]) {
     builder.push(format!(
         "(WITH RECURSIVE {HEADS}, sub AS (SELECT org_unit_id, 0 AS d FROM heads \
            WHERE org_unit_id = ANY("
@@ -318,6 +318,24 @@ pub async fn person_in_reach(
     push_reach(&mut q, reach);
     q.push(")");
     Ok(q.build_query_scalar().fetch_one(tx.as_mut()).await?)
+}
+
+/// Of `ids`, the employees inside `reach`.
+pub async fn people_in_reach(
+    tx: &mut Transaction<'_, Postgres>,
+    reach: &HrReach,
+    ids: &[Uuid],
+) -> Result<Vec<Uuid>, HrError> {
+    if *reach == HrReach::All {
+        return Ok(ids.to_vec());
+    }
+    let mut q = QueryBuilder::<Postgres>::new("SELECT e.id FROM person_employees_current e");
+    q.push(crate::assignment_lateral!());
+    q.push(" WHERE e.id = ANY(");
+    q.push_bind(ids.to_vec());
+    q.push(") AND ");
+    push_reach(&mut q, reach);
+    Ok(q.build_query_scalar().fetch_all(tx.as_mut()).await?)
 }
 
 /// Whether a place someone would be registered or moved into (any of its legal

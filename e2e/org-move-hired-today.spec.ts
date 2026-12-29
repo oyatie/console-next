@@ -1,3 +1,4 @@
+import { loadCatalog, t } from "@console/i18n";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "./a11y";
 import { go, kstDate, registerEmployee } from "./flows";
@@ -6,8 +7,10 @@ import { registerBranch, startOperations, tenantInSetup } from "./setup-flows";
 import { shot } from "./shots";
 import { leaveScreen } from "./structure-flows";
 
+test.beforeAll(() => loadCatalog("ko"));
+
 // UX-R3 STRUCT org-01 (P0), org-30: moving a 부서 to another 사업장 on the day one of its people was placed. Submit runs
-// the same check as the preflight, so the move is refused with its cause and fix named (시행일 the next day), never the
+// the same check as the preflight, so the move is refused with its cause and fix named (적용일 the next day), never the
 // generic 「요청이 현재 상태와 충돌합니다」; the one draft it leaves opens with that fix, and no second draft is made.
 // regression: on the parent the preflight passed, submit answered 409 {code: conflict} and each try left a draft.
 
@@ -34,7 +37,7 @@ test("regression: a move on a placement day names its fix and leaves one draft, 
   await expect(admin).toHaveURL(/\/org\/changes\/[^/?]+/);
   const main = admin.getByRole("main");
   await expect(main.getByText(/진행하지 못했습니다.*초안은 저장되어 있습니다/)).toBeVisible();
-  await expect(main.getByRole("region", { name: "사전 점검" })).toContainText(`시행일을 ${kstDate(1)}로 바꾸십시오`);
+  await expect(main.getByRole("region", { name: t("orgChange.preflight"), exact: true })).toContainText(t("orgChange.refused.code.assignment_starts_on_move_date"));
   await expect(admin.getByText("요청이 현재 상태와 충돌합니다.")).toHaveCount(0);
   await expectAccessible(admin, "org change: a refused move names its fix");
   await shot(admin, "after-org-01-refusal-names-fix");

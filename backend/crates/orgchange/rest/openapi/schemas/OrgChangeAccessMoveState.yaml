@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+type: string
+description: >-
+  UNDECIDED and ASKED (chosen by somebody who may not manage it) wait for somebody who manages access. ENDS and MOVES
+  happen when the department closes; ENDED and MOVED did. NOT_MOVED ended with the department and waits to be given anew.
+x-extensible-enum: [UNDECIDED, ASKED, ENDS, MOVES, ENDED, MOVED, NOT_MOVED]

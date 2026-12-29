@@ -25,7 +25,7 @@ async fn same_name_and_phone_is_refused_until_the_override_names_the_holder(pool
     let mut bare = f.body("dup-3", "REGULAR");
     bare.duplicate_override = Some(DuplicateOverride {
         candidate_ids: vec![first.employee.id],
-        reason_code: "OTHER".into(),
+        reason_code: Some("OTHER".into()),
         note: None,
     });
     assert_eq!(
@@ -36,23 +36,34 @@ async fn same_name_and_phone_is_refused_until_the_override_names_the_holder(pool
     let mut confirmed = f.body("dup-4", "REGULAR");
     confirmed.duplicate_override = Some(DuplicateOverride {
         candidate_ids: vec![first.employee.id],
-        reason_code: "OTHER".into(),
+        reason_code: Some("OTHER".into()),
         note: Some("동명이인, 다른 사람".into()),
     });
     let (second, _) = register(&f, confirmed).await.unwrap();
     assert_ne!(second.employee.id, first.employee.id);
-    let (rule, status, consumed): (String, String, bool) = sqlx::query_as(
-        "SELECT rule_code, status, consumed_at IS NOT NULL FROM governed_exceptions \
-         WHERE subject_type = 'EMPLOYEE' AND subject_id = $1",
-    )
-    .bind(second.employee.id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        (rule.as_str(), status.as_str(), consumed),
-        ("DUPLICATE_NAME_CONFIRMED", "RECORDED", true)
-    );
+
+    // Saying it is a different person is enough: the server records its own reason.
+    let mut plain = f.body("dup-5", "REGULAR");
+    plain.duplicate_override = Some(DuplicateOverride {
+        candidate_ids: vec![first.employee.id, second.employee.id],
+        reason_code: None,
+        note: None,
+    });
+    let (third, _) = register(&f, plain).await.unwrap();
+    for (person, reason) in [(&second, "OTHER"), (&third, "DIFFERENT_PERSON")] {
+        let (rule, status, consumed, recorded): (String, String, bool, String) = sqlx::query_as(
+            "SELECT rule_code, status, consumed_at IS NOT NULL, reason_code FROM governed_exceptions \
+             WHERE subject_type = 'EMPLOYEE' AND subject_id = $1",
+        )
+        .bind(person.employee.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            (rule.as_str(), status.as_str(), consumed, recorded.as_str()),
+            ("DUPLICATE_NAME_CONFIRMED", "RECORDED", true, reason)
+        );
+    }
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -144,6 +155,18 @@ async fn a_future_hire_date_is_pre_hire_until_the_runner_onboards_on_the_day(poo
         state,
         ("SCHEDULED".into(), start.clone(), Some("PRE_HIRE".into()))
     );
+    // Nobody was asked for an acknowledgement, so neither the event nor its planned start claims one.
+    let claimed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM employee_lifecycle_events l, \
+           LATERAL (SELECT value FROM jsonb_each(l.signoffs) \
+             UNION ALL SELECT value FROM jsonb_each(l.scheduled_request->'signoffs')) ack \
+         WHERE l.employee_id = $1 AND ack.value = 'true'::jsonb",
+    )
+    .bind(id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(claimed, 0, "an acknowledgement nobody gave");
     let bound = |pool: PgPool| async move {
         sqlx::query_scalar::<_, i64>(
             "SELECT count(*) FROM employment_source_bindings WHERE employee_id = $1",
@@ -177,21 +200,7 @@ async fn a_future_hire_date_is_pre_hire_until_the_runner_onboards_on_the_day(poo
             .unwrap();
     assert_eq!(status, "PRE_HIRE");
 
-    f.hr.apply_due(
-        time::Date::parse(&start, &time::format_description::well_known::Iso8601::DATE).unwrap(),
-    )
-    .await
-    .unwrap();
-    let (status, state): (String, String) = sqlx::query_as(
-        "SELECT e.employment_status, l.state FROM employees e \
-         JOIN employee_lifecycle_events l ON l.employee_id = e.id AND l.event_type = 'ONBOARD' \
-         WHERE e.id = $1",
-    )
-    .bind(id)
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!((status.as_str(), state.as_str()), ("ACTIVE", "APPLIED"));
+    crate::starts_on_the_day(&f, &pool, id, &start).await;
     assert_eq!(
         bound(pool).await,
         1,

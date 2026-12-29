@@ -2,10 +2,13 @@
 use super::{CaseItem, CaseItemPage, CaseItemQuery, LifecycleCase};
 use crate::{
     HrError, HrService,
-    authz::{Tier, hr_reach_in, out_of_scope},
+    authz::{HrCaseFacts, Tier, hr_reach_in, out_of_scope},
 };
 use console_kernel_core::{AuditAction, AuditEvent, TraceContext};
-use console_platform_authz::{Feature, Principal};
+use console_platform_authz::{
+    Feature, Principal,
+    access::exit::{ExitPart, REASON_READERS},
+};
 use console_platform_db::with_audits;
 use sqlx::{Postgres, Row, Transaction};
 use uuid::Uuid;
@@ -15,23 +18,51 @@ pub(super) async fn load(
     p: &Principal,
     id: Uuid,
 ) -> Result<LifecycleCase, HrError> {
+    // Nothing is judged for a reader who may not see the case; `read` refuses them.
+    if super::access::may(tx, p, Feature::EmployeeDirectoryRead, id).await? {
+        refresh(tx, p, &[id]).await?;
+    }
+    read(tx, p, id).await
+}
+
+/// Judge the steps of `cases` as of now, all of them at once: this can open a case again, so it comes before [`read`].
+async fn refresh(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    cases: &[Uuid],
+) -> Result<(), HrError> {
+    let org = *p.org_id.as_uuid();
+    sqlx::query(
+        "SELECT id FROM lifecycle_cases WHERE org_id=$1 AND id=ANY($2) ORDER BY id FOR UPDATE",
+    )
+    .bind(org)
+    .bind(cases)
+    .execute(tx.as_mut())
+    .await?;
+    let register = console_platform_db::statutory_read::load_statutory_register(tx.as_mut())
+        .await
+        .map_err(|e| HrError::internal(e.to_string()))?;
+    super::dates::refresh_many(tx, org, cases, &register).await
+}
+
+async fn read(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    id: Uuid,
+) -> Result<LifecycleCase, HrError> {
     let row = sqlx::query(concat!("SELECT c.id,c.employee_id,c.kind,c.state,COALESCE(x.exit_lifecycle_event_id,c.trigger_id) AS trigger_id,c.effective_date::text,c.linked_case_id,c.cancellation_reason,c.version, \
       CASE WHEN c.kind='HIRE' THEN (SELECT l.effective_date FROM employee_lifecycle_events l WHERE l.org_id=c.org_id AND l.id=c.trigger_id AND c.effective_date::text<>l.effective_date AND",
       crate::hire_date_corrected!("l"),
       ") END AS corrected_from FROM lifecycle_cases c \
       LEFT JOIN employee_exit_cases x ON x.org_id=c.org_id AND x.id=c.exit_case_id \
-      WHERE c.org_id=$1 AND c.id=$2 FOR UPDATE OF c"))
+      WHERE c.org_id=$1 AND c.id=$2"))
         .bind(p.org_id.as_uuid()).bind(id).fetch_optional(tx.as_mut()).await?
         .ok_or_else(||HrError::from_kernel(console_kernel_core::KernelError::not_found("lifecycle case")))?;
     let employee = row.try_get("employee_id")?;
     if !super::access::may(tx, p, Feature::EmployeeDirectoryRead, id).await? {
         return Err(out_of_scope(p, Feature::EmployeeDirectoryRead));
     }
-    let register = console_platform_db::statutory_read::load_statutory_register(tx.as_mut())
-        .await
-        .map_err(|e| HrError::internal(e.to_string()))?;
-    super::dates::refresh(tx, *p.org_id.as_uuid(), id, &register).await?;
-    Ok(LifecycleCase {
+    let mut case = LifecycleCase {
         id,
         employee_id: employee,
         kind: row.try_get("kind")?,
@@ -43,7 +74,52 @@ pub(super) async fn load(
         cancellation_reason: row.try_get("cancellation_reason")?,
         version: row.try_get("version")?,
         items: items(tx, p, id).await?,
-    })
+    };
+    let (part, own) = if case.kind == "EXIT" {
+        exit_part(tx, p, id, employee).await?
+    } else {
+        let whole = ExitPart {
+            reason: true,
+            words: true,
+            notice: true,
+        };
+        (whole, false)
+    };
+    if !part.words {
+        case.cancellation_reason = None;
+    }
+    if !part.reason {
+        let mut kept = Vec::with_capacity(case.items.len());
+        for item in case.items {
+            if !item.tells_reason
+                || (!own
+                    && super::write::holds_owner(tx, p, id, item.owner_line.as_deref()).await?)
+            {
+                kept.push(item);
+            }
+        }
+        case.items = kept;
+    }
+    Ok(case)
+}
+
+/// What `p` reads of this exit, and whether it is their own; the case keeps the unit of its event after the person moves.
+async fn exit_part(
+    tx: &mut Transaction<'_, Postgres>,
+    p: &Principal,
+    id: Uuid,
+    employee: Uuid,
+) -> Result<(ExitPart, bool), HrError> {
+    let own = HrCaseFacts::load(tx, *p.user_id.as_uuid(), &[employee]).await?;
+    let mut held = Vec::with_capacity(REASON_READERS.len());
+    for feature in REASON_READERS {
+        if super::access::may(tx, p, feature, id).await? {
+            held.push(feature);
+        }
+    }
+    let own = own.is_own(employee);
+    let part = ExitPart::decide(own, |feature| held.contains(&feature));
+    Ok((part, own))
 }
 
 async fn items(
@@ -58,7 +134,7 @@ async fn items(
       CASE WHEN i.due_disposition<>'UNKNOWN' THEN (i.due_date-local.today)::bigint END AS due_in_days,\
       i.due_disposition,i.due_rule_ref,i.opens_rule_ref,\
       i.due_basis||jsonb_build_object('instrument',t.instrument_ko,'article',t.article_ko,'legal_review_required',i.legal AND COALESCE(s.recording_held,ct.release_disposition='HOLD')) AS basis,\
-      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version \
+      i.blocks_close,i.observed_ref,i.exception_id,CASE WHEN filing.listed THEN i.filing_obligation_id END AS filing_obligation_id,i.version,t.variants IS NOT NULL AS tells_reason \
       FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id=i.org_id AND c.id=i.case_id \
       JOIN case_templates ct ON ct.template_key=c.template_key AND ct.version=c.template_version \
       LEFT JOIN case_template_items t ON t.template_key=c.template_key AND t.version=c.template_version AND t.item_key=i.item_key \
@@ -111,8 +187,11 @@ impl HrService {
             hr_reach_in(&p,Feature::EmployeeDirectoryRead,Tier::Branch)?;
             let ids:Vec<Uuid> = sqlx::query_scalar("SELECT id FROM lifecycle_cases WHERE org_id=$1 AND employee_id=$2 ORDER BY effective_date DESC,opened_at DESC,id")
                 .bind(p.org_id.as_uuid()).bind(employee).fetch_all(tx.as_mut()).await?;
+            let mut seen=Vec::new();
+            for id in ids {if super::access::may(tx,&p,Feature::EmployeeDirectoryRead,id).await? {seen.push(id);}}
+            refresh(tx,&p,&seen).await?;
             let mut cases=Vec::new();
-            for id in ids {if super::access::may(tx,&p,Feature::EmployeeDirectoryRead,id).await? {cases.push(load(tx,&p,id).await?);}}
+            for id in seen {cases.push(read(tx,&p,id).await?);}
             Ok((cases,Vec::new()))
         })).await
     }
@@ -140,10 +219,12 @@ impl HrService {
             // Advance past evaluated rows even if refreshing their basis excludes one.
             let next=selected.last().filter(|_|more).map(|(item,_)|*item);
             let wanted:std::collections::BTreeSet<_>=selected.iter().map(|(item,_)|*item).collect();
-            let cases:std::collections::BTreeSet<_>=selected.into_iter().map(|(_,case)|case).collect();
+            let mut cases:Vec<_>=selected.into_iter().map(|(_,case)|case).collect();
+            cases.sort_unstable();cases.dedup();
+            refresh(tx,&p,&cases).await?;
             let mut page=Vec::new();
             for case in cases {
-                for item in load(tx,&p,case).await?.items {
+                for item in read(tx,&p,case).await?.items {
                     if wanted.contains(&item.id) && matches!(item.status.as_str(),"OPEN"|"PENDING_TRIGGER"|"BLOCKED") {page.push(item);}
                 }
             }

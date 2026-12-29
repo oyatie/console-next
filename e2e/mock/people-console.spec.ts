@@ -35,10 +35,10 @@ for (const width of [1440, 390] as const) {
         await expect(page.getByRole("main").locator("h1")).toHaveCount(1);
         await expect(page.getByRole("heading", { level: 1, name: t("roster.head.title"), exact: true })).toBeVisible();
 
-        await expect(page.getByRole("button", { name: new RegExp(t("people.stat.activeViewing")) })).toBeVisible();
+        await expect(page.getByRole("button", { name: t("roster.view.current"), exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(t("roster.status.ON_LEAVE")) })).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(t("people.stat.preHire")) })).toBeVisible();
-        await expect(page.getByRole("button", { name: new RegExp(t("people.stat.exited")) })).toBeVisible();
+        await expect(page.getByRole("button", { name: t("people.stat.exited"), exact: true })).toBeVisible();
         await expect(page.getByRole("button", { name: new RegExp(t("people.stat.missing")) })).toBeVisible();
 
         const rows = pattern.locator('[role="row"][data-row-id]');
@@ -50,6 +50,8 @@ for (const width of [1440, 390] as const) {
           const heroRow = pattern.locator(`[role="row"][data-row-id="${SAEON_HERO_ID}"]`);
           await expect(heroRow).toBeVisible();
           await expect(heroRow).toHaveAttribute("data-active-row", "true");
+          const footBar = pattern.locator("footer").first();
+          await expect(footBar).toBeVisible();
           await heroRow.locator("label", { has: page.getByRole("checkbox") }).click();
 
           const sidePane = page.locator('aside[data-pane="record"]');
@@ -59,11 +61,13 @@ for (const width of [1440, 390] as const) {
           await expect(sidePane).toContainText(saeonUniverse.hero.rrnMasked);
           await expect(sidePane.getByRole("tab", { name: new RegExp(`^${t("people.panel.tab.docs")}`) })).toContainText("2");
 
-          const footBar = pattern.locator("footer").first();
-          await expect(footBar).toBeVisible();
-          const footBox = await footBar.boundingBox();
-          expect(footBox).not.toBeNull();
-          expect(footBox!.y + footBox!.height).toBeLessThanOrEqual(876);
+          // The bar that acts on the ticked rows takes the foot's place under the list.
+          const actionBar = pattern.locator("[data-selection-bar]");
+          await expect(actionBar).toBeVisible();
+          await expect(footBar).toBeHidden();
+          const barBox = await actionBar.boundingBox();
+          expect(barBox).not.toBeNull();
+          expect(barBox!.y + barBox!.height).toBeLessThanOrEqual(876);
 
           const gridBox = await pattern.locator('[role="grid"]').boundingBox();
           const sideBox = await sidePane.boundingBox();
@@ -269,7 +273,7 @@ test("Console /people interactive filters (StatRow, FilterRail, IndexBar), side-
     await expect.poll(() => rows.count()).toBeGreaterThanOrEqual(8);
 
     // StatRow Exited tile switches to EXITED retention view and shows ExitPeek in side pane
-    const exitedStatBtn = page.getByLabel(t("people.stat.label")).getByRole("button", { name: new RegExp(t("people.stat.exited")) });
+    const exitedStatBtn = page.getByLabel(t("people.stat.label")).getByRole("button", { name: t("people.stat.exited"), exact: true });
     await exitedStatBtn.click();
     const exitedRow = pattern.locator(`[role="row"][data-row-id="${SAEON_EXITED_ID}"]`);
     await expect(exitedRow).toBeVisible();

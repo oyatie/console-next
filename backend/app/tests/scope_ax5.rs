@@ -24,10 +24,20 @@ use uuid::Uuid;
 
 #[path = "scope_ax5/attendance.rs"]
 mod attendance;
+#[path = "scope_ax5/data_health.rs"]
+mod data_health;
+#[path = "scope_ax5/departments.rs"]
+mod departments;
 #[path = "scope_ax5/entity_reads.rs"]
 mod entity_reads;
 #[path = "scope_ax5/entity_writes.rs"]
 mod entity_writes;
+#[path = "scope_ax5/exit_doors.rs"]
+mod exit_doors;
+#[path = "scope_ax5/exit_reason.rs"]
+mod exit_reason;
+#[path = "scope_ax5/exit_settling.rs"]
+mod exit_settling;
 #[path = "scope_ax5/exits.rs"]
 mod exits;
 #[path = "scope_ax5/export.rs"]
@@ -36,6 +46,8 @@ mod export;
 mod go_live;
 #[path = "scope_ax5/grant_reach.rs"]
 mod grant_reach;
+#[path = "scope_ax5/names.rs"]
+mod names;
 #[path = "scope_ax5/org_change_apply.rs"]
 mod org_change_apply;
 #[path = "scope_ax5/org_change_home.rs"]
@@ -44,12 +56,21 @@ mod org_change_home;
 mod org_change_nodes;
 #[path = "scope_ax5/org_units.rs"]
 mod org_units;
+#[path = "scope_ax5/pay_closed.rs"]
+mod pay_closed;
+#[path = "scope_ax5/place_names.rs"]
+mod place_names;
 #[path = "support/places.rs"]
 mod places;
 #[path = "support/refusals.rs"]
 mod refusals;
 #[path = "support/http.rs"]
 mod support;
+#[path = "scope_ax5/team_leader.rs"]
+mod team_leader;
+#[allow(dead_code)]
+#[path = "../../crates/hr/adapter-postgres/tests/support/trail_queries.rs"]
+mod trail_queries;
 #[path = "scope_ax5/warnings.rs"]
 mod warnings;
 #[path = "scope_ax5/world.rs"]
@@ -76,6 +97,7 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
         .person("A-003", &w.branch_a, &w.dept_y, Some((&w.le_a, &w.wp_a)))
         .await;
     let foreign = places::other_tenant(&w.pool).await;
+    let today = support::today_kst();
     for (kind, node) in [
         ("TENANT", None),
         ("LEGAL_ENTITY", Some(w.le_a.clone())),
@@ -103,11 +125,8 @@ async fn route_first_reads_keep_the_legacy_org_boundaries(pool: PgPool) {
             );
         }
         for path in [
-            format!(
-                "/api/v1/attendance/month?month={}",
-                &support::today_kst()[..7]
-            ),
-            format!("/api/v1/attendance/days?date={}", support::today_kst()),
+            format!("/api/v1/attendance/month?month={}", &today[..7]),
+            format!("/api/v1/attendance/days?date={today}"),
             "/api/v1/attendance/schedule/tree".to_owned(),
         ] {
             let (status, body) = reader.call("GET", &path, None).await;

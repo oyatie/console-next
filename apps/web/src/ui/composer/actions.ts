@@ -32,6 +32,7 @@ const ACTION_KINDS = {
   payGroup: ["composer.action.payGroup", "units"],
   orgHead: ["composer.action.orgHead", "units"],
   orgDetails: ["composer.action.orgDetails", "units"],
+  orgAccess: ["composer.action.orgAccess", "units"],
   orgSettlement: ["composer.action.orgSettlement", "units"],
   orgCreate: ["composer.action.orgCreate", "units"],
   orgRename: ["composer.action.orgRename", "units"],
@@ -71,20 +72,24 @@ const ACTION_KINDS = {
   demotion: ["composer.action.demotion", "people"],
   employeeNumber: ["composer.action.employeeNumber", "people"],
   profile: ["composer.action.profile", "people"],
+  bankAccount: ["identifiers.bank.title", "people"],
   registration: ["composer.action.registration", "people"],
   settingPolicy: ["settingsHub.policy.noun", "units"],
   attendanceClose: ["attendance.close.noun", "units"],
-  attendancePunchImport: ["attendance.punchImport.title", "units"],
+  attendancePunchImport: ["attendance.punchImport.noun", "units"],
   attendanceOvertimeDecision: ["attendance.overtime.decision.title", "units"],
   attendanceException: ["attendance.issues.noun", "units"],
   attendanceSubstitution: ["attendance.sub.noun", "units"],
   attendanceStandardWeek: ["attendance.firstRun.standard.noun", "units"],
   payrollRun: ["payrollRun.noun", "units"],
+  payment: ["payrollRun.disbursement.statusLabel", "units"],
   payrollRetro: ["payroll.retro.title", "units"],
   accessReview: ["accessReview.title", "units"],
   accessLogReview: ["accessLog.review.noun", "units"],
   privacyIntake: ["privacy.intake.noun", "units"],
   accountInvite: ["accounts.invite", "people"],
+  account: [null, "people"],
+  firstCode: ["composer.action.firstCode", "people"],
 } as const;
 
 /** Withdraw pending approval; cancel before effect; correct an applied fact; revoke an applied act. */
@@ -93,7 +98,8 @@ const ACTION_VERBS = {
   caseReply: "cases.reply",
   caseResolve: "cases.resolve",
   caseReopen: "cases.reopen",
-  confirm: "reports.confirm",
+  confirm: "composer.verb.confirm",
+  confirmDiary: "reports.confirm",
   end: "composer.verb.end",
   assign: "composer.verb.assign",
   calculate: "composer.verb.calculate",
@@ -113,13 +119,17 @@ const ACTION_VERBS = {
   record: "composer.verb.record",
   enter: "composer.verb.enter",
   issue: "empDoc.cert.commit",
+  issueCode: "composer.verb.issueCode",
+  reissueCode: "accounts.invite.retryCode",
+  invite: "accounts.invite.commit",
 } as const;
 
-export type ActionDescription = { kind: keyof typeof ACTION_KINDS; mode: keyof typeof ACTION_VERBS; count?: number; continuation?: "next" };
+export type ActionDescription = { kind: keyof typeof ACTION_KINDS; mode: keyof typeof ACTION_VERBS; count?: number; continuation?: "next"; /** The value it changes to, in place of the noun. */ to?: string };
 
 export const verbLabel = (mode: ActionDescription["mode"]): string => t(ACTION_VERBS[mode]);
 
-export function commitLabel({ kind, mode, count, continuation }: ActionDescription): string {
+export function commitLabel({ kind, mode, count, continuation, to }: ActionDescription): string {
+  if (to) return t("composer.commit.to", { to, verb: verbLabel(mode) });
   const [noun, unit] = ACTION_KINDS[kind];
   const label = noun === null ? verbLabel(mode) : t(count && count > 0 ? "composer.commit.count" : "composer.commit", {
     action: t(noun), verb: verbLabel(mode), count: count ?? 0, unit: t(`composer.unit.${unit}`),

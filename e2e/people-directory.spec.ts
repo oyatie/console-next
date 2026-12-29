@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test } from "@playwright/test";
 import { expectAccessible, fits } from "./a11y";
+import { gotoAndWait, reloadAndWait } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { COMPANY, importPeople } from "./people-directory.fixture";
 import { forgetResize } from "./stability";
@@ -16,7 +17,7 @@ test("directory headers sort server pages, survive reload, and fit the roster an
   await importPeople(admin);
   await admin.setViewportSize({ width: 1440, height: 900 });
   await forgetResize(admin);
-  await admin.goto("/people");
+  await gotoAndWait(admin, "/people");
   const grid = admin.getByRole("grid", { name: "직원" });
   await expect(grid.getByRole("rowheader", { name: "D-0001", exact: true })).toBeVisible();
   expect(await grid.getByRole("row").count()).toBeLessThan(60);
@@ -37,7 +38,7 @@ test("directory headers sort server pages, survive reload, and fit the roster an
   await hired.press("Enter");
   await expect(hired).toHaveAttribute("aria-sort", "descending");
   await expect(admin).toHaveURL(/sort=-hire_date/);
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(hired).toHaveAttribute("aria-sort", "descending");
 
   // The second page must use the cursor returned by this order, never an offset.

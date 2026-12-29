@@ -39,7 +39,7 @@ pub(crate) async fn check_pair(
     }
 }
 
-fn view(r: &sqlx::postgres::PgRow) -> Result<AssignmentView, sqlx::Error> {
+pub(crate) fn view(r: &sqlx::postgres::PgRow) -> Result<AssignmentView, sqlx::Error> {
     Ok(AssignmentView {
         id: r.try_get("id")?,
         employee_id: r.try_get("employee_id")?,
@@ -48,6 +48,8 @@ fn view(r: &sqlx::postgres::PgRow) -> Result<AssignmentView, sqlx::Error> {
         valid_from: r.try_get("valid_from")?,
         valid_to: r.try_get("valid_to")?,
         cause: r.try_get("cause")?,
+        legal_entity_names: None,
+        workplace_name: None,
     })
 }
 
@@ -169,35 +171,8 @@ impl PgEntityStore {
                     "valid_from": from.to_string(), "cause": cause,
                 }))?;
                 finish(tx, &actor, &Outcome { target: Some(id), change_mode: Some(admitted.mode.as_str().into()), count: None }).await?;
-                let view = AssignmentView { id, employee_id: cmd.employee_id, legal_entity_id: Some(entity), workplace_id: Some(workplace), valid_from: from, valid_to: None, cause: cause.into() };
+                let view = AssignmentView { id, employee_id: cmd.employee_id, legal_entity_id: Some(entity), workplace_id: Some(workplace), valid_from: from, valid_to: None, cause: cause.into(), legal_entity_names: None, workplace_name: None };
                 Ok((view, vec![event]))
-            })
-        })
-        .await
-    }
-
-    /// One employee's placements, newest first (superseded corrections left out).
-    ///
-    /// # Errors
-    /// Database faults.
-    pub async fn list_assignments(
-        &self,
-        actor: &Actor,
-        employee_id: Uuid,
-    ) -> Result<Vec<AssignmentView>, PgEntityError> {
-        let granted = actor.scope.granted().map(<[Uuid]>::to_vec);
-        with_org_conn(&self.pool, actor.org, move |tx| {
-            Box::pin(async move {
-                let rows = sqlx::query(
-                    "SELECT id, employee_id, legal_entity_id, workplace_id, valid_from, valid_to, cause FROM employment_assignments \
-                     WHERE employee_id = $1 AND superseded_at IS NULL \
-                       AND ($2::uuid[] IS NULL OR legal_entity_id = ANY($2) OR workplace_id = ANY($2)) ORDER BY valid_from DESC",
-                )
-                .bind(employee_id)
-                .bind(granted)
-                .fetch_all(tx.as_mut())
-                .await?;
-                Ok(rows.iter().map(view).collect::<Result<_, _>>()?)
             })
         })
         .await

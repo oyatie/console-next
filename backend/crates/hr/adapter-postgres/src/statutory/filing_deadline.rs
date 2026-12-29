@@ -1,47 +1,74 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Rank the canonical assessment before hydrating the bounded visible page.
-use super::filing_query::query_rows;
+use super::filing_query::{query_rows, task_prefix};
 use super::{FilingPage, FilingQuery, FilingTask, filing_read};
 use crate::HrError;
 use console_compliance_domain::statutory::StatutoryRegister;
+use console_hr_application::statutory::FilingAssessment;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_platform_authz::Principal;
-use sqlx::{Postgres, Row, Transaction, postgres::PgRow};
-use std::collections::HashMap;
+use futures::future::BoxFuture;
+use sqlx::{PgConnection, Postgres, Row, Transaction, postgres::PgRow};
+use std::{collections::HashMap, sync::Arc};
 use time::{
     OffsetDateTime, PrimitiveDateTime,
     macros::{offset, time},
 };
+use uuid::Uuid;
 
-type Position = (Option<OffsetDateTime>, OffsetDateTime, String);
+type Cursor = (Option<OffsetDateTime>, OffsetDateTime, String);
+
+/// Where a filing stands in the queue, by its fields in turn: due, recorded, then its text id. Of that id only the
+/// part up to the event is written out for every filing, and events compare as their text does.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Position {
+    due: i128,
+    created: i128,
+    task: Arc<str>,
+    event: Uuid,
+}
+
+/// Every filing of the company is compared: as a number that is one step. Without a date it comes last.
+fn instant(at: Option<OffsetDateTime>) -> i128 {
+    at.map_or(i128::MAX, OffsetDateTime::unix_timestamp_nanos)
+}
+
+impl Position {
+    fn id(&self) -> String {
+        format!("{}{}", self.task, self.event)
+    }
+
+    fn follows(&self, (due, created, id): &Cursor) -> bool {
+        (self.due, self.created)
+            .cmp(&(instant(*due), instant(Some(*created))))
+            .then_with(|| self.id().cmp(id))
+            .is_gt()
+    }
+}
 
 /// Assess the rank before hydrating; admission and auditing live at the canonical entry.
 pub(super) async fn load(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     query: &FilingQuery,
-    register: &StatutoryRegister,
-    after: Option<Position>,
+    register: impl for<'c> FnOnce(
+        &'c mut PgConnection,
+    ) -> BoxFuture<'c, Result<StatutoryRegister, HrError>>
+    + Send,
+    after: Option<Cursor>,
 ) -> Result<(FilingPage, bool), HrError> {
     sqlx::query("SET LOCAL jit = off")
         .execute(tx.as_mut())
         .await?;
     let limit = query.page_limit();
-    let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid()).await?;
+    let bounds = super::filing_boundary::load(tx, *principal.org_id.as_uuid(), false).await?;
     let mut candidates = if query.kind.as_deref() == Some("AGE60") {
         Vec::new()
     } else {
-        query_rows(
-            tx,
-            principal,
-            query,
-            register,
-            true,
-            None,
-            Some(bounds.clone()),
-        )
-        .await?
+        query_rows(tx, principal, query, None, true, None, Some(bounds.clone())).await?
     };
+    // Asked for here and not earlier: another reader of the same request loads it while the filings are ranked.
+    let register = &register(tx.as_mut()).await?;
     // Only a reader of sensitive facts lists birthday-derived losses; nobody else counts them.
     if query.kind.as_deref().is_none_or(|kind| kind == "AGE60")
         && super::filings::reads_sensitive(principal)
@@ -72,7 +99,7 @@ pub(super) async fn load(
                     tx,
                     principal,
                     &age_query,
-                    register,
+                    Some(register),
                     true,
                     None,
                     Some(bounds.clone()),
@@ -83,47 +110,48 @@ pub(super) async fn load(
     }
     let mut positions = Vec::new();
     for row in candidates {
-        if terminal_receipt(&row)? {
-            continue;
-        }
-        let Some(assessment) = filing_read::assessment(&row, register)? else {
-            continue;
-        };
-        let due = due(assessment
-            .dates
-            .as_ref()
-            .and_then(|dates| dates.due_on.as_deref()))?;
-        let state = assessment.state;
-        if matches!(state, "DONE" | "NOT_APPLICABLE" | "COVERED") {
-            continue;
-        }
-        let ids: Vec<String> = row.try_get("inbox_ids")?;
+        let events: Vec<Uuid> = row.try_get("event_ids")?;
         let created: Vec<OffsetDateTime> = row.try_get("inbox_created")?;
-        positions.extend(
-            ids.into_iter()
-                .zip(created)
-                .map(|(id, created)| (due, created, id)),
-        );
+        let created: Vec<_> = created.into_iter().map(|at| instant(Some(at))).collect();
+        for insurer in row.try_get::<Vec<String>, _>("insurers")? {
+            let Some(assessment) = pending(&row, &insurer, register)? else {
+                continue;
+            };
+            let due = instant(due(assessment
+                .dates
+                .as_ref()
+                .and_then(|dates| dates.due_on.as_deref()))?);
+            let task: Arc<str> = task_prefix(row.try_get("kind")?, &insurer).into();
+            positions.extend(
+                events
+                    .iter()
+                    .zip(&created)
+                    .map(|(event, created)| Position {
+                        due,
+                        created: *created,
+                        task: task.clone(),
+                        event: *event,
+                    }),
+            );
+        }
     }
     let total = i64::try_from(positions.len()).unwrap_or(i64::MAX);
-    positions.retain(|position| {
-        after
-            .as_ref()
-            .is_none_or(|after| compare(position, after).is_gt())
-    });
+    if let Some(after) = &after {
+        positions.retain(|position| position.follows(after));
+    }
     let mut items = Vec::new();
     let mut exact = true;
     let mut scanned = 0;
     for batch in ranked_batches(&mut positions, limit.saturating_add(1)) {
         scanned += batch.len();
-        let ids: Vec<_> = batch.iter().map(|(_, _, id)| id.clone()).collect();
+        let ids: Vec<_> = batch.iter().map(Position::id).collect();
         let rows = query_rows(
             tx,
             principal,
             query,
-            register,
+            Some(register),
             false,
-            Some(ids),
+            Some(ids.clone()),
             Some(bounds.clone()),
         )
         .await?;
@@ -132,7 +160,7 @@ pub(super) async fn load(
             .into_iter()
             .map(|task| (task.inbox_id(), task))
             .collect();
-        for (_, _, id) in batch {
+        for id in &ids {
             if let Some(task) = hydrated.remove(id) {
                 items.push(task);
             } else {
@@ -162,6 +190,19 @@ pub(super) async fn load(
         },
         exact,
     ))
+}
+
+/// The assessment of a filing still to be made; `None` once it is made or never was one.
+pub(super) fn pending(
+    row: &PgRow,
+    insurer: &str,
+    register: &StatutoryRegister,
+) -> Result<Option<FilingAssessment>, HrError> {
+    if terminal_receipt(row)? {
+        return Ok(None);
+    }
+    Ok(filing_read::assessment(row, insurer, register)?
+        .filter(|a| !matches!(a.state, "DONE" | "NOT_APPLICABLE" | "COVERED")))
 }
 
 async fn hydrate(
@@ -207,36 +248,45 @@ fn due(on: Option<&str>) -> Result<Option<OffsetDateTime>, HrError> {
 fn ranked_batches(positions: &mut [Position], size: usize) -> impl Iterator<Item = &[Position]> {
     let split = size.min(positions.len());
     if split < positions.len() {
-        positions.select_nth_unstable_by(split, compare);
+        positions.select_nth_unstable(split);
     }
     let (first, rest) = positions.split_at_mut(split);
     [first, rest].into_iter().flat_map(move |part| {
-        part.sort_unstable_by(compare);
+        part.sort_unstable();
         part.chunks(size)
     })
-}
-
-fn compare(a: &Position, b: &Position) -> std::cmp::Ordering {
-    a.0.is_none()
-        .cmp(&b.0.is_none())
-        .then_with(|| a.0.cmp(&b.0))
-        .then_with(|| a.1.cmp(&b.1))
-        .then_with(|| a.2.cmp(&b.2))
 }
 
 #[test]
 fn hydration_batches_follow_the_full_cursor_order_even_when_the_first_batch_is_insufficient() {
     let early = OffsetDateTime::UNIX_EPOCH;
     let late = early + time::Duration::days(1);
-    let positions = vec![
-        (None, early, "a".to_owned()),
-        (Some(late), early, "b".to_owned()),
-        (Some(early), late, "c".to_owned()),
-        (Some(early), early, "e".to_owned()),
-        (Some(early), early, "d".to_owned()),
+    let at = |due, created, insurer, event| {
+        let position = Position {
+            due: instant(due),
+            created: instant(Some(created)),
+            task: task_prefix("ACQUIRE", insurer).into(),
+            event: Uuid::from_u128(event),
+        };
+        let cursor: Cursor = (due, created, position.id());
+        (position, cursor)
+    };
+    let mut expected = vec![
+        at(None, early, "EI", 1),
+        at(Some(late), early, "EI", 2),
+        at(Some(early), late, "EI", 3),
+        at(Some(early), early, "NPS", 4),
+        at(Some(early), early, "NPS", 1 << 100),
+        at(Some(early), early, "NHIS", 5),
     ];
-    let mut expected = positions.clone();
-    expected.sort_by(compare);
+    let positions: Vec<_> = expected.iter().map(|(p, _)| p.clone()).collect();
+    // The queue is ordered by the text id, whose parts the ranking compares.
+    expected.sort_by_key(|(_, (due, created, id))| (due.is_none(), *due, *created, id.clone()));
+    let (expected, cursors): (Vec<_>, Vec<_>) = expected.into_iter().unzip();
+    for (i, cursor) in cursors.iter().enumerate() {
+        let left: Vec<_> = expected.iter().filter(|p| p.follows(cursor)).collect();
+        assert_eq!(left, expected[i + 1..].iter().collect::<Vec<_>>());
+    }
     for size in [1, 2, positions.len(), positions.len() + 1] {
         let mut input = positions.clone();
         let actual: Vec<_> = ranked_batches(&mut input, size)

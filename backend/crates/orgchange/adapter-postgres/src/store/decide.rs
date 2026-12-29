@@ -41,6 +41,9 @@ impl PgOrgChangeStore {
         }
         let org = current_org().map_err(KernelError::from)?;
         let sole_holder_port = self.sole_holder_decision.clone();
+        let people = self.employment_transfer();
+        let units = self.org_unit_write.clone();
+        let placed = self.placed_facts.clone();
         with_audits(&self.pool, org, move |tx| {
             Box::pin(async move {
                 let request = lock_request(tx, id).await?;
@@ -189,6 +192,7 @@ impl PgOrgChangeStore {
                     StepDecision::Returned => Some(OrgChangeStatus::Returned),
                     StepDecision::Pending => None,
                 };
+                let mut checked = None;
                 if let Some(next) = next_status {
                     request.status.can_transition_to(next)?;
                     sqlx::query(
@@ -199,6 +203,12 @@ impl PgOrgChangeStore {
                     .bind(now)
                     .execute(tx.as_mut())
                     .await?;
+                    if next == OrgChangeStatus::Approved {
+                        let run = (org, actor, now);
+                        let ports = (people.as_deref(), units.as_deref(), placed.as_deref());
+                        checked =
+                            super::dates::check_approved(tx, run, id, &request, ports).await?;
+                    }
                 }
                 // A decision taken on a delegator's authority names them in the trail.
                 let event_reason = match acted_as_delegate_for {
@@ -225,6 +235,8 @@ impl PgOrgChangeStore {
                 )
                 .await?;
                 let mut detail = require_detail(tx, id).await?;
+                // Answered, not stored: the record keeps what its submission was checked on.
+                detail.preflight = checked.or(detail.preflight);
                 super::sole_holder_decision::attach_offer(
                     tx,
                     org,
