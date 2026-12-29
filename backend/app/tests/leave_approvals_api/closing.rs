@@ -172,7 +172,7 @@ async fn a_substitute_is_locked_before_their_day_as_an_approval_locks_them(owner
     let body = json!({
         "site": "HQ", "branch_id": branch, "role": "Front desk",
         "cover_date": "2026-07-06", "from_minutes": 540, "to_minutes": 1080,
-        "covered_employee_id": covered, "reason_kind": "LEAVE", "worker_employee_id": worker,
+        "covered_employee_id": covered, "reason_kind": "APPROVED_LEAVE", "worker_employee_id": worker,
     });
     // How the assignment ends is not the point: this worker has no employment profile.
     meets(

@@ -7,7 +7,7 @@ use crate::{
 use http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
-use time::Duration;
+use time::{Duration, macros::date};
 use uuid::Uuid;
 
 /// The requester's account goes over to the teammate's record.
@@ -26,7 +26,7 @@ async fn a_suggested_day_is_refused_when_it_is_sent_as_filing_it_would_be(owner:
     let lock = "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
         SELECT $1, 'payroll', max(end_date) + 7, max(end_date) + 7, 'Closed' FROM leave_requests";
     set(&w.owner, lock).await;
-    let past = (day(-28), day(-27));
+    let past = (date!(2026 - 07 - 06), date!(2026 - 07 - 07));
     for ((start, end), code) in [
         ((day(5), day(6)), "leave_no_scheduled_workdays"),
         ((monday, day(1)), "leave_other_days_same"),

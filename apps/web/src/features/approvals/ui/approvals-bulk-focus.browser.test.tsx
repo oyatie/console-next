@@ -78,7 +78,8 @@ beforeAll(async () => {
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
         if (req.url?.split("?")[0] !== "/approvals-bulk-focus-test") return next();
         res.setHeader("Content-Type", "text/html");
-        res.end('<!doctype html><html lang="en"><title>Approvals</title><main class="main"><div class="page" id="root"></div></main><script type="module" src="/approvals-bulk-focus-test.js"></script></html>');
+        // As high as the window, as the shell keeps it: the list scrolls in it, over the bar at its foot.
+        res.end('<!doctype html><html lang="en"><title>Approvals</title><main class="main" style="height:100vh"><div class="page" id="root"></div></main><script type="module" src="/approvals-bulk-focus-test.js"></script></html>');
       }); },
     }],
   });
@@ -201,6 +202,7 @@ test("a long name and department leave the dates of a request on one line and ev
     expect(await place.evaluate(node => node.scrollWidth > node.clientWidth), `${width}px`).toBe(true);
   }
   await wide.evaluate(node => (node as HTMLElement).remove());
+  await page.setViewportSize({ width: 1440, height: 900 });
 });
 
 test("a payroll run has no box, and once only runs are left there is no box at all and focus lands on the first of them", async () => {
