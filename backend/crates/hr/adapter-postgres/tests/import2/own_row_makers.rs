@@ -7,7 +7,7 @@ use console_hr_domain::import::detect::WorkbookMappingRequest;
 use sqlx::PgPool;
 
 use crate::harness::{Importer, decisions, importer, table};
-use crate::own_row::{HELD, line, link, on_file, plan, record};
+use crate::own_row::{HELD, line, link, on_file, plan, position_to_order, record};
 
 /// Signs in somebody else who may import.
 pub(crate) async fn sign_in(i: &mut Importer, name: &str) {
@@ -54,7 +54,12 @@ async fn the_line_of_whoever_planned_stays_out_when_a_colleague_applies(pool: Pg
         "nobody has to plan it once more"
     );
     assert_eq!(record(&i, own).await, before);
-    assert_eq!(record(&i, other).await["position"], "Manager");
+    position_to_order(&again, other);
+    let written = record(&i, other).await;
+    assert_eq!(
+        (&written["position"], &written["nationality"]),
+        (&"Assistant".into(), &"VN".into())
+    );
 }
 
 /// The colleague who writes the line finds it after the file is closed.
