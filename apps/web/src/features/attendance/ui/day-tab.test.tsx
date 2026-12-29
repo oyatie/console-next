@@ -38,7 +38,7 @@ vi.mock("../../../ui/button/button", async original => {
   return { ...actual, Button: (props: Parameters<typeof Button>[0]) => { state.buttons.push(props); return <actual.Button {...props} />; } };
 });
 vi.mock("../../../ui/status-bar/status-bar-store", async original => ({ ...await original<typeof import("../../../ui/status-bar/status-bar-store")>(), useScreenStatusBar: (segments?: readonly { content: ReactNode }[] | null) => { state.status = segments?.[0]?.content; } }));
-vi.mock("./use-drafts", () => ({ useDrafts: () => ({ drafts: state.drafts, set: () => {} }) }));
+vi.mock("./use-drafts", () => ({ useDrafts: (scope: string) => ({ scope, drafts: state.drafts, set: () => {}, saved: () => {} }) }));
 vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./day-row", () => ({ DayRow: () => null }));
 vi.mock("./use-may-lock", () => ({ useMayLock: () => true }));
