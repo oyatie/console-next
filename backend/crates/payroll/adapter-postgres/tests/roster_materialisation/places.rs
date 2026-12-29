@@ -26,8 +26,7 @@ pub(crate) async fn entity(pool: &PgPool, org: Uuid) -> Uuid {
         .bind(org).fetch_one(pool).await.unwrap()
 }
 
-/// A legal entity whose name payroll may print: a confirmed, open registration
-/// certificate and a revision.
+/// A legal entity with a name on record and a confirmed, open registration certificate.
 pub(crate) async fn named_entity(pool: &PgPool, org: Uuid, name: &str) -> Uuid {
     let entity: Uuid = sqlx::query_scalar("INSERT INTO legal_entities (org_id,id,biz_kind,created_change_mode) VALUES ($1,gen_random_uuid(),'CORPORATION','MIGRATION') RETURNING id")
         .bind(org).fetch_one(pool).await.unwrap();

@@ -10,7 +10,7 @@ macro_rules! placement_rows {
     ($lines:literal) => { concat!(r#"
     SELECT dl.id, a.legal_entity_id, a.workplace_id,
            COALESCE(mv.from_org_unit_id, e.org_unit_id) AS org_unit_id,
-           CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(certificate.name, 'UNKNOWN_COMPANY')
+           CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(entity.name, 'UNKNOWN_COMPANY')
                 WHEN dl.legal_entity_id IS NULL THEN dl.employee_company
                 ELSE 'UNKNOWN_COMPANY' END AS company
     FROM "#, $lines, r#" dl
@@ -47,16 +47,15 @@ macro_rules! placement_rows {
         ORDER BY entity_try_iso_date(h.effective_date), h.created_at, h.id LIMIT 1
     ) mv ON TRUE
     LEFT JOIN LATERAL (
-        -- The legal entity name has one stored source (the entity), shown once a non-voided registration certificate open on the date is confirmed; no imported label is evidence.
+        -- The legal entity's own record is the one source of its name; no imported label is
+        -- evidence. One set up after the period it pays goes by the first name on record.
         SELECT x.name FROM legal_entity_revisions x
-        WHERE x.org_id = e.org_id AND x.legal_entity_id = a.legal_entity_id AND x.effective_from <= r.period_end
-          AND EXISTS (
-              SELECT 1 FROM business_registrations h
-              WHERE h.org_id = e.org_id AND h.legal_entity_id = a.legal_entity_id AND NOT h.needs_confirmation
-                AND h.voided_at IS NULL AND (h.closed_on IS NULL OR h.closed_on > r.period_end)
-          )
-        ORDER BY x.effective_from DESC, x.version DESC LIMIT 1
-    ) certificate ON TRUE
+        WHERE x.org_id = e.org_id AND x.legal_entity_id = a.legal_entity_id
+        ORDER BY x.effective_from <= r.period_end DESC,
+                 CASE WHEN x.effective_from <= r.period_end THEN x.effective_from END DESC,
+                 x.effective_from, x.version DESC
+        LIMIT 1
+    ) entity ON TRUE
     WHERE dl.org_id = $1 AND dl.run_id = $2"#) };
 }
 
