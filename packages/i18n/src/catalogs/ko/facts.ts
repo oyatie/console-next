@@ -38,7 +38,6 @@ export const koFacts: Record<keyof typeof enFacts, string> = {
   "facts.edit.nothing": "바뀐 내용이 없습니다",
   "facts.edit.payPair": "기본급과 급여 단위를 함께 입력하십시오",
   "facts.edit.saved": "{name}님의 고용 기록을 저장했습니다",
-  "facts.edit.consequence": "저장하면 바로 반영되며 감사 기록에는 바뀐 항목 이름만 남습니다.",
   "facts.contracts.title": "근로계약",
   "facts.contracts.empty": "기록된 계약이 없습니다.",
   "facts.contracts.inForce": "현재 계약",

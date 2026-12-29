@@ -21,6 +21,7 @@ import { WholeInput } from "../../../ui/number-field/whole-input";
 import { useFarAbove } from "../../../ui/number-field/use-far-above";
 import { FACT_PATHS, PAY_UNITS, factValues, factsPatch, rebaseFacts, type FactKey, type FactValues, type Facts } from "../domain/facts";
 import { isFieldConflict, patchFacts } from "../api";
+import { UnsavedInput } from "./unsaved-input";
 
 const KEYS = Object.keys(FACT_PATHS) as FactKey[];
 const LABEL: Record<FactKey, MessageId> = {
@@ -128,12 +129,11 @@ export function FactsForm({ f, name, employeeStatus, refetch, onClose }: { f: Fa
         )}
         {m?.probation_confirmed_at && <p className="muted">{t("facts.probationEnd.locked")}</p>}
         {errors.form && <p className="alert" role="alert">{errors.form}</p>}
-        {armed && <p className="muted" role="status">{t("facts.escConfirm")}</p>}
-        <p id="facts-consequence" className="muted">{t("facts.edit.consequence")}</p>
+        <UnsavedInput armed={armed} />
         <CommandError error={isFieldConflict(save.error) ? null : save.error} />
         <div className="row">
           <Button disabled={save.isPending} onClick={onClose}>{t("common.back")}</Button>
-          <Button type="submit" variant="primary" disabled={save.isPending || conflicts.length > 0} aria-describedby="facts-consequence">{t("facts.edit.save")}</Button>
+          <Button type="submit" variant="primary" disabled={save.isPending || conflicts.length > 0}>{t("facts.edit.save")}</Button>
         </div>
       </Form>
     </div>

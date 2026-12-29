@@ -5,6 +5,7 @@ import { CONTRACT_KIND, PAY_UNIT, label } from "../../../lib/labels";
 import { announce } from "../../../lib/react/announce";
 import { useCommand } from "../../../lib/react/command";
 import { ContractRefusal } from "./contract-refusal";
+import { UnsavedInput } from "./unsaved-input";
 import { useDirtyEscape } from "../../../lib/react/dirty-escape";
 import { todayKst } from "../../../lib/pure/today";
 import { Button, Form } from "../../../ui/button/button";
@@ -111,7 +112,7 @@ export function ContractForm({ employeeId, name, of, payClosed = false, onClose,
         <Field label={t("facts.contract.paid")} required={false} unit={t("facts.contract.hours.unit")} error={error("paid")}>
           {(p) => <FigureInput {...p} inputMode="decimal" className="num" value={d.paid} onChange={(e) => set("paid")(e.target.value)} />}
         </Field>
-        {armed && <p className="muted" role="status">{t("facts.escConfirm")}</p>}
+        <UnsavedInput armed={armed} />
         <ContractRefusal error={record.error} onCorrect={onCorrect} />
         <div className="row">
           <Button disabled={record.isPending} onClick={onClose}>{t("common.back")}</Button>

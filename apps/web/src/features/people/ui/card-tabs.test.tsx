@@ -2,7 +2,7 @@
 import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import type { LifecycleEvent } from "../api";
 import { LEGACY_SYSTEM_COMMENTS, commentText, describeEvent } from "../present";
 import type { Card } from "./use-card";
@@ -131,12 +131,13 @@ test("the change history states no number while it cannot read the field correct
   const fix = { id: "f1", field: "birth_date", before: null, after: "1990-01-02", recorded_at: "2026-10-16T09:00:00Z" };
   const ledger = () => renderToStaticMarkup(<CardTabs c={{ ...makeCard([]), corrections: { data: { items: [fix] } } } as unknown as Card} tab="ledger" verbs={[]} today="2026-10-25" done={null} onAct={() => {}} onDismiss={() => {}} />);
   const numbers = (html: string) => [...html.matchAll(/<button\b[^>]*>(.*?)<\/button>/g)].map((x) => x[1]).join(" ");
-  expect(numbers(ledger())).toBe("모두 변경 예약 처음 기록");
-  expect(ledger()).toContain("정정 기록은 아직 이 화면에서 볼 수 없습니다");
-  expect(ledger()).not.toContain("0건");
+  const kind = (k: "rev" | "fix" | "plan" | "first") => t(`empCard.ledger.kind.${k}`);
+  expect(numbers(ledger())).toBe([t("empCard.spine.all"), kind("rev"), kind("plan"), kind("first")].join(" "));
+  expect(ledger()).toContain(t("empCard.spine.fixesUnserved"));
+  expect(ledger()).not.toContain(t("empCard.ledger.foot", { count: 0 }));
   released.add("hr-corrections");
-  expect(numbers(ledger())).toBe("모두 1 변경 0 정정 1 예약 0 처음 기록 0");
-  expect(ledger()).toContain("1건");
-  expect(ledger()).not.toContain("아직 이 화면에서");
+  expect(numbers(ledger())).toBe(`${t("empCard.ledger.all", { count: 1 })} ${kind("rev")} 0 ${kind("fix")} 1 ${kind("plan")} 0 ${kind("first")} 0`);
+  expect(ledger()).toContain(t("empCard.ledger.foot", { count: 1 }));
+  expect(ledger()).not.toContain(t("empCard.spine.fixesUnserved"));
   released.clear();
 });
