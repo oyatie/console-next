@@ -94,14 +94,13 @@ pub(super) fn identify<'a>(
         (None, [person]) => Identity::Known(person, "rrn"),
         (None, []) => {
             let mut waiting = unresolved(base, row, birth, facts);
-            // A namesake whose stored registration number differs from the row's is someone else.
-            // A number nobody has says a new person unless name and birth date are both on file.
+            // A namesake whose stored registration number differs from the row's is someone else. An
+            // employee number nobody has says nothing: the person may have been given a new one.
             waiting.candidates.retain(|c| {
-                (row.employee_number.is_none() || c.basis == "name_birth_date")
-                    && people
-                        .iter()
-                        .find(|p| p.id == c.employee_id)
-                        .is_none_or(|p| row.matches_person_rrn(p) != Some(false))
+                people
+                    .iter()
+                    .find(|p| p.id == c.employee_id)
+                    .is_none_or(|p| row.matches_person_rrn(p) != Some(false))
             });
             if waiting.candidates.is_empty() {
                 Identity::New

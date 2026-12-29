@@ -1,4 +1,4 @@
-//! BW-10 the planner's two person checks: who a row without an employee number
+//! BW-10 the planner's two person checks: who a row that names nobody on file
 //! may be, and what a row does to the person its employee number (or the
 //! operator's pick) names.
 
@@ -11,8 +11,8 @@ use super::plan_identity::{candidate, other_birthday};
 use super::plan_same_place::{same_unit, same_workplace, unit_sides, workplace_sides};
 use super::plan_status::status_of;
 
-/// People of the same name (spaces ignored) a row without an employee number
-/// may be; a differing date of birth rules one out.
+/// People of the same name (spaces ignored) a row may be when neither its employee number nor its
+/// registration number is on file; a differing date of birth rules one out.
 pub(super) fn unresolved(
     base: PlannedRow,
     row: &ImportRow,
@@ -27,6 +27,9 @@ pub(super) fn unresolved(
             let basis = match (birth, p.birth_date) {
                 (Some(a), Some(b)) if a == b => "name_birth_date",
                 (Some(_), Some(_)) => return None,
+                // The birth date in the row's registration number only says who it may be: a record
+                // can hold another one, a lunar birthday, for the same person.
+                (None, Some(b)) if row.number_birth_date == Some(b) => "name_birth_date",
                 _ => "name_only",
             };
             Some(candidate(p, basis))

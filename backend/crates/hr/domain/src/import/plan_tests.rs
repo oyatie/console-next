@@ -51,6 +51,8 @@ mod held;
 mod number_birth;
 #[path = "plan_same_place_tests.rs"]
 mod same_place;
+#[path = "plan_second_record_tests.rs"]
+mod second_record;
 #[path = "plan_second_upload_tests.rs"]
 mod second_upload;
 #[path = "plan_text_today_tests.rs"]

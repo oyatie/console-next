@@ -70,10 +70,10 @@ fn an_unknown_number_asks_when_the_name_and_birth_date_are_on_file() {
         (new.outcome, new.employee_number.as_deref()),
         ("insert", Some("E-99"))
     );
-    // A name alone, or a birth date that differs, is a new person as before.
+    // A name alone is asked about too; a birth date that differs is a new person.
     let mut undated = same.clone();
     undated.birth_date = None;
-    assert_eq!(planned(&world, undated).outcome, "insert");
+    assert_eq!(planned(&world, undated).candidates[0].basis, "name_only");
     let mut namesake = same;
     namesake.birth_date = Some("1991-01-02".into());
     assert_eq!(planned(&world, namesake).outcome, "insert");

@@ -14,10 +14,10 @@
 //!    person does (`plan_first_place`). A
 //!    name, date of birth or hire date that contradicts the person on file is
 //!    `identity_mismatch` (a correction request, BW-17).
-//! 4. A row without an employee number that resembles people on file waits
-//!    for the operator's pick (`unresolved_identity`), and so does one whose
-//!    number nobody has when someone on file has its name and birth date; never
-//!    an automatic name match.
+//! 4. A row without an employee number, or with one nobody has, waits for the
+//!    operator's pick (`unresolved_identity`) when someone on file has its name
+//!    and neither a birth date nor a registration number says it is somebody
+//!    else; never an automatic name match.
 //! 5. A new person's hire date is optional (flagged `missing_hire_date` when
 //!    absent, never refused); a future one is pending hire
 //!    (PRE_HIRE); an exit date loads a former employee as EXITED only while no
