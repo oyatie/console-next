@@ -7,7 +7,7 @@ import s from "./path-picker.module.css";
 export function PathHeld({ text, icon, ...input }: Omit<ComponentProps<"input">, "value" | "className"> & { text: string; icon?: ReactNode }) {
   return <div className={s.picker} data-chosen={text ? true : undefined}>
     <label className={s.box}>
-      {icon != null && <span className={s.icon}>{icon}</span>}
+      {icon}
       <input {...input} className={s.input} readOnly value={text} />
       <ChevronDown className={s.arrow} size={16} aria-hidden />
     </label>
