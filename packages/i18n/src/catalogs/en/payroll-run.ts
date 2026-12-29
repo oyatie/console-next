@@ -151,6 +151,7 @@ export const enPayrollRun = {
   "payrollRun.exceptions.hoursChanged": "{of, select, DAYS {Worked or on annual leave {from} → {to} days} REGULAR {Regular {from} → {to}} OVERTIME {Overtime {from} → {to}} NIGHT {Night {from} → {to}} other {Holiday {from} → {to}}}",
   "payrollRun.exceptions.payKept": "pay still {won}",
   "payrollRun.exceptions.overtimePaid": "Overtime pay in this run: {won}",
+  "payrollRun.exceptions.showOvertimePaid": "Show overtime pay in this run",
   "payrollRun.exceptions.awaitedDays": "{span}: waiting for the payroll run of {group}",
   "payrollRun.exceptions.enterDays": "Enter days in {month}",
   "payrollRun.exceptions.viewDays": "View {month} attendance",

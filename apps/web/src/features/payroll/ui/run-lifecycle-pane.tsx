@@ -56,9 +56,12 @@ const holdEffect = ({ detail }: PayrollException) => detail.attendance_holds?.le
 export function RunLifecyclePane({
   tab,
   detail,
+  onFind,
 }: {
   tab: RunSideTab;
   detail: PayrollRunDetail;
+  /** Shows a person's line in the register, by name. */
+  onFind?: (name: string) => void;
 }) {
   const [offset, setOffset] = useState(0);
   const preflight = useQuery({
@@ -216,7 +219,7 @@ export function RunLifecyclePane({
                   }
                 >
                   <div className={s.sectionStack}>
-                    <ExceptionAbout exc={exc} line={detail.lines.find(({ id }) => id === exc.line_id)} />
+                    <ExceptionAbout exc={exc} line={detail.lines.find(({ id }) => id === exc.line_id)} onFind={() => onFind?.(exc.employee_display_name)} />
                     {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
                     <CarriedPay exc={exc} />
                     <div className={s.headActions}>

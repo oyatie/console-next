@@ -106,10 +106,14 @@ test.each(["en", "ko"] as const)("%s: a question about overtime names what this 
   expect(card({ overtime_pay_won: 0 })).toContain(amount("0"));
   expect(card({ overtime_pay_won: 162_000 })).toContain(amount("162,000"));
   expect(card({ overtime_pay_won: null })).toContain(paid(t("payslip.item.noAmount")));
-  // Not calculated, about an earlier run, about something else, or not on the open page: nothing is claimed.
-  const silent = [card({ gross_won: null, overtime_pay_won: null }), card({ overtime_pay_won: 0 }, { carried_from_run_id: "r0" }),
-    card({ overtime_pay_won: 0 }, { kind: "ACCOUNT_VERIFICATION" }), card({ overtime_pay_won: 0 }, { line_id: "l9" })];
-  for (const html of silent) expect(html).not.toContain(t("payrollRun.exceptions.overtimePaid", { won: "" }).trim());
+  expect(card({ gross_won: null, overtime_pay_won: null })).toContain(paid(t("payroll.employee.notComputed")));
+  // Whose line the register does not show has the way to it in the same place.
+  expect(card({}, { line_id: "l9" })).toContain(t("payrollRun.exceptions.showOvertimePaid"));
+  expect(card({ overtime_pay_won: 0 })).not.toContain(t("payrollRun.exceptions.showOvertimePaid"));
+  // About an earlier run or about something else: nothing is claimed.
+  const silent = [card({ overtime_pay_won: 0 }, { carried_from_run_id: "r0" }), card({ overtime_pay_won: 0 }, { kind: "ACCOUNT_VERIFICATION" })];
+  for (const html of silent) for (const words of [t("payrollRun.exceptions.overtimePaid", { won: "" }).trim(), t("payrollRun.exceptions.showOvertimePaid")])
+    expect(html).not.toContain(words);
 });
 
 test("a question the pay source has to answer first says how, and takes no answer until then", () => {
@@ -128,9 +132,9 @@ test("a question the pay source has to answer first says how, and takes no answe
     const buttons = [...html.matchAll(/<button([^>]*)>(?:<[^>]*>)*([^<]*)/g)].map(([, attributes, label]) => [label, /\bdisabled\b/.test(attributes!)]);
     return { says: html.includes(t("payrollRun.error.payroll_overtime_not_itemized")), buttons };
   };
-  const [confirm, hold] = [t("payrollRun.exceptions.confirm"), t("payrollRun.exceptions.hold")];
-  expect(asked(true)).toEqual({ says: true, buttons: [[confirm, true], [hold, true]] });
-  expect(asked(false)).toMatchObject({ says: false, buttons: [[confirm, expect.any(Boolean)], [hold, false]] });
+  const [show, confirm, hold] = [t("payrollRun.exceptions.showOvertimePaid"), t("payrollRun.exceptions.confirm"), t("payrollRun.exceptions.hold")];
+  expect(asked(true)).toEqual({ says: true, buttons: [[show, false], [confirm, true], [hold, true]] });
+  expect(asked(false)).toMatchObject({ says: false, buttons: [[show, false], [confirm, expect.any(Boolean)], [hold, false]] });
 });
 
 test("a question about typed hours of an earlier run says what its answer confirms, before and after it", () => {

@@ -252,7 +252,8 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
               onClose: () => c.setSideTab(null),
               children: (
                 <Suspense fallback={null}>
-                  <RunLifecyclePane key={effectiveDetail.run.id + c.sideTab} tab={c.sideTab} detail={effectiveDetail} />
+                  <RunLifecyclePane key={effectiveDetail.run.id + c.sideTab} tab={c.sideTab} detail={effectiveDetail}
+                    onFind={name => { c.resetFilters(); c.handleFindChange(name); }} />
                 </Suspense>
               ),
             }

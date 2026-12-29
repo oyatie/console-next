@@ -152,6 +152,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.hoursChanged": "{of, select, DAYS {근무·연차 {from}일 → {to}일} REGULAR {소정근로 {from} → {to}} OVERTIME {연장근로 {from} → {to}} NIGHT {야간근로 {from} → {to}} other {휴일근로 {from} → {to}}}",
   "payrollRun.exceptions.payKept": "금액은 그대로 {won}",
   "payrollRun.exceptions.overtimePaid": "이번 급여의 연장수당 {won}",
+  "payrollRun.exceptions.showOvertimePaid": "이번 급여의 연장수당 보기",
   "payrollRun.exceptions.awaitedDays": "{span}: {group} 급여 마감 전",
   "payrollRun.exceptions.enterDays": "{month} 근태 입력",
   "payrollRun.exceptions.viewDays": "{month} 근태 보기",
