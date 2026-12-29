@@ -177,6 +177,7 @@ test("a page with a missing part stays without a line, until the page asked for 
   expect(new URL(page.url()).pathname).toMatch(/^\/people/);
   expect(documents).toEqual([]);
   await context.setOffline(false);
+  await expect.poll(() => documents.length).toBe(1);
   await expect(page.locator('[data-route-ready="/org"]')).toHaveCount(1);
   expect(documents).toHaveLength(1);
 });
