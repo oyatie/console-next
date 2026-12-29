@@ -31553,7 +31553,7 @@ export interface components {
                     /** @description The group's name; absent when it is restricted. */
                     pay_group?: string;
                 }[];
-                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
+                /** @description On PRORATION, planned work days and days without a schedule that this run, or an earlier approved one of the group that they had not passed for, pays nothing for because closed attendance holds no record of them, and days from a hire to a first placement, which it can't hold. Only for someone paid by the hour or day. Once answered they stay with the answer; days that come up later are an exception of their own. */
                 uncounted_days?: {
                     /** Format: date */
                     from: string;
@@ -31561,6 +31561,11 @@ export interface components {
                     to: string;
                     /** @description The minutes planned on these days, shifts on public holidays included; 0 where none of them has a schedule. */
                     scheduled_minutes: number;
+                    /**
+                     * Format: date
+                     * @description The first placement, on days before it: nobody can record attendance for them unless the placement starts earlier.
+                     */
+                    placed_from?: string;
                     /** @description The payroll month of the earlier run that counted them as zero; absent for this run. */
                     counted_in?: string;
                 }[];
