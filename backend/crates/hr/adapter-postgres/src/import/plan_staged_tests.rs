@@ -15,8 +15,8 @@ fn on_record() -> OnRecord {
         personal_email: Some("Tess.Park@example.com".into()),
         register_note: Some("Prefers days".into()),
         address: Some(vec![
-            "서울특별시 강남구 테헤란로 1-2, 101동 3호 (역삼동)".into(),
-            "서울특별시 강남구 테헤란로 1-2, 101동 3호".into(),
+            "1-2 First-ro, Seoul, Building 101 Unit 3 (Old Town)".into(),
+            "1-2 First-ro, Seoul, Building 101 Unit 3".into(),
         ]),
         contacts: Some(Json(vec![
             contact("Hana Lee", "SPOUSE", "+821012345678"),
@@ -41,20 +41,20 @@ fn what_the_record_says_already_is_told_from_what_it_does_not() {
         ("register_note", "Prefers nights".to_owned(), false),
         (
             "address",
-            address("서울특별시 강남구 테헤란로 1-2, 101동 3호 (역삼동)"),
+            address("1-2 First-ro, Seoul, Building 101 Unit 3 (Old Town)"),
             true,
         ),
         (
             "address",
-            address("서울특별시 강남구 테헤란로 1-2 101동 3호"),
+            address("1-2 First-ro, Seoul Building 101 Unit 3"),
             true,
         ),
         (
             "address",
-            address("서울특별시 강남구 테헤란로 12, 101동 3호"),
+            address("12 First-ro, Seoul, Building 101 Unit 3"),
             false,
         ),
-        ("address", address("서울특별시 강남구 테헤란로 1-2"), false),
+        ("address", address("1-2 First-ro, Seoul"), false),
         (
             "emergency_contacts",
             contact("Jin Park", "PARENT", "+821099990000"),
