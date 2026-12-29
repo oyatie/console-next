@@ -42,7 +42,7 @@ pub(super) async fn first_place(
         "SELECT hire_date FROM person_employees_current e WHERE e.org_id=$1 AND e.id=$2 \
          AND NOT EXISTS (SELECT 1 FROM employment_assignments a WHERE a.org_id=e.org_id \
            AND a.employee_id=e.id AND a.superseded_at IS NULL \
-           AND (a.valid_to IS NULL OR a.valid_to > e.hire_on))",
+           AND (a.valid_to IS NULL OR a.valid_to > COALESCE(e.hire_on, '-infinity'::date)))",
     )
     .bind(org)
     .bind(employee)
