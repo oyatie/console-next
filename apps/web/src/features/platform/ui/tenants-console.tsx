@@ -217,17 +217,7 @@ function TenantsConsolePage({
           onReset={resetFilters}
         />
       ) : undefined}
-      notes={
-        <>
-          {ops.isError ? <QueryState q={ops} own={() => t("tenants.opsFailed")}>{() => null}</QueryState> : null}
-          {notices.map((notice) => (
-            <RecordBannerBand key={notice.env} tone={notice.state === "EXPIRING" ? "warn" : "neutral"}>
-              <bdi>{t(`nts.ops.${notice.state}`, { env: notice.env })}{notice.expires_on ? ` · ${fmtDate(notice.expires_on)}` : ""}</bdi>
-            </RecordBannerBand>
-          ))}
-          {recorded ? <div id="tenants-receipt" tabIndex={-1}><Receipt state="recorded" message={recorded.message} meta={recorded.meta} /></div> : null}
-        </>
-      }
+      notes={recorded ? <div id="tenants-receipt" tabIndex={-1}><Receipt state="recorded" message={recorded.message} meta={recorded.meta} /></div> : undefined}
       list={
         <div ref={tableRef} id="tenants-list" className={`${s.tableWrap} ${s.customers}`}>
           {empty ? (
@@ -275,7 +265,16 @@ function TenantsConsolePage({
           />
         ),
       } : null}
-      foot={!empty && rows.length > 0 ? <ListSummaryFooter start={<strong>{t("tenants.foot.summary", { shown: rows.length, active: counts.active })}</strong>} end={counts.attention > 0 ? t("tenants.foot.attention", { count: counts.attention }) : undefined} /> : undefined}
+      // The usage read may answer, or fail, after the rows: under them, what it says moves no row.
+      foot={ops.isError || notices.length > 0 || rows.length > 0 ? <>
+        {ops.isError ? <QueryState q={ops} own={() => t("tenants.opsFailed")}>{() => null}</QueryState> : null}
+        {notices.map((notice) => (
+          <RecordBannerBand key={notice.env} tone={notice.state === "EXPIRING" ? "warn" : "neutral"}>
+            <bdi>{t(`nts.ops.${notice.state}`, { env: notice.env })}{notice.expires_on ? ` · ${fmtDate(notice.expires_on)}` : ""}</bdi>
+          </RecordBannerBand>
+        ))}
+        {rows.length > 0 ? <ListSummaryFooter start={<strong>{t("tenants.foot.summary", { shown: rows.length, active: counts.active })}</strong>} end={counts.attention > 0 ? t("tenants.foot.attention", { count: counts.attention }) : undefined} /> : null}
+      </> : undefined}
       statusSegments={list.data ? [
         { id: "scope", content: t("shell.hub.platform"), tone: "strong" },
         { id: "tab", content: t("tenants.tab.tenants") },

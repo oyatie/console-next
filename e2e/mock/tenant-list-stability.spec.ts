@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtNumber } from "@console/i18n/format";
 import type { Org, OpsRecoveryRead } from "../../apps/web/src/features/platform/api";
 import { MAX_RETRY_AFTER_MS } from "../../apps/web/src/lib/react/query-defaults";
 import { MOVES } from "../../apps/web/src/features/platform/domain/tenants";
@@ -10,6 +10,7 @@ import { mockScreen } from "./screen";
 import { mockRoute } from "./route";
 import { AT, failure, id, token } from "./fixtures";
 import { screens } from "../states/registry";
+import { expectStable, recordShifts } from "../stability";
 
 test.beforeAll(() => loadCatalog("ko"));
 
@@ -107,6 +108,41 @@ test("console tenant stats count the landed list at 1440px", async ({ page }) =>
     expect(fixture.unexpected).toEqual([]);
   } finally { fixture.release(); await page.close(); }
 });
+
+// A key's notice and a failed usage read both arrive after the rows: neither moves a row or takes the list away.
+for (const [width, height] of [[1280, 720], [390, 844]] as const) for (const late of ["key notice", "failure"] as const) {
+  test(`a late ${late} from the usage read leaves the tenant rows where they are at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(recordShifts);
+    const fixture = await mockPlatform(page);
+    const held = Promise.withResolvers<void>();
+    const orgs: Org[] = Array.from({ length: 12 }, (_, index) => ({
+      id: id(5000 + index), name: `Synthetic customer ${index + 1}`, slug: `customer-${index + 1}`,
+      group_id: null, group_slug: null, group_name: null, status: "ACTIVE", created_at: AT, updated_at: AT,
+    }));
+    await mockRoute(page, "get", "/api/platform/orgs", { status: 200, json: orgs });
+    await mockRoute(page, "get", "/api/platform/ops", async () => {
+      await held.promise;
+      return late === "failure"
+        ? { status: 503, json: failure("upstream_failure"), headers: { "retry-after": String(Math.ceil(MAX_RETRY_AFTER_MS / 1000) + 1) } }
+        : { status: 200, json: { tenants: [], notices: [{ env: "STREET_JUSO_API_KEY" as const, state: "EXPIRING" as const, expires_on: "2027-01-31" }] } };
+    });
+    try {
+      await page.goto("/platform");
+      const main = page.getByRole("main");
+      const first = main.getByText("Synthetic customer 1", { exact: true }).first();
+      await expect(first).toBeVisible();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      held.resolve();
+      await expect(late === "failure"
+        ? main.getByText(t("tenants.opsFailed"))
+        : main.getByText(`${t("nts.ops.EXPIRING", { env: "STREET_JUSO_API_KEY" })} · ${fmtDate("2027-01-31")}`, { exact: true })).toBeVisible();
+      await expectStable(page, `/platform at ${width}px`);
+      await expect(first).toBeInViewport();
+      expect(fixture.unexpected).toEqual([]);
+    } finally { held.resolve(); await page.close(); fixture.release(); }
+  });
+}
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
   test(`tenant creation explains a failed list and recovers to an empty-card action at ${width}px ${theme}`, async ({ page }) => {
