@@ -47042,7 +47042,6 @@ components:
           description: YYYY-MM-DD, today or earlier (KST).
         place_from_hire:
           type: boolean
-          default: false
           description: TRANSFER only. Whoever never had a workplace is placed there from their hire date, or from the
             day the workplace opened when that is later, instead of effective_date; during setup that is always so.
             Refused for a person with period_locked while a payroll month since that day is closed.
