@@ -47,8 +47,8 @@ test("a reason of the company's own reads by its label once the list is there, a
   const own = { ...rejection, reason_code: code };
   expect(show({ rejection: own })).toContain(`${fmtDateTime(rejection.decided_at)} · Settle the overtime first|`);
   const client = new QueryClient();
-  vi.stubGlobal("fetch", async () => Response.json({ domain: "org_change_reject", items: [{ code, system: false, active: true, label_ko: "Site not closed", requires_note: false }] }));
-  await client.fetchQuery(reasonCodesQuery("org_change_reject"));
+  const entry = { code, system: false, active: true, label_ko: "Site not closed", requires_note: false };
+  await client.fetchQuery({ ...reasonCodesQuery("org_change_reject"), queryFn: async () => ({ domain: "org_change_reject", items: [entry] }) as never });
   expect(show({ rejection: own }, client)).toContain("Site not closed · Settle the overtime first|");
 });
 

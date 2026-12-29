@@ -275,6 +275,6 @@ test("a company's own reason reads by the label it was given, and its code is ne
 
 test("a step decided by the holders of a grant is named as such, and a step a company named keeps its name", async () => {
   await loadCatalog("en");
-  const document = { ...payRun({ pay_run: null }), id: "org_change:request", source: { key: "org_change", label: "" }, route: ["org_change_decide", "Quality lead", "hr"].map(role_key => ({ id: role_key, role_key, state: "waiting" })) };
-  expect((await readDocument(document)).route.map(step => step.label)).toEqual([t("enum.approvalRole.grant_holder"), "Quality lead", t("enum.approvalRole.hr")]);
+  const document = { ...payRun({ pay_run: null }), id: "org_change:request", source: { key: "org_change", label: "" }, route: ["org_change_decide", "org::approve", "Quality lead", "hr"].map(role_key => ({ id: role_key, role_key, state: "waiting" })) };
+  expect((await readDocument(document)).route.map(step => step.label)).toEqual([t("enum.approvalRole.grant_holder"), t("enum.approvalRole.grant_holder"), "Quality lead", t("enum.approvalRole.hr")]);
 });
