@@ -7,8 +7,6 @@ use console_platform_authz::access::revoke_privileged_access;
 use console_platform_db::with_audits;
 
 pub(crate) const HOLDS: &str = "SELECT is_tenant_ops FROM users WHERE id = $1";
-const ROLES: &str = "SELECT count(*) FROM access_grants WHERE account_id = $1 AND status = 'ACTIVE' \
-     AND (valid_to IS NULL OR valid_to > now())";
 const STEP: &str = "SELECT i.status FROM lifecycle_case_items i JOIN lifecycle_cases c ON c.org_id = i.org_id \
      AND c.id = i.case_id WHERE c.employee_id = $1 AND i.item_key = 'X16'";
 const HANDOVERS: &str = "SELECT count(*) FROM audit_events WHERE action = 'user.access.end_on_exit' \
@@ -102,7 +100,7 @@ async fn a_second_job_keeps_the_login_until_it_ends_too(pool: PgPool) {
         "the second job goes on"
     );
     assert_eq!(w.scalar::<i64>(SESSIONS, account).await, 1);
-    assert_eq!(w.scalar::<i64>(ROLES, account).await, 2);
+    assert_eq!(w.open_grants(account).await, 2);
     assert_eq!(w.scalar::<String>(STEP, first).await, "NOT_APPLICABLE");
 
     // Its own last day is confirmed ahead: until then it is worked.
@@ -128,7 +126,7 @@ async fn the_end_of_the_second_job_closes_the_login_of_the_first(pool: PgPool) {
     w.exit(second, yesterday).await.unwrap();
     assert!(!w.scalar::<bool>(ACTIVE, account).await);
     assert_eq!(w.scalar::<i64>(SESSIONS, account).await, 0);
-    assert_eq!(w.scalar::<i64>(ROLES, account).await, 0);
+    assert_eq!(w.open_grants(account).await, 0);
     assert_eq!(w.scalar::<String>(STEP, second).await, "DONE_OBSERVED");
 }
 
