@@ -8,7 +8,7 @@ import { UninsuredAnswer } from "./uninsured-answer";
 import s from "./payroll-console.module.css";
 
 /** One answer for the page's questions of one kind. The reason stays for the next page. */
-export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, selected, changed, apart = [], holdHint, onSelect, pending, onAnswer }: {
+export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, selected, changed, apart = [], holdEffect, onSelect, pending, onAnswer }: {
   label: string;
   /** Why no pension is taken is one of a list. */
   uninsured?: boolean;
@@ -24,7 +24,7 @@ export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, 
   /** The people whose question of this kind needs an answer of its own. */
   apart?: readonly string[];
   /** What a hold does to this pay. */
-  holdHint?: string;
+  holdEffect?: ReactNode;
   onSelect: (ids: readonly string[]) => void;
   pending: boolean;
   onAnswer: (action: "CONFIRM" | "HOLD", reason?: string) => void;
@@ -46,9 +46,10 @@ export function AnswerSelected({ label, uninsured, own, keep = 0, onKeep, open, 
           </div>
         ) : (
           <>
-            <Field label={t("payrollRun.exceptions.reason")} required={null} hint={holdHint}>
+            <Field label={t("payrollRun.exceptions.reason")} required={null}>
               {props => <TextInput {...props} value={reason} onChange={event => setReason(event.target.value)} />}
             </Field>
+            {holdEffect}
             <div className={s.headActions}>
               <Button size="sm" variant="primary" disabled={pending || !count} onClick={() => onAnswer("CONFIRM", reason.trim() || undefined)}>{t("payrollRun.exceptions.confirmSelected", { count })}</Button>
               <Button size="sm" disabled={pending || !count || !reason.trim()} onClick={() => onAnswer("HOLD", reason.trim())}>{t("payrollRun.exceptions.holdSelected", { count })}</Button>

@@ -91,7 +91,7 @@ export const koPayrollRun: Record<keyof typeof enPayrollRun, string> = {
   "payrollRun.exceptions.confirm": "확인",
   "payrollRun.exceptions.hold": "다음 급여로 보류",
   "payrollRun.exceptions.holdReason": "보류 사유",
-  "payrollRun.exceptions.holdLeaveOut": "이번 지급에서 제외하려면 급여 원천자료에서 그 수당을 빼고 재계산한 뒤 보류하십시오.",
+  "payrollRun.exceptions.holdLeaveOut": "이번에 지급하지 않으려면 급여 원천자료에서 그 수당을 제외하고 재계산한 뒤 보류하십시오.",
   "payrollRun.exceptions.holdPays": "보류해도 계산액은 이번에 지급되고, 다음 급여에서 다시 확인합니다.",
   "payrollRun.exceptions.apart": "개별 처리 필요: {names}",
   "payrollRun.exceptions.selectUnapproved": "미승인 연장·휴일근로 {count, number}건 선택",

@@ -48,8 +48,8 @@ const awaitsCorrection = (exc: PayrollException) =>
   Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id);
 
 /** What a hold pays now, and first how to leave unapproved hours out. Hours that are withheld aren't in what was calculated. */
-const holdHint = ({ detail }: PayrollException) => detail.attendance_holds?.length || detail.declared_holds?.length ? undefined
-  : [detail.overtime_open_minutes && t("payrollRun.exceptions.holdLeaveOut"), t("payrollRun.exceptions.holdPays")].filter(Boolean).join(" ");
+const holdEffect = ({ detail }: PayrollException) => detail.attendance_holds?.length || detail.declared_holds?.length ? undefined
+  : <div>{[detail.overtime_open_minutes && t("payrollRun.exceptions.holdLeaveOut"), t("payrollRun.exceptions.holdPays")].filter(Boolean).join(" ")}</div>;
 
 export function RunLifecyclePane({
   tab,
@@ -186,7 +186,7 @@ export function RunLifecyclePane({
                   own={after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
                   keep={kept.length} onKeep={() => resolveSelected.mutate({ action: "CONFIRM", exception_ids: kept, expected_version: shown ?? undefined })}
                   open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
-                  apart={apart?.map(exc => exc.employee_display_name)} holdHint={apart && holdHint(rows[0]!)}
+                  apart={apart?.map(exc => exc.employee_display_name)} holdEffect={apart && holdEffect(rows[0]!)}
                   onSelect={ids => tick(label, ids)} pending={pending || moving}
                   onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: [...selected], expected_version: ticks.at ?? shown ?? undefined })} />;
               })}
@@ -268,6 +268,7 @@ export function RunLifecyclePane({
           pending={resolveCmd.isPending}
           error={resolveCmd.error}
           notice={<CommandError error={resolveCmd.error} own={payrollLifecycleError} />}
+          consequence={holdEffect(held)}
           dirty={Boolean(holdReason)}
           blocked={!settled ? { reason: t("payrollRun.error.stale_version") }
             : !holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}
@@ -275,7 +276,7 @@ export function RunLifecyclePane({
             resolveCmd.mutate({ exceptionId: held.id, action: "HOLD", reason: holdReason.trim(), expected_version: deciding ?? undefined });
           }}
         >
-          <Field label={t("payrollRun.exceptions.holdReason")} required hint={holdHint(held)}>
+          <Field label={t("payrollRun.exceptions.holdReason")} required>
             {(props) => <TextArea {...props} value={holdReason} onChange={(e) => setHoldReason(e.target.value)} />}
           </Field>
         </Composer>
