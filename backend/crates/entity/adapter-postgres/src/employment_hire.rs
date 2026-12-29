@@ -148,10 +148,12 @@ pub async fn hire_in_tx(
     let entity = open_workplace_entity(conn, w.org_id, workplace, Some(from)).await?;
     let placed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM employment_assignments \
-         WHERE org_id = $1 AND employee_id = $2 AND superseded_at IS NULL)",
+         WHERE org_id = $1 AND employee_id = $2 AND superseded_at IS NULL \
+           AND (valid_to IS NULL OR valid_to > $3))",
     )
     .bind(w.org_id)
     .bind(w.employee_id)
+    .bind(from)
     .fetch_one(&mut *conn)
     .await
     .map_err(internal)?;
@@ -267,7 +269,8 @@ pub async fn take_back_first_in_tx(
          WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL AND EXISTS ( \
            SELECT 1 FROM employment_assignments f WHERE f.org_id = a.org_id \
              AND f.employee_id = a.employee_id AND f.command_id = ANY($3) \
-             AND f.cause IN ('HIRE', 'SETUP_BIND')) FOR UPDATE",
+             AND f.cause IN ('HIRE', 'SETUP_BIND') \
+             AND (a.valid_to IS NULL OR a.valid_to > f.valid_from)) FOR UPDATE",
     )
     .bind(org)
     .bind(employee)

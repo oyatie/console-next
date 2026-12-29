@@ -103,15 +103,56 @@ fn cross_entity(field: &str, value: Uuid, from: Uuid, to: Uuid) -> HrError {
     }
 }
 
+/// The next placement that starts after `on`: its first day and workplace.
+async fn next_placement(
+    tx: Tx<'_, '_>,
+    org: Uuid,
+    employee: Uuid,
+    on: Date,
+) -> Result<Option<(Date, Option<Uuid>)>, HrError> {
+    Ok(sqlx::query_as(
+        "SELECT valid_from, workplace_id FROM employment_assignments WHERE org_id = $1 \
+         AND employee_id = $2 AND superseded_at IS NULL AND valid_from > $3 \
+         ORDER BY valid_from LIMIT 1",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(on)
+    .fetch_optional(tx.as_mut())
+    .await?)
+}
+
+/// Why nobody can be moved on `on`: their placement starts later (422
+/// `effective_date_before_placement`, naming its `first` day), else none is
+/// recorded (409 `employee_unassigned`).
+fn not_placed(on: Date, first: Option<Date>) -> HrError {
+    const EARLY: &str = "effective_date_before_placement";
+    let Some(first) = first else {
+        return coded(
+            KernelError::conflict("record the employee's legal entity and workplace first")
+                .with_code("employee_unassigned"),
+        );
+    };
+    let mut refusal = coded(
+        KernelError::validation(format!("the employee's placement starts on {first}"))
+            .with_code(EARLY)
+            .with_field("effective_date"),
+    );
+    refusal.refusals = Some(Box::new(json!([{
+        "field": "effective_date", "code": EARLY,
+        "value": on.to_string(), "placed_from": first.to_string(),
+    }])));
+    refusal
+}
+
 /// The transfer a TRANSFER makes, if any: the explicit `to_workplace_id`, else
 /// the workplace of the unit it moves the employee to. `None` when the
-/// employee stays at their workplace, or when only the unit implies a move
-/// and the employee has no legal entity recorded (the "clean up company
-/// names" cleanup places them).
+/// employee stays at their workplace, or goes ahead without one (`unplaced`).
 ///
 /// # Errors
 /// 422 `org_unit_at_other_workplace` / `workplace_not_open` /
-/// `transfer_cross_entity`; 409 `employee_unassigned` (explicit move).
+/// `transfer_cross_entity` / `effective_date_before_placement`; 409
+/// `employee_unassigned`.
 pub(super) async fn resolve_workplace_move(
     tx: Tx<'_, '_>,
     org: Uuid,
@@ -160,13 +201,13 @@ pub(super) async fn resolve_workplace_move(
         return Ok(None);
     };
     let Some((covering, from)) = covering else {
-        return match explicit {
-            Some(_) => Err(coded(
-                KernelError::conflict("record the employee's 법인 · 사업장 before moving them")
-                    .with_code("employee_unassigned"),
-            )),
-            None => Ok(None),
-        };
+        let next = next_placement(tx, org, employee, on).await?;
+        // A department changed at the place where they start later moves nobody.
+        let stays = next.is_some_and(|(_, at)| at == Some(workplace));
+        if explicit.is_none() && (transition.unplaced || stays) {
+            return Ok(None);
+        }
+        return Err(not_placed(on, next.map(|(first, _)| first)));
     };
     if !group && covering.workplace_id == Some(workplace) {
         return Ok(None);

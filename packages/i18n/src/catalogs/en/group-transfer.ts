@@ -52,7 +52,7 @@ export const enGroupTransfer = {
   "groupTransfer.refused.out_of_scope": "The receiving legal entity is outside your scope",
   "groupTransfer.refused.out_of_scope.why": "This account has no appointment access at {entity}, so nothing was recorded. Check your access and request more if needed.",
   "groupTransfer.refused.employee_unassigned": "This person has no legal entity recorded",
-  "groupTransfer.refused.employee_unassigned.why": "Record the current legal entity first, from Unplaced. Nothing was recorded.",
+  "groupTransfer.refused.employee_unassigned.why": "They have to be placed first, from Unplaced. Nothing was recorded.",
   "groupTransfer.refused.workplace_not_open": "The receiving workplace is not open",
   "groupTransfer.refused.workplace_not_open.why": "That workplace of {entity} is closed or not in this customer account. Choose another. Nothing was recorded.",
   "groupTransfer.refused.org_unit_at_other_workplace": "The department and workplace do not match",

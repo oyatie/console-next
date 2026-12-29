@@ -4007,6 +4007,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business-registrations/{registrationId}/planned-change/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned business registration change
+         * @description Takes back everything planned for one day, for whoever may change the certificate. The last planned day goes first. It leaves every read but the revisions, where it stays as planned and taken back. A VAT unit the company would have taken from that day because of it goes with it.
+         */
+        post: operations["withdrawPlannedRegistrationChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business-registrations/{registrationId}/reissues": {
         parameters: {
             query?: never;
@@ -9906,6 +9926,26 @@ export interface paths {
         put?: never;
         /** Settle a one-time legal entity name review (keep the name, or take the registration trade name by correction) */
         post: operations["settleLegalEntityNameReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/legal-entities/{entityId}/planned-change/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned legal entity change
+         * @description Takes back everything planned for one day, for whoever may change the legal entity. The last planned day goes first. It leaves every read but the revisions, where it stays as planned and taken back.
+         */
+        post: operations["withdrawPlannedLegalEntityChange"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17444,6 +17484,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workplaces/{workplaceId}/planned-change/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take back a planned workplace change
+         * @description Takes back everything planned for one day, for whoever may change the workplace. The last planned day goes first. It leaves every read but the revisions, where it stays as planned and taken back.
+         */
+        post: operations["withdrawPlannedWorkplaceChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workplaces/{workplaceId}/registration-changes": {
         parameters: {
             query?: never;
@@ -21357,7 +21417,7 @@ export interface components {
             /** @description TRANSFER only, without to_org_unit_id. Each employee's own destination unit (a pasted sheet across units), still one all-or-nothing batch; recorded in this order. */
             lines?: components["schemas"]["BulkTransferLine"][];
             selection?: components["schemas"]["BulkSelection"];
-            /** @description TRANSFER with employee_ids or selection, required. An ACTIVE Site/Department/Team of this tenant; unknown or foreign is 404, dissolved is 422. An employee of a legal entity other than the unit's is refused (transfer_cross_entity, field to_org_unit_id). */
+            /** @description TRANSFER with employee_ids or selection, required. An ACTIVE Site/Department/Team of this tenant; unknown or foreign is 404, dissolved is 422. An employee of a legal entity other than the unit's is refused (transfer_cross_entity, field to_org_unit_id). An employee who never had a legal entity gets the unit's with it, also when they already have the unit. */
             to_org_unit_id?: components["schemas"]["Uuid"];
             /** @description PROMOTE only; this or to_job_title_id is required. The position every employee receives. */
             to_position?: string;
@@ -21575,6 +21635,10 @@ export interface components {
             /** Format: date */
             closed_on?: string | null;
             current?: components["schemas"]["RegistrationState"] | null;
+            /** @description Revisions dated after today (KST), oldest first; always sent. */
+            scheduled?: components["schemas"]["RegistrationState"][];
+            /** @description The newest revision of the registration, whatever its date (0 when it has none); always sent. A revision names it as `expected_version`. */
+            newest_version?: number;
             nts_check?: components["schemas"]["RegistrationCheckEvidence"];
             /** @description True only for a voided registration; recorded closure does not prevent authority rechecks. */
             voided?: boolean;
@@ -22792,7 +22856,7 @@ export interface components {
             expected_return_date?: string | null;
             /** @description CONTRACT_RENEWAL (required), or an EMPLOYMENT_TYPE_CHANGE to CONTRACT (required, the new contract's end; MR-24). YYYY-MM-DD, on or after effective_date. A renewal that takes fixed-term service past the statutory limit (Fixed-Term Workers Act §4①, the register's FIXED_TERM_MAX_YEARS; parental leave not counted) is 409 fixed_term_limit unless exception_id admits it. Over the limit on the hire-date fallback (no contract history) is 409 fixed_term_basis_unconfirmed. Record history or an exception; read the basis with GET /api/v1/employees/{id}/fixed-term. */
             contract_end_date?: string | null;
-            /** @description TRANSFER or GROUP_TRANSFER (E-S3b). TRANSFER - a workplace of the employee's own legal entity to move them to (relocation); the employment_assignments row splits on effective_date. Without it, a to_org_unit_id placed at another workplace moves them there. A workplace of another legal entity is 422 transfer_cross_entity (field to_workplace_id; a group transfer); no legal entity recorded is 409 employee_unassigned; a closed or voided workplace is 422 workplace_not_open; one that is not the unit's is 422 org_unit_at_other_workplace; the workplace they already work at with no unit change is 422 lifecycle_noop. GROUP_TRANSFER (required then) - a workplace of another legal entity (group transfer); one of the employee's own legal entity is 422 group_transfer_same_entity, a workplace outside the caller's grant set is 403 out_of_scope, and the rest refuse as for TRANSFER. */
+            /** @description TRANSFER or GROUP_TRANSFER (E-S3b). TRANSFER - a workplace of the employee's own legal entity to move them to (relocation); the employment_assignments row splits on effective_date. Without it, a to_org_unit_id placed at another workplace moves them there. A workplace of another legal entity is 422 transfer_cross_entity (field to_workplace_id; a group transfer); no legal entity recorded is 409 employee_unassigned, also for a unit at a workplace (a bulk TRANSFER writes the first placement instead); an effective_date before the first day of their placement at another workplace is 422 effective_date_before_placement, its error.refusals entry naming placed_from; a closed or voided workplace is 422 workplace_not_open; one that is not the unit's is 422 org_unit_at_other_workplace; the workplace they already work at with no unit change is 422 lifecycle_noop. GROUP_TRANSFER (required then) - a workplace of another legal entity (group transfer); one of the employee's own legal entity is 422 group_transfer_same_entity, a workplace outside the caller's grant set is 403 out_of_scope, and the rest refuse as for TRANSFER. */
             to_workplace_id?: components["schemas"]["Uuid"] | null;
             /** @description GROUP_TRANSFER only, and required then (E-S3b). The group transfer's consent (Civil Act §657①) and its continuity choice; 422 validation names a missing or invalid field. */
             group_transfer?: components["schemas"]["GroupTransferFacts"] | null;
@@ -25643,6 +25707,13 @@ export interface components {
             reason_code?: string;
             /** @description BW-11. The event this row corrects (same type and date) or rescinds (RESCIND). */
             voids_event_id?: components["schemas"]["Uuid"];
+            /** @description Present only in the answer to a transfer recorded for a day before one already in effect. The transfer is a step of the history and the employee stays where the later one put them; each entry names one such value. */
+            kept?: {
+                /** @enum {string} */
+                field: "org_unit";
+                /** @description The value that stays; null when it is empty. */
+                value: string | null;
+            }[];
             /** @description BW-11. The correction or RESCIND row that voided this event; it no longer holds. */
             voided_by?: components["schemas"]["Uuid"];
             /** @description TRANSFER (E-S3b). The workplace of the same legal entity the event moves the employee to (relocation), named or taken from the unit's workplace; absent when the employee stays where they work. GROUP_TRANSFER - the receiving workplace of the other legal entity. */
@@ -26241,6 +26312,11 @@ export interface components {
              * @description The kept business registration certificate a registration revision was recorded from (certificate reissue / correction); null otherwise.
              */
             evidence_document_id?: string | null;
+            /**
+             * Format: date-time
+             * @description When this planned change was taken back before its day; null for one that stands.
+             */
+            withdrawn_at?: string | null;
         };
         EntityRevisionList: {
             items: components["schemas"]["EntityRevision"][];
@@ -29163,6 +29239,8 @@ export interface components {
             head_office_has_no_workplace: boolean;
             current?: components["schemas"]["LegalEntityState"] | null;
             scheduled: components["schemas"]["LegalEntityState"][];
+            /** @description The newest revision of the legal entity, whatever its date (0 when it has none); always sent. A revision names it as `expected_version`. */
+            newest_version?: number;
             registrations: components["schemas"]["BusinessRegistration"][];
             workplaces: components["schemas"]["Workplace"][];
             regular_workers: components["schemas"]["RegularWorkers"];
@@ -29221,7 +29299,7 @@ export interface components {
             registration_name: string;
         };
         LegalEntityRevisionRequest: components["schemas"]["LegalEntityInput"] & {
-            /** @description The version the client read. A later revision since then is 409 stale_revision, with error.current_version. */
+            /** @description The record's `newest_version` the client read. A revision since then, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /**
              * Format: date
@@ -32102,13 +32180,15 @@ export interface components {
                 })[];
                 /** @description On OVERTIME_ALLOWANCE, that the run's pay source states overtime pay as one sum without the work it pays. Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay. */
                 requires_itemization?: boolean;
-                /** @description On PRORATION, days that no payroll run lists someone of this pay group for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
+                /** @description On PRORATION, days that no payroll run lists someone of this pay group, or of no group of its legal entity, for, in the run's period or that of an earlier approved run of the group. Another run that asks about a day asks alone. */
                 unlisted_days?: {
                     /** Format: date */
                     from: string;
                     /** Format: date */
                     to: string;
                 }[];
+                /** @description True beside unlisted_days or awaited_days while no pay group of the legal entity, which has several, holds the person from the run's period on; absent otherwise. */
+                no_pay_group?: boolean;
                 /** @description On PRORATION, such days while the run of the person's earlier pay group that decides them has not closed. */
                 awaited_days?: {
                     /** Format: date */
@@ -32145,6 +32225,23 @@ export interface components {
                 over_65?: boolean;
                 /** @description Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a reason keeps it. */
                 last_reason?: string | null;
+                /** @description On ACCOUNT_VERIFICATION, what differs between the attendance this run reads for somebody and the attendance their pay was entered for, while that pay stayed the same. Another pay ends the question, and so does attendance corrected back; CONFIRM keeps the pay and holds until either changes again. Hours within a day are not asked about for pay by the month. */
+                hours_changed?: {
+                    /**
+                     * @description DAYS counts days worked or on annual leave; the others are minutes.
+                     * @enum {string}
+                     */
+                    of: "DAYS" | "REGULAR" | "OVERTIME" | "NIGHT" | "HOLIDAY";
+                    /** @description As the pay was entered */
+                    from: number;
+                    /** @description As this run reads it */
+                    to: number;
+                }[];
+                /**
+                 * Format: int64
+                 * @description Beside hours_changed, that pay, without back pay.
+                 */
+                entered_won?: number;
                 /** @description On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they are under 60. CONFIRM says that they are and holds for the runs of the year, which carry it with who gave it; a birth date and another calculation end the question. HOLD is refused with 422 pension_reason_needed, and CONFIRM with 422 pension_over_60 where a date recorded since says the month of the 60th birthday is over (error.details.names). */
                 birth_date_missing?: boolean;
             } & {
@@ -35367,7 +35464,7 @@ export interface components {
             });
         };
         RegistrationRevisionRequest: components["schemas"]["RegistrationInput"] & {
-            /** @description The version the client read. A later revision since then is 409 stale_revision, with error.current_version. */
+            /** @description The record's `newest_version` the client read. A revision since then, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /**
              * Format: date
@@ -38059,6 +38156,15 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        WithdrawPlannedChangeRequest: {
+            /**
+             * Format: date
+             * @description The day the planned change would have applied from.
+             */
+            effective_from: string;
+            /** @description The newest version the client read; a later one is 409 stale_revision. */
+            expected_version: number;
+        };
         WithdrawRecruitOfferRequest: {
             reason: string;
         };
@@ -38685,8 +38791,10 @@ export interface components {
             /** Format: date */
             closed_on?: string | null;
             current?: components["schemas"]["WorkplaceState"] | null;
-            /** @description Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled. */
+            /** @description Revisions dated after today (KST), oldest first; always sent. */
             scheduled?: components["schemas"]["WorkplaceState"][];
+            /** @description The newest revision of the workplace, whatever its date (0 when it has none); always sent. A revision names it as `expected_version`. */
+            newest_version?: number;
             insurance: components["schemas"]["InsuranceRelation"][];
             /** @description Social insurance changes dated after the row `insurance` gives for their insurer, by date; always sent. */
             insurance_scheduled?: components["schemas"]["InsuranceRelation"][];
@@ -38930,7 +39038,7 @@ export interface components {
             reason_code: string;
         };
         WorkplaceRevisionRequest: components["schemas"]["WorkplaceInput"] & {
-            /** @description The version the client read. A later revision since then is 409 stale_revision, with error.current_version. */
+            /** @description The record's `newest_version` the client read. A revision since then, whatever its date, is 409 stale_revision, with error.current_version. */
             expected_version: number;
             /**
              * Format: date
@@ -38950,7 +39058,10 @@ export interface components {
             same_address_as_registration?: boolean;
             address?: components["schemas"]["KrAddress"] | null;
             mail_address?: components["schemas"]["KrAddress"] | null;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description When the workplace opened, as last recorded; the same in every state of the workplace.
+             */
             opened_on?: string | null;
             /** @description The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace. */
             representative_name?: string | null;
@@ -46576,6 +46687,70 @@ export interface operations {
                 };
             };
             /** @description document_not_certificate or document_attached_elsewhere. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawPlannedRegistrationChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                registrationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawPlannedChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit a certificate's change gives the company), `planned_change_first`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -60318,6 +60493,70 @@ export interface operations {
                 };
             };
             /** @description Field issues: errors[{field, code}] (name_review_choice, or the correction's own). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawPlannedLegalEntityChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                entityId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawPlannedChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit a certificate's change gives the company), `planned_change_first`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -77532,6 +77771,70 @@ export interface operations {
                 };
             };
             /** @description Field issues: errors[{field, code}] (kind_code: invalid_choice, inactive_choice). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    withdrawPlannedWorkplaceChange: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description A UUID per user intent. A retry with the same key and request replays the first result; the same key with another request is 409 idempotency_key_reused. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                workplaceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawPlannedChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Taken back. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            /** @description Not permitted. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Not found in this tenant. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit a certificate's change gives the company), `planned_change_first`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Field issues: errors[{field, code}]. */
             422: {
                 headers: {
                     [name: string]: unknown;

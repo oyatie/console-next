@@ -212,6 +212,7 @@ pub async fn insert_confirmed_exit_lifecycle_event(
         to_job_title_id: None,
         reason_code: None,
         to_workplace_id: None,
+        unplaced: false,
         classify: Default::default(),
         effective_date: context.effective_exit_date.clone(),
         // The history shows why the employee left: the reported reason, or

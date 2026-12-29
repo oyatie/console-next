@@ -61,12 +61,12 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
       )}
     >
       <div ref={body} className={s.form}>
-        <RegisterPerson consoleMode d={d} set={set} shown={shown} idNumber={f.numberShown} onIdNumber={f.setNumber} />
+        <RegisterPerson d={d} set={set} shown={shown} idNumber={f.numberShown} onIdNumber={f.setNumber} />
         <Suspense fallback={null}>
           {cands.length > 0 && <RegisterDup mine={f.mine} candidates={cands} places={f.options} pick={f.pick} onPick={f.setPick} tried={f.tried} />}
         </Suspense>
-        <RegisterPlace consoleMode unplaced={f.tenantWide} d={d} set={set} units={f.units} options={f.options} workplaces={f.workplaces} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
-        <RegisterTerms consoleMode d={d} set={set} shown={shown} today={f.today} tried={f.tried} hireRefusal={hireRefusal} />
+        <RegisterPlace unplaced={f.tenantWide} d={d} set={set} units={f.units} options={f.options} workplaces={f.workplaces} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(hireRefusal)} />
+        <RegisterTerms d={d} set={set} shown={shown} today={f.today} tried={f.tried} hireRefusal={hireRefusal} />
       </div>
     </Composer>
   );

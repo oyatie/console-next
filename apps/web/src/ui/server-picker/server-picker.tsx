@@ -68,6 +68,10 @@ export function ServerPicker(p: {
   const [alerted, setAlerted] = useState(false);
   const homonyms = homonymOf(p.options, pending);
   const picked = useRef<string | null>(null);
+  // A caller that picks several empties the search after each choice and keeps `value` empty, which would leave the list open
+  // over what was just added. The next letter or the arrow key opens it; emptied by hand, the search keeps its list.
+  const [chose, setChose] = useState(false);
+  const done = chose && p.value === null && p.query === "";
   const pick = (key: string | null) => {
     if (p.readOnly || p.disabledReason) return;
     // React Aria re-reports the current key (e.g. on blur); a confirmed namesake must not be asked again.
@@ -80,6 +84,7 @@ export function ServerPicker(p: {
       picked.current = key;
       setTimeout(() => { picked.current = null; });
     }
+    setChose(key !== null);
     const o = p.options.find((x) => x.id === key);
     const same = homonymOf(p.options, o).length;
     if (o?.code?.trim() && same > 1) {
@@ -111,14 +116,14 @@ export function ServerPicker(p: {
     <div className={css.picker} data-readonly={p.readOnly || undefined}>
       <ComboBox
         className="field"
-        items={p.options}
+        items={done ? [] : p.options}
         inputValue={p.query}
-        onInputChange={p.onQueryChange}
-        onOpenChange={(next) => { setOpen(next); onOpenChange(next); }}
+        onInputChange={(query) => { setChose(false); p.onQueryChange(query); }}
+        onOpenChange={(next, by) => { if (by === "manual") setChose(false); setOpen(next); onOpenChange(next); }}
         selectedKey={pending ? pending.id : (p.value ?? null)}
         onSelectionChange={(k) => pick(k === null ? null : String(k))}
         menuTrigger={p.readOnly ? "manual" : "input"}
-        allowsEmptyCollection={p.readError == null}
+        allowsEmptyCollection={p.readError == null && !done}
         isRequired={p.isRequired}
         isDisabled={Boolean(p.disabledReason)}
         isReadOnly={p.readOnly}

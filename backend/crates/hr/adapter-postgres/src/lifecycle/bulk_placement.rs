@@ -2,10 +2,11 @@
 //! The initial legal placement accompanying a bulk transfer, in the same transaction, and its undo
 //! when that transfer is taken back.
 use console_entity_adapter_postgres::employment_hire::{
-    initial_placement_start, take_back_first_in_tx, unit_placement,
+    Placed, initial_placement_start, take_back_first_in_tx, unit_placement,
 };
 use console_entity_adapter_postgres::employment_moves::open_workplace_entity;
 use console_hr_domain::import::plan::ENTITY_UNDECIDED;
+use console_hr_domain::lifecycle::event::NormalizedEmployeeLifecycleTransition;
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{ChangeMode, KernelError};
 use console_ontology_canonical_adapter_postgres::employment::undecide_company;
@@ -24,37 +25,43 @@ pub(super) struct InitialPlacement {
     pub from: Date,
 }
 
-pub(super) async fn initial_placement(
+/// The place a TRANSFER gives somebody who has had none since their hire date, with that date: the unit's.
+pub(super) async fn first_place(
     tx: &mut Transaction<'_, Postgres>,
     org: Uuid,
     employee: Uuid,
-    prepared: &PreparedLifecycleEvent,
-    from_hire: bool,
-) -> Result<Option<InitialPlacement>, HrError> {
-    if prepared.transition.event_type != "TRANSFER" {
-        return Ok(None);
-    }
-    let Some(unit) = prepared.transition.to_org_unit_id else {
-        return Ok(None);
-    };
-    let (hire, placed): (Option<String>, bool) = sqlx::query_as(
-        "SELECT hire_date, EXISTS (SELECT 1 FROM employment_assignments a \
-         WHERE a.org_id=e.org_id AND a.employee_id=e.id AND a.superseded_at IS NULL) \
-         FROM person_employees_current e WHERE e.org_id=$1 AND e.id=$2",
-    )
-    .bind(org)
-    .bind(employee)
-    .fetch_one(tx.as_mut())
-    .await?;
-    if placed {
-        return Ok(None);
-    }
-    let Some(at) = unit_placement(tx.as_mut(), org, unit)
-        .await
-        .map_err(coded)?
+    transition: &NormalizedEmployeeLifecycleTransition,
+) -> Result<Option<(Placed, Option<String>)>, HrError> {
+    let Some(unit) = transition
+        .to_org_unit_id
+        .filter(|_| transition.event_type == "TRANSFER")
     else {
         return Ok(None);
     };
+    let hire: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT hire_date FROM person_employees_current e WHERE e.org_id=$1 AND e.id=$2 \
+         AND NOT EXISTS (SELECT 1 FROM employment_assignments a WHERE a.org_id=e.org_id \
+           AND a.employee_id=e.id AND a.superseded_at IS NULL \
+           AND (a.valid_to IS NULL OR a.valid_to > COALESCE(e.hire_on, '-infinity'::date)))",
+    )
+    .bind(org)
+    .bind(employee)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let Some(hire) = hire else { return Ok(None) };
+    let at = unit_placement(tx.as_mut(), org, unit)
+        .await
+        .map_err(coded)?;
+    Ok(at.map(|at| (at, hire)))
+}
+
+pub(super) async fn initial_placement(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    prepared: &PreparedLifecycleEvent,
+    (at, hire): (Placed, Option<String>),
+    from_hire: bool,
+) -> Result<InitialPlacement, HrError> {
     let effective = parse_yyyy_mm_dd(&prepared.transition.effective_date)?;
     let from = if from_hire || prepared.change_mode == Some(ChangeMode::Setup) {
         let hire = hire
@@ -73,10 +80,10 @@ pub(super) async fn initial_placement(
     if from < today_kst() {
         payroll_open_since(tx, org, Some(at.legal_entity_id), from, None).await?;
     }
-    Ok(Some(InitialPlacement {
+    Ok(InitialPlacement {
         workplace: at.workplace_id,
         from,
-    }))
+    })
 }
 
 /// Takes back the first placement `event`, or the act it corrects, gave the person, with the company

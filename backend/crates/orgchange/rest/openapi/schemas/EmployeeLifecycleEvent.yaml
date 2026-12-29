@@ -134,6 +134,18 @@ properties:
   voids_event_id:
     $ref: '#/components/schemas/Uuid'
     description: BW-11. The event this row corrects (same type and date) or rescinds (RESCIND).
+  kept:
+    type: array
+    description: >-
+      Present only in the answer to a transfer recorded for a day before one already in effect. The transfer is a
+      step of the history and the employee stays where the later one put them; each entry names one such value.
+    items:
+      type: object
+      additionalProperties: false
+      required: [field, value]
+      properties:
+        field: {type: string, enum: [org_unit]}
+        value: {type: [string, 'null'], description: The value that stays; null when it is empty.}
   voided_by:
     $ref: '#/components/schemas/Uuid'
     description: BW-11. The correction or RESCIND row that voided this event; it no longer holds.

@@ -125,6 +125,7 @@ function ConsoleCardShell({
   const open = (next: string, from?: string) =>
     next === "identifiers" && d
       ? void navigate({ to: "/people/$id/identifiers", params: { id: d.employee.id } })
+      : next === "unplaced" ? void navigate({ to: "/people/unplaced" })
       : void navigate({ search: p => ({ ...p, act: next, back: from, tab: next.startsWith("exit.") ? undefined : p.tab }) });
   const close = () => void navigate({ search: p => ({ ...p, act: undefined, back: undefined }), replace: true });
   const onTab = (x: CardTab) => void navigate({ search: p => ({ ...p, tab: x === "card" ? undefined : x }), replace: true });

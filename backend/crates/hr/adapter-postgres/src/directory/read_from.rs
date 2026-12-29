@@ -158,6 +158,18 @@ pub fn counted_employees(select: &str, filters: &EmployeeListFilters) -> QueryBu
     builder
 }
 
+/// [`counted_employees`] for a select and filters that read neither `e.name` nor `e.birth_date`. Those two come from
+/// the person, and the view looks up the binding and the latest facts of everybody for them, listed or not.
+pub fn counted_without_person(
+    select: &str,
+    filters: &EmployeeListFilters,
+) -> QueryBuilder<Postgres> {
+    let mut builder = QueryBuilder::<Postgres>::new(select);
+    builder.push(" FROM employees e");
+    push_count_filters(&mut builder, filters);
+    builder
+}
+
 /// Obtain each cursor key from its own canonical person. A fresh import can otherwise plan a
 /// nested scan of every binding for each employee before statistics catch up.
 pub(crate) fn cursor_employees(

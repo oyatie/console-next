@@ -6,6 +6,7 @@ import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog, t } from "@console/i18n";
 import { operationAccess } from "../../../reference/authz/domain/operation-access";
 import { requirementText } from "../../../reference/authz/present";
+import { commitLabel } from "../../../ui/composer/actions";
 import type { PayrollProvisionalSettlementReport } from "../api";
 import type { PayrollLineSummary, PayrollRunDetail } from "../domain/run-register";
 import { RunActionSheets } from "./run-console-sheets";
@@ -260,6 +261,8 @@ test.each([
   expect(radios.map((radio) => radio.includes("data-selected"))).toEqual(offered.map((_, i) => i === 0));
   // Whom the bank file left out is read from the file that went to the bank, so before anybody says it is paid.
   expect(html.includes("Ann Example")).toBe(status === "SUBMITTED_TO_BANK");
+  expect(html).toContain(`>${commitLabel({ kind: "payment", mode: "record" })}<`);
+  expect(html.includes(t("payrollRun.disbursement.copyOnly"))).toBe(status === "SCHEDULED");
 });
 
 test("the register file built in the browser waits for the export grant on both export sheets", () => {

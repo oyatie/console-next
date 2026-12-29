@@ -53,9 +53,7 @@ type Dated = { effective_from: string; reason_code: string; expected_version: nu
 /** Every write carries the user intent's Idempotency-Key: a retry with the same key replays the first result. */
 const once = (key: string) => ({ "Idempotency-Key": key });
 export { stepKey } from "../../reference/entity/api";
-/** The newest revision read: the one in force or a later one already scheduled. */
-export const readVersion = (r: { current?: { version: number } | null; scheduled?: readonly { version: number }[] }) =>
-  Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
+export { readVersion } from "./domain/revise";
 
 export const createEntity = (key: string, body: LegalEntityInput) => unwrap(api.POST("/api/v1/legal-entities", { params: { header: once(key) }, body }));
 export const reviseEntity = (key: string, entityId: string, body: LegalEntityInput & Dated) =>
@@ -130,6 +128,15 @@ export const createWorkplace = (key: string, entityId: string, body: CreateWorkp
   unwrap(api.POST("/api/v1/legal-entities/{entityId}/workplaces", { params: { path: { entityId }, header: once(key) }, body }));
 export const reviseWorkplace = (key: string, workplaceId: string, body: WorkplaceInput & Dated) =>
   unwrap(api.PUT("/api/v1/workplaces/{workplaceId}", { params: { path: { workplaceId }, header: once(key) }, body }));
+export type PlannedKind = "entity" | "registration" | "workplace";
+/** Takes back everything planned for one day of a record; the last planned day goes first. */
+export const withdrawPlanned = (key: string, kind: PlannedKind, id: string, body: components["schemas"]["WithdrawPlannedChangeRequest"]) => {
+  const header = once(key);
+  return unwrap(
+    kind === "entity" ? api.POST("/api/v1/legal-entities/{entityId}/planned-change/withdraw", { params: { path: { entityId: id }, header }, body })
+    : kind === "registration" ? api.POST("/api/v1/business-registrations/{registrationId}/planned-change/withdraw", { params: { path: { registrationId: id }, header }, body })
+    : api.POST("/api/v1/workplaces/{workplaceId}/planned-change/withdraw", { params: { path: { workplaceId: id }, header }, body }));
+};
 /**
  * Links a workplace to a certificate from a date (catalog company-18): its own certificate recorded just before, one of the
  * entity's that no workplace holds, or a unit-taxation one with its sub-workplace serial. The first link of a workplace added

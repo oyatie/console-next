@@ -9,6 +9,8 @@ use time::Date;
 
 #[path = "unrecorded_days_answers.rs"]
 mod answers;
+#[path = "hours_changed.rs"]
+mod hours_changed;
 #[path = "left_run_settlement.rs"]
 mod left_run;
 #[path = "unrecorded_days_placed.rs"]
@@ -80,6 +82,13 @@ impl Shop {
         assert_eq!(relock_expired_in_tx(&mut tx).await.unwrap().len(), 1);
         tx.commit().await.unwrap();
     }
+}
+
+/// The word that records an absence.
+fn absent() -> String {
+    let words = include_str!("../../../../attendance/domain/data/entry-words.json");
+    let words: Value = serde_json::from_str(words).unwrap();
+    words["words"]["absent"][0].as_str().unwrap().into()
 }
 
 /// How the close states `days` of `people`.
@@ -293,14 +302,9 @@ async fn a_record_voided_while_a_month_was_reopened_is_asked_about(pool: PgPool)
     let shop = shop(pool).await;
     let month = month_from_now(-1);
     let days = shop.work_days(month, last_of(month)).await;
-    let words: Value = serde_json::from_str(include_str!(
-        "../../../../attendance/domain/data/entry-words.json"
-    ))
-    .unwrap();
-    let absent = words["words"]["absent"][0].as_str().unwrap();
     for who in shop.w.people {
         shop.record(who, &days[1..], "=").await;
-        shop.record(who, &days[..1], absent).await;
+        shop.record(who, &days[..1], &absent()).await;
     }
     shop.close_month(month).await;
     let person = shop.w.people[0];
@@ -322,6 +326,10 @@ async fn a_record_voided_while_a_month_was_reopened_is_asked_about(pool: PgPool)
     let entered = shop.record_over(Some(voided), person, &days[4..5], "=");
     shop.reopened(month, entered).await;
     shop.calculate(run, 1).await;
-    shop.asks(run, vec![]).await;
+    // Paid the same for a day more: that is asked about in its place.
+    let asked = shop.asked(run).await;
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert!(asked[0].3.get("hours_changed").is_some(), "{asked:?}");
+    shop.confirm_all(run).await;
     shop.done(run, "submit", None).await;
 }

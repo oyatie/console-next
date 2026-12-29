@@ -29,7 +29,7 @@ export class ApiError extends Error {}
 export const ENTITY_READS = [];
 export const stepKey = (k, n) => k + ':' + n;
 export const unserved = () => false;
-export const readVersion = (r) => Math.max(r.current?.version ?? 0, ...(r.scheduled ?? []).map((x) => x.version));
+export { readVersion } from '/apps/web/src/features/entity/domain/revise.ts';
 export const isStale = () => false;
 export const fieldIssues = () => [];
 export const codesQuery = () => read('/api/v1/branches', async () => ({ items: [] }));
@@ -47,8 +47,9 @@ import { loadCatalog } from '@console/i18n';
 import { WorkplaceEdit } from '/apps/web/src/features/entity/ui/workplace-edit.tsx';
 import '/apps/web/src/app.css';
 await loadCatalog('ko');
-const mode = new URLSearchParams(location.search).get('mode') ?? 'first';
-const field = mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' || mode === 'draft' ? 'name' : mode === 'insurance' ? 'insurance' : 'openedOn';
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode') ?? 'first';
+const field = params.get('field') ?? (mode === 'phone' || mode === 'scheduled' ? 'phone' : mode === 'name' || mode === 'draft' ? 'name' : mode === 'insurance' ? 'insurance' : 'openedOn');
 const current = {
   version: 2,
   effective_from: '2026-01-01',
@@ -75,6 +76,8 @@ const w = {
   insurance_version: mode !== 'insurance' ? 0 : 5,
   opened_on_basis: mode === 'unentered' ? 'NOT_ENTERED' : 'ENTERED',
   current,
+  // Two changes were recorded for days before the state in force: neither is in force nor planned.
+  newest_version: mode === 'backdated' ? 4 : undefined,
   scheduled: mode === 'scheduled' ? [{ ...current, version: 3, effective_from: '2026-04-01', name: 'Seoul HQ' }] : [],
 };
 const e = { id: 'ent-1', registrations: [], workplaces: [w] };
@@ -84,7 +87,7 @@ createRoot(document.getElementById('root')).render(
     e,
     w,
     field,
-    setup: new URLSearchParams(location.search).get('setup') !== '0',
+    setup: params.get('setup') !== '0',
     onClose: () => { window.closedFlag = true; },
   }),
 );

@@ -34,26 +34,23 @@ pub(crate) async fn acquisitions_due(
         kind: Some("ACQUIRE".into()),
         ..FilingQuery::default()
     };
-    let rows = query_rows(tx, principal, &query, &register, true, None, Some(bounds)).await?;
+    let rows = query_rows(tx, principal, &query, None, true, None, Some(bounds)).await?;
     let mut by_event = HashMap::<Uuid, AcquisitionDue>::new();
     for row in rows {
-        let Some(due_on) = pending(&row, &register)?
-            .and_then(|filing| filing.dates)
-            .and_then(|dates| dates.due_on)
-        else {
-            continue;
-        };
-        let due = AcquisitionDue {
-            on: parse_yyyy_mm_dd(&due_on)?,
-            insurer: row.try_get("insurer")?,
-        };
-        for id in row.try_get::<Vec<String>, _>("inbox_ids")? {
-            let event = id
-                .rsplit(':')
-                .next()
-                .and_then(|id| Uuid::parse_str(id).ok())
-                .ok_or_else(|| HrError::internal("filing task without its event"))?;
-            keep_first(&mut by_event, event, due.clone());
+        for insurer in row.try_get::<Vec<String>, _>("insurers")? {
+            let Some(due_on) = pending(&row, &insurer, &register)?
+                .and_then(|filing| filing.dates)
+                .and_then(|dates| dates.due_on)
+            else {
+                continue;
+            };
+            let due = AcquisitionDue {
+                on: parse_yyyy_mm_dd(&due_on)?,
+                insurer,
+            };
+            for event in row.try_get::<Vec<Uuid>, _>("event_ids")? {
+                keep_first(&mut by_event, event, due.clone());
+            }
         }
     }
     let events: Vec<Uuid> = by_event.keys().copied().collect();

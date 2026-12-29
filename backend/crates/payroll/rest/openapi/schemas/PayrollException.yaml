@@ -100,7 +100,7 @@ properties:
           Unless carried_from_run_id is set, neither answer is taken until a new source itemizes it or states no overtime pay.
       unlisted_days:
         type: array
-        description: On PRORATION, days that no payroll run lists someone of this pay group for, in
+        description: On PRORATION, days that no payroll run lists someone of this pay group, or of no group of its legal entity, for, in
           the run's period or that of an earlier approved run of the group. Another run that asks
           about a day asks alone.
         items:
@@ -109,6 +109,10 @@ properties:
           properties:
             from: { type: string, format: date }
             to: { type: string, format: date }
+      no_pay_group:
+        type: boolean
+        description: True beside unlisted_days or awaited_days while no pay group of the legal entity, which has several, holds the
+          person from the run's period on; absent otherwise.
       awaited_days:
         type: array
         description: On PRORATION, such days while the run of the person's earlier pay group that
@@ -159,6 +163,22 @@ properties:
         type: [string, 'null']
         description: Beside pension_not_insured, the reason of the year before if it was the last one given; CONFIRM without a
           reason keeps it.
+      hours_changed:
+        type: array
+        description: On ACCOUNT_VERIFICATION, what differs between the attendance this run reads for somebody and the
+          attendance their pay was entered for, while that pay stayed the same. Another pay ends the question, and so does attendance
+          corrected back; CONFIRM keeps the pay and holds until either changes again. Hours within a day are not asked about for pay by the month.
+        items:
+          type: object
+          required: [of, from, to]
+          properties:
+            of: { type: string, enum: [DAYS, REGULAR, OVERTIME, NIGHT, HOLIDAY], description: "DAYS counts days worked or on annual leave; the others are minutes." }
+            from: { type: integer, minimum: 0, description: As the pay was entered }
+            to: { type: integer, minimum: 0, description: As this run reads it }
+      entered_won:
+        type: integer
+        format: int64
+        description: Beside hours_changed, that pay, without back pay.
       birth_date_missing:
         type: boolean
         description: On ABSENCE_DEDUCTION, true for somebody whose pension is taken while no birth date on file says whether they

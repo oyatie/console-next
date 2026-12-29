@@ -6,7 +6,7 @@ use console_compliance_domain::statutory::filing::{
 };
 use console_hr_domain::text::parse_yyyy_mm_dd;
 use serde_json::{Value, json};
-use sqlx::{Postgres, Row, Transaction};
+use sqlx::{Postgres, Row, Transaction, types::Json};
 use time::Date;
 use uuid::Uuid;
 
@@ -35,12 +35,11 @@ pub(super) async fn load(
     let mut bounds = Vec::new();
     for row in rows {
         let go_live: Date = row.try_get("go_live_on")?;
-        let rule: FilingRule = serde_json::from_value(row.try_get("filing_rule")?)
-            .map_err(|e| HrError::internal(e.to_string()))?;
+        let Json(rule): Json<FilingRule> = row.try_get("filing_rule")?;
         let cutoff = earliest_event_on(&rule, go_live, row.try_get("first_possible_on")?)?
             .map(|date| date.to_string());
-        let periods: sqlx::types::Json<Vec<Value>> = row.try_get("periods")?;
-        for mut period in periods.0 {
+        let Json(periods): Json<Vec<Value>> = row.try_get("periods")?;
+        for mut period in periods {
             period["earliest_event_on"] = json!(cutoff);
             bounds.push(period);
         }
@@ -80,14 +79,17 @@ fn earliest_event_on(
         return Ok(None);
     }
     // Register clocks are monotone, including month boundaries and holiday roll.
+    // Rules reach back decades and deadlines weeks, so the halving first tries the last weeks.
+    let mut back = 32;
     let (mut low, mut high) = (from.to_julian_day(), go_live.max(from).to_julian_day());
     while low < high {
-        let middle = low + (high - low) / 2;
+        let middle = (low + (high - low) / 2).max(high - back);
         let on = Date::from_julian_day(middle).map_err(|e| HrError::internal(e.to_string()))?;
         if due(on)?.is_some_and(|d| d < go_live) {
             low = middle + 1;
         } else {
             high = middle;
+            back *= 4;
         }
     }
     Ok(Some(

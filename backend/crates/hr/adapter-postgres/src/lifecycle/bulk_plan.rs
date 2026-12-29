@@ -14,7 +14,7 @@ use serde_json::Value;
 use time::Date;
 use uuid::Uuid;
 
-use super::bulk_placement::{InitialPlacement, initial_placement};
+use super::bulk_placement::{InitialPlacement, first_place, initial_placement};
 use super::bulk_selection::{
     BulkSelection, BulkTransferLine, resolve_selection_in, validate_bulk_targets,
 };
@@ -238,7 +238,7 @@ async fn prepare_one(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
     employee_id: Uuid,
-    (transition, from_hire): (NormalizedEmployeeLifecycleTransition, bool),
+    (mut transition, from_hire): (NormalizedEmployeeLifecycleTransition, bool),
     today: Date,
     (head, schedule): (
         Option<LifecycleHead>,
@@ -247,6 +247,19 @@ async fn prepare_one(
     lookups: &mut Lookups,
 ) -> Result<PreparedBulkEvent, HrError> {
     let org_uuid = *org.as_uuid();
+    let on = parse_yyyy_mm_dd(&transition.effective_date)?;
+    // Whoever works somewhere that day has a first placement: known from the read of everybody together.
+    let first = if transition.event_type == "TRANSFER"
+        && lookups
+            .placement(tx, org_uuid, employee_id, on)
+            .await?
+            .is_none()
+    {
+        first_place(tx, org_uuid, employee_id, &transition).await?
+    } else {
+        None
+    };
+    transition.unplaced = first.is_some();
     let context = (head.as_ref().map(|head| &head.current), schedule.as_slice());
     let mut prepared = prepare_lifecycle_event_with_context(
         tx,
@@ -272,17 +285,9 @@ async fn prepare_one(
     if prepared.transition.event_type == "CONTRACT_RENEWAL" {
         check_fixed_term_renewal(tx, org_uuid, employee_id, &prepared.transition, None).await?;
     }
-    let on = parse_yyyy_mm_dd(&prepared.transition.effective_date)?;
-    // Whoever works somewhere that day has a first placement: known from the read of everybody together.
-    let initial = if prepared.transition.event_type == "TRANSFER"
-        && lookups
-            .placement(tx, org_uuid, employee_id, on)
-            .await?
-            .is_none()
-    {
-        initial_placement(tx, org_uuid, employee_id, &prepared, from_hire).await?
-    } else {
-        None
+    let initial = match first {
+        Some(first) => Some(initial_placement(tx, org_uuid, &prepared, first, from_hire).await?),
+        None => None,
     };
     Ok(PreparedBulkEvent {
         event: prepared,

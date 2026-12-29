@@ -4,13 +4,14 @@ mod answer;
 mod page;
 #[path = "filing_query_parts.rs"]
 mod parts;
+pub(super) use answer::task_prefix;
 pub(crate) use answer::{answers, inbox_id};
 use page::{push_employee_join, push_page_order};
 pub(crate) use parts::non_employee_types;
 pub(super) use parts::non_employee_types_sql;
 use parts::{
     ASSESSMENT_FIELDS, CASE_ID, EI_ACTION, ENDED_ON, FILING, FILING_FACTS, REQUESTED_ON,
-    RULE_JOINS, WORKPLACE_NAME, push_placement,
+    WORKPLACE_NAME, push_made, push_placement, push_rule_joins,
 };
 
 use super::FilingQuery;
@@ -30,14 +31,15 @@ pub(super) async fn rows(
     query: &FilingQuery,
     register: &StatutoryRegister,
 ) -> Result<Vec<PgRow>, HrError> {
-    query_rows(tx, principal, query, register, false, None, None).await
+    query_rows(tx, principal, query, Some(register), false, None, None).await
 }
 
+/// `register`: only a read that lists birthday tasks needs it.
 pub(super) async fn query_rows(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
     query: &FilingQuery,
-    register: &StatutoryRegister,
+    register: Option<&StatutoryRegister>,
     lightweight: bool,
     selected: Option<Vec<String>>,
     bounds: Option<serde_json::Value>,
@@ -60,7 +62,7 @@ async fn rows_for(
     tx: &mut Transaction<'_, Postgres>,
     reader: &Reader,
     query: &FilingQuery,
-    register: &StatutoryRegister,
+    register: Option<&StatutoryRegister>,
     lightweight: bool,
     selected: Option<Vec<String>>,
     bounds: Option<serde_json::Value>,
@@ -90,29 +92,26 @@ async fn rows_for(
            ORDER BY COALESCE(event_id,request_id),insurer,filing_kind,version DESC), \
          presence AS MATERIALIZED (SELECT \
            EXISTS(SELECT 1 FROM insurance_filing_records WHERE org_id=(SELECT org_id FROM boundary)) AS receipts, \
-           EXISTS(SELECT 1 FROM insurance_filing_requests WHERE org_id=(SELECT org_id FROM boundary)) AS requests, \
            EXISTS(SELECT 1 FROM employee_lifecycle_events WHERE org_id=(SELECT org_id FROM boundary) AND event_type IN ('TERMINATE','OFFBOARD','GROUP_TRANSFER') AND state IN ('APPLIED','SCHEDULED')) AS exits), ",
     ).push(SOURCES);
     if reader.reported_exits {
         q.push(REPORTED_EXITS);
     }
-    q.push("), rules AS MATERIALIZED (SELECT DISTINCT * FROM jsonb_to_recordset(");
-    q.push_bind(bounds).push(
-        ") AS r(event_from date,event_until date,recording_held boolean,requires_workplace_change boolean,\
-         trigger_event_kinds text[],filing_kind text,insurer text,is_age boolean,earliest_event_on date)",
-    );
-    if query.kind.as_deref() == Some("AGE60") {
-        q.push(" WHERE r.filing_kind = 'AGE60'");
-    } else if query.inbox_scan_limit.is_some() || lightweight {
-        // Birthday tasks use a companion read. Remove those historical versions
-        // once, before the lateral rule scan runs for each employee event.
-        q.push(" WHERE r.filing_kind <> 'AGE60'");
-    }
+    let only = match (&selected, query.event_id) {
+        // The full task keys are checked below.
+        (Some(ids), _) => Some(
+            ids.iter()
+                .filter_map(|id| id.split(':').nth(1)?.parse().ok())
+                .collect(),
+        ),
+        (None, one) => one.map(|id| vec![id]),
+    };
+    push_made(&mut q, query, bounds, lightweight, only);
     q.push(
         "), \
       filtered AS (SELECT l.id,l.org_id,l.created_at AS source_created_at, \
       'insurance_filing_' || kind.k || '_' || agency.insurer || ':' || l.id AS inbox_id,l.employee_id, \
-      kind.k AS kind,agency.insurer AS insurer,rule.recording_held, \
+      kind.k AS kind,agency.insurer AS insurer,agency.insurers,rule.recording_held,l.recorded, \
       rule.event_on::text AS effective_date, \
       l.effective_date::date AS source_on,l.placement_date,l.source_type,l.source_event_id,l.event_type, \
       x.name,x.employee_number,x.birth_date::text,profile.employment_type, \
@@ -122,7 +121,7 @@ async fn rows_for(
         q.push(",ea.legal_entity_id,ea.workplace_id");
     }
     push_employee_join(&mut q);
-    q.push(RULE_JOINS);
+    push_rule_joins(&mut q, lightweight && query.filing_id.is_none());
     if placement_filter {
         push_placement(&mut q, false);
     }
@@ -152,31 +151,16 @@ async fn rows_for(
     if let Some(as_of) = query.inbox_as_of {
         q.push(" AND l.created_at <= ").push_bind(as_of);
     }
-    if let Some(ids) = &selected {
-        // Restrict native event keys before the per-person lateral; the full task key is checked below.
-        // A bound array is a plain filter the planner pushes into each `sources` branch, so only the
-        // selected events resolve their filing date; a join to the unnested keys resolved them all.
-        let events: Vec<uuid::Uuid> = ids
-            .iter()
-            .filter_map(|id| id.split(':').nth(1)?.parse().ok())
-            .collect();
-        q.push(" AND l.id = ANY(").push_bind(events).push(")");
-    }
     for (column, value) in [
         ("ea.workplace_id", query.workplace_id),
         ("ea.legal_entity_id", query.legal_entity_id),
-        ("l.id", query.event_id),
     ] {
         if let Some(id) = value {
-            if column == "l.id" {
-                q.push(" AND l.id = ").push_bind(id);
-            } else {
-                q.push(" AND (kind.k='AGE60' OR ")
-                    .push(column)
-                    .push(" = ")
-                    .push_bind(id)
-                    .push(")");
-            }
+            q.push(" AND (kind.k='AGE60' OR ")
+                .push(column)
+                .push(" = ")
+                .push_bind(id)
+                .push(")");
         }
     }
     if let Some(search) = query.search.as_ref().filter(|s| !s.trim().is_empty()) {
@@ -185,14 +169,6 @@ async fn rows_for(
             .push(" OR e.employee_number ILIKE ")
             .push_bind(format!("%{}%", search.trim()))
             .push(")");
-    }
-    for (column, value) in [
-        ("agency.insurer", query.insurer.as_ref()),
-        ("kind.k", query.kind.as_ref()),
-    ] {
-        if let Some(value) = value {
-            q.push(" AND ").push(column).push(" = ").push_bind(value);
-        }
     }
     let needs_age = query.kind.as_deref() == Some("AGE60")
         || (!lightweight
@@ -230,8 +206,8 @@ async fn rows_for(
         // Keep only assessment, cursor and timezone inputs while grouping the
         // whole cohort. The selected page below still projects every task field.
         q.push(
-            "l.kind,l.insurer,l.effective_date,l.source_event_id,l.birth_date,l.employment_type,\
-            l.inbox_id,l.created_at,l.recording_held,l.employee_id,",
+            "l.kind,l.insurers,l.recorded,l.effective_date,l.source_event_id,l.birth_date,l.employment_type,\
+            l.id AS event_id,l.created_at,l.recording_held,l.employee_id,",
         );
     } else {
         q.push("l.*,");
@@ -279,14 +255,14 @@ async fn rows_for(
         q.push(FILING);
     }
     q.push(
-        " LEFT JOIN employee_personal_facts personal ON personal.org_id=l.org_id AND personal.employee_id=l.employee_id LEFT JOIN LATERAL (SELECT r.* FROM insurance_filing_records r WHERE (SELECT receipts FROM presence) AND r.org_id=l.org_id AND (r.event_id=l.id OR r.request_id=l.id) AND r.insurer=l.insurer AND r.filing_kind=l.kind ORDER BY r.version DESC LIMIT 1) receipt ON true \
+        " LEFT JOIN employee_personal_facts personal ON personal.org_id=l.org_id AND personal.employee_id=l.employee_id LEFT JOIN LATERAL (SELECT r.* FROM insurance_filing_records r WHERE l.recorded AND r.org_id=l.org_id AND (r.event_id=l.id OR r.request_id=l.id) AND r.insurer=l.insurer AND r.filing_kind=l.kind ORDER BY r.version DESC LIMIT 1) receipt ON true \
       )",
     );
     page::push_workplace_zones(&mut q, lightweight);
     q.push("SELECT ");
     if lightweight {
         q.push(ASSESSMENT_FIELDS)
-            .push(", array_agg(inbox_id) AS inbox_ids, array_agg(created_at) AS inbox_created, ");
+            .push(", array_agg(event_id) AS event_ids, array_agg(created_at) AS inbox_created, ");
     } else {
         q.push("zoned.*, ");
     }

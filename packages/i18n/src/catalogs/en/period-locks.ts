@@ -63,6 +63,7 @@ export const enPeriodLocks = {
   "periodLocks.unlock.relocksAt": "locks again {at}",
   "periodLocks.unlock.passkey": "Unlocking asks for your passkey once more. If there is another close authority, it opens once they confirm.",
   "periodLocks.unlock.passkeyCancelled": "The passkey check was cancelled, so nothing was unlocked. Press again to be asked again",
+  "periodLocks.unlock.unlinked": "Your account isn’t linked to your personnel record, so nothing was unlocked. How to link it is below.",
   "periodLocks.unlock.commit": "Confirm with passkey and unlock",
   "periodLocks.unlock.review": "With no other close authority it is flagged for review.",
   "periodLocks.unlock.reviewChip": "Needs review",

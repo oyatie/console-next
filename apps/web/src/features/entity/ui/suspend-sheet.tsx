@@ -26,6 +26,8 @@ export function SuspendSheet(p: {
   /** The current status's start: a resumption cannot precede it. */
   since?: string | null;
   people?: number;
+  /** The day a change is planned for: nothing before it can be recorded until that plan is taken back. */
+  planned?: string;
   save: (d: StatusDraft, key: string) => Promise<unknown>;
   onClose: () => void;
 }) {
@@ -35,7 +37,7 @@ export function SuspendSheet(p: {
   const problems = statusProblems(d, suspend, { today, from: p.since });
   // A typed end the field refused is not "no end": the save waits until it is corrected or cleared.
   const [untilInvalid, setUntilInvalid] = useState(false);
-  const ready = Object.keys(problems).length === 0 && !(suspend && untilInvalid);
+  const ready = !p.planned && Object.keys(problems).length === 0 && !(suspend && untilInvalid);
   const save = useCommand({ run: (_: undefined, key: string) => p.save(d, key), invalidates: ENTITY_READS, settle: true, announce: () => t(suspend ? "entityOps.suspend.done" : "entityOps.resume.done", { name: p.name }), onSuccess: p.onClose });
   const verb = t(suspend ? "entityOps.suspend.action" : "entityOps.resume.action");
   const err = (k: keyof StatusDraft) => (problems[k] && problems[k] !== "required" ? t(`entityOps.status.problem.${problems[k]}`) : undefined);
@@ -62,7 +64,7 @@ export function SuspendSheet(p: {
         </>
       }
     >
-      <DateField label={t(suspend ? "entityOps.suspend.since" : "entityOps.resume.since")} required value={d.since} onChange={(v) => setD((x) => ({ ...x, since: v }))} today={today} max={today} min={p.since ?? undefined} minReason={t("entityOps.status.problem.beforeCurrent")} maxReason={t("entityOps.status.problem.future")} error={err("since")} />
+      <DateField label={t(suspend ? "entityOps.suspend.since" : "entityOps.resume.since")} required value={d.since} onChange={(v) => setD((x) => ({ ...x, since: v }))} today={today} max={today} min={p.since ?? undefined} minReason={t("entityOps.status.problem.beforeCurrent")} maxReason={t("entityOps.status.problem.future")} error={p.planned ? t("entityRecord.planned.first", { date: fmtDate(p.planned) }) : err("since")} />
       {suspend && (
         <>
           <ChoiceField label={t("entityOps.suspend.reason")} required options={SUSPEND_REASONS.map((r) => ({ value: r, label: t(`entityOps.suspend.reason.${r}`) }))} value={d.reason} onChange={(v) => setD((x) => ({ ...x, reason: v as StatusDraft["reason"] }))} />

@@ -85,7 +85,7 @@ test.each(ENGINES.map((_, engine) => ({ engine })))("the account link form is of
     await page.getByRole("button", { name: "Link your account to a person", exact: true }).click();
     const create = page.getByRole("button", { name: "Confirm with a passkey and Create a new person record and link it", exact: true });
     if (offered) {
-      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("Avery Synthetic");
+      await expect(page.getByRole("textbox", { name: "Your name" })).toHaveValue("");
       await expect(create).toBeVisible();
     } else {
       await expect(page.getByText("Ask another account manager to link it.", { exact: false })).toBeVisible();

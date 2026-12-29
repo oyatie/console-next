@@ -50,6 +50,8 @@ pub struct LegalEntityView {
     pub current: Option<LegalEntityState>,
     /// Revisions dated after today (KST), oldest first.
     pub scheduled: Vec<LegalEntityState>,
+    /// The newest revision, whatever its date (0: none): the next one names it.
+    pub newest_version: i32,
     pub registrations: Vec<RegistrationView>,
     pub workplaces: Vec<WorkplaceView>,
     /// Regular employee count of the legal entity (the Labor Standards Act
@@ -123,6 +125,10 @@ pub struct RegistrationView {
     #[serde(with = "crate::iso_date::option")]
     pub closed_on: Option<time::Date>,
     pub current: Option<RegistrationState>,
+    /// Revisions dated after today (KST), oldest first.
+    pub scheduled: Vec<RegistrationState>,
+    /// The newest revision, whatever its date (0: none): the next one names it.
+    pub newest_version: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -217,6 +223,8 @@ pub struct WorkplaceView {
     pub current: Option<WorkplaceState>,
     /// Revisions dated after today (KST), oldest first.
     pub scheduled: Vec<WorkplaceState>,
+    /// The newest revision, whatever its date (0: none): the next one names it.
+    pub newest_version: i32,
     pub insurance: Vec<InsuranceView>,
     /// Insurance changes dated after the row of their insurer in `insurance`, by date.
     pub insurance_scheduled: Vec<InsuranceView>,
@@ -244,6 +252,7 @@ pub struct WorkplaceState {
     pub address: Option<KrAddress>,
     pub same_address_as_registration: bool,
     pub mail_address: Option<KrAddress>,
+    /// When the place opened, as last recorded: one date for every state, never a dated change.
     #[serde(with = "crate::iso_date::option")]
     pub opened_on: Option<time::Date>,
     pub representative_name: Option<String>,

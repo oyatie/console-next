@@ -29,7 +29,7 @@ pub(super) async fn explain_age(pool: &PgPool, org: uuid::Uuid, captured: &[Stri
         .await
         .unwrap();
     let bounds = age_scale::filing_periods(pool, org).await;
-    // The read binds the selected tasks' event ids, then (with age rules) the task keys.
+    // The read binds its kind, the selected tasks' event ids, then (with age rules) the task keys.
     let events: Vec<uuid::Uuid> = age_scale::inbox_ids(pool, org)
         .await
         .iter()
@@ -39,8 +39,8 @@ pub(super) async fn explain_age(pool: &PgPool, org: uuid::Uuid, captured: &[Stri
     let mut q = sqlx::query_scalar::<_, Value>(sqlx::AssertSqlSafe(explain))
         .bind(org)
         .bind(bounds)
-        .bind(events)
-        .bind("AGE60");
+        .bind("AGE60")
+        .bind(events);
     if sql.contains("age_rules AS") {
         let rules: Value = sqlx::query_scalar(
             "SELECT jsonb_agg(filing_rule) FROM statutory_rules WHERE filing_rule IS NOT NULL",

@@ -24,6 +24,8 @@ type Tx<'a, 'b> = &'a mut sqlx::Transaction<'b, Postgres>;
 /// The answers so far, of one tenant in one transaction. A refusal is not kept: it is asked again.
 #[derive(Default)]
 pub(crate) struct Lookups {
+    /// The recorded event that a correction takes the place of: it counts no more.
+    pub(super) replaced: Option<Uuid>,
     change_modes: BTreeMap<String, Option<ChangeMode>>,
     unit_names: BTreeMap<Uuid, String>,
     unit_places: BTreeMap<Uuid, Option<Placed>>,
@@ -32,6 +34,13 @@ pub(crate) struct Lookups {
 }
 
 impl Lookups {
+    pub(super) fn replacing(event: Uuid) -> Self {
+        Self {
+            replaced: Some(event),
+            ..Self::default()
+        }
+    }
+
     /// Knows where each of `employees` works on `on`; the rows are locked.
     pub(crate) async fn of_people(
         tx: Tx<'_, '_>,

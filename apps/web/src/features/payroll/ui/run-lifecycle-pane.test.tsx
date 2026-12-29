@@ -44,6 +44,22 @@ test.each(["en", "ko"] as const)("%s: days no run pays are named with their pers
   expect(html).not.toContain(t("payrollRun.exceptions.kind.PRORATION"));
 });
 
+test.each([true, undefined])("a question about somebody in no pay group says so and leads to the groups' people (%s)", (no_pay_group) => {
+  reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+    items: [{
+      id: "e1", employee_id: "p1", line_id: null, employee_display_name: "Kim Sample", kind: "PRORATION", severity: "warn", status: "OPEN",
+      amount_delta_won: null, summary_ko: "days_not_listed", detail: { unlisted_days: [{ from: "2027-01-01", to: "2027-01-31" }], no_pay_group }, carried_from_run_id: null,
+    }],
+    total: 1, open: 1, limit: 50, offset: 0,
+  });
+  const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
+  );
+  expect(html.includes(` · ${t("payrollRun.exceptions.noPayGroup")}<`)).toBe(Boolean(no_pay_group));
+  expect(html.includes(`<a href="/payroll/setup/members?">${t("payroll.members.title")}</a>`)).toBe(Boolean(no_pay_group));
+});
+
 test("a question about days without a record leads to them in the timesheet, month by month, and names those before a placement, which it cannot hold", () => {
   reads.set("/api/v1/payroll/runs/{id}/exceptions", {
     items: [{
@@ -62,6 +78,60 @@ test("a question about days without a record leads to them in the timesheet, mon
     [`/attendance?tab=month&month=${month}&row=p1&from=${from}&to=${to}`, t("payrollRun.exceptions.enterDays", { month: fmtMonth(month!) })]));
 });
 
+test.each(["en", "ko"] as const)("%s: pay that stayed when the time it was entered for changed is named with both, and several people take one answer", async (locale) => {
+  await loadCatalog(locale);
+  const asked = (id: string, hours_changed: object[], entered_won: number) => ({
+    id, employee_id: id, line_id: id, employee_display_name: `Kim ${id}`, kind: "ACCOUNT_VERIFICATION", severity: "warn", status: "OPEN",
+    amount_delta_won: null, summary_ko: "hours_changed", detail: { hours_changed, entered_won }, carried_from_run_id: null,
+  });
+  reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+    items: [asked("One", [{ of: "REGULAR", from: 3840, to: 3540 }], 1_512_000),
+      asked("Two", [{ of: "DAYS", from: 21, to: 22 }, { of: "OVERTIME", from: 0, to: 90 }, { of: "NIGHT", from: 60, to: 0 }, { of: "HOLIDAY", from: 0, to: 180 }], 3_000_000)],
+    total: 2, open: 2, limit: 200, offset: 0,
+  });
+  const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [], disbursement: null } as unknown as PayrollRunDetail;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>,
+  );
+  const says = (of: string, from: string, to: string) => t("payrollRun.exceptions.hoursChanged", { of, from, to });
+  const kept = (amount: string) => t("payrollRun.exceptions.payKept", { won: t("payroll.employee.won", { amount }) });
+  expect(html).toContain(`<div>${says("REGULAR", fmtMinutes(3840), fmtMinutes(3540))} · ${kept("1,512,000")}</div>`);
+  expect(html).toContain(`<div>${[says("DAYS", "21", "22"), says("OVERTIME", fmtMinutes(0), fmtMinutes(90)), says("NIGHT", fmtMinutes(60), fmtMinutes(0)),
+    says("HOLIDAY", fmtMinutes(0), fmtMinutes(180)), kept("3,000,000")].join(" · ")}</div>`);
+  expect(new Set(["DAYS", "REGULAR", "OVERTIME", "NIGHT", "HOLIDAY"].map(of => says(of, "1", "2"))).size).toBe(5);
+  expect(html).toContain(t("payrollRun.exceptions.selectHoursChanged", { count: 2 }));
+  expect(html).not.toContain(t("payrollRun.exceptions.kind.ACCOUNT_VERIFICATION"));
+});
+
+test.each(["en", "ko"] as const)("%s: a question about overtime names what this pay has for it", async (locale) => {
+  await loadCatalog(locale);
+  const card = (line: object, over: object = {}) => {
+    reads.set("/api/v1/payroll/runs/{id}/exceptions", {
+      items: [{
+        id: "e1", employee_id: "p1", line_id: "l1", employee_display_name: "Kim Sample", kind: "OVERTIME_ALLOWANCE", severity: "warn", status: "OPEN",
+        amount_delta_won: null, summary_ko: "", detail: { overtime_hours: 1 }, carried_from_run_id: null, ...over,
+      }],
+      total: 1, open: 1, limit: 50, offset: 0,
+    });
+    const other = { id: "l2", overtime_pay_won: 77, gross_won: 77 };
+    const detail = { run: { id: "run-1", status: "CALCULATED" }, lines: [other, { id: "l1", gross_won: 2_708_000, ...line }], disbursement: null } as unknown as PayrollRunDetail;
+    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><RunLifecyclePane tab="exceptions" detail={detail} /></QueryClientProvider>);
+  };
+  const paid = (won: string) => `<div tabindex="-1">${t("payrollRun.exceptions.overtimePaid", { won })}</div>`;
+  const amount = (n: string) => paid(t("payroll.employee.won", { amount: n }));
+  expect(card({ overtime_pay_won: 0 })).toContain(amount("0"));
+  expect(card({ overtime_pay_won: 162_000 })).toContain(amount("162,000"));
+  expect(card({ overtime_pay_won: null })).toContain(paid(t("payslip.item.noAmount")));
+  expect(card({ gross_won: null, overtime_pay_won: null })).toContain(paid(t("payroll.employee.notComputed")));
+  // Whose line the register does not show has the way to it in the same place.
+  expect(card({}, { line_id: "l9" })).toContain(t("payrollRun.exceptions.showOvertimePaid"));
+  expect(card({ overtime_pay_won: 0 })).not.toContain(t("payrollRun.exceptions.showOvertimePaid"));
+  // About an earlier run or about something else: nothing is claimed.
+  const silent = [card({ overtime_pay_won: 0 }, { carried_from_run_id: "r0" }), card({ overtime_pay_won: 0 }, { kind: "ACCOUNT_VERIFICATION" })];
+  for (const html of silent) for (const words of [t("payrollRun.exceptions.overtimePaid", { won: "" }).trim(), t("payrollRun.exceptions.showOvertimePaid")])
+    expect(html).not.toContain(words);
+});
+
 test("a question the pay source has to answer first says how, and takes no answer until then", () => {
   const asked = (requires_itemization: boolean) => {
     reads.set("/api/v1/payroll/runs/{id}/exceptions", {
@@ -78,9 +148,9 @@ test("a question the pay source has to answer first says how, and takes no answe
     const buttons = [...html.matchAll(/<button([^>]*)>(?:<[^>]*>)*([^<]*)/g)].map(([, attributes, label]) => [label, /\bdisabled\b/.test(attributes!)]);
     return { says: html.includes(t("payrollRun.error.payroll_overtime_not_itemized")), buttons };
   };
-  const [confirm, hold] = [t("payrollRun.exceptions.confirm"), t("payrollRun.exceptions.hold")];
-  expect(asked(true)).toEqual({ says: true, buttons: [[confirm, true], [hold, true]] });
-  expect(asked(false)).toMatchObject({ says: false, buttons: [[confirm, expect.any(Boolean)], [hold, false]] });
+  const [show, confirm, hold] = [t("payrollRun.exceptions.showOvertimePaid"), t("payrollRun.exceptions.confirm"), t("payrollRun.exceptions.hold")];
+  expect(asked(true)).toEqual({ says: true, buttons: [[show, false], [confirm, true], [hold, true]] });
+  expect(asked(false)).toMatchObject({ says: false, buttons: [[show, false], [confirm, expect.any(Boolean)], [hold, false]] });
 });
 
 test("a question about typed hours of an earlier run says what its answer confirms, before and after it", () => {

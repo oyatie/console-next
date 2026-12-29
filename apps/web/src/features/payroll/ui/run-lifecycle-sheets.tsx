@@ -161,7 +161,7 @@ export function RunLifecycleSheet({
 
   const actionMode = {
     calculate: "calculate", submit: "request", withdraw: "withdraw", scheduleDisbursement: "schedule",
-    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "complete",
+    issuePayslips: "issue", closeAttendance: "complete", attestDisbursement: "record",
     decide: decision === "APPROVE" ? "approve" : "reject",
   } as const;
 
@@ -194,14 +194,15 @@ export function RunLifecycleSheet({
     <Composer
       open
       title={title}
-      action={{ kind: "payrollRun", mode: actionMode[kind] }}
+      action={{ kind: kind === "attestDisbursement" ? "payment" : "payrollRun", mode: actionMode[kind] }}
       tone={kind === "decide" && decision === "REJECT" ? "danger" : "primary"}
       onClose={onClose}
       pending={cmd.isPending}
       loading={kind === "closeAttendance" && preflight.isPending}
       error={cmd.error}
       notice={<CommandError error={cmd.error} own={payrollLifecycleError}>{refused && <div><bdi>{refused}</bdi></div>}</CommandError>}
-      consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence") : undefined}
+      consequence={kind === "submit" ? t("payroll.run.submitSheetConsequence")
+        : kind === "attestDisbursement" && payment.step === "SUBMITTED_TO_BANK" ? t("payrollRun.disbursement.copyOnly") : undefined}
       dirty={Boolean(source.rows || source.error || source.message) || attest.length > 0 || Boolean(decisionReason || disbursementReason || scheduledTime) || scheduledDate !== (detail.run.pay_date ?? "")}
       blocked={blockedReason ? { reason: blockedReason } : undefined}
       onSubmit={() => {

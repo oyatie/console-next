@@ -40,6 +40,7 @@ fn event(
         to_job_title_id: None,
         reason_code: None,
         to_workplace_id: None,
+        unplaced: false,
         classify,
         effective_date: "2026-07-01".into(),
         comment: "c".into(),

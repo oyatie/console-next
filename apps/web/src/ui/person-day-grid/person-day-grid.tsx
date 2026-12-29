@@ -117,6 +117,9 @@ export function PersonDayGrid<R>(p: Props<R>) {
   // The keys stay with the grid when the input that had them leaves its cell: the next cell's takes them, else the table.
   // A press moves the focus by itself.
   const held = useRef(false), pressed = useRef(false), enterDown = useRef(false);
+  // Somebody is here by pointer. Safari gives the focus to the table even for a press on a button in a row, and the sheet
+  // that button opened gives it back to the table.
+  const byPress = useRef(false);
   useLayoutEffect(() => {
     if (held.current && !pressed.current) table.current?.focus({ preventScroll: true });
     held.current = pressed.current = false;
@@ -192,7 +195,7 @@ export function PersonDayGrid<R>(p: Props<R>) {
     const moved = moveRange(p.range, e.key, e.shiftKey, axes);
     if (moved) {
       e.preventDefault();
-      p.onRange(moved);
+      p.onRange(f ? moved : at(axes.rows[0]!, axes.cols[0]!));
     } else if (!f) {
       return;
     } else if (e.key === "Enter" || e.key === "F2") {
@@ -237,6 +240,7 @@ export function PersonDayGrid<R>(p: Props<R>) {
           onKeyDown: keyDown,
           onKeyUp: (e: KeyboardEvent) => e.key === "Enter" && (enterDown.current = false),
           onPointerMove: at0,
+          onMouseDownCapture: () => { byPress.current = true; },
           onBlur: (e: FocusEvent) => e.currentTarget.contains(e.relatedTarget) || setInside(false),
           // Nothing selected (yet, or its row has left): focus starts on the first cell, by its keys from then on.
           onFocus: (e: FocusEvent) => {
@@ -244,7 +248,9 @@ export function PersonDayGrid<R>(p: Props<R>) {
             // The focus given back to a table whose selected row has left is no person's coming.
             if (held.current) return;
             if (f) return e.target === table.current && keys() !== e.target && keys()!.focus({ preventScroll: true });
-            if (p.rows.length && p.days.length) p.onRange(at(axes.rows[0]!, axes.cols[0]!));
+            // Only for the keys: a press chooses by itself or is for the button under it, and going to the first cell would scroll that
+            // away. After a press the first arrow takes it.
+            if (e.target === e.currentTarget && !byPress.current && p.rows.length && p.days.length) p.onRange(at(axes.rows[0]!, axes.cols[0]!));
           },
         }}
       >

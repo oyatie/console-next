@@ -23,6 +23,7 @@ export function joined(unit: string | false | undefined, place: ReturnType<typeo
 }
 
 type Moved = Pick<components["schemas"]["EmployeeLifecycleEvent"], "event_type" | "from_org_unit" | "to_org_unit" | "to_workplace_id" | "from_worksite_name" | "to_worksite_name" | "from_worksite_address" | "to_worksite_address">;
+/** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
 export const relocates = (x: Pick<Moved, "event_type" | "to_workplace_id">) => x.event_type === "TRANSFER" && Boolean(x.to_workplace_id);
 /**
  * What a recorded act moved someone from and to: the unit, the recorded place of work (its address when only that

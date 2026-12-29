@@ -14,8 +14,9 @@ use super::action_refusals::{VoidAction, authorize_target, permission, permissio
 use super::batch_undo::withdraw_scheduled;
 use super::correction_authorization::authorize_sensitive_correction;
 pub use super::correction_authorization::lifecycle_correction_binding;
+use super::lookups::Lookups;
 use super::normalize::{comment_required, normalize_unexplained_lifecycle_transition};
-use super::prepare::prepare_lifecycle_event;
+use super::prepare::prepare_lifecycle_event_with_context;
 use super::record::record_lifecycle_event_tx;
 use super::types::EmployeeLifecycleEventResponse;
 use super::void::{
@@ -263,11 +264,13 @@ impl HrService {
                         tx, &principal, employee_id, event_id, passkeys.as_ref(), request.step_up, &binding,
                     ).await?
                 } else { None };
+                transition.unplaced = original.placed_in(transition.to_org_unit_id);
                 // The undo of a transfer is its own assignment command (E-S3b).
                 let undo = (*actor.as_uuid(), Uuid::new_v4());
-                restore_head(tx, org_uuid, employee_id, &original, undo).await?;
-                let mut prepared =
-                    prepare_lifecycle_event(tx, org_uuid, employee_id, transition, today).await?;
+                restore_head(tx, org_uuid, employee_id, &original, undo, Some(&transition)).await?;
+                let mut prepared = prepare_lifecycle_event_with_context(
+                    tx, org_uuid, employee_id, transition, today, None, &mut Lookups::replacing(original.id),
+                ).await?;
                 prepared.voids_event_id = Some(original.id);
                 let (item, recorded) =
                     record_lifecycle_event_tx(tx, org, actor, employee_id, &prepared, None).await?;

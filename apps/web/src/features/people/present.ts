@@ -59,9 +59,13 @@ const coded = (x: LifecycleEvent, comment: string) => {
 /** A detail line without the parts that say nothing: a note nobody wrote. */
 const joined = (line: string) => line.split(" · ").filter((part) => part.trim()).join(" · ");
 
-/** A transfer that moves the person to another workplace of their legal entity is a relocation, told as one. */
+/** Somebody without a department, or who already had this one, was given their place in it. */
+const places = (x: LifecycleEvent) => x.event_type === "TRANSFER" && !x.to_workplace_id && sides(x).place === null && Boolean(x.to_org_unit) && (!x.from_org_unit || x.from_org_unit === x.to_org_unit);
 /** The receipt line a recorded lifecycle action reads with. */
 export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
+/** A receipt, and the present department when an order of a later day keeps the person there. */
+export const withStay = (said: string, { kept }: Pick<LifecycleEvent, "kept">) =>
+  kept?.length ? `${said} · ${t("people.receipt.stays", { unit: kept[0]?.value ?? "—" })}` : said;
 
 /**
  * How the history tells one event: who did what (scheduled or done), when it applies, and its outcome. `byId` finds
@@ -90,7 +94,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   // Applied events read as done; the rest were scheduled (and are pending, withdrawn or failed).
   const scheduledKinds = ["TRANSFER", "GROUP_TRANSFER", "PROMOTE", "LEAVE_OF_ABSENCE", "RETURN_FROM_LEAVE", "CONTRACT_RENEWAL", "TERMINATE"] as const;
   const kind = scheduledKinds.find((k) => k === x.event_type);
-  const verb = relocates(x) ? "RELOCATE" : kind;
+  const verb = relocates(x) ? "RELOCATE" : places(x) ? "PLACE" : kind;
   // A department moved to another workplace keeps its people's unit: name it once, as where they went.
   const once = relocates(x) && v.from === v.to;
   if (x.state !== "APPLIED" && kind) {
@@ -106,7 +110,7 @@ export function describeEvent(x: LifecycleEvent, name: string, byId: (id: string
   // A scheduled action that took effect did so on its date, by the scheduler: the recorder only scheduled it.
   const title =
     verb && x.applied_at ? t(once ? "people.event.applied.RELOCATE.to" : `people.event.applied.${verb}`, { ...v, date })
-    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : once ? "people.event.RELOCATE.to" : relocates(x) ? "people.event.RELOCATE" : `people.event.${x.event_type}`, v);
+    : t(x.event_type === "LEAVE_OF_ABSENCE" && x.expected_return_date ? "people.event.LEAVE_OF_ABSENCE.return" : once ? "people.event.RELOCATE.to" : `people.event.${verb ?? x.event_type}`, v);
   const group = x.group_transfer;
   const base = x.leave_type
     ? t("people.event.detail.leave", { date, type: label(LEAVE_TYPE, x.leave_type), comment })
@@ -223,6 +227,9 @@ export const moveOrigin = (e: Pick<components["schemas"]["Employee"], "org_unit_
 /** A source value of an import as quoted on the unplaced screen (spec E8), or that the file gave none. */
 export const sourceText = (v: string) => (v ? t("unplaced.value", { value: v }) : t("unplaced.noValue"));
 
+/** Why the server refused a batch or one person of it, in this page's words, if it has them. */
+export const bulkRefusal = (code: string): string | undefined => (isMessageId(`bulk.refusal.${code}`) ? t(`bulk.refusal.${code}` as never) : undefined);
+
 /** Why a bulk line cannot be recorded, in words. */
 export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined => {
   switch (r.problem) {
@@ -274,7 +281,7 @@ export function eventWhat(x: LifecycleEvent, title: (id: string | null | undefin
   const what =
     x.event_type === "APPOINT" ? arrow(title(x.from_position_kind_id), title(x.to_position_kind_id)) || x.to_job || ""
     : x.event_type === "PROMOTE" ? x.to_grade_id ? t("empCard.spine.grade", { change: arrow(title(x.from_grade_id), title(x.to_grade_id)) }) : arrow(x.from_position, x.to_position)
-    : x.event_type === "TRANSFER" ? arrow(sides(x).from, sides(x).to)
+    : x.event_type === "TRANSFER" ? places(x) ? x.to_org_unit! : arrow(sides(x).from, sides(x).to)
     : x.event_type === "GROUP_TRANSFER" ? arrow(x.from_company, x.to_company)
     : x.event_type === "LEAVE_OF_ABSENCE" ? [x.leave_type && label(LEAVE_TYPE, x.leave_type), x.expected_return_date && t("empCard.spine.back", { date: fmtDate(x.expected_return_date) })].filter(Boolean).join(" → ")
     : x.event_type === "EMPLOYMENT_TYPE_CHANGE" ? arrow(x.from_employment_type && label(EMPLOYMENT_TYPE, x.from_employment_type), x.to_employment_type && label(EMPLOYMENT_TYPE, x.to_employment_type))

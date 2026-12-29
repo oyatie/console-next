@@ -94,6 +94,7 @@ pub async fn record_registration_onboards(
                 to_job_title_id: None,
                 reason_code: None,
                 to_workplace_id: None,
+                unplaced: false,
                 classify: Default::default(),
                 effective_date: effective_date.clone(),
                 comment: String::new(),

@@ -2,6 +2,7 @@
 import { notFound, redirect } from "@tanstack/react-router";
 import { logout, refresh, session } from "@console/api";
 import { ownAddress } from "../own-address";
+import { sessionStarted } from "../session-start";
 import { draftKey, foreignEntry, ownDocument, stampEntry } from "./draft-owner";
 
 export { observeRouteReady } from "./route-href";
@@ -47,7 +48,8 @@ export function whenSignedIn(run: () => void) {
 export async function ensureSession({ location }: { location: { pathname: string; href?: string; state?: object } }) {
   // A session that ended in use stays on its screen under the re-auth dialog (auth/IdleGuard.tsx).
   if (session.lost) return;
-  // Cold restoration runs inside the shell, including held or failed refreshes.
+  // The shell shows the wait for a cold restoration, and restores one that failed.
+  if (!session.token) await sessionStarted();
   if (!session.token) return;
   if (session.principal) {
     // The router writes the address in the microtask before this one.

@@ -163,9 +163,10 @@ pub fn reject_lifecycle_noop(
     let noop = match transition.event_type.as_str() {
         "TRANSFER" if !cross_company => {
             // A named workplace is checked against the assignment when the
-            // target resolves (E-S3b).
+            // target resolves (E-S3b); a first placement is the change itself.
             transition.to_workplace_id.is_none()
                 && classification_after(current, transition) == current.classification
+                && !transition.unplaced
                 && match (transition.to_org_unit_id, &transition.to_org_unit) {
                     (Some(unit), _) => current.org_unit_id == Some(unit),
                     (None, Some(text)) => current.org_unit.as_deref() == Some(text.as_str()),

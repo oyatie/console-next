@@ -70,6 +70,7 @@ mod org_reactivate;
 mod org_tree;
 mod org_units;
 mod org_usage;
+mod planned_withdraw;
 mod read;
 // --- lane: CRUD ---
 mod record_end;
@@ -116,6 +117,7 @@ pub use governed::{
     GovernedCorrectionPort, OpsCover, OpsCoverFuture, RequestedCorrection,
 };
 pub use head_appointments::{appoint_head_in_tx, end_head_in_tx, list_heads_in_tx};
+pub use history::Record;
 pub use insured_at::{InsuredAt, insured_at_in_tx};
 pub use org_batch_tx::org_setup_batch_in_tx;
 pub use org_batch_undo::{org_setup_batch_changed_in_tx, undo_org_setup_batch_in_tx};

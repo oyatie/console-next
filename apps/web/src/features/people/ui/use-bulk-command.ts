@@ -10,7 +10,8 @@ import { bulkSelection } from "./use-bulk-selection";
 /** A bulk commit's contract still names the statements; the server asks for none. */
 const NO_ACKS = { korean_labor_law_ack: false, payroll_cutoff_ack: false, retirement_settlement_ack: false, privacy_notice_ack: false };
 
-export type Recorded = { ids: string[]; count: number; scheduled: boolean; batchId: string };
+/** `stays`: how many keep their present department, which an order of a later day gave them. */
+export type Recorded = { ids: string[]; count: number; stays: number; scheduled: boolean; batchId: string };
 export type Refusal = { code: string; message: string };
 type Lines = ReturnType<typeof linesOf>;
 type Send = { lines: Lines; intent: "TRANSFER" | "PROMOTE"; repin: ReadonlySet<string> };
@@ -41,7 +42,7 @@ export function useBulkCommand(onAllDone: (recorded: Recorded[]) => void) {
     // command that could not start (nothing reached the server) is shown from `run.error`.
     onSuccess: (out, send) => {
       if (out.answers.length) bulkSelection.spend();
-      all.current = [...all.current, ...out.answers.map(({ batch, ids }) => ({ ids, count: batch.items.length, scheduled: batch.items[0]?.state === "SCHEDULED", batchId: batch.batch_id }))];
+      all.current = [...all.current, ...out.answers.map(({ batch, ids }) => ({ ids, count: batch.items.length, stays: batch.items.filter((x) => x.kept?.length).length, scheduled: batch.items[0]?.state === "SCHEDULED", batchId: batch.batch_id }))];
       setRecorded(all.current);
       setLeft({ ...out, send });
       const f = out.failed && failureOf(out.failed.error);
