@@ -192,7 +192,7 @@ export function PersonDayGrid<R>(p: Props<R>) {
     const moved = moveRange(p.range, e.key, e.shiftKey, axes);
     if (moved) {
       e.preventDefault();
-      p.onRange(moved);
+      p.onRange(f ? moved : at(axes.rows[0]!, axes.cols[0]!));
     } else if (!f) {
       return;
     } else if (e.key === "Enter" || e.key === "F2") {
@@ -246,7 +246,7 @@ export function PersonDayGrid<R>(p: Props<R>) {
             if (held.current) return;
             if (f) return e.target === table.current && keys() !== e.target && keys()!.focus({ preventScroll: true });
             // Only for the keys: a press chooses by itself or is for the button under it, and going to the first cell would scroll that
-            // away. After a press the arrows start on it.
+            // away. After a press the first arrow takes it.
             if (e.target === e.currentTarget && !byPress.current && p.rows.length && p.days.length) p.onRange(at(axes.rows[0]!, axes.cols[0]!));
           },
         }}

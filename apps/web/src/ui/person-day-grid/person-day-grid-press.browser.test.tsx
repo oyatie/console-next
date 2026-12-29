@@ -23,7 +23,7 @@ beforeAll(async () => {
     const rows = Array.from({ length: 60 }, (_, i) => 'Person ' + (i + 1));
     function App() {
       const [range, setRange] = useState(null), [opened, setOpened] = useState(''), [plan, setPlan] = useState('');
-      return h('main', { style: { display: 'flex', flexDirection: 'column', height: 320 } },
+      return h('main', { tabIndex: -1, style: { display: 'flex', flexDirection: 'column', height: 320 } },
         h(PersonDayGrid, { label: 'October', total: rows.length, rows, rowKey: r => r,
           lead: [
             { key: 'name', header: 'Name', width: 'name', cell: r => h('a', { href: '#', onClick: () => setOpened('Name of ' + r) }, r) },
@@ -41,6 +41,13 @@ beforeAll(async () => {
 afterAll(async () => { await browser?.close(); await server?.close(); });
 
 const grid = () => page.getByRole("grid", { name: "October" });
+const tab = () => e2eBrowser() === "webkit" ? "Alt+Tab" : "Tab";
+const comeByTab = async () => {
+  await page.keyboard.press(tab());
+  // Firefox may stop at the scrolling box before it.
+  if (!await grid().evaluate(el => el === document.activeElement)) await page.keyboard.press(tab());
+  await element(grid()).toBeFocused();
+};
 const chosen = () => grid().locator('td[aria-selected="true"]');
 beforeEach(() => openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}person-day-grid-press`, grid().getByRole("link", { name: "Person 1", exact: true })));
 
@@ -50,7 +57,7 @@ async function farDown() {
   await box.evaluate(el => { el.scrollTop = el.scrollHeight; });
   await element(grid().getByText("Total Person 60")).toBeVisible();
   const scrolled = () => box.evaluate(el => new Promise<number>(done => requestAnimationFrame(() => requestAnimationFrame(() => done(el.scrollTop)))));
-  return { scrolled, top: await scrolled() };
+  return { box, scrolled, top: await scrolled() };
 }
 
 test.each([
@@ -78,19 +85,41 @@ test("the first press on a button opens its sheet, and the rows are where they w
   await element(chosen()).toHaveCount(0);
 });
 
+test("coming back by Tab after a press that chose nothing shows the focus, and the first arrow takes the first cell", async () => {
+  const { box, scrolled } = await farDown();
+  const pictures = async () => {
+    const taken: Buffer[] = [];
+    for (const top of [0, 400]) {
+      await box.evaluate((el, to) => { el.scrollTop = to; }, top);
+      await scrolled();
+      taken.push(await box.screenshot());
+    }
+    return taken;
+  };
+  await grid().getByText("Total Person 60").click();
+  await page.mouse.move(0, 0);
+  // Not Shift+Tab: from a press Safari and Firefox go to the button of that row.
+  await page.locator("main").focus();
+  await comeByTab();
+  await element(chosen()).toHaveCount(0);
+  const focused = await pictures();
+  await page.locator("main").focus();
+  const left = await pictures();
+  expect(focused.map((one, i) => one.equals(left[i]!))).toEqual([false, false]);
+  await grid().focus();
+  await page.keyboard.press("ArrowDown");
+  await element(chosen()).toHaveAttribute("aria-label", "Person 1 day 1");
+});
+
 test("Tab lands on the first cell, the arrows go on from there, and coming back lands on the cell that was left", async () => {
-  const tab = e2eBrowser() === "webkit" ? "Alt+Tab" : "Tab";
-  // Firefox stops at the scrolling box before it.
-  if (e2eBrowser() === "firefox") await page.keyboard.press(tab);
-  await page.keyboard.press(tab);
-  await element(grid()).toBeFocused();
+  await comeByTab();
   await element(chosen()).toHaveAttribute("aria-label", "Person 1 day 1");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await element(chosen()).toHaveAttribute("aria-label", "Person 3 day 1");
-  await page.keyboard.press(`Shift+${tab}`);
+  await page.keyboard.press(`Shift+${tab()}`);
   await element(grid()).not.toBeFocused();
-  await page.keyboard.press(tab);
+  await page.keyboard.press(tab());
   await element(grid()).toBeFocused();
   await element(chosen()).toHaveAttribute("aria-label", "Person 3 day 1");
 });
