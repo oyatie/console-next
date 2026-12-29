@@ -23,8 +23,8 @@ and formatting helpers in `number-format.ts`, and styles in `number-field.module
 ## Anatomy
 
 - Outer `.wrap` (`--field-h` high, `--control-border` border, `--radius` corners, `--surface` fill) holding optional
-  `prefix` adornment (`aria-hidden="true"`), a `TextInput` (`type="text"`, `role="spinbutton"`, `tabular-nums`), and
-  optional `unit` suffix (`aria-hidden="true"`).
+  `prefix` adornment (`aria-hidden="true"`), a `TextInput` (`type="text"`, `tabular-nums`, and
+  `role="spinbutton"` unless it is money), and optional `unit` suffix (`aria-hidden="true"`).
 - When `name` is supplied, a sibling `<input type="hidden" name={name}>` carries the ungrouped canonical numeric string
   so `FormData` reads clean numeric values without thousand-separator commas.
 
@@ -51,16 +51,20 @@ and formatting helpers in `number-format.ts`, and styles in `number-field.module
 
 | Key | What it does |
 |---|---|
-| `ArrowUp` / `ArrowDown` | Steps value by `step` (or `10 * step` with `Shift`), clamped to `[min, max]`. |
-| `PageUp` / `PageDown` | Steps value by `10 * step`, clamped to `[min, max]`. |
+| `ArrowUp` / `ArrowDown` | Not for money. Steps value by `step` (or `10 * step` with `Shift`), clamped to `[min, max]`. |
+| `PageUp` / `PageDown` | Not for money. Steps value by `10 * step`, clamped to `[min, max]`. |
 | `Enter` | Inherited from `TextInput`: never submits the form, respects Korean IME composition. |
 | Mouse wheel | Never mutates the value (renders `type="text"`). |
 
+Money keeps what was typed: a stray arrow key would change somebody's pay by one won and nobody would notice.
+
 ## Accessibility contract
 
-- **Role:** `spinbutton` on the `<input type="text">` element.
+- **Role:** `spinbutton` on the `<input type="text">` element. Money is a plain text box, because a spin button promises
+  the arrow keys.
 - **Accessible name:** Supplied by an enclosing `<Field>` `<label htmlFor>` or `aria-label` / `aria-labelledby`.
-- **Value attributes:** Exposes `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, and `aria-valuetext`.
+- **Value attributes:** A spin button exposes `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, and `aria-valuetext`; for
+  money the text in the box is the value.
 - **Mobile keyboard:** Sets `inputMode="numeric"` for integers and money, `inputMode="decimal"` for decimals.
 
 ## Phone behaviour at 390 px
@@ -105,7 +109,6 @@ Fills its container width (`width: 100%; min-width: 0`) and requests the numeric
 | `readOnly` | no | `boolean` |  |  |
 | `ref` | no | `Ref<HTMLInputElement>` |  |  |
 | `required` | no | `boolean` |  |  |
-| `step` | no | `"any" \| number` | `1` | Keyboard ArrowUp/ArrowDown step increment, or `"any"` for unconstrained decimals. |
 | `unit` | no | `ReactNode` |  | Optional suffix unit adornment (e.g. `%`, currency, or unit label). |
 | `useGrouping` | no | `boolean` | `true` | Formats at-rest values with thousand separators (`false` for ports, IDs, and years). |
 | `value` | no | `number \| string \| null` |  | Controlled numeric or canonical string value. |
