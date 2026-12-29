@@ -10,6 +10,7 @@ import { TextArea } from "../../../ui/field/text-area";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Composer } from "../../../ui/composer/composer";
 import { CommandError } from "../../../lib/react/command-error";
+import { bulkRefusal } from "../present";
 import { announce } from "../../../lib/react/announce";
 import { todayKst } from "../../../lib/pure/today";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
@@ -216,7 +217,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
               <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>
             </div>
           )}
-          <CommandError error={cmd.error} />
+          <CommandError error={cmd.error} own={bulkRefusal} />
         </>
       }
       consequence={

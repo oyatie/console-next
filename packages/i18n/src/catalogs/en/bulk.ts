@@ -93,6 +93,7 @@ export const enBulk = {
   "bulk.refusal.transfer_cross_entity": "A transfer can’t move someone to another legal entity · moving between entities is a group transfer",
   "bulk.refusal.employee_unassigned": "No legal entity or workplace yet · place them first, from Unplaced",
   "bulk.refusal.effective_date_before_placement": "Before their placement starts · pick a day after it starts",
+  "bulk.refusal.assignment_after_move": "Someone has a workplace placement recorded after the effective date · take that one back first in their history, or leave them out",
   "bulk.refusal.assignment_starts_on_move_date": "Someone’s placement starts on the effective date · pick a day after it",
   "bulk.refusal.effective_date_before_hire": "Before their hire date · pick that day or a later one",
   "bulk.refusal.scheduled_conflict": "The same action is already scheduled for that day · check it on their record",

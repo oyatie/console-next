@@ -96,6 +96,7 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.refusal.transfer_cross_entity": "다른 법인으로는 전보할 수 없습니다 · 법인 간 이동은 전적으로 합니다",
   "bulk.refusal.employee_unassigned": "아직 법인과 사업장이 없는 사람입니다 · 미배치 처리에서 먼저 배치하십시오",
   "bulk.refusal.effective_date_before_placement": "적용일이 배치 시작일보다 앞섭니다 · 배치 시작일 다음 날부터 선택하십시오",
+  "bulk.refusal.assignment_after_move": "적용일 뒤에 사업장 배치가 기록된 사람이 있습니다 · 인사 이력에서 그 배치를 먼저 철회하거나 그 사람을 빼십시오",
   "bulk.refusal.assignment_starts_on_move_date": "적용일에 배치가 시작되는 사람이 있습니다 · 적용일을 그다음 날부터 선택하십시오",
   "bulk.refusal.effective_date_before_hire": "적용일이 입사일보다 앞섭니다 · 입사일 이후 날짜를 선택하십시오",
   "bulk.refusal.scheduled_conflict": "그날 같은 발령이 이미 예약되어 있습니다 · 인사카드에서 예약을 확인하십시오",

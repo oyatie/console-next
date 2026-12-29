@@ -27,7 +27,7 @@ test.each(["ko", "en"] as const)("a person the server refused reads why, in %s",
 // A placement that starts on the effective date is refused for the batch as a whole, naming nobody.
 test.each(["ko", "en"] as const)("a refusal of the whole batch reads in the page's words, in %s", (locale) => {
   i18n.set(locale);
-  const text = bulkRefusal("assignment_starts_on_move_date");
-  expect(text).toBe(t("bulk.refusal.assignment_starts_on_move_date"));
+  expect(bulkRefusal("assignment_starts_on_move_date")).toBe(t("bulk.refusal.assignment_starts_on_move_date"));
+  expect(bulkRefusal("assignment_after_move")).toBe(t("bulk.refusal.assignment_after_move"));
   expect(bulkRefusal("a_code_without_words")).toBeUndefined();
 });
