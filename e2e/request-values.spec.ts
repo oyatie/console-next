@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Response } from "@playwright/test";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
 import { firstSignIn, go, kstDate, reloadAndWait } from "./flows";
@@ -12,7 +12,7 @@ import { shotSet } from "./shots";
 
 type S = components["schemas"];
 const COMPANY = "Address Works", [SEOUL, BUSAN] = ["Alpha Seoul", "Alpha Busan"], FAR_UNIT = "Beta Support";
-const [OLD, NEW] = ["1 First Road", "2 Second Road"];
+const [OLD, NEW] = ["Seoul Jung-gu First-ro 1", "Seoul Jung-gu Second-ro 2"];
 
 // An address is personal data: whoever decides on a new one sees it beside the old one, and nobody else does.
 test("an employee's new address is seen by the office that decides on it and by nobody else", { tag: ["@hr", "@access"] }, async ({ browser }) => {
@@ -31,16 +31,16 @@ test("an employee's new address is seen by the office that decides on it and by 
 
   const units = (await json<{ items: { id: string; name: string }[] }>("/org-units")).items;
   const unit = (name: string) => units.find(u => u.name === name)!.id;
-  const workplaces = (await json<S["LegalEntityList"]>("/legal-entities")).items.flatMap(e => e.workplaces);
-  const workplace = (name: string) => workplaces.find(w => w.current?.name === name)!.id;
-  const employ = async (name: string, where: string) => (await json<{ employee: { id: string } }>("/employees", "POST", {
-    name, hire_date: kstDate(-400), org_unit_id: unit(where), idempotency_key: crypto.randomUUID(),
+  const [entity] = (await json<S["LegalEntityList"]>("/legal-entities")).items;
+  const workplace = (name: string) => entity!.workplaces.find(w => w.current?.name === name)!;
+  const employ = async (name: string, where: string, site = SEOUL!) => (await json<{ employee: { id: string } }>("/employees", "POST", {
+    name, hire_date: kstDate(-400), legal_entity_id: entity!.id, workplace_id: workplace(site).id, home_branch_id: workplace(site).default_branch_id, org_unit_id: unit(where), idempotency_key: crypto.randomUUID(),
   })).employee.id;
-  const people = { asks: await employ("Ari Kang", SETUP_DEPARTMENT), office: await employ("Bora Moon", SETUP_DEPARTMENT), leader: await employ("Chan Seo", SETUP_DEPARTMENT), far: await employ("Dana Yoon", FAR_UNIT) };
+  const people = { asks: await employ("Ari Kang", SETUP_DEPARTMENT), office: await employ("Bora Moon", SETUP_DEPARTMENT), leader: await employ("Chan Seo", SETUP_DEPARTMENT), far: await employ("Dana Yoon", FAR_UNIT, BUSAN) };
   const detail = () => json<S["EmployeeDetail"]>(`/employees/${people.asks}`);
   await json(`/employees/${people.asks}`, "PATCH", {
     expected_updated_at: (await detail()).employee.updated_at, reason_code: "QUICK_EDIT",
-    changes: { address: { source: "MANUAL_UNVERIFIED", road_addr_part1: OLD, si_nm: "Seoul", zip_no: "04524" } },
+    changes: { address: { source: "MANUAL_UNVERIFIED", road_addr_part1: OLD, si_nm: "Seoul", sgg_nm: "Jung-gu", zip_no: "04524" } },
   });
 
   const names = { asks: "Ari Kang", office: "Bora Moon", leader: "Chan Seo", far: "Dana Yoon" };
@@ -51,8 +51,8 @@ test("an employee's new address is seen by the office that decides on it and by 
   const [office, leader] = [await role("Personnel office", ["view", "edit"]), await role("Team leader", ["view"])];
   const at = (account_id: string, role_id: string, scope: object) => ({ op: "grant", account_id, role_id, scope: { ...scope, include_descendants: true }, effective_in_setup: true });
   const preview = await json<S["AccessGrantPreview"]>("/access/grants/preview", "POST", { operations: [
-    at(accounts.office, office, { kind: "WORKPLACE", node_id: workplace(SEOUL!) }),
-    at(accounts.far, office, { kind: "WORKPLACE", node_id: workplace(BUSAN!) }),
+    at(accounts.office, office, { kind: "WORKPLACE", node_id: workplace(SEOUL!).id }),
+    at(accounts.far, office, { kind: "WORKPLACE", node_id: workplace(BUSAN!).id }),
     at(accounts.leader, leader, { kind: "DEPARTMENT", node_id: unit(SETUP_DEPARTMENT) }),
   ] });
   expect(preview.refused).toBe(0);
@@ -88,13 +88,14 @@ test("an employee's new address is seen by the office that decides on it and by 
   const request = (await json<{ items: S["ChangeRequest"][] }>("/change-requests")).items.find(r => r.subject_id === people.asks)!;
   const values = `/change-requests/${request.id}/values`;
 
-  /** What `page` was sent while `act` ran: an address on the wire is an address seen. */
-  const sent = async (page: Page, act: () => Promise<void>) => {
+  /** What `page` was sent while it opened the list of requests: an address on the wire is an address seen. */
+  const openRequests = async (page: Page) => {
     const bodies: Promise<string>[] = [];
-    const keep = (r: import("@playwright/test").Response) => { if (r.url().includes("/api/v1/")) bodies.push(r.text().catch(() => "")); };
+    const keep = (r: Response) => { if (r.headers()["content-type"]?.includes("json")) bodies.push(r.text()); };
     page.on("response", keep);
-    await act();
-    await page.waitForLoadState("networkidle");
+    const answered = answer(page, "GET", /\/change-requests$/);
+    await go(page, "/people/requests");
+    await answered;
     page.off("response", keep);
     return (await Promise.all(bodies)).join("\n");
   };
@@ -103,7 +104,7 @@ test("an employee's new address is seen by the office that decides on it and by 
   // Another workplace's office and a leader of the same department are not told that there is a request.
   for (const who of ["far", "leader"] as const) {
     const { page, call } = await signIn(who);
-    const told = await sent(page, () => go(page, "/people/requests"));
+    const told = await openRequests(page);
     await expect(list(page)).toHaveCount(0);
     expect(told, who).not.toMatch(new RegExp(`${NEW}|${OLD}|${request.id}`));
     await shotSet(page, `2-${who}`);
@@ -124,7 +125,7 @@ test("an employee's new address is seen by the office that decides on it and by 
 
   // The office of the workplace: masked in the list, both addresses in the open request.
   const { page: hr, call: asOffice } = await signIn("office");
-  const listed = await sent(hr, () => go(hr, "/people/requests"));
+  const listed = await openRequests(hr);
   expect(listed).toContain(request.id);
   expect(listed).not.toMatch(new RegExp(`${NEW}|${OLD}`));
   await list(hr).getByRole("button", { name: t("requests.open"), exact: true }).click();
@@ -146,7 +147,11 @@ test("an employee's new address is seen by the office that decides on it and by 
   expect(await after.text()).not.toMatch(new RegExp(`${NEW}|${OLD}`));
   const again = await asOffice(`/change-requests/${request.id}/decide`, "POST", { decision: "APPLY", reason_code: "Again" });
   expect([again.status(), await codeOf(again)]).toEqual([409, "change_request_closed"]);
-  expect(JSON.stringify((await json<{ items: object[] }>(`/employees/${people.asks}/corrections`)).items)).toContain('"field":"address"');
+  // The card's history does not say that nothing changed while it cannot show the correction.
+  await go(hr, `/people/${people.asks}?tab=ledger`);
+  await expect(hr.getByText(t("empCard.spine.fixesUnserved"), { exact: true })).toBeVisible();
+  await expect(hr.getByRole("group", { name: t("empCard.ledger.filter") })).not.toContainText(/\d/);
+  await shotSet(hr, "4-history");
 
   // The log names who opened the address, once for the one request they opened.
   type Row = { action: string; actor_id: string };
@@ -156,6 +161,13 @@ test("an employee's new address is seen by the office that decides on it and by 
   const line = admin.getByRole("row", { name: new RegExp(names.office) }).filter({ hasText: t("accessLog.action.employee.field_reveal") });
   await expect(line).toHaveCount(1);
   await line.click();
-  await shotSet(admin, "4-log");
-  await shotSet(employee.page, "5-own-page-after");
+  await shotSet(admin, "5-log");
+
+  // The employee reads their new address on their own page.
+  await go(employee.page, "/");
+  await go(employee.page, "/account");
+  await employee.page.bringToFront();
+  await row.getByRole("button", { name: t("account.selfEdit.revealLabel", { field: t("account.selfEdit.address") }), exact: true }).click();
+  await expect(row).toContainText(NEW!);
+  await expect(row).not.toContainText(t("account.selfEdit.correctionPending"));
 });
