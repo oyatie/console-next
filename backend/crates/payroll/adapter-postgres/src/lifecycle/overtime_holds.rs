@@ -174,23 +174,44 @@ pub(super) async fn verify_resolutions(
                     KernelError::validation(
                         "verify the undisputed wage and itemize its paid overtime before settlement",
                     )
-                    .with_code("payroll_held_overtime_unverified"),
+                    .with_code(if carried {
+                        "payroll_carried_overtime_unverified"
+                    } else {
+                        "payroll_held_overtime_unverified"
+                    }),
                 ));
             }
             if action == "CONFIRM" {
+                let open = |reason| {
+                    LifecycleError::Refused(
+                        KernelError::conflict(reason)
+                            .with_code("payroll_carried_overtime_unverified"),
+                    )
+                };
                 for hold in windows.into_iter().flatten() {
                     if !coverage::covered(tx, run, exception, hold).await? {
-                        return Err(LifecycleError::InvalidState(
-                        "a carried overtime interval needs a verified settlement or a confirmed non-work disposition".into(),
-                    ));
+                        return Err(open(
+                            "a carried overtime interval needs a verified settlement or a confirmed non-work disposition",
+                        ));
                     }
                 }
                 for hold in typed.into_iter().flatten() {
                     if !coverage::declared_covered(tx, run, exception, hold).await? {
-                        return Err(LifecycleError::InvalidState(
-                            "carried typed overtime needs an approval of its minutes".into(),
+                        return Err(open(
+                            "carried typed overtime needs an approval of its minutes",
                         ));
                     }
+                }
+                if typed.is_some_and(|holds| !holds.is_empty())
+                    && !unlisted
+                    && native.is_some_and(coverage::names_every_won)
+                {
+                    return Err(LifecycleError::Refused(
+                        KernelError::validation(
+                            "the approved typed overtime is in none of the source's amounts",
+                        )
+                        .with_code("payroll_carried_overtime_unpaid"),
+                    ));
                 }
             }
         } else if (!carried && detail["requires_itemization"] == true
