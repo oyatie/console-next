@@ -12,6 +12,8 @@ export function useAttendanceRights() {
   return {
     /** Reads the schedules of whole workplaces: whoever has a team alone sees its month and its days, not the pages about a workplace. */
     schedules: may("GET /api/v1/attendance/schedule/tree"),
+    /** Reads the whole company: whoever reads less is given issues and closes a workplace at a time. */
+    whole: access !== undefined && accessRefusal(access, { domain: "hr_basic", level: "view", tenant: true }) === null,
     writes: may("POST /api/v1/attendance/entries"),
   };
 }

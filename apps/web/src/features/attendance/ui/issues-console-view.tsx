@@ -18,6 +18,7 @@ import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
 import { PeriodStepper } from "./period-stepper";
 import { useAttendanceBranch } from "./use-attendance-branch";
+import { useAttendanceRights } from "./use-attendance-rights";
 import { ScopePicker } from "./scope-picker";
 import { useShownMonth } from "./use-shown-period";
 import s from "./attendance-console.module.css";
@@ -31,7 +32,8 @@ export function IssuesConsoleView() {
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const month = useShownMonth();
-  const scope = useAttendanceBranch(search.wp);
+  const { whole } = useAttendanceRights();
+  const scope = useAttendanceBranch(search.wp, false, !whole);
   const query = useInfiniteQuery({ ...exceptionsQuery(month, scope.branch), enabled: scope.enabled });
   const [selectedId, setSelectedId] = useState<string>();
   const [sheet, setSheet] = useState<"raise" | "resolve" | null>(null);
