@@ -10,6 +10,7 @@ import { QueryState } from "../../../lib/react/query-state";
 import { queryView, type ReadState } from "../../../lib/react/query-view";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import type { AccessRequirement } from "../../../reference/authz/domain/access";
+import { useEmployeeLink } from "../../../reference/person/ui/use-employee-link";
 import { Button, Check } from "../../../ui/button/button";
 import { buttonClass } from "../../../ui/button/button-class";
 import { EmptyState } from "../../../ui/empty-state";
@@ -71,6 +72,7 @@ export function WorklistConsole({
 }: WorklistConsoleProps) {
   const isNonQueueView = mode === "inbox" && (view === "reference" || view === "done" || view === SNOOZED);
   const { inbox, attention, setAttention } = useInboxRead();
+  const { me } = useEmployeeLink();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const search = useRouterState({ select: state => state.location.search as { sel?: string } });
   const navigate = useNavigate();
@@ -257,13 +259,15 @@ export function WorklistConsole({
       recovery={receipt}
       list={() => {
         const noWork = !first?.has_work && unavailable.length === 0;
+        // Their own pages stand above the tasks: drawn once the account answers, they would push the tasks down.
+        const linking = !!first && !checklist && noWork && me.isLoading && !me.failureCount;
         if (mode === "inbox" && inSetup && !allItems.length && !unavailable.length && !inbox.hasNextPage) {
           return <EmptyState title={t("home.inbox.setup.title")} reason={null} actions={<Link to="/" className={buttonClass("primary")}>{t("shell.link.todo")}</Link>} />;
         }
         return (
           <div ref={surfaceRef} className={s.tableWrap}>
             {showControls && <HeldNotice placement="list" align="start" />}
-            <QueryState q={applying ? { ...inbox, isPending: true, data: undefined } : inbox} layout="list">{() => <>
+            <QueryState q={applying || linking ? { ...inbox, isPending: true, data: undefined } : inbox} layout="list">{() => <>
             {banners}
             {!checklist && noWork && <NoWork rows={visibleRows.length} />}
             {visibleRows.length > 0 ? (

@@ -138,6 +138,38 @@ test("the worklist's lower pane does not move or resize when the band reads land
   }
 }, 60_000);
 
+test.each([["LINKED", 4], ["UNLINKED", 0], ["refused", 0]])("an account that handles nobody's work sees its own tasks in one place when who it is (%s) answers last", async (link, pages) => {
+  const { page } = mounted;
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/v1/users/me") await held.promise;
+    const body = { "/api/v1/me/action-inbox": { ...inbox, has_work: false, available_filters: [], attention_filters: [] }, "/api/v1/access/me": { ...access, entries: [] },
+      "/api/v1/users/me": { display_name: "Tester", employee_link_status: link, tenant: { name: "Saeon", phase: "OPERATING", go_live_at: "2026-01-01T00:00:00Z" } } }[path];
+    await route.fulfill(path === "/api/v1/users/me" && link === "refused" ? { status: 403, json: { code: "forbidden", message: "Refused" } } : { json: body ?? { items: [], next_cursor: null } });
+  });
+  try {
+    const answered = page.waitForResponse("**/api/v1/me/action-inbox**");
+    await page.goto("about:blank");
+    await page.goto(`${baseUrl}#home`);
+    await answered;
+    await page.waitForTimeout(400);
+    held.resolve();
+    await page.locator('[role="grid"] tbody tr').first().waitFor();
+    await page.waitForTimeout(300);
+    const { rowPlaces, shifts } = await page.evaluate(() => {
+      const w = window as unknown as { __frames: { key: string }[]; __shifts: { value: number }[] };
+      return { rowPlaces: [...new Set(w.__frames.map(frame => frame.key.split("|")[1]).filter(Boolean))], shifts: w.__shifts };
+    });
+    expect(rowPlaces).toHaveLength(1);
+    expect(shifts).toEqual([]);
+    expect(await page.locator('a[href="/payslips"], a[href="/leave"], a[href="/me/attendance"], a[href="/account"]').count()).toBe(pages);
+  } finally {
+    held.resolve();
+    await page.unroute("**/api/v1/**");
+  }
+}, 60_000);
+
 test("the inbox keeps its lower pane through a chip's empty read and the way back", async () => {
   const { page } = mounted;
   const reply = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
