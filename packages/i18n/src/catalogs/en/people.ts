@@ -157,7 +157,7 @@ export const enPeople = {
   "people.placement.who": "Someone who may create and edit HR records for the whole company",
   "people.placement.ask": "{who} has to place this person first.",
   "people.placement.early": "This date is before their placement",
-  "people.placement.early.why": "Their placement starts on {date}. Choose that day or a later one. Nothing was recorded.",
+  "people.placement.early.why": "Their placement starts on {date}. Choose a day after it. Nothing was recorded.",
   "people.sameName.sameHireDate": "Another employee has the same name and hire date. Check the employee number and date of birth.",
   "people.warning.pay.title": "Below minimum wage",
   "people.warning.pay.body": "The recorded wage is below the applicable minimum of {floor}. Check pay and contractual working hours on the employee card.",

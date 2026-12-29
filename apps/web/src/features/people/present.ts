@@ -224,8 +224,8 @@ export const moveOrigin = (e: Pick<components["schemas"]["Employee"], "org_unit_
 /** A source value of an import as quoted on the unplaced screen (spec E8), or that the file gave none. */
 export const sourceText = (v: string) => (v ? t("unplaced.value", { value: v }) : t("unplaced.noValue"));
 
-/** Why the server refused one person of a batch, in this page's words; its own words for a code without copy. */
-export const bulkRefusalText = (r: { code: string; message: string }): string => (isMessageId(`bulk.refusal.${r.code}`) ? t(`bulk.refusal.${r.code}` as never) : r.message);
+/** Why the server refused a batch or one person of it, in this page's words, if it has them. */
+export const bulkRefusal = (code: string): string | undefined => (isMessageId(`bulk.refusal.${code}`) ? t(`bulk.refusal.${code}` as never) : undefined);
 
 /** Why a bulk line cannot be recorded, in words. */
 export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined => {

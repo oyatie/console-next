@@ -1,4 +1,4 @@
-import { bulkProblemText as problemText, bulkRefusalText } from "../present";
+import { bulkProblemText as problemText, bulkRefusal } from "../present";
 import { useId, type ReactNode } from "react";
 import type { components } from "@console/api/schema";
 import { t } from "@console/i18n";
@@ -16,7 +16,7 @@ type Outcome = { tone: "ok" | "warn" | "danger"; tag: string; text?: string };
 
 /** What happens to a line: refused by the server, an error that stops the commit, a warning the server may refuse, or ready. */
 function outcome(r: Row, kind: Kind | null, refused?: Refusal): Outcome {
-  if (refused) return { tone: "danger", tag: t("bulk.result.refused"), text: bulkRefusalText(refused) };
+  if (refused) return { tone: "danger", tag: t("bulk.result.refused"), text: bulkRefusal(refused.code) ?? refused.message };
   if (r.problem) return { tone: "danger", tag: t("bulk.result.problem"), text: problemText(r, kind) };
   if (r.hint) return { tone: "warn", tag: t("bulk.result.hint"), text: t(`bulk.hint.${r.hint}`) };
   return { tone: "ok", tag: t("bulk.result.ok"), text: r.merged.length ? t("bulk.line.merged", { lines: [r.line, ...r.merged].join(", ") }) : undefined };
