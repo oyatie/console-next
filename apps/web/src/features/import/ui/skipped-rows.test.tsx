@@ -9,6 +9,7 @@ import { applyJobQuery, runQuery, runsQuery, type ImportRun } from "../api";
 import { LEFT_OUT, leftOut, refusalLabel } from "../present";
 import { DoneStep } from "./done-step";
 import { RecentRuns } from "./recent-runs";
+import { SkippedRows } from "./skipped-rows";
 
 // Rows an apply held back stay in the app: the run lists them with why, the import list counts them.
 
@@ -48,9 +49,16 @@ test("a stored result lists the rows it did not apply with where they are and wh
   expect(out).toContain(refusalLabel("rrn_invalid"));
   expect(out).toContain(refusalLabel("identity_number_required"));
   expect(out).toContain(t("importReview.refusal.name_missing"));
-  // The long list, which draws the rows on screen only: a filled-down column can leave thousands out.
-  expect(out).toContain('aria-rowcount="4"');
   expect(out).toContain('href="/people/import"');
+});
+
+test("thousands of rows not applied are counted, a hundred are drawn, and all are said to be in the file", () => {
+  const rows = Array.from({ length: 2_000 }, (_, i) => ({ ...skipped[2]!, row: i + 2, source_key: `S1:${i + 2}` }));
+  const out = renderToStaticMarkup(<SkippedRows rows={rows} />);
+  expect(out).toContain(t("import.done.skippedFirst", { count: 2_000, shown: 100 }));
+  expect(out).toContain(t("importReview.place", { sheet: "S1", cell: "101" }));
+  expect(out).not.toContain(t("importReview.place", { sheet: "S1", cell: "102" }));
+  expect(renderToStaticMarkup(<SkippedRows rows={rows.slice(0, 100)} />)).toContain(t("import.done.skipped", { count: 100 }));
 });
 
 test("the own line of whoever imported can be read later by the colleague who writes it, on the page and in the file", async () => {
