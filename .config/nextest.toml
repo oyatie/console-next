@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 # ADR-0039 / DN-0005 P3: serial minority for cluster-global mutators.
 # Only these filters use max-threads = 1; the rest stay parallel.
 #
