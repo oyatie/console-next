@@ -151,7 +151,14 @@ async fn hours_put_off_and_approved_since_do_not_come_to_the_next_run(pool: PgPo
     shop.close_month(next).await;
     let second = shop.run(next, last_of(next)).await;
     shop.calculate(second, 0).await;
-    shop.asks(second, vec![]).await;
+    // Read from the table: a question about nothing is not listed, and still counted for the bank file.
+    let carried = "SELECT count(*) FROM payroll_run_exceptions WHERE run_id = $1";
+    let carried: i64 = sqlx::query_scalar(carried)
+        .bind(second)
+        .fetch_one(&shop.pool)
+        .await
+        .unwrap();
+    assert_eq!(carried, 0);
 }
 
 /// As many hours on another day are another question. Work on a rest day and on a holiday is no
