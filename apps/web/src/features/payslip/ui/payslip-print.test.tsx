@@ -46,8 +46,8 @@ test("buildPayslipPrintHtml escapes hostile strings and formats payslip tables c
 
 test("the printed payslip states overtime, night and holiday hours", () => {
   const html = buildPayslipPrintHtml(parsePayslipPayload({ ...slip, overtime_minutes: 720, night_minutes: 90, holiday_minutes: 480 })!, null);
-  expect(html).toContain([t("payslip.item.overtimeTime", { time: fmtMinutes(720) }), t("payslip.item.nightTime", { time: fmtMinutes(90) }),
-    t("payslip.item.holidayTime", { time: fmtMinutes(480) })].join(" · "));
+  for (const words of [t("payslip.item.overtimeTime", { time: fmtMinutes(720) }), t("payslip.item.nightTime", { time: fmtMinutes(90) }), t("payslip.item.holidayTime", { time: fmtMinutes(480) })])
+    expect(html).toContain(words);
 });
 
 test("the printed payslip names the month worked, whichever month its run is named after", () => {
