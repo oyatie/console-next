@@ -27,7 +27,8 @@ createRoot(document.getElementById('root')).render(e(QueryClientProvider, { clie
 `;
 
 export const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-export const [RUN, ENTITY, GROUP, WORKPLACE] = [id(1), id(2), id(3), id(4)] as const;
+export const [RUN, WORKPLACE] = [id(1), id(4)] as const;
+const [ENTITY, GROUP] = [id(2), id(3)] as const;
 export const at = "2026-12-01T00:00:00Z";
 
 const figures = (people: number, net: number) => ({ calculated_lines: people, blocked_lines: 0,
