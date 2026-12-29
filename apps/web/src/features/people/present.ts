@@ -245,9 +245,9 @@ export const bulkProblemText = (r: Row, kind: Kind | null): string | undefined =
 
 /** A bulk-correction refusal code in catalog words (the server's message is English and not shown). */
 export const refusedText = (code: string) => (isMessageId(`common.failed.code.${code}`) ? t(`common.failed.code.${code}` as never) : t("bulkGrid.rowRefused"));
-/** Why someone cannot be placed, with what to do: the placement's own words, else those of a bulk action, else the shared ones. */
+/** Why someone cannot be placed, with what to do: the placement's own words, else the shared ones, else those of a bulk action. */
 export function placeRefusalText(code: string, fromHire: boolean) {
-  const id = [...(fromHire ? [`unplaced.why.setup.${code}`] : []), `unplaced.why.${code}`, `bulk.refusal.${code}`, `common.failed.code.${code}`].find(isMessageId);
+  const id = [...(fromHire ? [`unplaced.why.setup.${code}`] : []), `unplaced.why.${code}`, `common.failed.code.${code}`, `bulk.refusal.${code}`].find(isMessageId);
   return id ? t(id as never) : t("unplaced.why.other");
 }
 
