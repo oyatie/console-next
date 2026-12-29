@@ -13276,7 +13276,7 @@ export interface paths {
         put?: never;
         /**
          * Give several open exceptions of a CALCULATED run one answer, all of them or none; each as resolving it alone would
-         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
+         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). On such overtime carried from an earlier run the latter is payroll_carried_overtime_unverified; the same code with 409 where the overtime is neither settled by interval, nor approved in minutes, nor recorded as no work. Refused with 422 payroll_carried_overtime_unpaid where typed hours are approved but the source gives base pay, itemized overtime and meal allowance as the whole gross pay. Nothing is stored.
          */
         post: operations["resolvePayrollRunExceptions"];
         delete?: never;
@@ -13296,7 +13296,7 @@ export interface paths {
         put?: never;
         /**
          * Resolve one exception with CONFIRM or HOLD (HOLD requires a reason and carries the row to the next run of the series); the run must be CALCULATED
-         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). Nothing is stored.
+         * @description Refused with 422 payroll_overtime_not_itemized, whichever the answer, while the run's pay source states overtime pay as one sum (detail.requires_itemization), and with 422 payroll_held_overtime_unverified on overtime in dispute or undecided while that source does not state the gross pay it was taken from (reconciliation.imported_gross_won). On such overtime carried from an earlier run the latter is payroll_carried_overtime_unverified; the same code with 409 where the overtime is neither settled by interval, nor approved in minutes, nor recorded as no work. Refused with 422 payroll_carried_overtime_unpaid where typed hours are approved but the source gives base pay, itemized overtime and meal allowance as the whole gross pay. Nothing is stored.
          */
         post: operations["resolvePayrollRunException"];
         delete?: never;
