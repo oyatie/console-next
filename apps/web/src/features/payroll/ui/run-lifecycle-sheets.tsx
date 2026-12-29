@@ -28,6 +28,7 @@ import {
   submitPayrollRun,
   withdrawPayrollRun,
 } from "../api";
+import { AFTER_DISBURSEMENT, type DisbursementStatus } from "../domain/disbursement";
 import type { RunLifecycleSheetKind } from "../domain/run-lifecycle";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { issuedReceipt, isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource, runStatus, unpaidByBankFile } from "../present";
@@ -36,16 +37,6 @@ import { RunWageSources, type SourceSelection } from "./run-wage-sources";
 import { LockRunPeriod } from "./run-period-lock";
 import { PreflightFinding } from "./preflight-finding";
 import s from "./payroll-console.module.css";
-
-type DisbursementStatus = "SCHEDULED" | "SUBMITTED_TO_BANK" | "PAID" | "FAILED";
-
-/** The states the server takes after the one on record, the usual one first. A paid run has no such sheet. */
-const AFTER: Record<DisbursementStatus, [DisbursementStatus, ...DisbursementStatus[]]> = {
-  SCHEDULED: ["SUBMITTED_TO_BANK"],
-  SUBMITTED_TO_BANK: ["PAID", "FAILED"],
-  PAID: ["PAID"],
-  FAILED: ["SCHEDULED"],
-};
 
 export function RunLifecycleSheet({
   kind,
@@ -76,7 +67,7 @@ export function RunLifecycleSheet({
   const [checkedAt, setCheckedAt] = useState(Date.now);
   const scheduledAt = `${scheduledDate}T${scheduledTime}:00+09:00`;
   // As it stood when the sheet opened: a state recorded by somebody else meanwhile never changes the choice unseen.
-  const [possible] = useState(() => AFTER[detail.disbursement?.status ?? "SCHEDULED"]);
+  const [possible] = useState(() => AFTER_DISBURSEMENT[detail.disbursement?.status ?? "SCHEDULED"]);
   const [disbursementStatus, setDisbursementStatus] = useState(possible[0]);
   const [disbursementReason, setDisbursementReason] = useState("");
   // Whom the bank file leaves unpaid, shown before anyone attests it sent or paid.
