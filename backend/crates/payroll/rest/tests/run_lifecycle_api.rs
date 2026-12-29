@@ -727,7 +727,7 @@ async fn seed_calculable_line(
 async fn seed_period_lock(pool: &PgPool, org: OrgId) {
     sqlx::query(
         "INSERT INTO period_locks (org_id, domain, period_start, period_end, reason) \
-         VALUES ($1, 'payroll', $2, $3, '2026-06 급여 동결창')",
+         VALUES ($1, 'payroll', $2, $3, '2026-06 payroll freeze')",
     )
     .bind(*org.as_uuid())
     .bind(date!(2026 - 06 - 01))

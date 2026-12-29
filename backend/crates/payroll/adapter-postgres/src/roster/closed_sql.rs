@@ -32,14 +32,21 @@ macro_rules! listed_ctes {
 }
 
 /// The first day attendance can hold of employee `e` from `$from` on: nobody is on a timesheet before
-/// they are hired, nor before their first placement. GREATEST leaves out a day that is NULL.
+/// they are hired, nor before their first placement. GREATEST leaves out a day that is NULL. Where
+/// `$bare` is false, the line has imported attendance, which may pay the days before the placement:
+/// closed attendance takes its place only when it holds them too.
 macro_rules! held_from {
     ($from:literal) => {
+        held_from!($from, "TRUE")
+    };
+    ($from:literal, $bare:literal) => {
         concat!(
             "GREATEST(",
             $from,
-            ", e.hire_on, (SELECT min(a.valid_from) FROM employment_assignments a \
-             WHERE a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL))"
+            ", e.hire_on, CASE WHEN ",
+            $bare,
+            " THEN (SELECT min(a.valid_from) FROM employment_assignments a \
+             WHERE a.org_id = e.org_id AND a.employee_id = e.id AND a.superseded_at IS NULL) END)"
         )
     };
 }
@@ -47,15 +54,16 @@ macro_rules! held_from {
 pub(crate) use held_from;
 
 /// The closed time of `$employee` in the attendance period `p`, as a lateral subquery's query: no row, or the
-/// one that holds it; `$1` is the org. It is read person by person, by person and date: joined as one set, the
-/// whole company's days were read again for each line where the statistics expected one line.
+/// one that holds it; `$1` is the org, `$bare` whether the line has no imported attendance. It is
+/// read person by person, by person and date: joined as one set, the whole company's days were read
+/// again for each line where the statistics expected one line.
 ///
 /// Of each day it takes the newest current snapshot holding it, when a workplace close and the
 /// company's close both do. The time is used only when current snapshots hold every day of the
 /// attendance period from [`held_from`] on, up to an exit date: the coverage the close accepts.
 /// Partly closed attendance leaves the line to its imported cells.
 macro_rules! closed_time {
-    ($employee:literal) => {
+    ($employee:literal, $bare:literal) => {
         concat!(r#"
     SELECT e.id AS employee_id,
            sum(plain + night)::bigint AS regular_minutes,
@@ -67,7 +75,7 @@ macro_rules! closed_time {
                                   + holiday_overtime + holiday_overtime_night > 0) AS work_days,
            array_agg(DISTINCT snapshot_id) AS snapshot_ids
     FROM employees e
-    CROSS JOIN LATERAL (SELECT "#, held_from!("p.first"), r#" AS first OFFSET 0) own
+    CROSS JOIN LATERAL (SELECT "#, held_from!("p.first", $bare), r#" AS first OFFSET 0) own
     CROSS JOIN LATERAL (
         SELECT DISTINCT ON (sd.work_date) sd.*
         FROM attendance_close_snapshot_days sd
@@ -343,7 +351,10 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
        AND x.id IN (",
     changed_lines!(),
     ") AND ",
-    held_from!("COALESCE(r.variable_period_start, r.period_start)"),
+    held_from!(
+        "COALESCE(r.variable_period_start, r.period_start)",
+        "x.attendance_source_row_count + x.attendance_event_count = 0"
+    ),
     " > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
 );
 
@@ -353,7 +364,8 @@ pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
 /// wrong exit date, and the line, put back, would pass for one that read it whole.
 pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
     "WITH stale AS MATERIALIZED (",
-    "SELECT x.id, x.employee_id FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
+    "SELECT x.id, x.employee_id, x.attendance_source_row_count + x.attendance_event_count = 0 AS bare \
+     FROM payroll_draft_lines x JOIN payroll_draft_runs r ON r.org_id = x.org_id AND r.id = x.run_id \
      WHERE x.org_id = $1 AND x.run_id = $2 AND x.calculation_status <> 'VOID' \
        AND (x.blockers ? 'ATTENDANCE_NOT_CLOSED' OR x.time_source = 'CLOSED_ATTENDANCE' AND EXISTS ( \
          SELECT 1 FROM attendance_close_snapshots s WHERE s.org_id = x.org_id \
@@ -369,6 +381,6 @@ pub(in crate::roster) const REFRESH_CLOSED_TIME_SQL: &str = concat!(
        holiday_overtime_minutes = c.holiday_overtime_minutes, attendance_snapshot_ids = c.snapshot_ids, \
        time_source = 'CLOSED_ATTENDANCE', blockers = '[]'::jsonb, updated_at = now() \
      FROM stale CROSS JOIN period p CROSS JOIN LATERAL (",
-    closed_time!("stale.employee_id"),
+    closed_time!("stale.employee_id", "stale.bare"),
     ") c WHERE l.id = stale.id"
 );

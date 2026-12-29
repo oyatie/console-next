@@ -27,13 +27,15 @@ macro_rules! unrecorded {
 }
 
 /// The days from `$from` to `$to` that employee `e` was hired for but not placed yet, as `work_date`,
-/// with the first placement as `placed_from`.
+/// with the first placement as `placed_from`. A day the snapshots `$kept` hold is paid from them.
 macro_rules! unplaced_days {
-    ($from:literal, $to:literal) => {
+    ($from:literal, $to:literal, $kept:literal) => {
         concat!(
             "SELECT work_date, own.placed AS placed_from FROM (SELECT GREATEST(", $from, ", e.hire_on) AS first, ",
             held_from!($from), " AS placed OFFSET 0) own \
-             CROSS JOIN LATERAL (SELECT own.first + n AS work_date FROM generate_series(0, LEAST(own.placed, ", $to, " + 1) - own.first - 1) n) d"
+             CROSS JOIN LATERAL (SELECT own.first + n AS work_date FROM generate_series(0, LEAST(own.placed, ", $to, " + 1) - own.first - 1) n) d \
+             WHERE NOT EXISTS (SELECT 1 FROM attendance_close_snapshot_days h WHERE h.org_id = e.org_id \
+               AND h.employee_id = e.id AND h.work_date = d.work_date AND h.snapshot_id = ANY(", $kept, "))"
         )
     };
 }
@@ -125,7 +127,7 @@ macro_rules! uncounted_days {
                   AND d.work_date BETWEEN GREATEST(r.first, e.hire_on) AND LEAST(r.last, e.exit_on, r.calculated_on - 1) AND ",
     unrecorded!(),
     " UNION ALL SELECT l.org_id, l.employee_id, u.work_date, NULL, 0, u.placed_from FROM (",
-    unplaced_days!("r.first", "LEAST(r.last, e.exit_on, r.calculated_on - 1)"),
+    unplaced_days!("r.first", "LEAST(r.last, e.exit_on, r.calculated_on - 1)", "l.attendance_snapshot_ids"),
     ") u WHERE l.time_source = 'CLOSED_ATTENDANCE' OR l.attendance_source_row_count + l.attendance_event_count = 0",
     // Without the fences the planner may start from everybody's days, or go over them again for each employee.
     r#" OFFSET 0) d
@@ -196,7 +198,7 @@ pub(crate) async fn unrecorded_days_in_tx(
                AND s.work_date BETWEEN r.first AND r.last AND s.snapshot_id = ANY(r.kept) \
              ORDER BY s.work_date, array_position(r.kept, s.snapshot_id)) d WHERE ", unrecorded!(), " \
              UNION ALL SELECT e.org_id, e.id, u.work_date FROM employees e \
-             CROSS JOIN LATERAL (", unplaced_days!("r.first", "LEAST(r.last, e.exit_on)"), ") u \
+             CROSS JOIN LATERAL (", unplaced_days!("r.first", "LEAST(r.last, e.exit_on)", "r.kept"), ") u \
              WHERE e.org_id = r.org_id AND e.id = who.id AND e.id = ANY($4)) d \
            CROSS JOIN LATERAL (SELECT ", paid_by!(), " AS unit OFFSET 0) paid) \
          SELECT code, count(DISTINCT employee_id) AS people, count(DISTINCT work_date) AS days, \
