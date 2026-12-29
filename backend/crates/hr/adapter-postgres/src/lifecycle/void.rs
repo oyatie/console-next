@@ -53,11 +53,11 @@ pub(super) struct Original {
 }
 
 impl Original {
-    /// A placement in the department the person already had.
-    pub fn placed_only(&self) -> bool {
+    /// Whether it placed the person in `unit`, which they already had.
+    pub fn placed_in(&self, unit: Option<Uuid>) -> bool {
         self.event_type == "TRANSFER"
-            && self.to_org_unit_id.is_some()
-            && self.from_org_unit_id == self.to_org_unit_id
+            && unit.is_some()
+            && [self.from_org_unit_id, self.to_org_unit_id] == [unit; 2]
     }
 }
 
