@@ -5,6 +5,7 @@ use console_platform_authz::access::{
     AccessSlice, AccessSubject, Domain, Level, NodePath, load_access_subject,
 };
 use sqlx::{Postgres, Transaction};
+use std::collections::HashMap;
 
 use crate::{OnboardingActor, PgOnboardingError, refused};
 
@@ -53,28 +54,33 @@ pub(crate) fn apply_permissions(
             Some("request_setup_permission"),
         ));
     }
+    let tenant = NodePath::tenant(subject.org);
+    // The steps ask the same few questions over and over, and each is a Cedar evaluation of its own.
+    let mut answers = HashMap::new();
+    let mut allows = |action: &'static str, scope: &NodePath| {
+        *answers
+            .entry((action, scope.0.clone()))
+            .or_insert_with(|| slice.allows(action, scope) == Ok(true))
+    };
     for step in &mut checklist.steps {
         step.can_act = if matches!(step.needs, "tenant_ops" | "own_account") {
             // Going live can be given to a colleague; the other owner steps stay with the owner account.
-            (subject.is_ops || step.key == "golive")
-                && slice.allows("tenant::approve", &NodePath::tenant(subject.org)) == Ok(true)
+            (subject.is_ops || step.key == "golive") && allows("tenant::approve", &tenant)
         } else if matches!(step.key, "entity" | "roles" | "logins") {
-            slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true)
+            allows(step.needs, &tenant)
         } else {
-            let scopes = std::iter::once(NodePath::tenant(subject.org))
-                .chain(subject.grants.iter().map(|g| g.scope.clone()));
-            scopes
-                .into_iter()
-                .any(|scope| slice.allows(step.needs, &scope) == Ok(true))
+            std::iter::once(&tenant)
+                .chain(subject.grants.iter().map(|g| &g.scope))
+                .any(|scope| allows(step.needs, scope))
         };
-        step.skippable &= slice.allows(step.needs, &NodePath::tenant(subject.org)) == Ok(true);
+        step.skippable &= allows(step.needs, &tenant);
         // Settings editors can record the same confirmation. Only attendance approval can skip it.
         if step.key == "overtime"
             && !step.can_act
             && subject
                 .grants
                 .iter()
-                .any(|g| slice.allows("settings::edit", &g.scope) == Ok(true))
+                .any(|g| allows("settings::edit", &g.scope))
         {
             step.can_act = true;
             step.needs = "settings::edit";
