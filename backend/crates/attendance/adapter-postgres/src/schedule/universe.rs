@@ -185,7 +185,8 @@ impl Universe {
     }
 
     /// The first day of the week `date` falls in for `p`, as the pattern of the schedule they
-    /// keep counts its weeks. Covering a shift or a week on other hours does not start a new one.
+    /// keep counts its weeks. Covering a shift or a week on other hours does not start a new one,
+    /// and with no schedule beneath them the week runs from Monday, as on any day without one.
     pub(crate) fn week_start(&self, p: &Person, date: Date) -> Date {
         let mut refs = self.layers_for(p);
         refs.retain(|l| !l.temporary);
