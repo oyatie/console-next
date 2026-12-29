@@ -8,7 +8,6 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { RegisterPreview } from "./register-preview";
 import type { PayrollLineSummary } from "../domain/run-register";
 import { parseWageSheet, sourceHeaders, type WageSource } from "../domain/wage-source-sheet";
-import s from "./payroll-console.module.css";
 
 /** `file` is what the rows, or the row in error, were read from. */
 export type SourceSelection = { rows?: WageSource[]; message?: string; error?: string; file?: { name: string; at: string } };
@@ -43,7 +42,7 @@ export function RunWageSources({ lines, selection, onChange }: {
   return <>
     <Button variant="secondary" onClick={template}>{t("payrollRun.source.template")}</Button>
     <Field label={t("payrollRun.source.label")} required={false} hint={selection.message ?? (selection.rows ? `${read} · ${t("payrollRun.source.ready", { count: selection.rows.length })}` : read ?? t("payrollRun.source.hint"))} error={selection.error}>
-      {props => <TextInput {...props} type="file" className={s.fileField} accept=".csv,text/csv" onClick={empty} onDrop={empty} onChange={e => void readFile(e.target.files?.[0])} />}
+      {props => <TextInput {...props} type="file" accept=".csv,text/csv" onClick={empty} onDrop={empty} onChange={e => void readFile(e.target.files?.[0])} />}
     </Field>
     <details>
       <summary>{t("payrollRun.source.guide")}</summary>

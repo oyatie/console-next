@@ -6,7 +6,6 @@ import { Field, TextInput } from "../../../ui/field/field";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { uploadTimestampedEvidence } from "../api";
-import s from "./audit.module.css";
 
 async function encoded(file: File) {
   const data = new Uint8Array(await file.arrayBuffer());
@@ -81,7 +80,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
         example={t("audit.upload.originalHint")}
         error={invalidDocument ? t("audit.upload.originalHint") : undefined}
       >
-        {(p) => <TextInput {...p} type="file" className={s.fileField} onClick={empty} onDrop={empty} onChange={(e) => setDocument(e.target.files?.[0])} />}
+        {(p) => <TextInput {...p} type="file" onClick={empty} onDrop={empty} onChange={(e) => setDocument(e.target.files?.[0])} />}
       </Field>
       <Field
         required
@@ -90,7 +89,7 @@ export function OriginalEvidenceSheet({ close, registered }: { close: () => void
         example={t("audit.upload.tokenHint")}
         error={invalidToken ? t("audit.upload.tokenHint") : undefined}
       >
-        {(p) => <TextInput {...p} type="file" className={s.fileField} onClick={empty} onDrop={empty} onChange={(e) => setToken(e.target.files?.[0])} />}
+        {(p) => <TextInput {...p} type="file" onClick={empty} onDrop={empty} onChange={(e) => setToken(e.target.files?.[0])} />}
       </Field>
     </Composer>
   );
