@@ -137,7 +137,7 @@ export function MeAttendanceSections({
       card: "action",
       cell: d =>
         d.shift ? (
-          <bdi className={`num ${s.shift}`}>{shiftParts(d.shift).map(part => <span key={part}>{part}</span>)}</bdi>
+          <div className={`num ${s.shift}`}>{shiftParts(d.shift).map(part => <bdi key={part}>{part}</bdi>)}</div>
         ) : (
           <bdi className={s.desktopDash} aria-hidden="true">—</bdi>
         ),
