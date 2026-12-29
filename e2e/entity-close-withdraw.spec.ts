@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectAccessible } from "./a11y";
-import { go, kstDate, option } from "./flows";
+import { go, kstDate, option, reloadAndWait } from "./flows";
 import { openTenant } from "./helpers/tenant";
 import { registerEntity } from "./setup-flows";
 import { shot } from "./shots";
@@ -19,7 +19,7 @@ test("regression: a closed 법인's close is withdrawn, with what reopens previe
   const id = new URL(a.url()).pathname.split("/").pop()!;
   const closed = await a.request.post(`/api/v1/legal-entities/${id}/close`, { headers: { authorization: await auth, "Idempotency-Key": crypto.randomUUID() }, data: { closed_on: kstDate(-1), reason_code: "BUSINESS_CLOSED" } });
   expect(closed.status()).toBe(200);
-  await a.reload();
+  await reloadAndWait(a);
   await expect(a.getByRole("note")).toContainText("종료한 법인의 기록은 수정할 수 없고");
 
   await a.getByRole("button", { name: "종료 정정" }).click();

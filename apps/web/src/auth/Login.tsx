@@ -1,111 +1,64 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type KeyboardEvent, type ReactNode, lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { KeyRound } from "lucide-react";
-import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, passkeyAutofill, redeemOtp, session } from "@console/api";
+import { ApiError, bootstrapCodeExpiresAt, lastSignInId, lastSignInProfile, loginWithPasskey, logout, OTP_LENGTH, redeemOtp, session } from "@console/api";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
-import { OTP_LENGTH, OTP_GROUP_LENGTH } from "@console/api";
-export { OTP_LENGTH } from "@console/api";
 import { signInError } from "../lib/refusal";
 import { Banner } from "../ui/banner/banner";
 import { Button, Form } from "../ui/button/button";
 import { Field, TextInput } from "../ui/field/field";
 import { SignInPattern } from "../ui/patterns/sign-in";
 import { announce } from "../lib/react/announce";
-import { consentDestination } from "../lib/react/session";
+import { ownerReplaced } from "../lib/react/draft-owner";
+import { consentDestination, rememberInterrupted } from "../lib/react/session";
 import { IDLE_EXPIRED } from "./idle";
-import { autofillPaused, rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
+import { OtherBrowser } from "./other-browser";
+import { usePasskeyObstacle } from "./passkey-obstacle";
+import { PublicLinks } from "./public-links";
+import { readHashOtp } from "./sign-in-code";
+import { SignInHelp } from "./sign-in-help";
+import { rememberDomain, rememberedDomains, resumeAutofill } from "./sign-in-id";
 import { parseSignInId } from "./sign-in-id-input";
-import { chunk } from "../lib/chunk-guard";
+import { useAutofill } from "./use-autofill";
+import { useOwedSignOut } from "./use-owed-sign-out";
+import { chunk, localChunk } from "../lib/chunk-guard";
+import { codeRecovery, datedCode, normalizeOtp, passkeyRecovery, type Recovery } from "./otp";
 import { shutOut } from "./session-recovery";
 
+// The reader of the status file shares its chunk with the event client: signing in neither waits for it nor fails with it.
+const UnansweredSignIn = lazy(() => localChunk(import("../shell/console/outage-notice")).then((m) => ({ default: m.UnansweredSignIn }), () => ({ default: ({ children }: { children: ReactNode }) => children })));
 const RecoveryLoginBody = lazy(() => chunk(import("./LoginRecovery")).then((m) => ({ default: m.RecoveryLoginBody })));
 
 export { SetupPasskey } from "./SetupPasskey";
 
 const loginRoute = getRouteApi("/login");
 
-/** Canonicalize 10-char Crockford OTPs; keep case-sensitive `cop_` operator tokens and legacy short codes intact. */
-export const normalizeOtp = (text: string) => {
-  const raw = text.replace(/\s/g, "");
-  if (raw.startsWith("cop_")) return raw;
-  const symbols = raw.replaceAll("-", "");
-  if (symbols.length < OTP_LENGTH) return raw;
-  const folded = symbols.toUpperCase().slice(0, OTP_LENGTH);
-  return `${folded.slice(0, OTP_GROUP_LENGTH)}-${folded.slice(OTP_GROUP_LENGTH)}`;
-};
+/** The server did not answer, which is not the person's doing. */
+const unanswered = (e: unknown) => (e instanceof ApiError ? e.status >= 500 : e instanceof TypeError);
 
-/** Where to turn after a failed sign-in: a rejected code, or no passkey on this device. */
-type Recovery = "code" | "passkey" | null;
-const codeRecovery = (e: unknown): Recovery => (e instanceof ApiError && e.status === 401 ? "code" : null);
-const passkeyRecovery = (e: unknown): Recovery => (signInError(e) === null ? "passkey" : null);
-
-/**
- * The browser's passkey autofill on the sign-in ID field (LS-C38, decisions #33): one conditional request from mount,
- * renewed before its ceremony expires, aborted before any modal ceremony (a pending one makes the next fail). Not
- * started after a sign-out or a failed sign-in in this tab (auth/sign-in-id.ts) until the next sign-in.
- */
-function useAutofill(signedIn: () => Promise<void>, setBusy: (busy: boolean) => void) {
-  const pending = useRef<AbortController | null>(null);
-  // Set once a modal ceremony starts or the screen leaves: a start still awaiting the feature check then stays out.
-  const stopped = useRef(false);
-  const cancel = () => {
-    pending.current?.abort();
-    pending.current = null;
-  };
-  const start = useRef(async () => {
-    if (pending.current || !(await passkeyAutofill()) || stopped.current || pending.current) return;
-    const ctl = (pending.current = new AbortController());
-    let renew: ReturnType<typeof setTimeout> | undefined;
-    const onStart = (renewIn: number | null) => {
-      if (renewIn !== null) renew = setTimeout(() => (cancel(), void start.current()), renewIn);
-    };
-    let asserted = false;
-    const onAsserted = () => {
-      asserted = true;
-      clearTimeout(renew);
-      setBusy(true);
-    };
-    try {
-      await loginWithPasskey({ mediation: "conditional", signal: ctl.signal, onStart, onAsserted });
-      await signedIn();
-    } catch (e) {
-      void e;
-      // Conditional autofill is passive: failures are never displayed as error banners (issue #44).
-    } finally {
-      clearTimeout(renew);
-      if (asserted) setBusy(false);
-      if (pending.current === ctl) pending.current = null;
-    }
-  });
-  const stop = useCallback(() => {
-    stopped.current = true;
-    pending.current?.abort();
-    pending.current = null;
-  }, []);
-  useEffect(() => {
-    stopped.current = false;
-    if (!autofillPaused()) void start.current();
-    return stop;
-  }, [stop]);
-  return stop;
-}
-
-function readHashOtp(): string | null {
-  if (typeof window === "undefined") return null;
-  const hash = window.location.hash;
-  if (!hash || hash.length <= 1) return null;
-  const fragOtp = new URLSearchParams(hash.slice(1)).get("otp")?.trim();
-  return fragOtp ? normalizeOtp(fragOtp) : null;
-}
+const needsBirthDate = (e: unknown) => e instanceof ApiError && e.code === "birth_date_required";
+/** YYMMDD; a year written in full is taken too. */
+const BIRTH_LENGTH = 6;
+const FULL_YEAR = 8;
 
 export function Login() {
   const nav = useNavigate();
-  const { enrolled, cancelled, code } = loginRoute.useSearch();
+  const { enrolled, cancelled, code, next } = loginRoute.useSearch();
+  const obstacle = usePasskeyObstacle();
+  const signOut = useOwedSignOut();
+  // Before the code of an invite link leaves the address bar.
+  const [address, setAddress] = useState(() => (typeof window === "undefined" ? "" : window.location.href));
   const codeInput = useRef<HTMLInputElement>(null);
+  const codeBox = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (code) codeInput.current?.focus(); }, [code]);
   const [hashOtp, setHashOtp] = useState(() => readHashOtp());
-  const [otp, setOtp] = useState(() => hashOtp ?? "");
+  const [otp, setOtp] = useState(() => hashOtp?.otp ?? "");
+  // The birth date beside a code that asks it: known from the link, or from the server's answer to a typed code.
+  const birthInput = useRef<HTMLInputElement>(null);
+  const [birthAsked, setBirthAsked] = useState(hashOtp?.birth ?? false);
+  const [birth, setBirth] = useState("");
+  useEffect(() => { if (birthAsked) birthInput.current?.focus(); }, [birthAsked]);
   const codeFromHash = Boolean(hashOtp);
   const [id, setId] = useState("");
   const [idError, setIdError] = useState<string | null>(null);
@@ -116,19 +69,29 @@ export function Login() {
     const read = () => {
       const found = readHashOtp();
       if (!found) return;
+      setAddress(window.location.href);
       setHashOtp(found);
-      setOtp(found);
+      setOtp(found.otp);
+      setBirthAsked(found.birth);
+      setBirth("");
       setError(null);
       window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
-      codeInput.current?.focus();
+      ((found.birth && birthInput.current) || codeInput.current)?.focus();
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
   }, []);
+  const [down, setDown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [recovery, setRecovery] = useState<Recovery>(null);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  // No passkey here: somebody signing in for the first time finds the box for their code open, with the message that names it.
+  useEffect(() => {
+    if (recovery !== "passkey" || !codeBox.current) return;
+    codeBox.current.open = true;
+    codeInput.current?.focus();
+  }, [recovery]);
   // A session that ended for inactivity, or because the account or its company was shut, lands here: say why.
   const ended = useSyncExternalStore(session.subscribe, () => session.ended);
   const why = ended === IDLE_EXPIRED ? "auth.login.idle" : shutOut(ended);
@@ -147,6 +110,7 @@ export function Login() {
       if (currentDomain) rememberDomain(currentDomain, submittedDomain);
     }
     resumeAutofill();
+    if (next) rememberInterrupted(ownerReplaced() ? next.replace(/[?#].*/s, "") : next);
     await nav({ href: session.stage === "enroll" ? "/setup-passkey" : consentDestination() });
   };
   const abortAutofill = useAutofill(signedIn, setBusy);
@@ -154,22 +118,28 @@ export function Login() {
     abortAutofill();
     setBusy(true);
     setError(null);
+    setDown(false);
     setRecovery(null);
     announce(pending ?? "");
     try {
       await fn();
       await signedIn();
     } catch (e) {
-      setError(signInError(e));
+      // The next step of a good code, not an error.
+      if (needsBirthDate(e)) return setBirthAsked(true);
+      setError(datedCode(e) ?? signInError(e));
+      setDown(unanswered(e));
       setRecovery(onFail(e));
     } finally {
       announce("");
       setBusy(false);
     }
   };
+  const codeReady = otp.trim() !== "" && (!birthAsked || birth.length === BIRTH_LENGTH || birth.length === FULL_YEAR);
   const submitOtp = () => {
-    if (otp.trim()) void run(() => redeemOtp(otp), codeRecovery, t("auth.login.pending"));
+    if (codeReady) void run(() => redeemOtp(otp, birthAsked ? birth.slice(-BIRTH_LENGTH) : undefined), codeRecovery, t("auth.login.pending"));
   };
+  const enterSubmits = (e: KeyboardEvent) => void (e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && !busy && submitOtp());
   // Identifier first: the challenge names this account's passkeys, so a security key with no resident slot works.
   const signInAs = (identifier: string) => run(() => loginWithPasskey({ identifier }), passkeyRecovery);
   const submitId = () => {
@@ -182,20 +152,28 @@ export function Login() {
   };
 
   const isOperatorInvite = otp.startsWith("cop_");
+  const registered = bootstrapCodeExpiresAt();
+  const notice = signOut.owed ? t("auth.login.signOut.failed")
+    : obstacle ? t(obstacle === "browser" ? "auth.passkey.unavailable" : `auth.login.obstacle.${obstacle}`)
+    : error ? null
+    // No usable passkey here: one message for every account state (no enumeration), naming every way on.
+    : recovery === "passkey" ? t("auth.login.noPasskey")
+    // Next steps, not errors: the passkey is registered and only the automatic sign-in after enrollment failed, or the
+    // server ended the last session for inactivity.
+    : cancelled ? (registered ? t("auth.login.cancelled", { at: fmtDateTime(registered) }) : t("auth.login.cancelledUnknown"))
+    : enrolled ? t("auth.login.enrolled")
+    : why ? t(why) : null;
+  const failed = error && (
+    <Banner tone="danger" live="assertive">
+      {error}
+      {recovery === "code" && <div>{t(birthAsked ? "auth.login.codeOrBirthRejected" : "auth.login.codeRejected")}</div>}
+    </Banner>
+  );
   const notices = (
     <>
-      {/* `enrolled`: the passkey is registered; only the automatic sign-in after enrollment failed. */}
-      {error && (
-        <Banner tone="danger" live="assertive">
-          {error}
-          {recovery === "code" && <div>{t("auth.login.codeRejected")}</div>}
-        </Banner>
-      )}
-      {/* No usable passkey here: one message for every account state (no enumeration), naming every way on. */}
-      {!error && recovery === "passkey" && <Banner live="polite">{t("auth.login.noPasskey")}</Banner>}
-      {/* A next step, not an error: the passkey is registered and only the automatic sign-in after enrollment
-          failed, or the server ended the last session for inactivity. */}
-      {!error && (enrolled || why || cancelled) && <Banner live="polite">{cancelled ? bootstrapCodeExpiresAt() ? t("auth.login.cancelled", { at: fmtDateTime(bootstrapCodeExpiresAt()) }) : t("auth.login.cancelledUnknown") : t(enrolled || !why ? "auth.login.enrolled" : why)}</Banner>}
+      {down ? <Suspense fallback={failed}><UnansweredSignIn>{failed}</UnansweredSignIn></Suspense> : failed}
+      {notice && <Banner live="polite" tone={signOut.owed || obstacle ? "warn" : "info"} actions={signOut.owed ? <Button size="sm" disabled={busy || signOut.busy} onClick={() => void signOut.again()}>{t("auth.login.signOut.retry")}</Button>
+        : obstacle && obstacle !== "lock" && <OtherBrowser address={address} />}>{notice}</Banner>}
     </>
   );
   const body = (
@@ -237,32 +215,36 @@ export function Login() {
   );
   const showCodeDisclosure = Boolean(code || codeFromHash);
   const secondary = (
-    <>
-      <details open={showCodeDisclosure || undefined}>
-        <summary>{t(showCodeDisclosure ? "auth.login.code" : "auth.login.or")}</summary>
-        <Form className="form" data-code-summary={showCodeDisclosure || undefined} onSubmit={submitOtp}>
-          <Field label={t("auth.login.code")} required={null} hint={isOperatorInvite ? undefined : t("auth.login.codeHint", { count: otp.replaceAll("-", "").length, length: OTP_LENGTH })}>
-            {/* Enter submits only this code form; the server also accepts outstanding legacy codes. */}
-            {(p) => (
-              <TextInput
-                {...p}
-                aria-label={t("auth.login.code")}
-                readOnly={busy}
-                className="code"
-                ref={codeInput}
-                autoComplete="one-time-code"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                value={otp}
-                onChange={(e) => setOtp(normalizeOtp(e.target.value))}
-                onKeyDown={(e) => e.key === "Enter" && !(e.nativeEvent.isComposing || e.keyCode === 229) && !busy && submitOtp()}
-              />
-            )}
+    <details ref={codeBox} open={showCodeDisclosure || undefined}>
+      <summary>{t(showCodeDisclosure ? "auth.login.code" : "auth.login.or")}</summary>
+      <Form className="form" data-code-summary={showCodeDisclosure || undefined} onSubmit={submitOtp}>
+        <Field label={t("auth.login.code")} required={null} hint={isOperatorInvite ? undefined : t("auth.login.codeHint", { count: otp.replaceAll("-", "").length, length: OTP_LENGTH })}>
+          {/* Enter submits only this code form; the server also accepts outstanding legacy codes. */}
+          {(p) => (
+            <TextInput
+              {...p}
+              aria-label={t("auth.login.code")}
+              readOnly={busy}
+              className="code"
+              ref={codeInput}
+              autoComplete="one-time-code"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={otp}
+              onChange={(e) => setOtp(normalizeOtp(e.target.value))}
+              onKeyDown={enterSubmits}
+            />
+          )}
+        </Field>
+        {birthAsked && (
+          <Field label={t("auth.login.birth")} required={null}>
+            {(p) => <TextInput {...p} readOnly={busy} ref={birthInput} inputMode="numeric" autoComplete="off" value={birth} onChange={(e) => setBirth(e.target.value.replace(/\D/g, "").slice(0, FULL_YEAR))} onKeyDown={enterSubmits} />}
           </Field>
-          <Button type="submit" disabled={busy || !otp.trim()}>{t("auth.login.submitCode")}</Button>
-        </Form>
-      </details>
+        )}
+        <Button type="submit" disabled={busy || !codeReady}>{t("auth.login.submitCode")}</Button>
+      </Form>
+      {/* Only an administrator has these codes, so nobody else meets them on the way in. */}
       <details onToggle={(e) => e.currentTarget.open && setRecoveryOpen(true)}>
         <summary>{t("auth.recovery.open")}</summary>
         {recoveryOpen && (
@@ -279,9 +261,17 @@ export function Login() {
           </Suspense>
         )}
       </details>
-    </>
+    </details>
   );
 
+  const help = (
+    <>
+      <SignInHelp defaultId={id} busy={busy} />
+      <PublicLinks status={!down} />
+    </>
+  );
+  // No passkey can be used here, so the card holds only the way out and a code is not used up for nothing.
+  if (obstacle === "app" || obstacle === "browser") return <SignInPattern title={t("auth.login.title")} context={t("app.name")} body={notices} foot={help} />;
   return (
     <SignInPattern
       title={t("auth.login.title")}
@@ -290,6 +280,7 @@ export function Login() {
       notices={notices}
       body={body}
       secondary={secondary}
+      foot={help}
     />
   );
 }

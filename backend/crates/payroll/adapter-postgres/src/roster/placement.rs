@@ -9,8 +9,8 @@ use uuid::Uuid;
 macro_rules! placement_rows {
     ($lines:literal) => { concat!(r#"
     SELECT dl.id, a.legal_entity_id, a.workplace_id,
-           COALESCE(mv.from_org_unit_id, e.org_unit_id) AS org_unit_id,
-           CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(certificate.name, 'UNKNOWN_COMPANY')
+           COALESCE(mv.org_unit_id, e.org_unit_id) AS org_unit_id,
+           CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(entity.name, 'UNKNOWN_COMPANY')
                 WHEN dl.legal_entity_id IS NULL THEN dl.employee_company
                 ELSE 'UNKNOWN_COMPANY' END AS company
     FROM "#, $lines, r#" dl
@@ -31,32 +31,52 @@ macro_rules! placement_rows {
         LIMIT 1
     ) a ON TRUE
     LEFT JOIN LATERAL (
-        -- The department a later move left is the one held at the period end.
+        -- The first move recorded of those after the period end says which department it left, which
+        -- is the one held on that day; a move recorded since for a day up to it has dated the day itself.
         -- shortcut: events recorded before from_org_unit_id existed, and org-chart
         -- rebinds that write no event, fall back to today's department; upgrade when
         -- department history is queryable.
-        SELECT h.from_org_unit_id FROM employee_lifecycle_events h
-        WHERE h.org_id = e.org_id AND h.employee_id = e.id
-          AND h.state = 'APPLIED' AND h.event_type <> 'RESCIND'
-          AND h.to_org_unit_id IS NOT NULL AND h.to_org_unit_id IS DISTINCT FROM h.from_org_unit_id
-          AND entity_try_iso_date(h.effective_date) > r.period_end
-          AND NOT EXISTS (
-              SELECT 1 FROM employee_lifecycle_events v
-              WHERE v.org_id = h.org_id AND v.voids_event_id = h.id AND v.state = 'APPLIED'
-          )
-        ORDER BY entity_try_iso_date(h.effective_date), h.created_at, h.id LIMIT 1
+        SELECT CASE WHEN max(m.recorded_at) FILTER (WHERE m.moved_on <= r.period_end)
+                       > min(m.recorded_at) FILTER (WHERE m.moved_on > r.period_end)
+                    THEN (array_agg(m.to_org_unit_id ORDER BY m.moved_on DESC, m.recorded_at DESC)
+                          FILTER (WHERE m.moved_on <= r.period_end))[1]
+                    ELSE (array_agg(m.from_org_unit_id ORDER BY m.recorded_at, m.moved_on)
+                          FILTER (WHERE m.moved_on > r.period_end))[1] END AS org_unit_id
+        FROM (
+            SELECT"#, console_platform_db::act_day!("h"), r#"AS moved_on,
+                   COALESCE(h.applied_at, h.created_at) AS recorded_at,
+                   h.from_org_unit_id, h.to_org_unit_id
+            FROM employee_lifecycle_events h
+            WHERE h.org_id = e.org_id AND h.employee_id = e.id
+              AND h.state = 'APPLIED' AND h.event_type <> 'RESCIND'
+              AND h.to_org_unit_id IS NOT NULL AND h.to_org_unit_id IS DISTINCT FROM h.from_org_unit_id
+              AND NOT EXISTS (
+                  SELECT 1 FROM employee_lifecycle_events v
+                  WHERE v.org_id = h.org_id AND v.voids_event_id = h.id AND v.state = 'APPLIED'
+              )
+            OFFSET 0 -- each day is worked out once
+        ) m
     ) mv ON TRUE
     LEFT JOIN LATERAL (
-        -- The legal entity name has one stored source (the entity), shown once a non-voided registration certificate open on the date is confirmed; no imported label is evidence.
-        SELECT x.name FROM legal_entity_revisions x
-        WHERE x.org_id = e.org_id AND x.legal_entity_id = a.legal_entity_id AND x.effective_from <= r.period_end
-          AND EXISTS (
-              SELECT 1 FROM business_registrations h
-              WHERE h.org_id = e.org_id AND h.legal_entity_id = a.legal_entity_id AND NOT h.needs_confirmation
-                AND h.voided_at IS NULL AND (h.closed_on IS NULL OR h.closed_on > r.period_end)
-          )
-        ORDER BY x.effective_from DESC, x.version DESC LIMIT 1
-    ) certificate ON TRUE
+        -- The legal entity's own record is the one source of its name; no imported label is
+        -- evidence. A name put right later was wrong in the period too, so the last one on
+        -- record counts, up to the first change of name from a day after the period.
+        SELECT x.name FROM (
+            SELECT n.name, n.effective_from, n.version,
+                   bool_or(n.effective_from > r.period_end AND n.name <> n.name_before
+                           AND n.reason_code NOT IN ('CORRECTION', 'CERT_ERROR_CORRECTION'))
+                       OVER (ORDER BY n.effective_from, n.version) AS renamed
+            FROM (
+                SELECT v.name, v.effective_from, v.version, v.reason_code,
+                       lag(v.name) OVER (ORDER BY v.effective_from, v.version) AS name_before
+                FROM legal_entity_revisions v
+                WHERE v.org_id = e.org_id AND v.legal_entity_id = a.legal_entity_id
+            ) n
+        ) x
+        WHERE x.renamed IS NOT TRUE
+        ORDER BY x.effective_from DESC, x.version DESC
+        LIMIT 1
+    ) entity ON TRUE
     WHERE dl.org_id = $1 AND dl.run_id = $2"#) };
 }
 

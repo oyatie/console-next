@@ -2,10 +2,12 @@
 //! K1 ACCOUNT-LINK-GUARD: the frozen employee-binding request, its independent approval and notices.
 
 use crate::policy::versions::bump_subject_version_tx;
+use crate::users::leaver::{refuse_former_login_tx, refuse_leaver_tx};
 use crate::users::rows::fetch_user_tx;
 use crate::{PgOrgError, PgOrgStore};
 use console_identity_application::{UpdateUserCommand, UserSummary, user_audit_event};
-use console_kernel_core::KernelError;
+use console_kernel_core::{KernelError, OrgId, UserId};
+use console_platform_authz::cedar_pbac::actions::account_link;
 use console_platform_db::with_audit;
 use console_platform_request_context::current_org;
 use sqlx::Row;
@@ -45,9 +47,8 @@ impl PgOrgStore {
         step_up: console_platform_auth::VerifiedStepUp,
     ) -> Result<AccountLinkOutcome, PgOrgError> {
         use crate::second_person::{SecondPersonQuery, second_person_fact_in_tx};
-        use console_kernel_core::UserId;
         use console_platform_authz::Feature;
-        use console_platform_authz::cedar_pbac::actions::{account_link, independent_people};
+        use console_platform_authz::cedar_pbac::actions::independent_people;
         use console_platform_db::with_audits;
         use console_settings_adapter_postgres::resolve_in_tx;
         use console_settings_domain::{SettingKey, SettingValue};
@@ -61,8 +62,7 @@ impl PgOrgStore {
         let now = command.occurred_at;
         with_audits::<_, _, PgOrgError>(&self.pool, org, move |tx| Box::pin(async move {
             // Serialize proposals per account before reading their requester or locking identity rows.
-            sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))")
-                .bind(org.to_string()).bind(target.to_string()).execute(tx.as_mut()).await?;
+            lock_requests_tx(tx, org, target).await?;
             let proposal = match request_id {
                 Some(id) => sqlx::query("SELECT * FROM account_link_requests WHERE org_id = $1 AND user_id = $2 AND id = $3 FOR UPDATE")
                     .bind(org.as_uuid()).bind(target.as_uuid()).bind(id).fetch_optional(tx.as_mut()).await?,
@@ -75,21 +75,12 @@ impl PgOrgStore {
                 .bind(org.as_uuid()).bind(vec![*actor.as_uuid(), *target.as_uuid(), *requester.as_uuid()])
                 .fetch_all(tx.as_mut()).await?;
             let before = fetch_user_tx(tx, target).await?;
-            let subject_is_self: bool = sqlx::query_scalar(
-                "SELECT $2::uuid=$3::uuid OR EXISTS (SELECT 1 FROM users target JOIN users actor ON actor.org_id=target.org_id \
-                 WHERE target.org_id=$1 AND target.id=$2 AND actor.id=$3 AND target.employee_id=actor.employee_id) \
-                 OR EXISTS (SELECT 1 FROM public.console_decision_people($1,$2,$3) \
-                 WHERE maker_person IS NOT NULL AND maker_person=checker_person)")
-                .bind(org.as_uuid()).bind(target.as_uuid()).bind(actor.as_uuid()).fetch_one(tx.as_mut()).await.unwrap_or(true);
-            let mut facts = account_link::LinkFacts { subject_is_self, approving: false, independent: false, eligible: false };
-            if !account_link::decide(&actor.to_string(), &org.to_string(), &org.to_string(), facts) {
-                return Err(KernelError::forbidden("본인 계정의 직원 연결은 변경할 수 없습니다. 다른 담당자에게 요청하십시오")
-                    .with_code("account_link_self_forbidden").into());
-            }
+            let mut facts = require_other_account_tx(tx, org, target, actor).await?;
             if request_id.is_none() && before.employee_id == desired {
                 return Ok((AccountLinkOutcome { user: before, account_link: None }, vec![]));
             }
             if let Some(employee) = desired {
+                refuse_former_login_tx(tx, target).await?;
                 let exists: Option<uuid::Uuid> = sqlx::query_scalar("SELECT id FROM employees WHERE org_id = $1 AND id = $2 FOR SHARE")
                     .bind(org.as_uuid()).bind(employee).fetch_optional(tx.as_mut()).await?;
                 if exists.is_none() { return Err(KernelError::validation("직원 기록을 찾을 수 없습니다").into()); }
@@ -99,6 +90,7 @@ impl PgOrgStore {
                     return Err(KernelError::conflict("Employee is already linked to another account")
                         .with_code("account_link.refuse.employee_taken").into());
                 }
+                refuse_leaver_tx(tx, org, employee).await?;
             }
             let key = SettingKey::AuthzSecondPersonMinGrantAge;
             let settings = resolve_in_tx(tx.as_mut(), org, &[key], None, now).await?;
@@ -212,7 +204,7 @@ impl PgOrgStore {
                     target,
                     notice_id,
                     "REFUSED",
-                    "계정의 직원 연결 변경을 거부했습니다. 현재 연결을 유지합니다",
+                    "account_link.declined.v1",
                     employee,
                 )
                 .await
@@ -222,12 +214,65 @@ impl PgOrgStore {
     }
 }
 
-fn account_link_stale() -> KernelError {
+pub(super) async fn lock_requests_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: OrgId,
+    target: UserId,
+) -> Result<(), PgOrgError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))")
+        .bind(org.to_string())
+        .bind(target.to_string())
+        .execute(tx.as_mut())
+        .await?;
+    Ok(())
+}
+
+/// Nobody decides about the link of their own login, also not through a second account of theirs.
+pub(super) async fn require_other_account_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    org: OrgId,
+    target: UserId,
+    actor: UserId,
+) -> Result<account_link::LinkFacts, PgOrgError> {
+    let subject_is_self: bool = sqlx::query_scalar(
+        "SELECT $2::uuid=$3::uuid OR EXISTS (SELECT 1 FROM users target JOIN users actor ON actor.org_id=target.org_id \
+         WHERE target.org_id=$1 AND target.id=$2 AND actor.id=$3 AND target.employee_id=actor.employee_id) \
+         OR EXISTS (SELECT 1 FROM public.console_decision_people($1,$2,$3) \
+         WHERE maker_person IS NOT NULL AND maker_person=checker_person)",
+    )
+    .bind(org.as_uuid())
+    .bind(target.as_uuid())
+    .bind(actor.as_uuid())
+    .fetch_one(tx.as_mut())
+    .await
+    .unwrap_or(true);
+    let facts = account_link::LinkFacts {
+        subject_is_self,
+        approving: false,
+        independent: false,
+        eligible: false,
+    };
+    if !account_link::decide(
+        &actor.to_string(),
+        &org.to_string(),
+        &org.to_string(),
+        facts,
+    ) {
+        return Err(KernelError::forbidden(
+            "본인 계정의 직원 연결은 변경할 수 없습니다. 다른 담당자에게 요청하십시오",
+        )
+        .with_code("account_link_self_forbidden")
+        .into());
+    }
+    Ok(facts)
+}
+
+pub(super) fn account_link_stale() -> KernelError {
     KernelError::conflict("직원 연결 요청의 내용이나 현재 연결이 바뀌었습니다. 다시 요청하십시오")
         .with_code("account_link_stale")
 }
 
-async fn account_link_notice(
+pub(super) async fn account_link_notice(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: console_kernel_core::OrgId,
     recipient: console_kernel_core::UserId,

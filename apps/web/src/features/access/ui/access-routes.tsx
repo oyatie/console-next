@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { AccessGate } from "../../../reference/authz/ui/access-gate";
 import { getRouteApi } from "@tanstack/react-router";
 import { QueryState } from "../../../lib/react/query-state";
@@ -13,10 +14,10 @@ import { ReadinessPage } from "./readiness-page";
 import { RoleEditorPage } from "./role-editor";
 import { RolesPage } from "./roles-page";
 
-const LazyAccessReviewPage = lazy(() => import("./access-review-page").then(m => ({ default: m.AccessReviewPage })));
-const LazyPoliciesPage = lazy(() => import("./policies-page").then(m => ({ default: m.PoliciesPage })));
-const LazyPolicyDraftPage = lazy(() => import("./policy-draft-page").then(m => ({ default: m.PolicyDraftPage })));
-const LazyAccessCheckPage = lazy(() => import("./access-check-page").then(m => ({ default: m.AccessCheckPage })));
+const LazyAccessReviewPage = lazy(() => chunk(() => import("./access-review-page")).then(m => ({ default: m.AccessReviewPage })));
+const LazyPoliciesPage = lazy(() => chunk(() => import("./policies-page")).then(m => ({ default: m.PoliciesPage })));
+const LazyPolicyDraftPage = lazy(() => chunk(() => import("./policy-draft-page")).then(m => ({ default: m.PolicyDraftPage })));
+const LazyAccessCheckPage = lazy(() => chunk(() => import("./access-check-page")).then(m => ({ default: m.AccessCheckPage })));
 
 export function ReviewScreen() { return <Suspense fallback={null}><LazyAccessReviewPage /></Suspense>; }
 export function PoliciesScreen() { return <Suspense fallback={null}><LazyPoliciesPage /></Suspense>; }

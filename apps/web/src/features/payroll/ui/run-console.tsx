@@ -23,6 +23,7 @@ import { RunRegisterTable } from "./run-console-columns";
 import { RunPayslipPreview } from "./run-console-preview";
 import { RunActionSheets, RunPrecheckBlockers } from "./run-console-sheets";
 import { RunConsoleFilters, RunConsoleTools } from "./run-console-toolbar";
+import { RunRejection } from "./run-rejection";
 import { RunSettlementStatement } from "./run-settlement-statement";
 import { useRunConsole } from "./use-run-console";
 
@@ -54,6 +55,7 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
   const { effectiveDetail, effectiveRun, pagination } = c;
   const limited = effectiveDetail?.scope_limited === true;
   const stageAction = effectiveRun && !limited ? resolveRunStageAction(effectiveRun.status, { approvalsReleased, canWithdraw: effectiveDetail?.can_withdraw === true }) : null;
+  const toCheck = Boolean(c.attendanceOpenWarning || c.attentionCount > 0 || effectiveDetail?.exceptions_open);
   const showStatutoryLink = Boolean(
     effectiveRun && ["APPROVED", "DISBURSEMENT_SCHEDULED", "PAID", "ISSUED"].includes(effectiveRun.status),
   );
@@ -142,20 +144,23 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
       }
       blockers={
         limited ? <bdi role="note">{t("payroll.run.scopedSubtotal")}</bdi> :
-        effectiveDetail &&
-        effectiveRun &&
-        (c.attendanceOpenWarning || c.attentionCount > 0 || effectiveDetail.exceptions_open > 0) ? (
-          <RunPrecheckBlockers
-            attendanceOpenWarning={c.attendanceOpenWarning}
-            runStatus={effectiveRun.status}
-            attentionCount={c.attentionCount}
-            hasBankIssues={c.hasBankIssues}
-            readyCount={c.readyCount}
-            exceptionsOpen={effectiveDetail.exceptions_open}
-            filter={c.filter}
-            onToggleFilter={() => c.handleFilterChange(c.filter === "attention" ? "all" : "attention")}
-            onInspectExceptions={() => c.setSideTab("exceptions")}
-          />
+        effectiveDetail && effectiveRun && (effectiveDetail.rejection || toCheck) ? (
+          <>
+            {effectiveDetail.rejection && <RunRejection rejection={effectiveDetail.rejection} />}
+            {toCheck && (
+              <RunPrecheckBlockers
+                attendanceOpenWarning={c.attendanceOpenWarning}
+                runStatus={effectiveRun.status}
+                attentionCount={c.attentionCount}
+                hasBankIssues={c.hasBankIssues}
+                readyCount={c.readyCount}
+                exceptionsOpen={effectiveDetail.exceptions_open}
+                filter={c.filter}
+                onToggleFilter={() => c.handleFilterChange(c.filter === "attention" ? "all" : "attention")}
+                onInspectExceptions={() => c.setSideTab("exceptions")}
+              />
+            )}
+          </>
         ) : null
       }
       register={
@@ -247,7 +252,8 @@ export function RunConsole({ id, scope }: { id: string; scope?: { workplaceId?: 
               onClose: () => c.setSideTab(null),
               children: (
                 <Suspense fallback={null}>
-                  <RunLifecyclePane key={effectiveDetail.run.id + c.sideTab} tab={c.sideTab} detail={effectiveDetail} />
+                  <RunLifecyclePane key={effectiveDetail.run.id + c.sideTab} tab={c.sideTab} detail={effectiveDetail}
+                    onFind={name => { c.resetFilters(); c.handleFindChange(name); }} />
                 </Suspense>
               ),
             }

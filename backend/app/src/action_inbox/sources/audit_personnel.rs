@@ -20,7 +20,7 @@ pub(crate) async fn record(
         .items
         .iter()
         .flat_map(|i| &i.links)
-        .filter(|link| link.kind == "employee")
+        .filter(|link| matches!(link.kind.as_str(), "employee" | "payroll_employee"))
         .map(|link| Uuid::parse_str(&link.id))
         .collect::<Result<_, _>>()
         .map_err(|_| KernelError::internal("invalid personnel projection"))?;

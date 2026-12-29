@@ -38,8 +38,7 @@ export type LongColumn<R> = CardColumn & { id: string; header: ReactNode; cell: 
  * DOM while the sticky header and grid keys stay. More rows load through TableLoadMoreItem; paging lives in the
  * caller's infinite query (ui/ knows no data layer).
  *
- * Find: browser find cannot see unrendered rows, so `/` (only while focus is inside this table's region; no
- * global single-key shortcut, KWCAG 2.2 6.1.4) focuses the in-app search, and Enter hands the text to `onFind`
+ * Find: browser find cannot see unrendered rows, so Enter in the in-app search hands the text to `onFind`
  * (server search, or a jump to an exact employee number; the caller decides). With `rowKeys`, J/K move between
  * rows and O opens the focused one, in the region only; the bar names the keys.
  *
@@ -82,7 +81,7 @@ export function LongTable<R>(p: {
   find?: { label: string; onFind: (q: string) => void; defaultValue?: string };
   /**
    * Where the search sits instead of this table's own bar (a filter band above it): the bar then keeps only the caption
-   * (none: no bar). `null` while that place is not mounted yet. `/` from inside the table still focuses it.
+   * (none: no bar). `null` while that place is not mounted yet.
    */
   findSlot?: HTMLElement | null;
   /** J/K row moves and O to open (`onOpen`, else `onRowAction`). */
@@ -101,7 +100,6 @@ export function LongTable<R>(p: {
   scrollRestorationId?: string;
 }) {
   const hover = useSettledHover(p.onRowHover);
-  const search = useRef<HTMLInputElement>(null);
   const region = useRef<HTMLElement>(null);
   const grid = useRef<HTMLElement | null>(null);
   const cardLayout = useCardLayout(region, grid, minimumColumnWidth(p.columns) + (p.selection ? SELECT_WIDTH : 0));
@@ -113,20 +111,21 @@ export function LongTable<R>(p: {
     const table = grid.current;
     if (!cardLayout || !table) return;
     const targetClass = mobileLayout === "compact" ? cards.compactRow : cards.content;
-    const resize = new ResizeObserver(([entry]) => {
-      const height = entry?.target.scrollHeight;
-      if (height) setCardHeight(height);
-    });
+    // One card gives the guess, until the width changes. Following the drawn cards, two heights would swap places without end.
     const measure = () => {
-      const card = table.querySelector<HTMLElement>(`.${targetClass}`);
-      resize.disconnect();
-      if (!card) return;
-      resize.observe(card);
-      const height = card.scrollHeight;
-      if (height) setCardHeight(height);
+      const height = table.querySelector<HTMLElement>(`.${targetClass}`)?.scrollHeight;
+      if (!height) return;
+      rows.disconnect();
+      setCardHeight(height);
     };
-    // Virtualization replaces the first rendered card as the user scrolls.
+    let width = table.offsetWidth;
+    const resize = new ResizeObserver(() => {
+      if (table.offsetWidth === width) return;
+      width = table.offsetWidth;
+      measure();
+    });
     const rows = new MutationObserver(measure);
+    resize.observe(table);
     rows.observe(table, { childList: true, subtree: true });
     measure();
     return () => { resize.disconnect(); rows.disconnect(); };
@@ -138,7 +137,6 @@ export function LongTable<R>(p: {
   const [rowHeight, measureRow] = useMeasuredHeight();
   const captionId = useId();
   const open = p.rowKeys?.onOpen ?? p.onRowAction;
-  const hasFind = Boolean(p.find);
   const hasRowKeys = Boolean(p.rowKeys);
   const handlers = useRef({ open, focus: p.onRowFocus });
   useLayoutEffect(() => { handlers.current = { open, focus: p.onRowFocus }; });
@@ -152,14 +150,13 @@ export function LongTable<R>(p: {
       if (id) handlers.current.focus?.(id);
     };
     el.addEventListener("focusin", focus);
-    const keys = hasFind || hasRowKeys
+    const keys = hasRowKeys
       ? listenRowKeys(el, {
-          find: hasFind ? () => search.current?.focus() : undefined,
-          rows: hasRowKeys ? { grid: () => grid.current, onOpen: (id) => handlers.current.open?.(id) } : undefined,
+          rows: { grid: () => grid.current, onOpen: (id) => handlers.current.open?.(id) },
         })
       : undefined;
     return () => (el.removeEventListener("focusin", focus), keys?.());
-  }, [hasFind, hasRowKeys]);
+  }, [hasRowKeys]);
   const density = p.density ?? "regular";
   // React Aria measures no row it cannot see, so rows drawn in a page the shell still holds keep their estimate. Reading
   // the page's phase draws them again as it is shown, which measures them before a first press can move one from under
@@ -203,8 +200,7 @@ export function LongTable<R>(p: {
   const finder = p.find && (
     <SearchField className={css.find} value={find.value} onChange={value => setFind({ source: p.find?.defaultValue, value })} onSubmit={p.find.onFind} onClear={() => p.find?.onFind("")}>
       <Label className="sr-only">{p.find.label}</Label>
-      <Input ref={search} className="field__input" placeholder={p.find.label} onKeyDownCapture={leaveImeKey} />
-      <kbd className={css.kbd} aria-hidden="true">/</kbd>
+      <Input className="field__input" placeholder={p.find.label} onKeyDownCapture={leaveImeKey} />
     </SearchField>
   );
   return (

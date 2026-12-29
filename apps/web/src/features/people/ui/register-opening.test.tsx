@@ -10,7 +10,7 @@ import { receipts } from "./use-register-receipts";
 
 const state = vi.hoisted(() => ({ opensOn: "2020-03-02" as string | undefined, error: undefined as unknown, submit: () => {}, mutate: vi.fn(), phase: "OPERATING", scoped: false, registered: (() => {}) as (result: { out: unknown; missed?: unknown }, input: { next: boolean }) => void }));
 const scopedEdit = [{ domain: "hr_basic", level: "edit", enforcement: "ENFORCED", scope: { kind: "LEGAL_ENTITY" } }];
-vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: { items: [], entities: [], phase: state.phase, is_ops: !state.scoped, entries: state.scoped ? scopedEdit : [] } }), useQueries: () => [] }));
+vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ isSuccess: true, isPending: false, isFetching: false, data: { items: [], entities: [], capabilities: [], phase: state.phase, is_ops: !state.scoped, entries: state.scoped ? scopedEdit : [] } }), useQueries: () => [] }));
 vi.mock("@tanstack/react-router", () => ({ Link: ({ to, children }: { to: string; children: ReactNode }) => <span data-to={to}>{children}</span> }));
 vi.mock("../../../ui/composer/composer", () => ({ Composer: (p: ComponentProps<typeof Composer>) => { state.submit = p.onSubmit!; return <>{p.consequence}{p.children}</>; } }));
 vi.mock("../domain/register", async (original) => {

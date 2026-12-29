@@ -27,3 +27,20 @@ properties:
           type: string
         level:
           $ref: '#/components/schemas/AccessLevel'
+  enforced:
+    type: array
+    description: The levels that open something for this customer now, each with the scope kinds it works at. A role editor
+      and a grant form offer exactly these. A level left out is stored and has no effect. Absent from a server that does
+      not send it yet.
+    items:
+      type: object
+      required:
+      - level
+      - scope_kinds
+      properties:
+        level:
+          $ref: '#/components/schemas/AccessLevel'
+        scope_kinds:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccessScopeKind'

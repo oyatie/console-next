@@ -21,13 +21,13 @@ export async function prepareFonts() {
  * A lazy screen's import: its route chunk and the active locale's screen catalog
  * resolve together. Preloaded optional fonts keep the browser's first-paint choice;
  * forcing a FontFaceSet load here can swap them into an already painted screen.
- * A chunk a deploy removed reloads the page once (lib/chunk-guard).
+ * Without a line it waits; a chunk a deploy removed reloads the page once (lib/chunk-guard).
  */
 export const screen = <M,>(load: () => Promise<M>) => () => {
   const l = i18n.locale;
-  return chunk(Promise.all([load(), loadCatalog(l)]).then(([m]) => m));
+  return chunk(() => Promise.all([load(), loadCatalog(l)]).then(([m]) => m));
 };
 
 /** Sign-in and session warnings need boot copy without awaiting the full screen catalog. */
 export const bootScreen = <M,>(load: () => Promise<M>) => () =>
-  chunk(Promise.all([load(), loadBootCatalog(i18n.locale)]).then(([m]) => m));
+  chunk(() => Promise.all([load(), loadBootCatalog(i18n.locale)]).then(([m]) => m));

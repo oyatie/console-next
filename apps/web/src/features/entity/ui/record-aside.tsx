@@ -15,7 +15,7 @@ import { refusalText } from "../../../reference/crud/present";
 import { NtsCheck } from "./nts-check";
 import { primaryRegistration } from "../domain/view";
 import { headcount } from "../domain/view";
-import { recordedDay, revisionKind } from "../domain/history";
+import { recordedDay, revisionKind, stood } from "../domain/history";
 import { changeLine } from "../present";
 import { reasonText } from "../present";
 import type { Act } from "./record-revise-sheet";
@@ -29,6 +29,8 @@ import { deletes } from "../domain/removal";
 function todos(e: LegalEntity) {
   return [
     e.registrations.length === 0 && t("entityRecord.todo.noCert"),
+    // A unique number certificate has nothing more to fill in: it prints no tax type, sector or tax office.
+    e.biz_kind !== "ID_NUMBER_ORG" && e.registrations.some((r) => r.needs_confirmation && !r.closed_on) && t("entityRecord.todo.certPart"),
     e.needs_confirmation && t("entityRecord.todo.confirm"),
     e.workplaces.length === 0 && t("entityRecord.todo.workplace"),
   ].filter((x): x is string => Boolean(x));
@@ -104,16 +106,17 @@ export function RecordAside({ e, phase, depts, docs, act, onTab, flat }: { e: Le
               // A ledgered identifier correction (version 0) is a correction whatever its reason.
               const kind = r.version === 0 ? "corrected" : revisionKind(r);
               const derived = kind === "derived" || kind === "declared";
-              const future = r.effective_from > (e.as_of ?? todayKst());
+              const future = stood(r) && r.effective_from > (e.as_of ?? todayKst());
               return (
                 <li key={`${r.recorded_at}-${r.version}`} data-t={kind === "corrected" ? "fix" : kind === "created" ? "new" : "rev"}>
                   {/* The record time is an instant: its day is Korea's, never the UTC date's (TS-21). */}
                   <span className={s.when}>{fmtDateTime(r.recorded_at)}{r.effective_from !== recordedDay(r.recorded_at) && ` · ${t(future ? "entityRecord.history.scheduled" : "entityRecord.history.from", { date: fmtDate(r.effective_from) })}`}</span>
                   <b>{t(`entityRecord.history.${kind}`)}</b>
+                  {r.withdrawn_at && <span className={s.when}>{t("entityRecord.history.withdrawn", { date: fmtDate(recordedDay(r.withdrawn_at)) })}</span>}
                   {/* company-19: what changed, old → new, and why (the first two fields; the history tab has them all). */}
                   {!derived && r.changes.length > 0 && <span>{[r.changes.slice(0, 2).map(changeLine).join(" · "), reasonText(r.reason_code)].filter(Boolean).join(" · ")}</span>}
                   {kind !== "derived" && <span className={s.when}>{r.actor_name}</span>}
-                  <Link to="/org/entities/$id" params={{ id: e.id }} search={{ as_of: r.effective_from, known_at: r.recorded_at }}>{t("asof.viewMoment")}</Link>
+                  {stood(r) && <Link to="/org/entities/$id" params={{ id: e.id }} search={{ as_of: r.effective_from, known_at: r.recorded_at }}>{t("asof.viewMoment")}</Link>}
                 </li>
               );
             })}

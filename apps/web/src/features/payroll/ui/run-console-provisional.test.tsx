@@ -75,6 +75,25 @@ test("a line whose settlement refund outruns its deductions names that blocker i
   expect(html).not.toContain("PROVISIONAL_SETTLEMENT_EXCEEDS_DEDUCTIONS");
 });
 
+test("a line nobody has calculated yet says so, not the server's own sentences", () => {
+  const sentences = [
+    "Payroll calculation remains blocked until an official NTS row is attached",
+    "HR must review source rows, leave balances, employment status, and statutory insurance applicability before approval",
+    "Wage-statement issuance requires approved payroll run, passkey step-up, and immutable audit evidence",
+  ];
+  const waiting = {
+    ...line("l9", "Yoo India", false), base_pay_won: null, gross_won: null, deductions: null, total_deductions_won: null, net_won: null,
+    calculation_status: "BLOCKED_LEGAL_GATE", blockers: sentences,
+  } as unknown as PayrollLineSummary;
+  const html = renderToStaticMarkup(
+    <QueryClientProvider client={new QueryClient()}>
+      <RunPayslipPreview detail={detail} line={waiting} />
+    </QueryClientProvider>,
+  );
+  for (const sentence of sentences) expect(html).not.toContain(sentence);
+  expect(html).toContain(t("payroll.employee.notComputed"));
+});
+
 test("a line left out for its pay source says what to fix and offers where to fix it", () => {
   for (const [code, label] of [
     ["NTS_WITHHOLDING_RETRO_SPANS_MONTHS", "payroll.employee.retroSpansMonths"],
@@ -154,13 +173,28 @@ test("an unreadable time cell is a note on a paid line, never a hold or a pay ac
 
 test("the line preview states overtime in hours and minutes, never a rounded hour count", () => {
   const overtime = { ...line("l6", "Lee Foxtrot", false), overtime_pay_won: 100_000, overtime_hours: 1.33, overtime_minutes: 80 } as unknown as PayrollLineSummary;
-  const html = renderToStaticMarkup(
+  const shown = (over: object = {}) => renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <RunPayslipPreview detail={detail} line={overtime} />
+      <RunPayslipPreview detail={detail} line={{ ...overtime, ...over }} />
     </QueryClientProvider>,
   );
-  expect(html).toContain(t("format.hoursMinutes", { hours: 1, minutes: 20 }));
-  expect(html).not.toContain("1.33");
+  const time = t("format.hoursMinutes", { hours: 1, minutes: 20 });
+  expect(shown()).toContain(time);
+  expect(shown()).not.toContain("1.33");
+  // Other hours, and overtime without pay, have rows of their own, as on the payslip.
+  const worked = { night_minutes: 60, holiday_minutes: 480 };
+  const more = [t("payslip.item.nightTime", { time: fmtMinutes(60) }), t("payslip.item.holidayTime", { time: fmtMinutes(480) })];
+  const rows = (figures: object) => [...shown(figures).split("</table>")[0]!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, cells]) => cells!.replace(/(<[^>]+>)+/g, "|"));
+  const alone = (words: string[]) => words.map(label => `|${label}|${t("payslip.item.noAmount")}|—|`);
+  const paid = rows(worked);
+  expect(paid).toEqual(expect.arrayContaining(alone(more)));
+  expect(paid.filter(row => row.includes(t("payroll.run.overtimeTimeDetail", { time, month: t("attendanceHolidays.monthN", { n: 1 }) })))).toHaveLength(1);
+  expect(paid.join()).not.toContain(t("payslip.item.overtimeTime", { time }) + "|");
+  for (const [overtime_pay_won, gross_won] of [[null, 2_100_000], [0, 2_100_000], [0, 2_000_000]]) {
+    const unpaid = rows({ ...worked, base_pay_won: 2_000_000, meal_allowance_won: 0, overtime_pay_won, gross_won });
+    expect(unpaid).toEqual(expect.arrayContaining(alone([t("payslip.item.overtimeTime", { time }), ...more])));
+    expect(unpaid.join()).not.toContain(t("payroll.run.col.overtimePay"));
+  }
 });
 
 test("December's work paid in January shows December's premium rates and January's tax table", () => {
@@ -187,15 +221,15 @@ test("December's work paid in January shows December's premium rates and January
     </QueryClientProvider>,
   );
   const html = shown([{ ...of2026, ...table, status: "HELD" }, { ...of2027, ...table }]);
-  expect(html).toContain(t("payroll.run.rateNote.taxable", { rate: "4.75" }));
-  expect(html).toContain(t("payroll.run.rateNote.taxable", { rate: "0.9" }));
+  expect(html).toContain(t("payroll.run.rateNote.rate", { rate: "4.75" }));
+  expect(html).toContain(t("payroll.run.rateNote.rate", { rate: "0.9" }));
   expect(html).toContain(t("payroll.run.rateNote.simplifiedTax"));
   const worked = t("attendanceHolidays.monthN", { n: 12 });
   expect(html).toContain(t("payroll.run.overtimeTimeDetail", { time: fmtMinutes(90), month: worked }));
   // Where nothing is taken for the pension, the reason on file stands in place of the rate.
   const none = shown([], { ...paid, deductions: [{ code: "NATIONAL_PENSION", label_ko: "", source_url: "", amount_won: 0, none_because: "NEXT_MONTH" }] });
   expect(none).toContain(t("payrollRun.exceptions.pensionReason.NEXT_MONTH"));
-  expect(none).not.toContain(t("payroll.run.rateNote.taxable", { rate: "4.75" }));
+  expect(none).not.toContain(t("payroll.run.rateNote.rate", { rate: "4.75" }));
   expect(none).not.toContain(t("payrollRun.pension.firstMonth"));
   // A table held back on the pay date explains no tax, whatever December's was.
   expect(shown([{ ...of2026, ...table }, { ...of2027, ...table, status: "HELD" }])).not.toContain(t("payroll.run.rateNote.simplifiedTax"));

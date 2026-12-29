@@ -13,9 +13,6 @@ export function sessionRecovery(reason: string | null) {
   }
 }
 
-/** Only a closed company lets its people take along what they typed: a blocked person must not leave with colleagues' data. */
-export const mayCopy = (reason: string | null) => reason === "tenant_inactive";
-
 /** What the sign-in page says to somebody whose account or company is shut: nobody signs in here again. */
 export function shutOut(reason: string | null) {
   const recovery = sessionRecovery(reason);

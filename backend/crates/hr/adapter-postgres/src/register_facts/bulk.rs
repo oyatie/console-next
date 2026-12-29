@@ -30,6 +30,7 @@ use crate::corrections::{
     FieldValue, LedgerMeta, apply_fields_in_tx, check_against_record, ledger_value, lock_employee,
     normalize_value,
 };
+use crate::own_record::{own_record_forbidden, own_record_guard_many, own_records_refused};
 use crate::requests::{note, reason_code};
 use crate::{HrError, HrService};
 
@@ -200,11 +201,19 @@ impl HrService {
                 let mut outcomes = Vec::with_capacity(body.rows.len());
                 let mut plans = Vec::new();
                 let mut seen = HashSet::new();
-                for (index, row) in body.rows.iter().enumerate() {
-                    let planned = match resolve(tx, org_uuid, row).await {
+                let mut named = Vec::with_capacity(body.rows.len());
+                for row in &body.rows {
+                    named.push(resolve(tx, org_uuid, row).await);
+                }
+                let ids: Vec<Uuid> = named.iter().filter_map(|id| id.as_ref().ok().copied()).collect();
+                let manage = Feature::EmployeeDirectoryManage;
+                let own = own_records_refused(tx, org, principal.user_id, &ids, manage).await?;
+                for (index, (row, named)) in body.rows.iter().zip(named).enumerate() {
+                    let planned = match named {
                         Ok(id) if !seen.insert(id) => {
                             Err((Some(id), "the employee is in more than one row".to_owned()))
                         }
+                        Ok(id) if own.contains(&id) => Err((Some(id), own_record_forbidden().message)),
                         Ok(id) => plan_row(tx, org_uuid, id, &row.changes, note.as_deref())
                             .await
                             .map(|planned| (id, planned))
@@ -262,6 +271,11 @@ impl HrService {
                     // not an MR-27 bulk correction job.
                     batch_id: None,
                 };
+                let written: Vec<Uuid> = plans.iter()
+                    .filter(|(_, fields)| !fields.is_empty())
+                    .map(|(id, _)| *id)
+                    .collect();
+                own_record_guard_many(tx, org, principal.user_id, &written, manage).await?;
                 let mut changed = 0usize;
                 for (employee_id, fields) in plans.iter().filter(|(_, fields)| !fields.is_empty()) {
                     let head = lock_employee(tx, org_uuid, *employee_id).await?;

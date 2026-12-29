@@ -100,7 +100,7 @@ export const enSettingLabels = {
   "settingsHub.key.privacy.rights.objection_review_days": "Privacy objection review window",
   "settingsHub.key.privacy.rights.detail_max_length": "Privacy request detail length limit",
   "settingsHub.key.audit.permission_change.retention": "Permission change log retention",
-  "settingsHub.key.audit.access_log.retention": "Access log retention",
+  "settingsHub.key.audit.access_log.retention": "Sign-in and personal data access log retention",
   "settingsHub.key.retention.labor.employee_register": "Employee register retention",
   "settingsHub.key.retention.labor.employment_contract": "Employment contract retention",
   "settingsHub.key.retention.labor.wage_ledger": "Wage ledger retention",
@@ -169,6 +169,6 @@ export const enSettingLabels = {
   "settingsHub.key.db.pool.peak_worker_processes": "Peak worker processes",
   "settingsHub.key.db.pool.reserved_connections": "Reserved database connections",
   "settingsHub.key.action_inbox.source_concurrency": "To-dos source concurrency",
-  "settingsHub.key.attendance.overtime_recognition": "Overtime work-rule basis (record only)", "settingsHub.key.attendance.console_clock_out": "Desk clock-out in console",
-  "settingsHub.key.hr.fixed_term_limit_months": "Fixed-term employment limit", "settingsHub.code.approval": "Approval basis",
+  "settingsHub.key.attendance.overtime_recognition": "Overtime recognition", "settingsHub.key.attendance.console_clock_out": "Desk clock-out in console",
+  "settingsHub.key.hr.fixed_term_limit_months": "Fixed-term employment limit", "settingsHub.code.approval": "Hold unapproved overtime and ask whether to pay it",
 } as const;

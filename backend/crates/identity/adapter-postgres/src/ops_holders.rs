@@ -5,6 +5,7 @@
 use crate::PgOrgError;
 use console_identity_application::user_audit_event;
 use console_kernel_core::{AuditEvent, KernelError, OrgId, TraceContext, UserId};
+use console_platform_authz::access::{end_holding_tx, only_hands_over_tx, work_day};
 use sqlx::{Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -102,7 +103,8 @@ pub async fn designate_ops_holder_in_tx(
     .bind(now)
     .fetch_one(tx.as_mut())
     .await?;
-    if has_grants {
+    // The last holder of a company who has left names whoever is there; the roles held stay beside it.
+    if has_grants && !only_hands_over_tx(tx, org_uuid, actor, work_day(now)).await? {
         return Err(coded(
             KernelError::conflict("revoke active role grants before designating an ops holder"),
             "ops_candidate_has_grants",
@@ -212,39 +214,7 @@ pub async fn release_self_ops_holder_in_tx(
     .bind(actor)
     .fetch_one(tx.as_mut())
     .await?;
-    sqlx::query(
-        "UPDATE users SET is_tenant_ops = false, \
-             roles = CASE WHEN $3 THEN array_remove(roles, 'SUPER_ADMIN') ELSE roles END \
-         WHERE org_id = $1 AND id = $2",
-    )
-    .bind(org_uuid)
-    .bind(actor)
-    .bind(added_super_admin)
-    .execute(tx.as_mut())
-    .await?;
-
-    sqlx::query(
-        "UPDATE ops_account_holders
-            SET released_at = $3, release_reason = $4
-          WHERE org_id = $1 AND user_id = $2 AND released_at IS NULL",
-    )
-    .bind(org_uuid)
-    .bind(actor)
-    .bind(now)
-    .bind(release_reason)
-    .execute(tx.as_mut())
-    .await?;
-
-    sqlx::query(
-        "UPDATE recovery_codes
-            SET revoked_at = $3, revoked_reason = 'holder_released'
-          WHERE org_id = $1 AND user_id = $2 AND consumed_at IS NULL AND revoked_at IS NULL",
-    )
-    .bind(org_uuid)
-    .bind(actor)
-    .bind(now)
-    .execute(tx.as_mut())
-    .await?;
+    end_holding_tx(tx, org, actor, added_super_admin, release_reason, now).await?;
 
     let event = user_audit_event(
         "ops_holder.release",

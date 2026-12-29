@@ -41,6 +41,9 @@ fn close_gate_rejects_open_exceptions() {
             pending_leave: 0,
             already_closed: false,
             blocking_marks: Some(std::collections::BTreeMap::new()),
+            still_working: 0,
+            before_start: None,
+            undecided: None,
         }
         .ready()
     );
@@ -50,6 +53,9 @@ fn close_gate_rejects_open_exceptions() {
             pending_leave: 1,
             already_closed: false,
             blocking_marks: Some(std::collections::BTreeMap::new()),
+            still_working: 0,
+            before_start: None,
+            undecided: None,
         }
         .ready()
     );

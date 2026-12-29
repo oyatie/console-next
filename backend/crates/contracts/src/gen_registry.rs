@@ -823,6 +823,15 @@ const ATTENDANCE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/attendance/overtime-decisions",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../attendance/rest/openapi/paths/api__v1__attendance__overtime-decisions.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/attendance/people/{employee_id}/declared-overtime-decisions",
         operations: &[Operation {
             method: "post",
@@ -1199,6 +1208,18 @@ const ATTENDANCE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         name: "AttendanceOvertimeDecisionInput",
         body: include_str!(
             "../../attendance/rest/openapi/schemas/AttendanceOvertimeDecisionInput.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDaysInput",
+        body: include_str!(
+            "../../attendance/rest/openapi/schemas/AttendanceOvertimeDaysInput.yaml"
+        ),
+    },
+    NamedYaml {
+        name: "AttendanceOvertimeDaysReceipt",
+        body: include_str!(
+            "../../attendance/rest/openapi/schemas/AttendanceOvertimeDaysReceipt.yaml"
         ),
     },
     NamedYaml {
@@ -3236,6 +3257,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/business-registrations/{registrationId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__business-registrations__registrationId__planned-change__withdraw.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/business-registrations/{registrationId}/reissues",
         operations: &[Operation {
             method: "post",
@@ -3501,6 +3531,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../entity/rest/openapi/paths/api__v1__legal-entities__entityId__name-reviews__reviewId__settle.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/legal-entities/{entityId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__legal-entities__entityId__planned-change__withdraw.post.yaml"
             ),
         }],
     },
@@ -3928,6 +3967,15 @@ const ENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "put",
             body: include_str!(
                 "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__kind.put.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/workplaces/{workplaceId}/planned-change/withdraw",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../entity/rest/openapi/paths/api__v1__workplaces__workplaceId__planned-change__withdraw.post.yaml"
             ),
         }],
     },
@@ -4494,6 +4542,10 @@ const ENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "VoidRecordRequest",
         body: include_str!("../../entity/rest/openapi/schemas/VoidRecordRequest.yaml"),
+    },
+    NamedYaml {
+        name: "WithdrawPlannedChangeRequest",
+        body: include_str!("../../entity/rest/openapi/schemas/WithdrawPlannedChangeRequest.yaml"),
     },
     NamedYaml {
         name: "WithholdingMode",
@@ -6650,6 +6702,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/access/accounts/{accountId}/keep-roles",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__access__accounts__accountId__keep-roles.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/access/catalog",
         operations: &[Operation {
             method: "get",
@@ -6709,6 +6770,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../identity/rest/openapi/paths/api__v1__access__invites.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/access/invites/employees",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__access__invites__employees.post.yaml"
             ),
         }],
     },
@@ -6976,6 +7046,15 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../identity/rest/openapi/paths/api__v1__auth__logout-everywhere.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/auth/lost-phone",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__auth__lost-phone.post.yaml"
             ),
         }],
     },
@@ -7977,6 +8056,24 @@ const IDENTITY_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/users/account-link-requests",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__users__account-link-requests.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/users/account-link-requests/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../identity/rest/openapi/paths/api__v1__users__account-link-requests__id__cancel.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/users/{id}",
         operations: &[
             Operation {
@@ -8319,6 +8416,14 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/CreateAccessInviteResponse.yaml"),
     },
     NamedYaml {
+        name: "CreateEmployeeLoginsRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/CreateEmployeeLoginsRequest.yaml"),
+    },
+    NamedYaml {
+        name: "CreateEmployeeLoginsResponse",
+        body: include_str!("../../identity/rest/openapi/schemas/CreateEmployeeLoginsResponse.yaml"),
+    },
+    NamedYaml {
         name: "CreateAccessRequest",
         body: include_str!("../../identity/rest/openapi/schemas/CreateAccessRequest.yaml"),
     },
@@ -8455,6 +8560,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "LogoutRequest",
         body: include_str!("../../identity/rest/openapi/schemas/LogoutRequest.yaml"),
+    },
+    NamedYaml {
+        name: "LostPhoneRequest",
+        body: include_str!("../../identity/rest/openapi/schemas/LostPhoneRequest.yaml"),
     },
     NamedYaml {
         name: "MeAuthzCapability",
@@ -8887,6 +8996,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../identity/rest/openapi/schemas/RouteAdoptionMetric.yaml"),
     },
     NamedYaml {
+        name: "SelfBindingConflict",
+        body: include_str!("../../identity/rest/openapi/schemas/SelfBindingConflict.yaml"),
+    },
+    NamedYaml {
         name: "SelfBindingError",
         body: include_str!("../../identity/rest/openapi/schemas/SelfBindingError.yaml"),
     },
@@ -9077,6 +9190,10 @@ const IDENTITY_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "UserTenant",
         body: include_str!("../../identity/rest/openapi/schemas/UserTenant.yaml"),
+    },
+    NamedYaml {
+        name: "WaitingAccountLink",
+        body: include_str!("../../identity/rest/openapi/schemas/WaitingAccountLink.yaml"),
     },
     NamedYaml {
         name: "WorkbenchActionInboxItem",
@@ -11311,6 +11428,15 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/change-requests/{id}/values",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__change-requests__id__values.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
         path: "/api/v1/change-sets",
         operations: &[
             Operation {
@@ -11711,6 +11837,15 @@ const ORGCHANGE_FRAGMENT_PATHS: &[PathItem] = &[
             method: "post",
             body: include_str!(
                 "../../orgchange/rest/openapi/paths/api__v1__employees__lifecycle-events__bulk__batch_id__rescind.post.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/names",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!(
+                "../../orgchange/rest/openapi/paths/api__v1__employees__names.get.yaml"
             ),
         }],
     },
@@ -13036,6 +13171,10 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../../orgchange/rest/openapi/schemas/ChangeRequestCountsResponse.yaml"),
     },
     NamedYaml {
+        name: "ChangeRequestValues",
+        body: include_str!("../../orgchange/rest/openapi/schemas/ChangeRequestValues.yaml"),
+    },
+    NamedYaml {
         name: "ChangeSetDetail",
         body: include_str!("../../orgchange/rest/openapi/schemas/ChangeSetDetail.yaml"),
     },
@@ -13328,6 +13467,10 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
         ),
     },
     NamedYaml {
+        name: "EmployeeImportRollbackRow",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeImportRollbackRow.yaml"),
+    },
+    NamedYaml {
         name: "EmployeeImportRun",
         body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeImportRun.yaml"),
     },
@@ -13362,6 +13505,14 @@ const ORGCHANGE_FRAGMENT_SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeLifecycleSignoffs",
         body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeLifecycleSignoffs.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeName",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeName.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeNamePage",
+        body: include_str!("../../orgchange/rest/openapi/schemas/EmployeeNamePage.yaml"),
     },
     NamedYaml {
         name: "EmployeeNextEvent",
@@ -16386,7 +16537,12 @@ pub const SETTINGS_FRAGMENT: Fragment = Fragment {
     external_schemas: SETTINGS_FRAGMENT_EXTERNAL,
 };
 
-const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &["ActorKind", "Timestamp", "Uuid"];
+const SETTINGS_FRAGMENT_EXTERNAL: &[&str] = &[
+    "ActorKind",
+    "MobilePasskeyStepUpEnvelope",
+    "Timestamp",
+    "Uuid",
+];
 
 const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
     PathItem {
@@ -16507,6 +16663,15 @@ const SETTINGS_FRAGMENT_PATHS: &[PathItem] = &[
             method: "get",
             body: include_str!(
                 "../../settings/rest/openapi/paths/api__v1__settings__key__history.get.yaml"
+            ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/settings/{key}/planned/{id}/cancel",
+        operations: &[Operation {
+            method: "post",
+            body: include_str!(
+                "../../settings/rest/openapi/paths/api__v1__settings__key__planned__id__cancel.post.yaml"
             ),
         }],
     },

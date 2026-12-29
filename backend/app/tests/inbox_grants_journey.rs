@@ -175,3 +175,55 @@ async fn grant_notices_appear_once_only_for_the_holder_and_leave_on_confirmation
     }
     assert!(items_of(&inbox(&ctx).await, "grant_notice").is_empty());
 }
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_planned_loosening_is_shown_to_whoever_may_take_it_back_until_somebody_does(
+    pool: PgPool,
+) {
+    let (org, ops) = http::tenant(&pool, &["SUPER_ADMIN"]).await;
+    let planner = http::add_user(&pool, org, &[]).await;
+    let member = http::add_user(&pool, org, &[]).await;
+    // rls-arming: ok owner seeds what a colleague planned; the trigger judges it.
+    let planned: Uuid = sqlx::query_scalar(
+        "INSERT INTO tenant_setting_overrides (org_id,key,value,effective_from,set_by,reason_code,direction)
+         VALUES ($1,'approval.delegation.max_days','60',now()+interval '2 days',$2,'POLICY_REVIEW','tighten')
+         RETURNING id",
+    )
+    .bind(org)
+    .bind(planner.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let ctx = http::ctx(&pool, org, ops, &["SUPER_ADMIN"], None).await;
+    let page = inbox(&ctx).await;
+    let rows = items_of(&page, "setting_planned");
+    assert_eq!(rows.len(), 1, "{page}");
+    assert_eq!(rows[0]["id"], format!("setting_planned:{planned}"));
+    assert_eq!(rows[0]["lane"], "turn");
+    assert_eq!(rows[0]["days_remaining"], 2);
+    assert_eq!(rows[0]["links"][0]["kind"], "setting");
+    assert_eq!(rows[0]["links"][0]["id"], "approval.delegation.max_days");
+    assert!(
+        !rows[0]["title"].as_str().unwrap().is_empty(),
+        "who planned it"
+    );
+
+    let outsider = http::ctx(&pool, org, member, &[], None).await;
+    assert!(items_of(&inbox(&outsider).await, "setting_planned").is_empty());
+    let cancel = format!("/api/v1/settings/approval.delegation.max_days/planned/{planned}/cancel");
+    let (status, body) = outsider.call("POST", &cancel, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    let (status, body) = ctx.call("POST", &cancel, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+    assert!(items_of(&inbox(&ctx).await, "setting_planned").is_empty());
+    let (status, body) = ctx.call("POST", &cancel, None).await;
+    assert_eq!(
+        (status, &body["error"]["code"]),
+        (
+            StatusCode::CONFLICT,
+            &serde_json::json!("setting_planned_gone")
+        )
+    );
+    let (status, body) = outsider.call("POST", &cancel, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+}

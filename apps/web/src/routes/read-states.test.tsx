@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { beforeAll, expect, test, vi } from "vitest";
-import { ApiError } from "../reference/authz/api";
+import { ApiError, myAccessQuery } from "../reference/authz/api";
 import { loadCatalog, t } from "@console/i18n";
 import { EntityList } from "../features/entity/ui/entity-list";
 import { JobTitlesPage } from "../features/people/ui/job-titles-page";
@@ -19,7 +19,6 @@ import { dayBoardQuery, monthGridPages } from "../features/attendance/api";
 import { todayKst } from "../lib/pure/today";
 import { StatutoryPage } from "../features/statutory/ui/statutory-page";
 import { workplacesQuery } from "../reference/statutory/api";
-import { addDays } from "../ui/date/days";
 
 let search: Record<string, string> = {};
 
@@ -36,7 +35,7 @@ const screens = [
   { name: "job titles", component: JobTitlesPage, query: jobTitlesQuery, control: "titles.add.commit" },
   { name: "platform", component: TenantsPage, query: tenantsQuery, control: "tenants.create" },
   { name: "accounts", component: () => <Accounts />, query: get("/api/v1/directory/people", { params: { query: { limit: 100, include_inactive: false } } }), control: "accounts.includeInactive" },
-  { name: "day attendance", component: DayTab, query: dayBoardQuery(addDays(todayKst(), -1)), control: "attendanceRecords.toolbar.prevDay" },
+  { name: "day attendance", component: DayTab, query: dayBoardQuery(todayKst()), control: "attendanceRecords.toolbar.prevDay" },
   { name: "month attendance", component: MonthTab, query: monthGridPages(todayKst().slice(0, 7)), control: "attendanceRecords.toolbar.prevMonth" },
 ] as const;
 
@@ -74,7 +73,9 @@ for (const screen of screens) test.each([403, 503])(`${screen.name}: %i owns the
 for (const tab of ["day", "month"]) test.each([403, 404])(`Console ${tab}: a %s workplace refusal keeps only the recovery picker`, async status => {
   search = { wp: "unavailable" };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, retryOnMount: false } } });
-  const query = tab === "day" ? dayBoardQuery(addDays(todayKst(), -1), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
+  // Whoever may not read the workplaces is offered none.
+  await client.fetchQuery({ ...myAccessQuery, queryFn: async () => ({ account_id: "ops", is_ops: true, phase: "OPERATING" as const, as_of: "2026-12-28T00:00:00Z", entries: [] }) });
+  const query = tab === "day" ? dayBoardQuery(todayKst(), search.wp) : monthGridPages(todayKst().slice(0, 7), search.wp);
   await client.fetchQuery<never>({ ...query, initialPageParam: undefined, queryFn: async () => { throw new ApiError(status, "out_of_scope", ""); } }).catch(() => undefined);
   const router = createRouter({ routeTree: createRootRoute({ component: tab === "day" ? DayTab : MonthTab }), history: createMemoryHistory() });
   await router.load();

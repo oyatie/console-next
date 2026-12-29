@@ -163,6 +163,13 @@ const PATHS: &[PathItem] = &[
         }],
     },
     PathItem {
+        path: "/api/v1/change-requests/{id}/values",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__change-requests__id__values.get.yaml"),
+        }],
+    },
+    PathItem {
         path: "/api/v1/change-sets",
         operations: &[
             Operation {
@@ -520,6 +527,13 @@ const PATHS: &[PathItem] = &[
             body: include_str!(
                 "../openapi/paths/api__v1__employees__lifecycle-events__bulk__batch_id__rescind.post.yaml"
             ),
+        }],
+    },
+    PathItem {
+        path: "/api/v1/employees/names",
+        operations: &[Operation {
+            method: "get",
+            body: include_str!("../openapi/paths/api__v1__employees__names.get.yaml"),
         }],
     },
     PathItem {
@@ -1644,6 +1658,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/ChangeRequestCountsResponse.yaml"),
     },
     NamedYaml {
+        name: "ChangeRequestValues",
+        body: include_str!("../openapi/schemas/ChangeRequestValues.yaml"),
+    },
+    NamedYaml {
         name: "ChangeSetDetail",
         body: include_str!("../openapi/schemas/ChangeSetDetail.yaml"),
     },
@@ -1900,6 +1918,10 @@ const SCHEMAS: &[NamedYaml] = &[
         body: include_str!("../openapi/schemas/EmployeeImportRollbackRequest.yaml"),
     },
     NamedYaml {
+        name: "EmployeeImportRollbackRow",
+        body: include_str!("../openapi/schemas/EmployeeImportRollbackRow.yaml"),
+    },
+    NamedYaml {
         name: "EmployeeImportRun",
         body: include_str!("../openapi/schemas/EmployeeImportRun.yaml"),
     },
@@ -1934,6 +1956,14 @@ const SCHEMAS: &[NamedYaml] = &[
     NamedYaml {
         name: "EmployeeLifecycleSignoffs",
         body: include_str!("../openapi/schemas/EmployeeLifecycleSignoffs.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeName",
+        body: include_str!("../openapi/schemas/EmployeeName.yaml"),
+    },
+    NamedYaml {
+        name: "EmployeeNamePage",
+        body: include_str!("../openapi/schemas/EmployeeNamePage.yaml"),
     },
     NamedYaml {
         name: "EmployeeNextEvent",

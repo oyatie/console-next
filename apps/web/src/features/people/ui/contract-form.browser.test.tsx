@@ -6,7 +6,7 @@ import { chromium, expect as element, type Browser, type Page } from "@playwrigh
 import { createServer, type ViteDevServer } from "vite";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
-type Labels = Record<"daily" | "days" | "paid" | "save" | "wage" | "wageWhole" | "whole", string>;
+type Labels = Record<"daily" | "days" | "hourly" | "paid" | "recorded" | "save" | "farAbove" | "wage" | "wageWhole" | "whole", string>;
 let server: ViteDevServer;
 let browser: Browser;
 let page: Page;
@@ -29,9 +29,10 @@ beforeAll(async () => {
         // Each test gets a fresh form, committed before it reads one: the previous test's form must not answer.
         window.correct=(schedule)=>{
           flushSync(()=>root.render(createElement(QueryClientProvider,{client:new QueryClient()},createElement(ContractForm,{
-            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, onClose:()=>{}, onCorrect:()=>{}}))));
+            key:Math.random(), employeeId:'e-1', name:'Synthetic', of:{...base,...schedule}, payClosed:schedule.pay_withheld, onClose:()=>{}, onCorrect:()=>{}}))));
           return {wage:t('facts.contract.wage'),daily:t('facts.contract.daily'),days:t('facts.contract.days'),paid:t('facts.contract.paid'),
-            save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole')};
+            save:t('facts.contract.saveCorrection'),wageWhole:t('facts.contract.error.wageWhole'),whole:t('facts.contract.error.scheduleWhole'),
+            hourly:t('enum.payUnit.HOURLY'),recorded:t('uiField.recorded',{value:t('facts.contracts.wage',{unit:t('enum.payUnit.MONTHLY'),amount:'3,000,000'})}),farAbove:t('uiField.farAbove',{now:t('format.krw',{amount:3000000}),typed:t('format.krw',{amount:30000000})})};
         };
       ` : undefined,
       configureServer: vite => { vite.middlewares.use((req, res, next) => {
@@ -94,4 +95,39 @@ test("amounts and hours typed or pasted in the form are sent at their own size, 
   await page.getByRole("button", { name: l.save }).click();
   expect((await request).postDataJSON()).toMatchObject({ wage_won: 3200000, weekly_paid_minutes: 30, scheduled_days_per_week: 4 });
   await page.unroute("**/api/v1/employees/e-1/contracts");
+});
+
+test("a correction by somebody who was not shown the wage neither asks for it nor sends it", async () => {
+  const l = await correct({ wage_won: undefined, pay_unit: undefined, pay_withheld: true });
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/employees/e-1/contracts", route => { sent.push(route.request().postDataJSON()); return route.fulfill({ status: 201, json: {} }); });
+  expect(await page.getByLabel(l.wage, { exact: false }).count()).toBe(0);
+  await page.getByRole("button", { name: l.save }).click();
+  await element.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ kind: "OPEN_ENDED", supersedes_id: "c-1" });
+  expect(sent[0]).not.toHaveProperty("wage_won");
+  expect(sent[0]).not.toHaveProperty("pay_unit");
+  await page.unroute("**/api/v1/employees/e-1/contracts");
+});
+
+test("a wage and a number of days clicked into are typed over, and a wage far above the one on record is asked about", async () => {
+  const l = await correct({ daily_minutes: 480, scheduled_days_per_week: 4, weekly_paid_minutes: 0 });
+  const wage = page.getByRole("textbox", { name: new RegExp(`^${l.wage}`) }).first();
+  const question = page.getByText(l.farAbove, { exact: true });
+  const recorded = page.getByText(l.recorded, { exact: true });
+  await element(recorded).toBeVisible();
+  await wage.click();
+  await page.keyboard.type("30000000");
+  await element(question).toBeVisible();
+  await element(recorded).toHaveCount(0);
+  // Another unit is another amount: nothing to compare.
+  await page.getByRole("radio", { name: l.hourly }).press("Space");
+  await element(question).toHaveCount(0);
+  await wage.click();
+  await page.keyboard.type("2800000");
+  await element(wage).toHaveValue("2800000");
+  const days = page.getByLabel(l.days, { exact: false });
+  await days.click();
+  await page.keyboard.type("3");
+  await element(days).toHaveValue("3");
 });

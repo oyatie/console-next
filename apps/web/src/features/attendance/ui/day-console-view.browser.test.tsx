@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { realpathSync } from "node:fs";
 import { dirname } from "node:path";
-import { afterAll, beforeAll, test } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { expect as element, type Route } from "@playwright/test";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { browserEngine, browserTestOptimizeDeps, openBrowserTestPage, type Browser, type Page, platformFromAddress } from "../../../lib/browser-test";
-import { fillText } from "../present";
+import { todayKst } from "../../../lib/pure/today";
+import { closedText, fillText } from "../present";
 
 const [fixture] = Object.values(import.meta.glob<string>("./day-console-view.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 const marks = { blocking: 1, decision: 0, info: 0 };
@@ -48,6 +50,7 @@ beforeAll(async () => {
   page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await platformFromAddress(page);
   await page.route("**/api/v1/**", route => route.fulfill({ status: 404, json: { code: "not_found" } }));
+  await page.route("**/api/v1/access/me", route => route.fulfill({ json: { is_ops: true, entries: [] } }));
   await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
   await page.route(`**/api/v1/attendance/people/${LEE}/month?*`, route => route.fulfill({ json: leeMonth }));
   await page.route("**/day-console-test*", route => route.fulfill({ contentType: "text/html", body: `<html lang="ko"><title>Day board</title><div id="root"></div><script type="module" src="${fixture}"></script></html>` }));
@@ -119,6 +122,134 @@ test("the save chord pressed on the board while a correction is open keeps the c
   await element(page.locator("body")).toHaveAttribute("data-prevented", "true");
 }, 60_000);
 
+// The question a paper roster answers: a night shift that began the day before is still at work at six, the office is not.
+test("a time typed over the day lists who is at work then, by workplace, and emptying it brings the day back", async () => {
+  const [office] = board.groups, [kim] = office!.rows;
+  const nightPlan = { ...plan, shift: { start: 1320, end: 1860, breaks: [{ start: 1560, end: 1620 }] } };
+  const night = (id: string, name: string, date: string) => ({ ...kim!, employee_id: id, employee_number: `E-${name}`, name, day: { date, plan: nightPlan, marks: [], recognition } });
+  const plant = (rows: ReturnType<typeof night>[]) => ({ ...office!, workplace_id: "00000000-0000-4000-8000-0000000000a2", name: "Plant › Crew B", people: rows.length, rows });
+  const asked: string[] = [];
+  await page.route("**/api/v1/attendance/days?*", route => {
+    const search = new URL(route.request().url()).searchParams, date = search.get("date")!;
+    asked.push(`${date} ${search.get("rows")}`);
+    return route.fulfill({ json: { ...board, date, groups: date === "2026-11-16" ? [office, plant([night("n2", "Night Two", date)])] : [plant([night("n1", "Night One", date)])] } });
+  });
+  const kimsDay = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, kimsDay);
+  const time = page.getByRole("textbox", { name: t("attendanceOverview.moment.field"), exact: true });
+  const people = () => page.getByRole("row").getByRole("link");
+  await time.pressSequentially("6");
+  // Half a time is no question yet.
+  await element(kimsDay).toBeVisible();
+  await time.fill("06:00");
+  await time.press("Enter");
+  await element(people()).toHaveText(["Night One"]);
+  await element(page.getByRole("row", { name: /Night One/ })).toContainText(t("attendanceOverview.moment.before", { hours: "22:00–07:00 (+1)" }));
+  expect(asked).toEqual(expect.arrayContaining(["2026-11-16 all", "2026-11-15 all"]));
+  await time.fill("23:30");
+  await time.press("Enter");
+  await element(people()).toHaveText(["Night Two"]);
+  await time.fill("10:00");
+  await time.press("Enter");
+  await element(people()).toHaveText(["Kim", "Lee"]);
+  await time.fill("20:00");
+  await time.press("Enter");
+  await element(page.getByText(t("attendanceOverview.moment.nobody", { time: "20:00" }), { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("attendanceOverview.moment.clear"), exact: true }).click();
+  await element(kimsDay).toBeVisible();
+  await element(time).toHaveValue("");
+  await page.unroute("**/api/v1/attendance/days?*");
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: board }));
+}, 60_000);
+
+test("the scale in the head stands over every row's bar, with the hours beside it", async () => {
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  const edges = (box: { x: number; width: number } | null) => [box!.x, box!.x + box!.width].map(Math.round);
+  const scale = edges(await page.locator("[data-board-head] svg").boundingBox());
+  const bars = page.locator('[data-day-row] svg[viewBox$=" 20"]');
+  await element(bars).toHaveCount(2);
+  for (const bar of await bars.all()) expect(edges(await bar.boundingBox())).toEqual(scale);
+  await element(page.locator("[data-day-row]").first()).toContainText("09:00–18:00");
+}, 60_000);
+
+test("an arrow pressed right after a typed day steps from that day, although the page has yet to follow", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&slow=400`, day);
+  await day.click();
+  await page.keyboard.type("2026-11-02");
+  const next = page.waitForRequest(request => request.url().includes("date=2026-11-03"));
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.nextDay"), exact: true }).click();
+  await next;
+  await element(day).toHaveValue(fmtDate("2026-11-03", { weekday: "short" }));
+}, 60_000);
+
+test("a typed day opens on Enter, not while it is still typed", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true }), asked: string[] = [];
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, day);
+  page.on("request", request => { if (request.url().includes("date=2026-11-02")) asked.push(request.url()); });
+  await day.click();
+  await page.keyboard.type("2026-11-02");
+  await page.evaluate(() => new Promise(resolve => { setTimeout(resolve, 300); }));
+  expect(asked).toEqual([]);
+  await page.keyboard.press("Enter");
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+}, 60_000);
+
+test("a day the calendar does not have is refused in words, and today stands there", async () => {
+  const day = page.getByRole("textbox", { name: t("uiDate.calendar.label"), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&date=2026-02-30`, day);
+  await element(page.getByText(t("uiDate.bad.day", { month: 2, day: 30 }))).toBeVisible();
+  await element(day).toHaveValue(fmtDate(todayKst(), { weekday: "short" }));
+}, 60_000);
+
+// Today at ten: Choi and Han are at work, Yoon has nothing recorded, and Seo, at work, belongs to no department.
+test("the people at work open in their group, are typed there, and keep their names when the group is folded again", async () => {
+  const [group] = board.groups, kim = group!.rows[0]!, unit = "00000000-0000-4000-8000-0000000000c1", asked: string[] = [];
+  const at = (n: number, name: string): typeof kim => ({ ...kim, employee_id: `00000000-0000-4000-8000-00000000001${n}`, employee_number: `E-1${n}`, name,
+    day: { ...kim.day, marks: [], entry: { ...entry, kind: "CLOCK_IN_ONLY", segments: [{ start: 540, end: 541 }] } } });
+  const yoon = { ...at(3, "Yoon"), day: { ...kim.day, marks: [] } };
+  const groups: typeof board.groups = [
+    { ...group!, unit_id: unit, name: "Production", people: 4, normal: 0, hidden: 3, clocked_in: 2, waiting: 1, rows: [kim] },
+    { ...group!, unit_id: undefined, people: 1, normal: 0, hidden: 1, clocked_in: 1, waiting: 0, marks: { blocking: 0, decision: 0, info: 0 }, rows: [] },
+  ];
+  await page.route("**/api/v1/attendance/days?*", route => {
+    const q = new URL(route.request().url()).searchParams, part = q.get("rows");
+    if (part) asked.push(`${part} ${q.get("unit_id")}`);
+    const rows = part === "waiting" ? [yoon] : q.get("unit_id") ? [at(1, "Choi"), at(2, "Han")] : [at(4, "Seo")];
+    return route.fulfill({ json: { ...board, judged: false, ledger: { ...board.ledger, people: 5, normal: 0, pending: 4, clocked_in: 3 },
+      groups: part ? groups.filter(g => (g.unit_id ?? null) === q.get("unit_id")).map(g => ({ ...g, rows })) : groups } });
+  });
+  const line = (part: "clocked_in" | "waiting", count: number) => page.getByRole("button", { name: `${t(`attendanceOverview.day.part.${part}`)} ${t("attendance.people", { count })}`, exact: true });
+  const out = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.out", { name }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, line("clocked_in", 2));
+  await element(line("waiting", 1)).toHaveAttribute("aria-expanded", "false");
+  await line("clocked_in", 2).focus();
+  await page.keyboard.press("Enter");
+  // Out before in, which the save names as left behind.
+  await out("Han").fill("8");
+  await element(out("Seo")).toHaveCount(0);
+  await line("clocked_in", 1).click();
+  await element(out("Seo")).toBeVisible();
+  expect(asked).toEqual([`clocked_in ${unit}`, "clocked_in null"]);
+  await line("clocked_in", 2).click();
+  await element(out("Han")).toHaveCount(0);
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }).click();
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toContainText("Han");
+}, 60_000);
+
+// A day typed for somebody whose line is folded after a reload, and not a time: the page asks who that is.
+test("a typed day that can't be saved names its person, although they are not on the page", async () => {
+  const [group] = board.groups, kim = group!.rows[0]!;
+  await page.route("**/api/v1/attendance/days?*", route => {
+    const all = new URL(route.request().url()).searchParams.get("rows") === "all";
+    return route.fulfill({ json: { ...board, groups: [{ ...group, hidden: all ? 0 : 1, waiting: all ? 0 : 1, rows: all ? [kim] : [] }] } });
+  });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32&typed=${kim.employee_id}`, page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }));
+  await page.getByRole("button", { name: t("attendanceRecords.toolbar.save"), exact: true }).click();
+  await element(page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true })).toContainText("Kim");
+}, 60_000);
+
 // On a phone the field's name is hidden, and it holds the person's: a long one took the whole page sideways with it.
 test("a long name leaves the day board at the width of a phone", async () => {
   const name = "Maximiliana Konstantinopoulou Montgomery", [group] = board.groups;
@@ -145,4 +276,56 @@ test("the press that records a group as scheduled leaves half a day of leave and
   await element(field("Kim")).toHaveValue("=");
   await element(field("Choi")).toHaveValue("");
   await element(field("Han")).toHaveValue("9-12");
+}, 60_000);
+
+// Read again after the refusal, the row takes no value any more: its typed day must not hold up the colleague's.
+test.each([
+  { met: "a colleague who can record it", code: "own_row", now: { own: true }, why: () => t("attendanceRecords.grid.ownRow") },
+  { met: "a closed month", code: "entry_month_closed", now: { month_state: { state: "CLOSED" as const } }, why: () => closedText("2026-11-16") },
+])("a typed day that meets $met is given up in words, and the colleague's day is saved", async ({ code, now, why }) => {
+  const [office] = board.groups, [kim] = office!.rows, choi = { ...kim!, employee_id: "00000000-0000-4000-8000-000000000003", employee_number: "E-3", name: "Choi" };
+  let refused = false;
+  const asked: string[][] = [];
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: { ...board, groups: [{ ...office, people: 2, rows: [refused ? { ...kim, ...now } : { ...kim, own_alone: code === "own_row" }, choi] }] } }));
+  await page.route("**/api/v1/attendance/entries/preview", route => {
+    const { cells } = route.request().postDataJSON() as { cells: components["schemas"]["AttendanceCellInput"][] };
+    asked.push(cells.map(c => c.employee_id));
+    const answers = cells.map(({ employee_id, work_date }) => employee_id === kim!.employee_id
+      ? { employee_id, work_date, status: "REFUSED", code, approves_minutes: 0 } : { employee_id, work_date, status: "OK", approves_minutes: 0 });
+    refused ||= answers.some(c => c.status === "REFUSED");
+    return route.fulfill({ json: { cells: answers, ok: 1, unchanged: 0, refused: answers.length - 1, opens: marks, closes: marks } });
+  });
+  const field = (name: string) => page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field("Kim"));
+  await field("Kim").fill("9-18");
+  await field("Choi").fill("9-17");
+  await page.keyboard.press("Control+s");
+  const pane = page.getByRole("complementary", { name: t("attendanceRecords.save.title", { count: 1 }), exact: true });
+  await element(pane).toBeVisible();
+  await element(page.getByRole("status").filter({ hasText: `Kim 9-18 · ${why()}` })).toBeVisible();
+  await element(field("Kim")).toHaveCount(0);
+  await element(field("Choi")).toHaveValue("9-17");
+  await element(pane.getByText(t("attendanceRecords.save.left", { count: 1 }))).toHaveCount(0);
+  await element.poll(() => asked.at(-1)).toEqual([choi.employee_id]);
+  await page.route("**/api/v1/attendance/entries", route => route.fulfill({ status: 201, json: { batch_id: entry.batch_id, saved: 1, unchanged: 0, opens: { ...marks, blocking: 0 }, closes: marks } }));
+  await pane.getByRole("radio", { name: t("attendanceRecords.evidence.PAPER_SHEET"), exact: true }).locator("xpath=ancestor::label[1]").click();
+  await pane.getByRole("button", { name: t("attendanceRecords.save.commit", { count: 1 }), exact: true }).click();
+  await element(page.getByRole("status").filter({ hasText: t("attendanceRecords.receipt.saved", { saved: 1, opens: 0 }) })).toContainText(`Kim 9-18 · ${why()}`);
+}, 60_000);
+
+// Nothing is left to save then, so the pane goes and the line behind it says why.
+test("the only typed day given up closes the save pane over the line that says so", async () => {
+  const [office] = board.groups, [kim] = office!.rows;
+  let refused = false;
+  await page.route("**/api/v1/attendance/days?*", route => route.fulfill({ json: { ...board, groups: [{ ...office, rows: [{ ...kim, own: refused }] }] } }));
+  await page.route("**/api/v1/attendance/entries/preview", route => {
+    refused = true;
+    return route.fulfill({ json: { cells: [{ employee_id: kim!.employee_id, work_date: "2026-11-16", status: "REFUSED", code: "own_row", approves_minutes: 0 }], ok: 0, unchanged: 0, refused: 1, opens: marks, closes: marks } });
+  });
+  const field = page.getByRole("textbox", { name: t("attendanceRecords.board.record", { name: "Kim" }), exact: true });
+  await openBrowserTestPage(page, `${server.resolvedUrls!.local[0]}day-console-test?platform=Win32`, field);
+  await field.fill("9-18");
+  await page.keyboard.press("Control+s");
+  await element(page.getByRole("status").filter({ hasText: `Kim 9-18 · ${t("attendanceRecords.grid.ownRow")}` })).toBeVisible();
+  await element(page.locator("[data-pane]")).toHaveCount(0);
 }, 60_000);

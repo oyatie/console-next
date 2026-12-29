@@ -2,8 +2,8 @@
 import { afterAll, beforeAll, test } from "vitest";
 import { expect } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtMinutes } from "@console/i18n/format";
-import { dropRoutes, pressOnceDrawn, startHarness } from "../../../lib/browser-test";
+import { fmtDate, fmtMinutes, fmtMonth } from "@console/i18n/format";
+import { dropRoutes, startHarness } from "../../../lib/browser-test";
 import { daySpan } from "../present";
 
 const code = `
@@ -33,6 +33,8 @@ const about = (to: string) => t("payrollRun.exceptions.uncountedDays", { span: d
 let h: Awaited<ReturnType<typeof startHarness>>;
 beforeAll(async () => { await loadCatalog("ko"); h = await startHarness("answer-selected", code); }, 60_000);
 afterAll(async () => { await h?.close(); });
+/** Where the question about `name` stands. */
+const top = (name: string) => h.page.getByRole("checkbox", { name, exact: true }).evaluate(box => box.getBoundingClientRect().y);
 
 test("one press answers the people picked about the days they were picked for, and no other question of the run", async () => {
   const { page } = h;
@@ -58,10 +60,11 @@ test("one press answers the people picked about the days they were picked for, a
   // Only days without a record share an answer: every other question keeps its own.
   const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnrecorded", { count: 61 }), exact: true });
   await expect(everyone).toBeVisible({ timeout: 15_000 });
-  // The form that opens moves the questions: a press on its way in that frame answers none of them.
-  const second = pressOnceDrawn(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).first(), t("payrollRun.exceptions.reason"));
+  // The first tick moves no question: the next press is on its way to the place where it was seen.
+  const seen = await top("Person 1");
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 0 }), exact: true })).toBeDisabled();
   await everyone.check();
-  await second;
+  expect(await top("Person 1")).toBe(seen);
   await expect(page.getByRole("checkbox")).toHaveCount(62);
   await page.getByRole("checkbox", { name: "Person 2", exact: true }).uncheck();
   await expect(everyone).not.toBeChecked();
@@ -93,6 +96,48 @@ test("one press answers the people picked about the days they were picked for, a
   expect(sent).toEqual([answer(1, "first"), answer(1, "second"), answer(3, "third")]);
 }, 60_000);
 
+test("two presses answer the holiday hours of forty people that nobody approved, and no other overtime question", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const overtime = (name: string, detail: object) => ({ ...question(name, { overtime_hours: 0, requires_itemization: false, ...detail }), kind: "OVERTIME_ALLOWANCE" });
+  const people = Array.from({ length: 40 }, (_, n) => `Person ${n + 1}`);
+  const christmas = { overtime_open_minutes: 480, overtime_open_days: { "2026-12-25": 480 } };
+  const rows = [...people.map((name, n) => overtime(name, n ? christmas : { overtime_open_minutes: 660, overtime_open_days: { "2026-12-20": 180, "2026-12-25": 480 } })),
+    overtime("Approved", { overtime_hours: 4, overtime_open_minutes: 0 }), overtime("Itemized first", { overtime_open_minutes: 60, requires_itemization: true }),
+    overtime("Corrected first", { overtime_open_minutes: 60, attendance_holds: [{ entry_id: "e", work_date: "2027-01-21", from_minutes: 0, to_minutes: 60 }] }),
+    { ...overtime("Typed before", { overtime_open_minutes: 60, declared_holds: [{ entry_id: "d", work_date: "2026-11-21", minutes: 60 }] }), carried_from_run_id: "earlier" }];
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: rows.length, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/resolve", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) Object.assign(row, { status: "CONFIRMED" });
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  // Holiday work alone is no overtime to settle, and the question doesn't say so.
+  await expect(page.getByText(t("payrollRun.exceptions.overtimeOpen", { hours: fmtMinutes(480) }), { exact: true })).toHaveCount(39, { timeout: 15_000 });
+  // The question names its days, and their hours where there are several.
+  const day = (of: string) => fmtDate(of, { weekday: "short" });
+  await expect(page.getByText(`${day("2026-12-20")} ${fmtMinutes(180)} · ${day("2026-12-25")} ${fmtMinutes(480)}`, { exact: true })).toHaveCount(1);
+  await expect(page.getByText(day("2026-12-25"), { exact: true })).toHaveCount(40);
+  await expect(page.getByRole("link", { name: t("payrollRun.exceptions.viewDays", { month: fmtMonth("2026-12") }), exact: true }).first())
+    .toHaveAttribute("href", /month=2026-12.*row=.*from=2026-12-20.*to=2026-12-25/);
+  // Whom the server would refuse is named, and what a hold pays is said before anybody is ticked.
+  await expect(page.getByText(t("payrollRun.exceptions.apart", { names: "Itemized first, Corrected first, Typed before" }), { exact: true })).toBeVisible();
+  const holds = `${t("payrollRun.exceptions.holdLeaveOut")} ${t("payrollRun.exceptions.holdPays")}`;
+  await expect(page.getByText(holds, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true }).first().click();
+  await expect(page.getByRole("dialog").getByText(holds, { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUnapproved", { count: 40 }), exact: true }).check();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirmSelected", { count: 40 }), exact: true }).click();
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true })).toHaveCount(4);
+  expect(sent).toEqual([{ action: "CONFIRM", exception_ids: people, expected_version: "first" }]);
+}, 60_000);
+
 test("a pension base of 0 is answered with a reason of the list, and never waits for the next run", async () => {
   const { page } = h;
   await dropRoutes(page);
@@ -112,12 +157,45 @@ test("a pension base of 0 is answered with a reason of the list, and never waits
   await expect(page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true })).toHaveCount(0);
   const confirm = page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).first();
   await expect(confirm).toBeDisabled();
-  await page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).first().click();
+  // The first list belongs to the card that answers several.
+  await page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).nth(1).click();
   const over = t("payrollRun.exceptions.pensionReason.OVER_60");
   await page.getByRole("option", { name: over, exact: true }).click();
   await confirm.click();
   await expect(page.getByText(over, { exact: true }).and(page.locator(".muted"))).toBeVisible();
   expect(sent).toEqual([{ action: "CONFIRM", reason: "OVER_60", expected_version: "first" }]);
+}, 60_000);
+
+test("people without a birth date are said to be under 60 one by one or together, and the answer shows who gave it", async () => {
+  const { page } = h;
+  await dropRoutes(page);
+  const rows = ["Person A", "Person B", "Person C"].map(name => ({ ...question(name, { birth_date_missing: true }), kind: "ABSENCE_DEDUCTION" }));
+  const sent: unknown[] = [];
+  const said = (row: (typeof rows)[number]) => Object.assign(row, { status: "CONFIRMED", resolved_by_name: "Han Approver", resolved_at: "2027-01-22T03:00:00Z" });
+  await page.route("**/api/v1/payroll/runs/run/exceptions?*", route =>
+    route.fulfill({ json: { decision_version: "first", items: rows, total: 3, open: rows.filter(row => row.status === "OPEN").length, limit: 200, offset: 0 } }));
+  await page.route("**/api/v1/payroll/runs/run/exceptions/**", route => {
+    const answer = route.request().postDataJSON();
+    sent.push(answer);
+    const one = rows.find(({ id }) => route.request().url().includes(`${encodeURIComponent(id)}/resolve`));
+    if (one) return route.fulfill({ json: said(one) });
+    for (const row of rows) if (answer.exception_ids.includes(row.id)) said(row);
+    return route.fulfill({ json: { resolved: answer.exception_ids.length } });
+  });
+  await page.goto(h.url);
+  await expect(page.getByText(t("payrollRun.exceptions.birthDateMissing"), { exact: true })).toHaveCount(3, { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: t("payrollRun.exceptions.hold"), exact: true })).toHaveCount(0);
+  const under60 = t("payrollRun.exceptions.under60");
+  await page.getByRole("button", { name: under60, exact: true }).last().click();
+  await expect(page.getByText(under60, { exact: true }).and(page.locator(".muted"))).toHaveCount(1);
+  await expect(page.getByText("Han Approver")).toHaveCount(1);
+  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectBirthDateMissing", { count: 2 }), exact: true }).check();
+  await page.getByRole("button", { name: t("payrollRun.exceptions.under60Selected", { count: 2 }), exact: true }).click();
+  await expect(page.getByText("Han Approver")).toHaveCount(3);
+  expect(sent).toEqual([
+    { action: "CONFIRM", expected_version: "first" },
+    { action: "CONFIRM", exception_ids: ["Person A", "Person B"], expected_version: "first" },
+  ]);
 }, 60_000);
 
 test("one reason answers the people ticked with a pension base of 0, and a refusal names whom it cannot stand for", async () => {
@@ -135,7 +213,11 @@ test("one reason answers the people ticked with a pension base of 0, and a refus
     return route.fulfill({ json: { resolved: answer.exception_ids.length } });
   });
   await page.goto(h.url);
-  await page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }), exact: true }).check({ timeout: 15_000 });
+  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }), exact: true });
+  await expect(everyone).toBeVisible({ timeout: 15_000 });
+  const seen = await top("Person A");
+  await everyone.check();
+  expect(await top("Person A")).toBe(seen);
   await page.getByRole("checkbox", { name: "Person C", exact: true }).uncheck();
   const together = page.getByRole("region", { name: t("payrollRun.exceptions.selectUninsured", { count: 3 }) });
   const answer = async (reason: "SHORT_HOURS" | "FOREIGN") => {
@@ -170,7 +252,12 @@ test("reasons of the year before are kept with one press, and a row whose reason
   });
   await page.goto(h.url);
   const wish = page.getByRole("button", { name: t("payrollRun.exceptions.pensionReason") }).filter({ hasText: t("payrollRun.exceptions.pensionReason.OPTED_OUT") });
-  await wish.click({ timeout: 15_000 });
+  await expect(wish).toBeVisible({ timeout: 15_000 });
+  const everyone = page.getByRole("checkbox", { name: t("payrollRun.exceptions.selectUninsuredAgain", { count: 3 }), exact: true }), seen = await top("FOREIGN");
+  await everyone.check();
+  expect(await top("FOREIGN")).toBe(seen);
+  await everyone.uncheck();
+  await wish.click();
   await page.getByRole("option", { name: t("payrollRun.exceptions.pensionReason.OVER_60"), exact: true }).click();
   await page.getByRole("button", { name: t("payrollRun.exceptions.keepReasons", { count: 2 }), exact: true }).click();
   await expect(page.locator(".muted").getByText(t("payrollRun.exceptions.pensionReason.PUBLIC_PENSION"), { exact: true })).toBeVisible();

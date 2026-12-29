@@ -28,14 +28,14 @@ const policy = (state: State, key = policyKeys[0]): components["schemas"]["Setti
   looser_when: "higher", governance: state === "fixed" ? "fixed" : "tenant", legal_basis: null,
   value: state === "direct" || state === "fresh" || key !== policyKeys[0] ? "none" : "route", version: "code_default", effective_from: null,
   source: { layer: state === "fixed" ? "platform" : state === "fresh" ? "code_default" : "tenant", scope_entity_id: null }, chain: [],
-  scheduled: state === "scheduled" && key === policyKeys[0] ? [{ id: id(91), scope_entity_id: null, value: "none", effective_from: "2026-12-01T00:00:00Z" }] : [],
+  scheduled: state === "scheduled" && key === policyKeys[0] ? [{ id: id(91), scope_entity_id: null, value: "none", effective_from: "2026-12-01T00:00:00Z", set_by_name: null }] : [],
 });
 const displayStyle = (state: State): components["schemas"]["SettingEntry"] => ({
   key: "display.experience", kind: { type: "code", allowed: ["baseline", "console"] }, default: "baseline",
   looser_when: "neutral", governance: state === "fixed" ? "fixed" : "tenant", legal_basis: null,
   value: state === "populated" || state === "scheduled" ? "console" : "baseline", version: "code_default", effective_from: null,
   source: { layer: state === "fixed" ? "platform" : state === "fresh" ? "code_default" : "tenant", scope_entity_id: null }, chain: [],
-  scheduled: state === "scheduled" ? [{ id: id(92), scope_entity_id: null, value: "baseline", effective_from: "2026-12-01T00:00:00Z" }] : [],
+  scheduled: state === "scheduled" ? [{ id: id(92), scope_entity_id: null, value: "baseline", effective_from: "2026-12-01T00:00:00Z", set_by_name: null }] : [],
 });
 
 for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const state of states) {
@@ -58,6 +58,7 @@ for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (con
       { id: id(12), kind: "POSITION", label: "팀장", grade_rank: null, active: true },
       { id: id(15), kind: "GRADE", label: "과장", grade_rank: 2, active: false },
     ] } });
+    await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["hr-custom-fields"] } });
     await mockRoute(page, "get", "/api/v1/roster-fields", { status: 200, json: { can_manage: true, active_limit: 30, items: [
       { id: id(21), label: "사물함 번호", value_type: "TEXT", section: "PERSONAL", visibility: "MANAGERS", choices: [], active: true },
       { id: id(22), label: "옛 항목", value_type: "TEXT", section: "JOB", visibility: "MANAGERS", choices: [], active: false },
@@ -126,6 +127,7 @@ for (const width of [1440, 390]) for (const profile of ["branch", "none"] as con
     if (profile === "branch") for (const entry of access.entries) entry.scope.kind = "WORKPLACE";
     await mockRoute(page, "get", "/api/v1/access/me", { status: 200, json: access });
     await mockRoute(page, "get", "/api/v1/job-titles", { status: 200, json: { can_manage: false, items: [] } });
+    await mockRoute(page, "get", "/api/v1/release-toggles", { status: 200, json: { enabled: ["hr-custom-fields"] } });
     await mockRoute(page, "get", "/api/v1/roster-fields", { status: 200, json: { can_manage: false, active_limit: 30, items: [] } });
     await mockRoute(page, "get", "/api/v1/settings", { status: 200, json: { can_change: false, items: [policy("direct"), displayStyle("direct")] } });
     const paths = [...rows.map(([to]) => routeReads[to].reads[0].slice(4)), settingsQuery.queryKey[0]];

@@ -16,7 +16,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::HrApiError;
-use crate::corrections::holders::second_person_context;
+use crate::corrections::holders::correction_holders;
 use console_settings_domain::SettingKey;
 
 pub const BULK_CORRECTION_PATH: &str = "/api/v1/employees/corrections/bulk";
@@ -47,10 +47,11 @@ async fn preview(
     Extension(principal): Extension<Principal>,
     Json(body): Json<BulkCorrectionRequest>,
 ) -> Result<Json<BulkCorrectionPreview>, HrApiError> {
-    let holders = second_person_context(
+    let holders = correction_holders(
         &state.hr,
         &principal,
         Some(SettingKey::ApprovalPolicyPeopleCorrection),
+        body.names_pay(),
     )
     .await?;
     Ok(Json(
@@ -71,10 +72,11 @@ async fn commit(
         .get(IDEMPOTENCY_KEY_HEADER)
         .and_then(|value| value.to_str().ok())
         .map(str::to_owned);
-    let holders = second_person_context(
+    let holders = correction_holders(
         &state.hr,
         &principal,
         Some(SettingKey::ApprovalPolicyPeopleCorrection),
+        body.names_pay(),
     )
     .await?;
     let result = state

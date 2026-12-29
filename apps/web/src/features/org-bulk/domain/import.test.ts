@@ -101,7 +101,7 @@ describe("regression (r3 org-06): a parent column, the code and the head", async
   const rows = readRows(BY_PARENT, 0, cols);
   const eItems = entityValues(rows, ents);
   const items = [...eItems, ...workplaceValues(rows, ents, (r) => rowEntity(r, ents, {}, eItems))];
-  const heads = new Map([["E-1", "P1"], ["E-404", null]]);
+  const heads = new Map([["E-1", { id: "P1", name: "Kim" }], ["E-404", null]]);
   const p = importPlan(rows, ents, items, {}, heads);
   it("maps 상위부서, 부서코드 and 팀장사번 to roles the server keeps", () => {
     expect(cols.map((c) => c.role)).toEqual(["workplace", "path", "parent", "code", "head"]);
@@ -120,10 +120,111 @@ describe("regression (r3 org-06): a parent column, the code and the head", async
   });
   it("sends the code and the head with the unit's own create", () => {
     const e1 = p.byEntity.find((b) => b.entity.id === "E1")!;
-    const ops = orgOps({ kind: "entity", node: e1.entity }, e1.rows, {}, "", heads);
+    const ops = orgOps({ kind: "entity", node: e1.entity }, e1.rows, {});
     expect(ops.map((o) => [o.name, (o as { code?: string }).code, (o as { head_employee_id?: string }).head_employee_id])).toEqual([
       ["총무팀", "GA", undefined], ["구매파트", "GA-P", "P1"], ["보안운영파트", undefined, undefined],
     ]);
+  });
+});
+
+describe("regression: a file that lists its workplaces first", async () => {
+  const { orgOps } = await import("./ops");
+  const words: HeaderWords = { entity: ["Company"], workplace: ["Site"], path: ["Department"], parent: ["Above"], code: ["Code"], head: ["Head"], shift: ["Shift"] };
+  const company = node("LEGAL_ENTITY", "E1", "Hanbit Co", [node("WORKPLACE", "W1", "Main"), node("WORKPLACE", "W2", "Plant")]);
+  const plan = (sheet: string[][]) => {
+    const rows = readRows(sheet, 0, guessColumns(sheet[0]!, words));
+    const e = entityValues(rows, [company]);
+    const items = [...e, ...workplaceValues(rows, [company], (r) => rowEntity(r, [company], {}, e))];
+    return importPlan(rows, [company], items, {}).byEntity[0]!.rows;
+  };
+  const HEAD = ["Site", "Department", "Above", "Code", "Head"];
+  it("puts every department under its own workplace", () => {
+    const rows = plan([HEAD, ["Main", "", "", "", ""], ["Plant", "", "", "", ""], ["Main", "Finance", "", "", ""], ["Plant", "Production", "", "", ""], ["Main", "Production", "", "", ""], ["Plant", "Line 1", "Production", "", ""]]);
+    expect(rows.map((r) => `${r.depth}:${r.name}:${r.status}`)).toEqual(["0:Main:link", "1:Finance:create", "1:Production:create", "0:Plant:link", "1:Production:create", "2:Line 1:create"]);
+    const ops = orgOps({ kind: "entity", node: company }, rows, {}) as { ref: string; name: string; workplace_id?: string; parent_ref?: string }[];
+    const at = (name: string, site: string) => ops.find((o) => o.name === name && o.workplace_id === site)!;
+    expect(at("Finance", "W1")).toBeDefined();
+    expect(ops.find((o) => o.name === "Line 1")!.parent_ref).toBe(at("Production", "W2").ref);
+  });
+  it("keeps the code and head of a department whose row comes after its teams'", () => {
+    const rows = plan([HEAD, ["Main", "Buying", "General", "GA-P", ""], ["Main", "General", "", "GA", "E-1"]]);
+    expect(rows.find((r) => r.name === "General")).toMatchObject({ code: "GA", head: "E-1" });
+    expect(rows.find((r) => r.name === "Buying")).toMatchObject({ code: "GA-P" });
+  });
+});
+
+describe("the same sheet again: heads and codes of units that stand already", async () => {
+  const { orgOps, siteWrites } = await import("./ops");
+  const { planCounts } = await import("./plan");
+  const words: HeaderWords = { entity: ["Company"], workplace: ["Site"], path: ["Department"], parent: ["Above"], code: ["Code"], head: ["Head"], shift: ["Shift"] };
+  const kim = { employee_id: "P1", name: "Kim", since: null, concurrent: false } as unknown as NonNullable<Node["head"]>;
+  const unit = (id: string, name: string, more: Partial<Node> = {}): Node => ({ ...node("DEPARTMENT", id, name), version: 4, ...more });
+  const company = (site: Partial<Node>, ...units: Node[]) => node("LEGAL_ENTITY", "E1", "Hanbit Co", [{ ...node("WORKPLACE", "W1", "Main", units), ...site }]);
+  const heads = new Map([["1", { id: "P1", name: "Kim" }], ["2", { id: "P2", name: "Lee" }], ["9", null]]);
+  const HEAD = ["Site", "Department", "Code", "Head"];
+  const read = (root: Node, sheet: string[][], kept = new Set<string>(), found: typeof heads = heads) => {
+    const rows = readRows([HEAD, ...sheet], 0, guessColumns(HEAD, words));
+    const e = entityValues(rows, [root]);
+    const items = [...e, ...workplaceValues(rows, [root], (r) => rowEntity(r, [root], {}, e))];
+    const plan = importPlan(rows, [root], items, Object.fromEntries(items.filter((i) => !i.match).map((i) => [i.key, { to: "create" } as const])), found, kept);
+    const entity = plan.byEntity[0];
+    return { plan, rows: entity?.rows ?? [], ops: entity ? orgOps({ kind: "entity", node: root }, entity.rows, {}) : [] };
+  };
+
+  it("gives a department the head and code of its row, and keeps what the row does not name", () => {
+    const root = company({}, unit("D1", "Finance"), unit("D2", "Sales", { code: "S", head: kim }));
+    const { rows, ops } = read(root, [["Main", "Finance", "F", "2"], ["Main", "Sales", "S-1", ""]]);
+    expect(ops).toEqual([
+      { op: "SET_DETAILS", org_unit_id: "D1", expected_version: 4, code: "F", head_employee_id: "P2" },
+      { op: "SET_DETAILS", org_unit_id: "D2", expected_version: 4, code: "S-1", head_employee_id: "P1" },
+    ]);
+    expect(planCounts(rows)).toMatchObject({ depts: 0, links: 1, changes: 2 });
+  });
+  it("finds nothing new where the unit has them already", () => {
+    const root = company({}, unit("D2", "Sales", { code: "S", head: kim }));
+    const { rows, ops } = read(root, [["Main", "Sales", "S", "1"]]);
+    expect(ops).toEqual([]);
+    expect(planCounts(rows)).toMatchObject({ links: 2, changes: 0 });
+  });
+  it("shows another head as a change from the present one, which can stay", () => {
+    const root = company({}, unit("D2", "Sales", { code: "S", head: kim }));
+    const sheet = [["Main", "Sales", "S-1", "2"]];
+    expect(read(root, sheet).rows[1]!.changes).toEqual([
+      { field: "head", from: { id: "P1", label: "Kim" }, to: { id: "P2", label: "Lee (2)" } },
+      { field: "code", from: { id: "S", label: "S" }, to: { id: "S-1", label: "S-1" } },
+    ]);
+    const stays = read(root, sheet, new Set(["D2:head"]));
+    expect(stays.ops).toEqual([{ op: "SET_DETAILS", org_unit_id: "D2", expected_version: 4, code: "S-1", head_employee_id: "P1" }]);
+    const both = read(root, sheet, new Set(["D2:head", "D2:code"]));
+    expect(both.ops).toEqual([]);
+    expect(planCounts(both.rows)).toMatchObject({ links: 2, changes: 0 });
+  });
+  it("gives a workplace the head and code of its own row, a new one once it stands", () => {
+    const root = company({ code: "M", head: kim });
+    const { rows, ops } = read(root, [["Main", "", "M", "2"], ["Plant", "", "P", "1"]]);
+    expect(ops).toEqual([]);
+    const plant = rows.find((r) => r.name === "Plant")!;
+    expect(siteWrites(rows, { [`wp${plant.at}`]: "W2" })).toEqual([
+      { id: "W1", name: "Main", field: "head", from: "P1", to: "P2" },
+      { id: "W2", name: "Plant", field: "head", from: null, to: "P1" },
+      { id: "W2", name: "Plant", field: "code", from: null, to: "P" },
+    ]);
+    expect(planCounts(rows)).toMatchObject({ workplaces: 1, links: 0, changes: 1 });
+  });
+  it("names both rows that disagree on one unit's head or code, and takes neither", () => {
+    const root = company({}, unit("D1", "Finance"), unit("D2", "Sales"));
+    const { plan, ops } = read(root, [["Main", "Finance", "F", "1"], ["Main", "Sales", "S", "2"], ["Main", "Finance", "", "2"], ["Main", "Sales", "T", "2"], ["Main", "Finance", "F", ""]]);
+    expect(plan.errors).toEqual([
+      { line: 2, kind: "headTwice", name: "Finance", lines: [2, 4] },
+      { line: 3, kind: "codeTwice", name: "Sales", lines: [3, 5] },
+    ]);
+    expect(plan.lines).toEqual({ total: 5, apply: 1, error: 4, skipped: 0 });
+    expect(ops).toEqual([{ op: "SET_DETAILS", org_unit_id: "D1", expected_version: 4, code: "F", head_employee_id: null }]);
+  });
+  it("says nothing of a head that is not looked up yet", () => {
+    const { plan, ops } = read(company({}, unit("D1", "Finance")), [["Main", "Finance", "", "1"]], new Set(), new Map());
+    expect(plan.errors).toEqual([]);
+    expect(ops).toEqual([]);
   });
 });
 
@@ -133,15 +234,19 @@ describe("bulk edit", async () => {
     ({ insurer, status, version, effective_from: "2026-10-01", before_first_record: false, unit_mode: "OWN" }) as never;
   const all = (status: "ESTABLISHED" | "NOT_ESTABLISHED") => (["NPS", "NHIS", "EI", "IACI"] as const).map((i, n) => rel(i, status, n + 1));
   const rows = [
-    { id: "a", name: "아산공장", entity: "E", insurance: [rel("NPS", "ESTABLISHED"), rel("NHIS", "ESTABLISHED"), rel("EI", "NOT_ESTABLISHED"), rel("IACI", "NOT_ESTABLISHED")] },
-    { id: "b", name: "부산영업소", entity: "E", insurance: all("NOT_ESTABLISHED") },
-    { id: "c", name: "광주지점", entity: "F", insurance: [] },
+    { id: "a", name: "아산공장", entity: "E", insurance: [rel("NPS", "ESTABLISHED"), rel("NHIS", "ESTABLISHED"), rel("EI", "NOT_ESTABLISHED"), rel("IACI", "NOT_ESTABLISHED")], version: 1 },
+    { id: "b", name: "부산영업소", entity: "E", insurance: all("NOT_ESTABLISHED"), version: 5 },
+    { id: "c", name: "광주지점", entity: "F", insurance: [], version: 0 },
   ];
   it("changes only rows with no insurer already settled, and pins each to its insurance version", () => {
     const lines = editLines(rows, "LATER");
-    expect(lines.map((l) => [l.name, l.before, l.change, l.expectedVersion])).toEqual([["아산공장", "MIXED", false, 1], ["부산영업소", "NOT_ESTABLISHED", true, 4], ["광주지점", "EMPTY", true, 0]]);
+    expect(lines.map((l) => [l.name, l.before, l.change, l.expectedVersion])).toEqual([["아산공장", "MIXED", false, 1], ["부산영업소", "NOT_ESTABLISHED", true, 5], ["광주지점", "EMPTY", true, 0]]);
     expect(lines[1]!.insurers.every((i) => i.status === "ESTABLISHED_NUMBER_PENDING")).toBe(true);
     expect(editLines(rows, "NONE").map((l) => l.change)).toEqual([false, false, true]);
+  });
+  it("leaves a workplace alone whose insurance is planned already, and says so", () => {
+    const [line] = editLines([{ ...rows[1]!, scheduled: [rel("NPS", "ESTABLISHED", 5)] }], "LATER");
+    expect(line).toMatchObject({ change: false, planned: true, insurers: [] });
   });
 });
 

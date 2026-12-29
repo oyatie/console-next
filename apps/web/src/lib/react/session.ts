@@ -1,6 +1,8 @@
 // Route guards over the signed-in session: who may see sign-in, passkey set-up and the app.
 import { notFound, redirect } from "@tanstack/react-router";
 import { logout, refresh, session } from "@console/api";
+import { ownAddress } from "../own-address";
+import { sessionStarted } from "../session-start";
 import { draftKey, foreignEntry, ownDocument, stampEntry } from "./draft-owner";
 
 export { observeRouteReady } from "./route-href";
@@ -11,6 +13,8 @@ async function signInAgain(): Promise<never> {
   throw redirect({ to: "/login" });
 }
 
+/** The one page of somebody who has left; the server refuses them every other read. */
+const FORMER_HOME = "/payslips";
 const home = () => (session.claims?.platform ? "/platform" : "/");
 let interrupted: { principal: string | null; href: string } | null = null;
 session.subscribe(() => { if (interrupted?.principal !== session.principal) interrupted = null; });
@@ -20,10 +24,10 @@ function readInterrupted() {
   try {
     const key = interruptedKey();
     const href = key && sessionStorage.getItem(key);
-    return href?.startsWith("/") && !href.startsWith("//") ? { principal: session.principal, href } : null;
+    return href ? { principal: session.principal, href } : null;
   } catch { return null; }
 }
-/** Remember the current screen before consent or code sign-in unmounts its forms. */
+/** Remember the current screen before consent or code sign-in unmounts its forms, or the link that led to sign-in. */
 export function rememberInterrupted(href = location.pathname + location.search + location.hash) {
   interrupted = readInterrupted() ?? { principal: session.principal, href };
   try {
@@ -31,8 +35,8 @@ export function rememberInterrupted(href = location.pathname + location.search +
     if (key) sessionStorage.setItem(key, interrupted.href);
   } catch { return; /* Storage blocked: keep this tab's in-memory return URL. */ }
 }
-/** Only the interrupted account resumes its URL, including search and fragment. */
-export const consentDestination = () => readInterrupted()?.href ?? home();
+/** Only the interrupted account resumes its URL, including search and fragment; never one outside this app. */
+export const consentDestination = () => ownAddress(readInterrupted()?.href ?? "") ?? home();
 
 /** Runs once somebody is signed in: at once, or when the session a cold start restores or a sign-in begins arrives. */
 export function whenSignedIn(run: () => void) {
@@ -44,7 +48,8 @@ export function whenSignedIn(run: () => void) {
 export async function ensureSession({ location }: { location: { pathname: string; href?: string; state?: object } }) {
   // A session that ended in use stays on its screen under the re-auth dialog (auth/IdleGuard.tsx).
   if (session.lost) return;
-  // Cold restoration runs inside the shell, including held or failed refreshes.
+  // The shell shows the wait for a cold restoration, and restores one that failed.
+  if (!session.token) await sessionStarted();
   if (!session.token) return;
   if (session.principal) {
     // The router writes the address in the microtask before this one.
@@ -64,6 +69,10 @@ export async function ensureSession({ location }: { location: { pathname: string
     const key = interruptedKey();
     if (key) sessionStorage.removeItem(key);
   } catch { interrupted = { principal: session.principal, href: home() }; }
+  if (session.claims?.former_until) {
+    if (location.pathname === FORMER_HOME) return;
+    throw redirect({ to: FORMER_HOME });
+  }
   // Vendor-tier tokens are refused by tenant routes and vice versa; send each tier home.
   // My account (own passkeys, language) serves both tiers.
   if (location.pathname === "/account") return;

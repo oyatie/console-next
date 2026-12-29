@@ -185,7 +185,7 @@ export function MeConsole({
       action: <SignOut />,
       children: <div className={s.pad}><KeyValue items={accountItems} /></div>,
     },
-    { key: "passkeys", title: t("account.passkeys"), titleId: "acct-passkeys", action: passkeysUI.addButton, children: passkeysUI.body },
+    { key: "passkeys", title: t("account.passkeys"), titleId: "acct-passkeys", action: <div className="row">{!vendor && passkeysUI.furtherButton}{passkeysUI.addButton}</div>, children: passkeysUI.body },
     { key: "consent", title: t("account.consent.title"), children: <div className={s.pad}><ConsentBody /></div> },
     ...(!vendor
       ? [{

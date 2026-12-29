@@ -8,23 +8,22 @@ import { i18n, loadCatalog, t } from "@console/i18n";
 import type { Day } from "../api";
 import { SidePanelReadContext } from "../../../ui/side-panel/read-context";
 import { queryPath } from "../../../lib/query";
-import { refusalText } from "../present";
+import { monthText, refusalText } from "../present";
 import { DayOpenPaneBody } from "./day-console-rail";
 import { DayDock } from "./day-dock";
 import { parts } from "./attendance-parts";
 
-const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false, approver: false, closed: false, hours: false }));
+const state = vi.hoisted(() => ({ load: "ready" as "ready" | "loading" | "error" | "refused", missingDay: false, writer: true, approver: false, closed: false, hours: false }));
 const day: Day = {
   date: "2026-10-06", plan: { kind: "REST_DAY", holiday_work: false }, marks: [],
   recognition: { recorded: 0, recognised: 0, regular: 0, approved: 0, early_unrecognised: 0, late_unrecognised: 0, late_in: 0, early_out: 0, away: 0, approval_unused: 0 },
 };
 // Someone who may not approve has their access loaded, without the attendance approval grant.
-const access = () => (state.approver
-  ? { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "approve", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] }
-  : { is_ops: false, entries: [{ grant_id: "grant", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] });
-vi.mock("@tanstack/react-query", () => ({ useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
+const access = () => ({ is_ops: false, entries: ([state.writer && "edit", state.approver && "approve"].filter(Boolean)).map(level => (
+  { grant_id: "grant", domain: "attendance", level, enforcement: "ENFORCED", scope: { kind: "TENANT" } })) });
+vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof import("@tanstack/react-query")>(), useQueryClient: () => ({}), useMutation: () => ({ isPending: false, error: null }), useQuery: (q: Parameters<typeof queryPath>[0]) => queryPath(q) === "/api/v1/access/me" ? { isPending: false, error: null, data: access() } : queryPath(q).startsWith("/api/v1/access/") ? { isPending: true, error: null, data: undefined } : {
   isPending: state.load === "loading", error: state.load === "error" ? new Error("unavailable") : state.load === "refused" ? new ApiError(403, "forbidden", "", [], "day-ref") : null,
-  data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: { state: state.closed ? "CLOSED" : "OPEN" } } : undefined,
+  data: state.load === "ready" ? { name: "Person", days: state.missingDay ? [] : [day], history: [], month_state: state.closed ? { state: "CLOSED", lock_id: "lock" } : { state: "OPEN" } } : undefined,
 } }));
 vi.mock("./hours-form", () => ({ HoursForm: ({ entry }: { entry: { id: string } | null }) => <output data-hours-form={entry?.id ?? "new"} /> }));
 vi.mock("../../../lib/release-toggles", () => ({ useReleaseToggle: (name: string) => name === "attendance-declared-hours" && state.hours }));
@@ -32,8 +31,9 @@ vi.mock("@tanstack/react-router", async original => ({
   ...await original<typeof import("@tanstack/react-router")>(),
   Link: ({ children }: { children: ReactNode }) => <span>{children}</span>,
 }));
-beforeAll(() => loadCatalog("ko"));
-beforeEach(() => { state.load = "ready"; state.missingDay = false; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; day.marks = []; });
+let shut = "";
+beforeAll(async () => { await loadCatalog("ko"); shut = t("attendanceRecords.card.closed", { month: monthText("2026-10") }); });
+beforeEach(() => { state.load = "ready"; state.missingDay = false; state.writer = true; state.approver = false; state.closed = false; state.hours = false; delete day.entry; delete day.intervals; delete day.month_state; day.marks = []; });
 const render = (own = false) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={own} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
 /** The reason a verb itself carries: the text its button's aria-describedby names; undefined while it can be pressed. */
 function reasonOf(html: string, label: string) {
@@ -43,20 +43,58 @@ function reasonOf(html: string, label: string) {
   return id === undefined ? undefined : html.match(new RegExp(`id="${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}">([^<]*)<`))?.[1];
 }
 
-test("open overtime on a day of typed hours is offered for approval only to an approver of someone else's row", () => {
-  day.entry = { id: "entry", batch_id: "batch", kind: "DECLARED", segments: [], declared: { plain: 600 }, source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
-  day.recognition = { ...day.recognition, recognised: 600, regular: 480, outside_scheduled: 120, excess_open: 120 };
-  const approve = t("attendance.overtime.declared.approve");
+test.each(["DECLARED", "TIMES"] as const)("the open minutes of a %s day are offered for approval only to an approver of someone else's row in an open month", kind => {
+  day.entry = { id: "entry", batch_id: "batch", kind, segments: [], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
+  day.recognition = { ...day.recognition, recognised: 600, regular: 480, outside_scheduled: 120, excess_open: 120, post_approved: 0 };
+  const amount = t("attendance.overtime.press.amount", { count: 1, minutes: "2:00" });
+  const [approve, cancel] = [t("attendance.overtime.press.POST_APPROVED", { amount }), t("attendance.overtime.press.undo.POST_APPROVED", { amount })];
   expect(render()).not.toContain(approve);
   state.approver = true;
-  expect(render()).toContain(approve);
+  expect(render()).toContain(`>${approve}</button>`);
+  expect(render()).not.toContain(cancel);
   expect(render(true)).not.toContain(approve);
   state.closed = true;
-  expect(render()).toContain(t("attendanceRecords.grid.closedRow"));
-  expect(render()).toContain(approve);
-  state.closed = false;
-  day.recognition = { ...day.recognition, excess_open: 0 };
+  expect(render()).toContain(shut);
   expect(render()).not.toContain(approve);
+  state.closed = false;
+  // Once approved, the same place takes it back, until the month closes.
+  day.recognition = { ...day.recognition, excess_open: 0, post_approved: 120 };
+  expect(render()).not.toContain(`>${approve}</button>`);
+  expect(render()).toContain(`>${cancel}</button>`);
+  state.closed = true;
+  expect(render()).not.toContain(cancel);
+});
+
+test("a day is read-only by the close of its own workplace, and by the month's only where the server does not say", () => {
+  const verb = t("attendanceRecords.day.rewrite");
+  // Moved out of a closed workplace in mid-month: the month is closed, the day after the move is not.
+  state.closed = true;
+  day.month_state = { state: "OPEN" };
+  expect(reasonOf(render(), verb)).toBeUndefined();
+  day.month_state = { state: "CLOSED", lock_id: "lock" };
+  expect(reasonOf(render(), verb)).toBe(shut);
+  delete day.month_state;
+  expect(reasonOf(render(), verb)).toBe(shut);
+});
+
+test("a closed day says so and leaves the way to change it to the banner, whatever closed it", () => {
+  for (const month_state of [{ lock_id: "lock" }, { lock_id: null, no_period_lock: true }, { lock_id: null }]) {
+    day.month_state = { state: "CLOSED", ...month_state };
+    expect(reasonOf(render(), t("attendanceRecords.day.rewrite"))).toBe(shut);
+  }
+});
+
+test("the own day nobody else may record is written, and its overtime still waits for somebody else", () => {
+  const was = [state.approver, day.entry, day.recognition.excess_open] as const;
+  state.approver = true;
+  day.entry = { id: "entry", batch_id: "batch", kind: "TIMES", segments: [{ start: 540, end: 1200 }], source: "MANUAL", evidence_kind: "PAPER_SHEET", undone: false, created_at: "2026-10-06T12:00:00Z", created_by_name: "Clerk" };
+  day.recognition.excess_open = 120;
+  const press = t("attendance.overtime.press.POST_APPROVED", { amount: t("attendance.overtime.press.amount", { count: 1, minutes: "2:00" }) });
+  const html = (alone: boolean) => renderToStaticMarkup(<DayDock employeeId="person" date={day.date} own={false} alone={alone} onClose={() => {}} onRewrite={() => {}} onDone={() => {}} />);
+  expect(html(false)).toContain(press);
+  expect(html(true)).not.toContain(press);
+  expect(reasonOf(html(true), t("attendanceRecords.day.correct"))).toBeUndefined();
+  [state.approver, day.entry, day.recognition.excess_open] = was;
 });
 
 test("the person-day dock offers exactly the three served tabs", () => {
@@ -66,6 +104,14 @@ test("the person-day dock offers exactly the three served tabs", () => {
   expect(html).not.toContain(`>${t("attendanceRecords.day.tab.week")}<`);
   expect(html).not.toContain("주 52시간 판정 · 승인 내역: 연동 예정");
   expect(html).toContain(t("attendanceRecords.day.rewrite"));
+});
+
+test("the hours other departments have of the week stand as one figure, only where there are any", () => {
+  const label = t("attendanceRecords.day.weekElsewhere");
+  expect(render()).not.toContain(label);
+  day.week_elsewhere_minutes = 840;
+  expect(render()).toMatch(new RegExp(`${label}(<[^>]+>)+14:00<`));
+  delete day.week_elsewhere_minutes;
 });
 
 test("a missing day never falls back to future-screen copy", () => {
@@ -175,7 +221,7 @@ test("hours as work lines are offered only while hours entry is released, and th
   expect(reasonOf(render(true), verb)).toBe(t("attendanceRecords.grid.ownRow"));
   expect(hoursMode(true)).not.toContain("data-hours-form");
   state.closed = true;
-  expect(reasonOf(render(), verb)).toBe(t("attendanceRecords.grid.closedRow"));
+  expect(reasonOf(render(), verb)).toBe(shut);
   expect(hoursMode(false)).not.toContain("data-hours-form");
   state.closed = false;
   expect(hoursMode(false)).toContain('data-hours-form="new"');
@@ -190,4 +236,12 @@ test("hours as work lines are offered only while hours entry is released, and th
   // The times stay as entered; the break a save filled in is shown beside them.
   expect(render()).toContain(t("attendance.hours.entry.withBreak", { value: "09:00–18:00", break: "1:00" }));
   delete (day as { planned_vs_actual?: unknown }).planned_vs_actual;
+});
+
+test("someone who may not write hours reads the day without its verbs", () => {
+  expect(render()).toContain(t("attendanceRecords.day.rewrite"));
+  // Deciding overtime is another right than writing hours.
+  state.writer = false;
+  state.approver = true;
+  expect(render()).not.toContain(t("attendanceRecords.day.rewrite"));
 });

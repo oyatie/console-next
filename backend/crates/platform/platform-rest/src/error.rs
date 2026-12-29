@@ -11,6 +11,7 @@ pub(crate) struct PlatformError {
     message: String,
     field: Option<&'static str>,
     hold_until: Option<time::OffsetDateTime>,
+    details: Option<ErrorDetails>,
 }
 
 impl PlatformError {
@@ -21,6 +22,7 @@ impl PlatformError {
             message: message.into(),
             field: None,
             hold_until: None,
+            details: None,
         }
     }
 
@@ -107,6 +109,16 @@ impl PlatformError {
             ProvisioningError::NotFound(message) => {
                 Self::new(StatusCode::NOT_FOUND, "not_found", message)
             }
+            ProvisioningError::TenantErased {
+                erased_at,
+                audit_rows_until,
+            } => Self {
+                details: Some(ErrorDetails {
+                    erased_at,
+                    audit_rows_until,
+                }),
+                ..Self::new(StatusCode::NOT_FOUND, "tenant_erased", "tenant_erased")
+            },
             ProvisioningError::Conflict(message) => {
                 Self::new(StatusCode::CONFLICT, "conflict", message)
             }
@@ -160,6 +172,7 @@ impl IntoResponse for PlatformError {
                 error: ErrorPayload {
                     code: self.code,
                     hold_until: self.hold_until,
+                    details: self.details,
                     message: self.message,
                     errors: self.field.map(|field| {
                         vec![FieldError {
@@ -199,11 +212,24 @@ pub(crate) struct ErrorPayload {
         with = "time::serde::rfc3339::option"
     )]
     hold_until: Option<time::OffsetDateTime>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<ErrorDetails>,
     code: &'static str,
     message: String,
     /// `ErrorBody.errors[]`: the request field a refusal is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     errors: Option<Vec<FieldError>>,
+}
+
+#[derive(Debug, Serialize)]
+struct ErrorDetails {
+    #[serde(with = "time::serde::rfc3339")]
+    erased_at: time::OffsetDateTime,
+    #[serde(
+        with = "time::serde::rfc3339::option",
+        skip_serializing_if = "Option::is_none"
+    )]
+    audit_rows_until: Option<time::OffsetDateTime>,
 }
 
 #[derive(Debug, Serialize)]

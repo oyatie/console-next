@@ -46,7 +46,7 @@ export function RosterFacts({ facts, at, manage, quick }: { facts?: Facts; at: s
         display={(v) => (v ? fmtDate(v) : t("empCard.none"))}
         editor={(draft, _set, commit, close) => <>
           {/* An unreadable date commits as empty: it is shown as refused and never clears the recorded one. */}
-          <DateInput label={label} value={draft} onChange={(v) => { if (v) commit(v); }} />
+          <DateInput label={label} value={draft} onChange={(v, entered) => { if (v && entered) commit(v); }} />
           {raw && <Button variant="ghost" onClick={() => commit("")}>{t("rosterFacts.clear", { field: label })}</Button>}
           <Button variant="ghost" onClick={close}>{t("common.cancel")}</Button>
         </>}>

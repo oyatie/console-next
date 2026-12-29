@@ -7,14 +7,14 @@ import type { RosterConsole } from "./roster-console";
 type ScreenProps = ComponentProps<typeof RosterConsole>;
 function layout(load: () => Promise<typeof RosterConsole>) {
   let screen: typeof RosterConsole | undefined;
-  const preload = () => chunk(load()).then(value => { screen = value; });
+  const preload = () => chunk(load).then(value => { screen = value; });
   const render = (props: ScreenProps) => screen && createElement(screen, props);
   return { preload, render, isLoaded: () => !!screen };
 }
 
 export const consoleRosterLayout = layout(() => import("./roster-console").then(m => m.RosterConsole));
 
-/** A selected table begins loading after its authorized rows have subscribed. */
+/** A selected table is mounted after its authorized rows have subscribed, so their read goes before the table's own. */
 export function useRosterLayout(selected: typeof consoleRosterLayout, screenProps: ScreenProps) {
   const [result, setResult] = useState<{ layout: typeof selected; error?: unknown }>();
   useEffect(() => {

@@ -55,6 +55,7 @@ pub mod notices;
 mod employee_state;
 mod legal_rules;
 pub mod own_record;
+pub mod pay_right;
 // --- lane: LC-B3 ---
 pub mod cases;
 

@@ -3,8 +3,9 @@
 use super::due_erase::run_due;
 use super::*;
 
-/// What stays: the proof of the erasure, the shredded keys and the reserved domains.
-const KEPT: [&str; 3] = [
+/// What stays: the acts, the proof of the erasure, the shredded keys and the reserved domains.
+const KEPT: [&str; 4] = [
+    "audit_events",
     "erasure_ledger",
     "organization_domains",
     "tenant_encryption_keys",
@@ -140,6 +141,12 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
         .unwrap();
     assert!(signed > 50, "{signed} columns");
     tx.commit().await.unwrap();
+    // A day like a leaver's, until which the account opens their own papers.
+    sqlx::query("UPDATE users SET former_until = now() + interval '30 days' WHERE id = $1")
+        .bind(a)
+        .execute(&owner)
+        .await
+        .unwrap();
     // What an administrator of the leaving company did in the other one stays on the other's record.
     sqlx::query("INSERT INTO audit_events (org_id, actor, action, target_type, target_id, trace_id, span_id, occurred_at)
                  VALUES ($1, $2, 'platform.group.context', 'organization', $1::text, repeat('a', 32), repeat('b', 16), now())")
@@ -192,7 +199,7 @@ async fn a_company_with_a_row_in_every_table_is_erased_and_no_other_company_chan
         serde_json::json!({
             "id": a, "org_id": OrgId::platform().to_string(), "display_name": "-", "phone": null, "roles": [], "team": null,
             "is_active": false, "is_org_lead": false, "is_tenant_ops": false, "employee_id": null, "person_id": null,
-            "principal_kind": "VENDOR", "erased": true, "state": "retired", "credentials": 0,
+            "principal_kind": "VENDOR", "former_until": null, "erased": true, "state": "retired", "credentials": 0,
         })
     );
 

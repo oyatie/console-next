@@ -33,7 +33,7 @@ pub(crate) fn subjects(entities: &[LegalEntityView]) -> Vec<String> {
             }
         }
         for registration in &entity.registrations {
-            if let Some(state) = &registration.current {
+            for state in registration.current.iter().chain(&registration.scheduled) {
                 for seq in 1..=state.co_owners.as_ref().map_or(0, Vec::len) {
                     subjects.push(format!(
                         "business_registration_co_owners:{}:{}:{seq}",
@@ -171,6 +171,7 @@ mod tests {
         let id = Uuid::from_u128(7);
         let workplace = WorkplaceView {
             placement_opens_on: None,
+            placement_admits_from: None,
             opened_on_basis: "ENTERED".into(),
             read: ReadStamp {
                 as_of: "2026-01-01".into(),
@@ -197,7 +198,10 @@ mod tests {
             closed_on: None,
             current: Some(state(1, None)),
             scheduled: vec![state(2, Some("Hong Gildong")), state(3, None)],
+            newest_version: 3,
             insurance: Vec::new(),
+            insurance_scheduled: Vec::new(),
+            insurance_version: 0,
             withholding: WithholdingTarget::SelfUnit { basis: "test" },
             headcount: 0,
             org_unit_id: None,

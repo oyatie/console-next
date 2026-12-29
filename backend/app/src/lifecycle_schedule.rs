@@ -162,6 +162,12 @@ pub fn spawn(
                         Ok(resumed) => tracing::info!(resumed, "bulk jobs resumed"),
                         Err(error) => tracing::warn!(%error, "bulk job resume pass failed"),
                     }
+                    // A number the release before this one brought in left the birth date empty, and it may still run beside.
+                    match console_hr_adapter_postgres::HrService::new(pool.clone()).fill_birth_dates_from_numbers().await {
+                        Ok(0) => {},
+                        Ok(filled) => tracing::info!(filled, "birth dates filled from the registration numbers on file"),
+                        Err(error) => tracing::warn!(error = %error.message, "birth date pass failed"),
+                    }
                     // A large company takes minutes, and the other customers' steps do not wait for it.
                     if should_erase(worker, dev_single_process, force_pool.is_some())
                         && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
@@ -229,9 +235,10 @@ pub fn spawn(
                                 Err(error) => tracing::warn!(%error, "lifecycle case clock tick failed"),
                             }
                         }
-                        // Once per KST day, a run never applied loses its staged import values at the TTL, though
-                        // its tenant never previews again.
+                        // Once per KST day: company names against the placements; and a run never applied loses its
+                        // staged import values at the TTL, though its tenant never previews again.
                         if staged_ttl_day != Some(today) {
+                            console_hr_adapter_postgres::HrService::new(pool.clone()).compare_companies_with_placements().await;
                             match console_hr_adapter_postgres::HrService::new(pool.clone())
                                 .purge_expired_import_stages()
                                 .await

@@ -22,6 +22,47 @@ pub async fn lock_account_tx(
     .await
 }
 
+/// What the login of an account opens now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Login {
+    Open,
+    /// Somebody who has left, until this instant: their own pay slips and certificates, nothing else.
+    Former(OffsetDateTime),
+    Closed,
+}
+
+/// [`lock_account_tx`] for signing in, renewing a session and the request boundary, the only places that know people
+/// who have left. Everything else asks `lock_account_tx`, which refuses them.
+pub async fn lock_login_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+) -> Result<Option<Login>, sqlx::Error> {
+    let row: Option<(bool, Option<OffsetDateTime>)> = sqlx::query_as(
+        "SELECT is_active, CASE WHEN former_until > clock_timestamp() THEN former_until END \
+           FROM users WHERE id = $1 AND org_id = $2 FOR NO KEY UPDATE",
+    )
+    .bind(user)
+    .bind(*org.as_uuid())
+    .fetch_optional(tx.as_mut())
+    .await?;
+    Ok(row.map(|row| match row {
+        (true, _) => Login::Open,
+        (false, Some(until)) => Login::Former(until),
+        (false, None) => Login::Closed,
+    }))
+}
+
+/// Whether the login opens anything at all, behind [`lock_login_tx`].
+pub(crate) async fn lock_usable_login_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let login = lock_login_tx(tx, org, user).await?;
+    Ok(login.is_some_and(|login| login != Login::Closed))
+}
+
 /// Sample after the last lock wait. The argument is a trusted internal instant,
 /// never a request-selected timestamp; a past value cannot extend validation.
 pub async fn authentication_time_tx(
@@ -151,4 +192,37 @@ pub async fn end_own_sessions_tx(
         None,
         Some(serde_json::json!({ "revoked_family_count": ended, "kept_this_session": keep.is_some() })),
     ))
+}
+
+/// What happened to how a login opens. The person is told, because it may not have been them.
+#[derive(Clone, Copy)]
+pub enum SignInChange {
+    Reset,
+    PhoneAdded,
+}
+
+/// Leaves the person a notice about their login; the words are the client's, by this key.
+pub async fn tell_sign_in_change_tx(
+    tx: &mut Transaction<'_, Postgres>,
+    org: OrgId,
+    user: Uuid,
+    change: SignInChange,
+) -> Result<(), sqlx::Error> {
+    // Operators of the service have no notices.
+    if org == OrgId::platform() {
+        return Ok(());
+    }
+    sqlx::query(
+        "INSERT INTO notifications (org_id, recipient_user_id, category, body, link) \
+         VALUES ($1, $2, 'sign_in', $3, '{\"type\":\"screen\",\"screen\":\"account\"}')",
+    )
+    .bind(*org.as_uuid())
+    .bind(user)
+    .bind(match change {
+        SignInChange::Reset => "sign_in.reset.v1",
+        SignInChange::PhoneAdded => "sign_in.passkey_added.v1",
+    })
+    .execute(tx.as_mut())
+    .await?;
+    Ok(())
 }

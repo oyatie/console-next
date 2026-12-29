@@ -51,8 +51,6 @@ async fn an_erasure_due_before_the_update_waits_for_a_new_approval(owner: PgPool
     migrator.run_to(before, &owner).await.unwrap();
     let h = Harness::new(&owner).await;
     let admin = seed_platform_admin(&owner).await;
-    let token = h.token(admin, OrgId::platform(), true).await;
-    let service = h.service();
     let [forgotten, later] = [Uuid::new_v4(), Uuid::new_v4()];
     for (org, slug) in [(forgotten, "forgotten"), (later, "later")] {
         sqlx::query(
@@ -66,6 +64,8 @@ async fn an_erasure_due_before_the_update_waits_for_a_new_approval(owner: PgPool
     }
     erase::due(&owner, forgotten, *admin.as_uuid()).await;
     migrator.run(&owner).await.unwrap();
+    let token = h.token(admin, OrgId::platform(), true).await;
+    let service = h.service();
 
     assert_eq!(run_due(&h).await, 0);
     assert!(org_exists(&owner, forgotten).await);
@@ -186,4 +186,59 @@ pub(super) async fn an_hour_later(owner: &PgPool, org: Uuid) {
         .execute(owner)
         .await
         .unwrap();
+}
+
+/// A colleague's window stays open on the company while it is erased.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_window_left_open_learns_when_its_company_was_erased(owner: PgPool) {
+    let h = Harness::new(&owner).await;
+    let admin = seed_platform_admin(&owner).await;
+    let token = h.token(admin, OrgId::platform(), true).await;
+    let service = h.service();
+    let org = onboard(&service, &token, "open-window").await;
+    archive_org(&service, &token, org).await;
+    due(&owner, org, *admin.as_uuid()).await;
+    assert_eq!(run_due(&h).await, 1);
+
+    let read = |path: String| {
+        let (service, token) = (service.clone(), token.clone());
+        async move {
+            let request = Request::builder()
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap();
+            let response = service.oneshot(request).await.unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+        }
+    };
+    let (status, body) = read(format!("/api/platform/orgs/{org}/erase")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "tenant_erased");
+    let erased_at: OffsetDateTime =
+        sqlx::query_scalar("SELECT erased_at FROM tenant_erase_requests WHERE target_org_id=$1")
+            .bind(org)
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+    let told = body["error"]["details"]["erased_at"].as_str().unwrap();
+    assert_eq!(
+        OffsetDateTime::parse(told, &time::format_description::well_known::Rfc3339).unwrap(),
+        erased_at
+    );
+    // Its access record is kept for two years, everything else for three.
+    let until = body["error"]["details"]["audit_rows_until"]
+        .as_str()
+        .unwrap();
+    assert_eq!(until[..4], (erased_at.year() + 3).to_string());
+    assert_eq!(until[4..19], told[4..19]);
+    // What the same window asks beside it is no failure of ours either.
+    let (status, body) = read(format!("/api/platform/orgs/{org}/ops-recovery")).await;
+    assert!(!status.is_server_error(), "{body}");
+    // A company that never was is simply not found.
+    let (status, body) = read(format!("/api/platform/orgs/{}/erase", Uuid::new_v4())).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body["error"]["code"], "not_found");
 }

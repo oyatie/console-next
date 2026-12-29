@@ -49,7 +49,7 @@ async fn raw_insert(
 async fn a_change_is_resolved_listed_audited_and_kept_in_history(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     let view = store
-        .change_setting(actor, change(json!(20), None), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(20), None), None, audit(), |_| Ok(()))
         .await
         .unwrap();
     assert_eq!(view.direction, Direction::Tighten);
@@ -67,9 +67,10 @@ async fn a_change_is_resolved_listed_audited_and_kept_in_history(pool: PgPool) {
     assert_eq!(untouched.version, Some(SettingVersionId::CodeDefault));
 
     let key: SettingKey = KEY.parse().unwrap();
-    let history = store.history(actor.org, key).await.unwrap();
+    let history = store.history(actor.org, key, None).await.unwrap().items;
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].set_by, *actor.user.as_uuid());
+    assert!(history[0].set_by_name.is_some());
     assert_eq!(history[0].reason_note.as_deref(), Some("quarterly review"));
 
     let audits: i64 = sqlx::query_scalar(
@@ -84,21 +85,29 @@ async fn a_change_is_resolved_listed_audited_and_kept_in_history(pool: PgPool) {
 
     // A refused change writes neither the row nor the audit.
     let denied = store
-        .change_setting(actor, change(json!(10), None), audit(), |_| {
+        .change_setting(actor, change(json!(10), None), None, audit(), |_| {
             Err(KernelError::forbidden("denied"))
         })
         .await;
     assert!(
         matches!(denied, Err(PgSettingsError::Domain(e)) if e == KernelError::forbidden("denied"))
     );
-    assert_eq!(store.history(actor.org, key).await.unwrap().len(), 1);
+    assert_eq!(
+        store
+            .history(actor.org, key, None)
+            .await
+            .unwrap()
+            .items
+            .len(),
+        1
+    );
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_loosening_waits_a_day_once_the_tenant_is_live(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     let onboarding = store
-        .change_setting(actor, change(json!(40), None), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(40), None), None, audit(), |_| Ok(()))
         .await
         .unwrap();
     assert_eq!(onboarding.direction, Direction::Loosen);
@@ -106,14 +115,23 @@ async fn a_loosening_waits_a_day_once_the_tenant_is_live(pool: PgPool) {
 
     hire_someone(&pool, actor.org).await;
     go_live(&pool, actor).await;
+    let tomorrow = OffsetDateTime::now_utc() + Duration::hours(23);
     let too_soon = store
-        .change_setting(actor, change(json!(50), None), audit(), |_| Ok(()))
+        .change_setting(
+            actor,
+            change(json!(50), Some(tomorrow)),
+            None,
+            audit(),
+            |_| Ok(()),
+        )
         .await;
     assert_eq!(code(too_soon), "setting_loosening_too_soon");
 
     let later = OffsetDateTime::now_utc() + Duration::hours(25);
     let scheduled = store
-        .change_setting(actor, change(json!(50), Some(later)), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(50), Some(later)), None, audit(), |_| {
+            Ok(())
+        })
         .await
         .unwrap();
     assert!(!scheduled.onboarding_exempt);
@@ -130,7 +148,7 @@ async fn a_setup_tenant_with_people_loosens_at_once_until_go_live(pool: PgPool) 
     hire_someone(&pool, actor.org).await;
     // Setup is the whole time before go-live: an imported roster does not start the loosening delay.
     let now = store
-        .change_setting(actor, change(json!(40), None), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(40), None), None, audit(), |_| Ok(()))
         .await
         .unwrap();
     assert_eq!(now.direction, Direction::Loosen);
@@ -141,8 +159,15 @@ async fn a_setup_tenant_with_people_loosens_at_once_until_go_live(pool: PgPool) 
     );
 
     go_live(&pool, actor).await;
+    let tomorrow = OffsetDateTime::now_utc() + Duration::hours(23);
     let too_soon = store
-        .change_setting(actor, change(json!(70), None), audit(), |_| Ok(()))
+        .change_setting(
+            actor,
+            change(json!(70), Some(tomorrow)),
+            None,
+            audit(),
+            |_| Ok(()),
+        )
         .await;
     assert_eq!(code(too_soon), "setting_loosening_too_soon");
     assert_eq!(
@@ -210,7 +235,7 @@ async fn changing_the_apply_clock_later_needs_no_loosening_delay_or_step_up(pool
     let mut command = change(json!(60), None);
     command.key = "orgchange.apply_time".to_owned();
     let changed = store
-        .change_setting(actor, command, audit(), |facts| {
+        .change_setting(actor, command, None, audit(), |facts| {
             assert_eq!(facts.direction, Direction::Neutral);
             assert!(!facts.step_up);
             Ok(())
@@ -224,7 +249,7 @@ async fn changing_the_apply_clock_later_needs_no_loosening_delay_or_step_up(pool
 async fn rows_are_append_only_and_tenant_isolated(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     store
-        .change_setting(actor, change(json!(20), None), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(20), None), None, audit(), |_| Ok(()))
         .await
         .unwrap();
     for statement in [
@@ -261,7 +286,7 @@ async fn rows_are_append_only_and_tenant_isolated(pool: PgPool) {
 async fn force_removal_of_an_archived_tenant_clears_its_settings(pool: PgPool) {
     let (actor, store) = tenant(&pool).await;
     store
-        .change_setting(actor, change(json!(20), None), audit(), |_| Ok(()))
+        .change_setting(actor, change(json!(20), None), None, audit(), |_| Ok(()))
         .await
         .unwrap();
     // rls-arming: ok owner-pool platform maintenance

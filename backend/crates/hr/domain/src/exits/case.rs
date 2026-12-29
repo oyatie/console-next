@@ -1,6 +1,7 @@
 //! Exit-case statuses and the case context the settlement and payload
 //! builders read (moved from `app/src/hr.rs`, R2-exits).
 
+use console_kernel_core::Timestamp;
 use uuid::Uuid;
 
 pub const EXIT_CASE_STATUSES: [&str; 8] = [
@@ -35,6 +36,8 @@ pub struct ExitCaseContext {
     /// input to the two-tier separation-of-duties check in the confirm handler:
     /// the HQ confirmer must differ from this actor.
     pub hr_confirmed_by: Option<Uuid>,
+    /// When: the rule of that moment decides whether a second person is needed.
+    pub hr_confirmed_at: Option<Timestamp>,
     pub effective_exit_date: String,
     pub site_manager_note: String,
 }

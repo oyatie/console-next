@@ -137,6 +137,7 @@ pub(crate) async fn dev_auth_session(
         authz_subject_version: 0,
         authz_policy_version: 0,
         session_generation: 0,
+        former_until: None,
     };
     let tokens = issue_token_pair(&state.pool, services, &user).await?;
 

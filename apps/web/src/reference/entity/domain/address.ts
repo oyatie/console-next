@@ -17,7 +17,7 @@ export type AddrDraft = { key?: string; road: string; jibun?: string; zip: strin
  * administrative-district list (then the code and names come from the list).
  */
 export const krAddress = (a: AddrDraft): KrAddress => ({
-  ...(a.juso ?? { source: "MANUAL_UNVERIFIED" as const, road_addr_part1: a.road, zip_no: a.zip || null, ...(a.district ? picked(a.district) : district(a.road)) }),
+  ...(a.juso ?? { source: "MANUAL_UNVERIFIED" as const, road_addr_part1: a.road.trim(), zip_no: a.zip || null, ...(a.district ? picked(a.district) : district(a.road)) }),
   detail: a.detail.trim() || null,
   as_printed: null,
 });

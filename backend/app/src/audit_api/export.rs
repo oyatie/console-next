@@ -184,10 +184,10 @@ async fn fetch_export_records(
                  ELSE after_snap END AS after_snap,
             ip, user_agent, auth_method, device,
             classification_badges, anomaly, reason,
-            source, change_mode, reason_code, decision_snapshot, command_id,
+            source, change_mode, reason_code, audit_decision(setting_set, decision_snapshot) AS decision_snapshot, command_id,
             scope_ids, actor_kind, principal_type, session_id,
             outcome, actor_display, actor_employer, row_hash_version,
-            actor_display IS NULL AND audit_actor_erased(actor) AS actor_erased,
+            actor_display IS NULL AND audit_actor_erased(actor) AS actor_erased, emptied_at,
             trace_id::text AS trace_id,
             span_id::text AS span_id, occurred_at
         FROM ordinary_audit_register

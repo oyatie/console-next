@@ -5,7 +5,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// Admin request to issue a one-time sign-in OTP for a pre-provisioned,
-/// zero-credential user. `ttl_seconds` is optional and defaults to 24h.
+/// zero-credential user. Without `ttl_seconds` the code lives as long as its
+/// account allows: a week for a plain employee login with a birth date on file.
 #[derive(Debug, Deserialize)]
 pub(crate) struct AdminIssueOtpRequest {
     pub(crate) user_id: Uuid,
@@ -29,6 +30,8 @@ pub(crate) struct AdminIssueOtpResponse {
     pub(crate) otp: String,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) expires_at: OffsetDateTime,
+    /// The person types their birth date (`YYMMDD`) beside this code.
+    pub(crate) asks_birth_date: bool,
 }
 
 /// Admin request to reset a user's credentials for account recovery: revokes ALL
@@ -51,6 +54,8 @@ pub(crate) struct AdminCredentialResetResponse {
     pub(crate) otp: String,
     #[serde(with = "time::serde::rfc3339")]
     pub(crate) expires_at: OffsetDateTime,
+    /// The person types their birth date (`YYMMDD`) beside this code.
+    pub(crate) asks_birth_date: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not", default)]
     pub(crate) delivered_to_recovery_contact: bool,
     #[serde(skip_serializing_if = "Option::is_none", default)]

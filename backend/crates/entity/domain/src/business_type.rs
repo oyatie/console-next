@@ -24,8 +24,17 @@ pub struct BusinessType {
     pub ksic: Option<CodeRef>,
 }
 
-pub(crate) fn business_types(is: &mut Issues, raw: &[BusinessTypeInput]) -> Vec<BusinessType> {
+/// The rows as printed. In a `draft` certificate a row may hold only one of its two names (the
+/// other stays blank) and an empty row is left out.
+pub(crate) fn business_types(
+    is: &mut Issues,
+    raw: &[BusinessTypeInput],
+    draft: bool,
+) -> Vec<BusinessType> {
     if raw.is_empty() {
+        if draft {
+            return Vec::new();
+        }
         is.push("business_types", REQUIRED);
         return Vec::new();
     }
@@ -40,8 +49,8 @@ pub(crate) fn business_types(is: &mut Issues, raw: &[BusinessTypeInput]) -> Vec<
         .enumerate()
         .filter_map(|(i, t)| {
             let p = |f: &str| format!("business_types[{i}].{f}");
-            let sector = is.text(&p("sector"), t.sector.as_deref(), 100, true);
-            let item = is.text(&p("item"), t.item.as_deref(), 200, true);
+            let sector = is.text(&p("sector"), t.sector.as_deref(), 100, !draft);
+            let item = is.text(&p("item"), t.item.as_deref(), 200, !draft);
             let nts_code = t
                 .nts_code
                 .as_deref()
@@ -54,10 +63,13 @@ pub(crate) fn business_types(is: &mut Issues, raw: &[BusinessTypeInput]) -> Vec<
                 .ksic
                 .as_ref()
                 .and_then(|k| code_ref(is, &p("ksic"), k, item.as_deref()));
+            if sector.is_none() && item.is_none() {
+                return None;
+            }
             Some(BusinessType {
                 is_main: t.is_main == Some(true),
-                sector_as_printed: sector?,
-                item_as_printed: item?,
+                sector_as_printed: sector.unwrap_or_default(),
+                item_as_printed: item.unwrap_or_default(),
                 nts_code: nts_code.map(str::to_owned),
                 ksic,
             })

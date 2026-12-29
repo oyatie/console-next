@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible, fits } from "./a11y";
+import { gotoAndWait } from "./flows";
 import { startOperations, tenantInSetup } from "./setup-flows";
 import { worklist } from "./helpers/worklist";
 
@@ -32,7 +33,7 @@ test("Inbox ranks deadline rows before undated work and explains a failed read",
     await route.fulfill({ response, json: { ...body, items, setup: undefined, has_work: true, next_cursor: null, total: items.length, total_is_exact: true, counts: { turn: { total: items.length, total_is_exact: true } } } });
   });
   await admin.setViewportSize({ width: 1440, height: 900 });
-  await admin.goto("/inbox");
+  await gotoAndWait(admin, "/inbox");
   const { main: queue, rows } = worklist(admin);
   // One table holds the work: the dated rows by deadline, then the undated ones.
   await expect(queue.getByRole("grid")).toHaveCount(1);

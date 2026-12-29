@@ -34,10 +34,12 @@ properties:
     - string
     - 'null'
     format: date
+    description: When the workplace opened, as last recorded; the same in every state of the workplace.
   representative_name:
     type:
     - string
     - 'null'
+    description: The workplace's own representative. Like `mobile` and `email`, null in every read for callers who may not change this workplace.
   main_product:
     type:
     - string

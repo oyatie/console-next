@@ -2,7 +2,7 @@
 import { expect, type Page } from "@playwright/test";
 import { t } from "@console/i18n";
 import { bootKo } from "../../packages/i18n/src/catalogs/boot";
-import { chooseRadio, kstDate } from "../flows";
+import { chooseRadio, gotoAndWait, kstDate } from "../flows";
 import { expectDrafts } from "./attendance-records";
 
 const today = kstDate();
@@ -30,7 +30,7 @@ export const won = (amount: number) => amount.toLocaleString("ko-KR");
 
 /** The page itself says that this account may not open it. */
 export async function refusedPage(page: Page, path: string) {
-  await page.goto(path);
+  await gotoAndWait(page, path);
   await expect(page.getByRole("region", { name: bootKo["common.denied.title.plain"], exact: true })).toBeVisible();
 }
 

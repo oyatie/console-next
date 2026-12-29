@@ -37,11 +37,46 @@
   flex-shrink: 0;
 }
 
+/* The date comes after the list: its width stands there before, or the names beside it wrap anew. */
+.lateDate {
+  display: inline-block;
+  min-inline-size: 10ch;
+  white-space: nowrap;
+}
+
 .cellGroup {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1-5);
   flex-wrap: wrap;
+}
+
+/* One line beside an open record too, so a row keeps its height: the group's name gives way first, then the customer's. */
+@container list-table (width > 480px) {
+  .cellGroup {
+    display: flex;
+    flex-wrap: nowrap;
+  }
+
+  .cellGroup > * {
+    display: -webkit-box;
+    min-width: 0;
+    overflow: hidden;
+    word-break: break-all;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 1;
+  }
+
+  .cellGroup > bdi {
+    flex-shrink: 1000;
+  }
+}
+
+/* Beside an open record, which shows both dates itself, the last two columns make room for the customers' names. */
+@container list-table (480px < width < 720px) {
+  .customers :is(th, td):is(:nth-child(5), :nth-child(6)) {
+    display: none;
+  }
 }
 
 .actionRow {

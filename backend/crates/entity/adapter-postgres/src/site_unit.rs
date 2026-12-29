@@ -76,6 +76,53 @@ pub(crate) async fn workplace_unit(
     Ok(site)
 }
 
+/// Start the SITE unit `site` at its workplace's opening date, typed after the unit was made and
+/// earlier than its start: the unit and its placement are recorded from that day on as they stand
+/// now. `false`, and nothing written, when that does not make it stand on the batch's day.
+pub(crate) async fn start_at_opening(
+    tx: &mut Tx<'_>,
+    run: &crate::org_batch::Run<'_>,
+    site: Uuid,
+) -> Result<bool, PgEntityError> {
+    // Only a workplace's first unit goes back to its opening (see `workplace_unit`).
+    let opened: Option<time::Date> = sqlx::query_scalar(
+        "INSERT INTO org_unit_placements (org_id, org_unit_id, legal_entity_id, workplace_id, represents_workplace, \
+           valid_from, valid_to, change_mode, actor_id, command_id) \
+         SELECT p.org_id, p.org_unit_id, p.legal_entity_id, p.workplace_id, true, r.opened_on, p.valid_from, $3, $4, $5 \
+         FROM org_unit_placements p CROSS JOIN LATERAL (SELECT x.opened_on FROM workplace_revisions x \
+           WHERE x.workplace_id = p.workplace_id ORDER BY x.version DESC LIMIT 1) r \
+         WHERE p.org_unit_id = $1 AND p.represents_workplace AND p.valid_to IS NULL \
+           AND r.opened_on <= $2 AND r.opened_on < p.valid_from \
+           AND NOT EXISTS (SELECT 1 FROM org_unit_placements e WHERE e.workplace_id = p.workplace_id \
+             AND e.represents_workplace AND e.valid_to IS NOT NULL) \
+         RETURNING valid_from",
+    )
+    .bind(site)
+    .bind(run.today)
+    .bind(run.admitted.mode.as_str())
+    .bind(*run.actor.user.as_uuid())
+    .bind(command_id(run.actor)?)
+    .fetch_optional(tx.as_mut())
+    .await?;
+    let (Some(opened), Some(head)) = (opened, crate::org_tree::head(tx, site).await?) else {
+        return Ok(false);
+    };
+    let mut attributes = head.attributes;
+    attributes["effective_from"] = json!(opened.to_string());
+    run.port
+        .write(
+            tx,
+            run.actor.org,
+            run.actor.user,
+            Uuid::new_v4(),
+            Some(site),
+            attributes,
+        )
+        .await
+        .map_err(port_refusal)?;
+    Ok(true)
+}
+
 /// The open SITE placements of the workplace `id` (`column = "workplace_id"`)
 /// or of every workplace of the legal entity `id`
 /// (`column = "legal_entity_id"`). `$1` is that id, `$2` whether it names a

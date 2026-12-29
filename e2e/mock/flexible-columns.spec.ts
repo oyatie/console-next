@@ -98,10 +98,13 @@ test("people roster proves flexible 3-column layout, URL ?sel=/&sel2= reload, J/
   await page.mouse.up();
   expect((await record.boundingBox())!.width).toBeGreaterThan(beforeWidth + 30);
 
-  // '/' inside open columns focuses roster search.
-  await related.getByRole("link", { name: t("roster.panel.openOrg"), exact: true }).focus();
+  const openOrg = related.getByRole("link", { name: t("roster.panel.openOrg"), exact: true });
+  await openOrg.focus();
+  // `/` opens the search it is drawn on, from the list too; Escape gives the cursor back.
   await page.keyboard.press("/");
-  await expect(page.getByRole("searchbox", { name: t("roster.find") })).toBeFocused();
+  await expect(page.getByRole("dialog", { name: t("shell.jumpLabel"), exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(openOrg).toBeFocused();
 
   // Full screen is shareable; Escape restores before closing the selected unit.
   const full = related.getByRole("button", { name: t("uiFlexibleColumns.full"), exact: true });

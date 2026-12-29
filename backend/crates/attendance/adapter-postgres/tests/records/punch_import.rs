@@ -278,10 +278,10 @@ async fn a_held_row_tells_nothing_about_someone_out_of_reach(owner: PgPool) {
     };
     let seoul = w.seoul_hr();
     for dry_run in [true, false] {
-        for (row, told) in [
-            (wrong_number(2, TUE), Ok("employee_number_mismatch")),
-            (wrong_number(0, before_hire), Ok("not_on_roster")),
-            (wrong_number(0, TUE), Err(())),
+        for (row, code) in [
+            (wrong_number(2, TUE), "employee_number_mismatch"),
+            (wrong_number(0, before_hire), "not_on_roster"),
+            (wrong_number(0, TUE), "not_on_roster"),
         ] {
             let answer = w
                 .store
@@ -296,20 +296,15 @@ async fn a_held_row_tells_nothing_about_someone_out_of_reach(owner: PgPool) {
                     Vec::new(),
                 )
                 .await;
-            match told {
-                Ok(code) => {
-                    let (receipt, _) = answer.unwrap();
-                    let error = &receipt.errors[0];
-                    assert_eq!(error.code, code);
-                    // Whose number it is stays unsaid with the reason, and the access log names
-                    // only whom the answer does.
-                    let named = code == "employee_number_mismatch";
-                    assert_eq!(error.person.is_some(), named);
-                    assert_eq!(receipt.subjects.contains(&w.people[2]), named);
-                    assert_eq!(receipt.subjects.len(), usize::from(named));
-                }
-                Err(()) => assert!(matches!(answer, Err(ScheduleStoreError::Forbidden))),
-            }
+            let (receipt, _) = answer.unwrap();
+            let error = &receipt.errors[0];
+            assert_eq!(error.code, code);
+            // Whose number it is stays unsaid with the reason, and the access log names only
+            // whom the answer does.
+            let named = code == "employee_number_mismatch";
+            assert_eq!(error.person.is_some(), named);
+            assert_eq!(receipt.subjects.contains(&w.people[2]), named);
+            assert_eq!(receipt.subjects.len(), usize::from(named));
         }
     }
     assert_eq!(rows(&w, "attendance_entries").await, 0);

@@ -54,7 +54,7 @@ pub(crate) async fn apply(
             let parent = resolve_parent(tx, run, i, parent).await?;
             free_name(tx, run, i, parent, &name, None).await?;
             let mut attributes = json!({ "name": name, "kind": "department", "status": "active", "parent_id": parent.to_string() });
-            org_details::set(
+            let since = org_details::set(
                 tx,
                 run,
                 i,
@@ -75,7 +75,7 @@ pub(crate) async fn apply(
                 )
                 .await?;
             if head_employee_id.is_some() {
-                org_details::record_head(tx, run, id, *head_employee_id).await?;
+                org_details::record_head(tx, run, id, *head_employee_id, since).await?;
             }
             // org-13: a create named by a ref is part of an outline (a paste, an import) and keeps its typed place;
             // a single add stays in name order until an order is given.
@@ -186,7 +186,7 @@ pub(crate) async fn apply(
             let (id, head) = target(tx, run, i, *org_unit_id, "revise_workplace").await?;
             run.pinned(i, id, &head, *expected_version)?;
             let mut attributes = head.attributes.clone();
-            org_details::set(
+            let since = org_details::set(
                 tx,
                 run,
                 i,
@@ -207,7 +207,7 @@ pub(crate) async fn apply(
                 )
                 .await?;
             }
-            org_details::record_head(tx, run, id, *head_employee_id).await?;
+            org_details::record_head(tx, run, id, *head_employee_id, since).await?;
         }
     }
     Ok(())

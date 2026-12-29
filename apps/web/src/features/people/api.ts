@@ -44,6 +44,15 @@ export const exitCaseCountsQuery = (search?: string) => {
     { query: { search: trimmed } },
   );
 };
+/** Name, number and place of the people an exit, salary account or appointment line is about. */
+export const personNameQuery = (id: string) => get("/api/v1/employees/names", { params: { query: { employee_id: id } } });
+export const peopleNamesQuery = (search: string, limit: number) => ({
+  ...get("/api/v1/employees/names", { params: { query: { search: search || undefined, limit } } }),
+  queryFn: ({ pageParam, signal }: { pageParam: number; signal?: AbortSignal }) =>
+    unwrap(api.GET("/api/v1/employees/names", { params: { query: { search: search || undefined, limit, offset: pageParam } }, signal })),
+  initialPageParam: 0,
+  getNextPageParam: (p: components["schemas"]["EmployeeNamePage"]) => (p.offset + p.items.length < p.total ? p.offset + p.items.length : undefined),
+});
 type CasePage = components["schemas"]["EmployeeExitCasePage"];
 /**
  * The list's pages for useInfiniteQuery: keyed by the filter and page size (the offset is the page param,
@@ -111,6 +120,11 @@ export const changeSignInId = (id: string, body: components["schemas"]["ChangeSi
 export const issueSignInCode = async (userId: string, branchId?: string) =>
   unwrap(api.POST("/api/v1/auth/admin/otp/issue", { body: { user_id: userId, branch_id: branchId, step_up: await assertPasskey() } }));
 
+export type EmployeeLogins = components["schemas"]["CreateEmployeeLoginsResponse"];
+/** Plain logins with a first sign-in code for everybody named, after one step-up. The codes stand only in the answer. */
+export const createEmployeeLogins = async (employees: { employee_id: string; sign_in_id?: string }[], key: string, renew?: "ALL" | "UNANSWERED"): Promise<EmployeeLogins> =>
+  unwrap(api.POST("/api/v1/access/invites/employees", { params: { header: { "Idempotency-Key": key } }, body: { employees, renew, step_up: await assertPasskey() } }));
+
 /** Revokes every passkey and session of an account and mints a sign-in code, after the admin's step-up. */
 export const resetPasskeys = async (userId: string) =>
   unwrap(api.POST("/api/v1/auth/admin/credential-reset", { body: { user_id: userId, step_up: await assertPasskey() } }));
@@ -144,6 +158,11 @@ export const cancelScheduledEvent = ({ x, reason }: { x: LifecycleEvent; reason:
 /** Requests or independently approves an employee link change with the actor's fresh passkey assertion. */
 export const linkAccount = async (userId: string, employeeId: string | null, requestId?: string) =>
   unwrap(api.PATCH("/api/v1/users/{id}", { params: { path: { id: userId } }, body: { employee_id: employeeId, step_up: await assertPasskey(), account_link_request_id: requestId } }));
+
+/** Link requests that wait for a second person, and taking one back: the link stays as it is, so no passkey is asked. */
+export const waitingLinksQuery = get("/api/v1/users/account-link-requests");
+export const cancelLinkRequest = (id: string) =>
+  unwrap(api.POST("/api/v1/users/account-link-requests/{id}/cancel", { params: { path: { id } } }));
 
 export async function reviewSelfAttestedBinding(id: string, decision: components["schemas"]["SelfBindingReviewRequest"]["decision"]) {
   return unwrap(api.POST("/api/v1/users/employee-link-attestations/{id}/review", {

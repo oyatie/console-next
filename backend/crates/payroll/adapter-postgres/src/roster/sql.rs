@@ -255,7 +255,7 @@ SELECT
 FROM listed em
 CROSS JOIN period p
 LEFT JOIN LATERAL ("#,
-    closed_time!("em.employee_id"),
+    closed_time!("em.employee_id", "em.attendance_source_row_count = 0"),
     r#") c ON TRUE
 CROSS JOIN LATERAL (SELECT CASE WHEN c.employee_id IS NULL THEN 'IMPORT' ELSE 'CLOSED_ATTENDANCE' END AS time_source,
     COALESCE(c.work_days, em.work_days) AS work_days,

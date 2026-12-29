@@ -5,6 +5,7 @@
 //! 503, never a fallback.
 
 pub mod backfill;
+mod birth_date;
 pub mod census;
 pub(crate) mod govern;
 pub(crate) mod record;

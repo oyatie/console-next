@@ -9,4 +9,5 @@ properties:
   reason:
     type: string
     description: crew_membership_overlap (in another crew today or later), crew_name_invalid (the name is over 40
-      characters) or crew_unplaced (not placed at a workplace today).
+      characters), crew_unplaced (not placed at a workplace today), own_record (the caller) or makers_record (another
+      person who uploaded, planned or applied the file); somebody else puts these two in a crew.

@@ -43,7 +43,7 @@ pub(super) const MESSAGES: &[(&str, &str)] = &[
     ),
     (
         "invalid or expired one-time code",
-        "일회용 코드가 올바르지 않거나 만료되었습니다.",
+        "로그인 코드가 올바르지 않거나 만료되었습니다.",
     ),
     (
         "resetting credentials requires a step-up assertion of your passkey",

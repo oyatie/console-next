@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
-import { todayKst } from "../../../lib/pure/today";
 import { useCommand } from "../../../lib/react/command";
 import { useAttendanceBranch } from "./use-attendance-branch";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
@@ -17,20 +16,21 @@ import { RecordIdentityBar, RecordPaneSection } from "../../../ui/patterns/list-
 import { closesQuery, preflightClose, type AttendanceMonthCloseItem, type ClosePreflight } from "../api";
 import { AttendanceTabNav } from "./attendance-head";
 import { useAttendancePhaseLine } from "./use-attendance-phase-line";
-import { closeCheckLabel } from "../present";
+import { closeCheckLabel, monthText } from "../present";
 import { CloseConsoleActions } from "./close-console-actions";
 import { PeriodStepper } from "./period-stepper";
 import { ScopePicker } from "./scope-picker";
+import { useShownMonth } from "./use-shown-period";
+import { useMayLock } from "./use-may-lock";
 import s from "./attendance-console.module.css";
 
 const CloseConfirmSheet = lazy(() => chunk(import("./close-console-sheets")).then((m) => ({ default: m.CloseConfirmSheet })));
-const CloseAmendSheet = lazy(() => chunk(import("./close-console-sheets")).then((m) => ({ default: m.CloseAmendSheet })));
 
 const route = getRouteApi("/app/attendance");
 
 export function CloseConsoleView() {
   const search = route.useSearch();
-  const month = search.month ?? (search.date ?? todayKst()).slice(0, 7);
+  const month = useShownMonth();
   const scope = useAttendanceBranch(search.wp, true);
   return <CloseBoard key={JSON.stringify([month, search.wp, scope.branch])} month={month} scope={scope} />;
 }
@@ -58,7 +58,9 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
   const selectedRow = displayItems.find(r => r.branch_scope === effectiveSelectedScope);
   const unavailable = scope.unavailable || (items.length > 0 && filtered.length === 0);
 
-  const hasLocks = displayItems.some(row => row.close?.period_lock_id);
+  // A column of links nobody but a period lock manager can open says nothing to the others.
+  const mayLock = useMayLock();
+  const hasLocks = mayLock && displayItems.some(row => row.close?.period_lock_id);
   const closedCount = displayItems.filter(r => r.closed).length;
   const openCount = displayItems.length - closedCount;
   const totalOpenExceptions = displayItems.reduce((sum, r) => sum + r.open_exceptions, 0);
@@ -76,7 +78,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
       }}
       filters={
         <div className={s.filterPair}>
-          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth })} />
+          <PeriodStepper unit="month" variant="boxed" value={month} onChange={nextMonth => go({ month: nextMonth, date: undefined })} />
           <ScopePicker compact value={scope.picker} onChange={wp => go({ wp, unit: undefined })} />
         </div>
       }
@@ -196,6 +198,14 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                               { key: "closedAt", label: t("attendance.close.closedAt"), value: fmtDateTime(selectedRow.close.closed_at) },
                             ]
                           : []),
+                        // A workplace's own close has no lock of its own; another may cover the month, and only the server can tell.
+                        ...(selectedRow.close && !selectedRow.close.period_lock_id
+                          ? [{
+                              key: "lock",
+                              label: t("attendance.close.periodLock"),
+                              value: <PeriodLocks>{selectedRow.no_period_lock && <>{t("attendanceRecords.month.closedNoLock", { month: monthText(month) })} </>}</PeriodLocks>,
+                            }]
+                          : []),
                       ]}
                     />
                   </RecordPaneSection>
@@ -204,11 +214,14 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                       <KeyValue
                         density="dense"
                         label={t("attendance.close.pane.checks")}
-                        items={selectedRow.close.checks.map((c, i) => ({
-                          key: `${c.key}-${i}`,
-                          label: closeCheckLabel(c),
-                          value: <Chip tone={c.ok ? "ok" : "warn"}>{t(c.ok ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
-                        }))}
+                        items={selectedRow.close.checks.map((c, i) => {
+                          const done = c.ok && c.key !== "undecided";
+                          return {
+                            key: `${c.key}-${i}`,
+                            label: closeCheckLabel(c),
+                            value: <Chip tone={done ? "ok" : "warn"}>{t(done ? "enum.checklistState.DONE" : "enum.checklistState.OPEN")}</Chip>,
+                          };
+                        })}
                       />
                     </RecordPaneSection>
                   ) : null}
@@ -229,6 +242,7 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
                     <CloseActions
                       key={selectedRow.close?.id ?? selectedRow.branch_scope}
                       row={selectedRow}
+                      workplace={selectedRow.branch_scope === "org" ? undefined : scope.workplaceId(selectedRow.branch_scope)}
                       month={month}
                       label={placeName(selectedRow.branch_scope)}
                     />
@@ -250,8 +264,14 @@ function CloseBoard({ month, scope }: { month: string; scope: ReturnType<typeof 
   );
 }
 
-function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; month: string; label: string }) {
-  const [sheet, setSheet] = useState<"confirm" | "amend" | null>(null);
+/** The way to the period locks after what is said of them, or only who has it. */
+function PeriodLocks({ children }: { children: ReactNode }) {
+  const mayLock = useMayLock();
+  return mayLock ? <>{children}<Link to="/people/period-locks">{t("attendanceRecords.month.locks")}</Link></> : mayLock === false && t("attendanceClose.askLocks");
+}
+
+function CloseActions({ row, workplace, month, label }: { row: AttendanceMonthCloseItem; workplace: string | undefined; month: string; label: string }) {
+  const [sheet, setSheet] = useState<"confirm" | null>(null);
   const [preflight, setPreflight] = useState<ClosePreflight | null>(null);
   const check = useCommand({
     run: async (confirm: boolean) => {
@@ -271,19 +291,16 @@ function CloseActions({ row, month, label }: { row: AttendanceMonthCloseItem; mo
     <>
       <CloseConsoleActions
         row={row}
+        workplace={workplace}
         activePreflight={preflight}
         preflightError={check.error}
         preflightPending={check.isPending}
         onRunPreflight={() => check.mutate(false)}
         onOpenConfirm={() => check.mutate(true)}
-        onOpenAmend={() => setSheet("amend")}
       />
       <Suspense fallback={null}>
         {sheet === "confirm" && preflight?.can_close && !row.closed && (
           <CloseConfirmSheet month={month} branchScope={row.branch_scope} scopeLabel={label} preflight={preflight} onClose={() => setSheet(null)} />
-        )}
-        {sheet === "amend" && row.close && (
-          <CloseAmendSheet closeId={row.close.id} scopeLabel={label} onClose={() => setSheet(null)} />
         )}
       </Suspense>
     </>

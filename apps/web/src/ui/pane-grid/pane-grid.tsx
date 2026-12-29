@@ -6,7 +6,7 @@ import { isImeKey } from "../../lib/pure/ime";
 import { popupOpen } from "../../lib/pure/popup";
 import { ROW_SELECTOR } from "../../lib/pure/row-selector";
 import { onUserInput } from "../../lib/react/announce";
-import { editable, FOCUS_SETTLE_MS, rowStep } from "../long-table/row-keys";
+import { editable, FOCUS_SETTLE_MS, holdsLetters, rowStep } from "../long-table/row-keys";
 import { PaneSplitter, SidePane, type LeavePane, type SidePaneSpec } from "./pane-grid-side";
 import s from "./pane-grid.module.css";
 
@@ -232,7 +232,7 @@ export function PaneGrid({
       if (e.key === "Enter" || e.key === " ") return void (clickedRef.current = null);
       if (e.key !== "Escape") return disarm();
       if (e.defaultPrevented || isImeKey(e) || e.altKey || e.ctrlKey || e.metaKey) return;
-      if ((!rel && !rec) || editable(e.target)) return;
+      if ((!rel && !rec) || holdsLetters(e.target)) return;
       if (
         e.target instanceof Element &&
         (e.target.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [data-sheet-layer], [data-escape-scope]') || popupOpen(e.target))

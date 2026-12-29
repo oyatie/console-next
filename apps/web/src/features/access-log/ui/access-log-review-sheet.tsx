@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { t } from "@console/i18n";
 import { fmtDateTime } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { QueryState } from "../../../lib/react/query-state";
 import { Button } from "../../../ui/button/button";
 import { Card } from "../../../ui/card/card";
@@ -15,7 +16,7 @@ import { accessLogReviewQuery } from "../api";
 import type { ReviewComposerMode } from "./access-log-review-composer";
 
 const AccessLogReviewComposer = lazy(() =>
-  import("./access-log-review-composer").then(m => ({ default: m.AccessLogReviewComposer })),
+  chunk(() => import("./access-log-review-composer")).then(m => ({ default: m.AccessLogReviewComposer })),
 );
 
 function formatFindingSummary(finding: Record<string, unknown>): string {

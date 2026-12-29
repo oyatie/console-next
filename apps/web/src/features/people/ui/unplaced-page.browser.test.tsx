@@ -217,3 +217,37 @@ test("a refused placement is shown at once, however long the lists take to be re
     await dropRoutes(page);
   }
 });
+
+test("people who never had a workplace are placed from their hire date after go-live, without a date being asked", async () => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const sent: unknown[] = [];
+  await page.route("**/api/v1/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (route.request().method() === "POST") sent.push(route.request().postDataJSON());
+    const data = path.endsWith("/bulk/preview") ? { refusals: [] }
+      : path.endsWith("/lifecycle-events/bulk") ? { batch_id: "batch", items: [] }
+      : path.endsWith("/unplaced") ? { count: 1, items: [{ employee_id: "person", name: "Kim", company: null, legal_entity_id: null, workplace_id: null, reason: "no_place", source_org_unit: null, hire_date: "2024-03-04" }] }
+      : path.endsWith("/org-units") ? { items: [{ id: "site", name: "HQ", kind: "SITE", status: "ACTIVE", headcount: 1, parentId: null }] }
+      : path.endsWith("/legal-entities") ? { items: [{ id: "entity", current: { name: "Hanbit" }, workplaces: [{ id: "workplace", default_branch_id: "branch", placement_admits_from: "2026-12-29", current: { name: "HQ" }, is_primary: true }] }] }
+      : path.endsWith("/org-structure") ? { entities: [{ id: "entity", kind: "LEGAL_ENTITY", children: [{ id: "workplace", kind: "WORKPLACE", org_unit_id: "site", children: [] }] }] }
+      : path.endsWith("/checklist") ? { phase: "OPERATING", steps: [] }
+      : { items: [] };
+    await route.fulfill({ json: data });
+  });
+  try {
+    await page.goto(`${server.resolvedUrls!.local[0]}unplaced-console-test`);
+    const when = page.getByRole("group", { name: t("unplaced.when"), exact: true });
+    await when.waitFor();
+    expect(await page.getByLabel(t("lifecycle.date")).count()).toBe(0);
+    await page.locator("label").filter({ has: page.getByRole("checkbox") }).first().click();
+    // The workplace opened after they were hired: the screen says they start there that day, before anything is pressed.
+    await page.getByText(t("unplaced.opensLater", { site: "HQ", date: "2026. 12. 29.", n: 1 })).waitFor();
+    await when.getByRole("button", { name: t("unplaced.when.date"), exact: true }).click();
+    await page.getByLabel(t("lifecycle.date")).first().waitFor();
+    await when.getByRole("button", { name: t("unplaced.when.hire"), exact: true }).click();
+    await page.getByRole("button", { name: t("unplaced.target.toSite"), exact: true }).click();
+    await expect.poll(() => sent).toMatchObject([1, 2].map(() => ({ event_type: "TRANSFER", employee_ids: ["person"], to_org_unit_id: "site", place_from_hire: true })));
+  } finally {
+    await dropRoutes(page);
+  }
+});

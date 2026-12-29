@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({ useSearch: () => state.search, useNavigate: () => vi.fn() }),
+  useLocation: ({ select }: { select: (l: { search: object; state: object }) => unknown }) => select({ search: state.search, state: {} }),
   Link: ({ children, to, className }: { children: ReactNode; to: string; className?: string }) => (
     <span data-href={to} className={className}>
       {children}
@@ -122,7 +123,7 @@ vi.mock("@tanstack/react-query", async original => {
       }
       // The phase line reads the access answer the page waits for; the user read may still be in flight.
       if (path === "/api/v1/access/me") {
-        return { isPending: false, error: null, refetch: vi.fn(), data: { phase: "OPERATING", is_ops: false, entries: [] } };
+        return { isPending: false, error: null, refetch: vi.fn(), data: { phase: "OPERATING", is_ops: false, entries: [{ grant_id: "people", domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: "TENANT" } }, { grant_id: "hours", domain: "attendance", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] } };
       }
       if (path.includes("/api/v1/attendance/days") && state.refuseDay) {
         return { isPending: false, error: new ApiError(403, "forbidden", "", [], "ref-day"), refetch: vi.fn(), data: undefined };

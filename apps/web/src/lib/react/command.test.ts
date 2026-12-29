@@ -19,12 +19,12 @@ function capture(run: (input: string, key: string) => Promise<string>, verify?: 
 
 const transportKey = "actual-transport-intent-key";
 const operationId = "original-operation-id";
+const lost = new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey: transportKey });
 test("verification reads the original transport intent and settles without resending", async () => {
-  const error = new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey: transportKey });
-  const run = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(error);
+  const run = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(lost);
   const verify = vi.fn<(input: string, key: string) => Promise<string>>().mockResolvedValue("recorded result");
   const { command, client } = capture(run, verify);
-  await expect(command.mutateAsync("original")).rejects.toBe(error);
+  await expect(command.mutateAsync("original")).rejects.toBe(lost);
   command.mutate("duplicate");
   command.check();
   await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state).toMatchObject({ status: "success", data: "recorded result" }));
@@ -34,21 +34,33 @@ test("verification reads the original transport intent and settles without resen
 });
 
 test.each([new ApiError(403, "forbidden", "denied"), new Error("outcome_not_applied")])("a failed verification retains uncertainty and still refuses a new command: %s", async (failure) => {
-  const error = new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey: transportKey });
-  const run = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(error);
+  const run = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(lost);
   const verify = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(failure);
   const { command, client } = capture(run, verify);
-  await expect(command.mutateAsync("original")).rejects.toBe(error);
+  await expect(command.mutateAsync("original")).rejects.toBe(lost);
   command.check();
   await vi.waitFor(() => expect(verify).toHaveBeenCalledTimes(1));
-  await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state).toMatchObject({ status: "error", error }));
-  await expect(command.mutateAsync("duplicate")).rejects.toBe(error);
+  await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state).toMatchObject({ status: "error", error: lost }));
+  await expect(command.mutateAsync("duplicate")).rejects.toBe(lost);
   expect(run).toHaveBeenCalledTimes(1);
   client.clear();
 });
+
+test("a verification that finds the original ended without a result allows a new command", async () => {
+  const run = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValueOnce(lost).mockResolvedValue("second result");
+  const verify = vi.fn<(input: string, key: string) => Promise<string>>().mockRejectedValue(new ApiError(409, "command_settled", ""));
+  const { command, client } = capture(run, verify);
+  await expect(command.mutateAsync("original")).rejects.toBe(lost);
+  command.check();
+  await vi.waitFor(() => expect(client.getMutationCache().getAll().at(-1)!.state.error).toMatchObject({ code: "command_settled" }));
+  await expect(command.mutateAsync("corrected")).resolves.toBe("second result");
+  expect(run.mock.calls[1]![1]).not.toBe(transportKey);
+  client.clear();
+});
+
 const unanswered = [
   ["network", new TypeError("Failed to fetch")],
-  ["transport network", new ApiError(0, "command_unknown", "", [], undefined, false, [], { requestKey: transportKey })],
+  ["transport network", lost],
   ["5xx", new ApiError(503, "service_unavailable", "unavailable")],
   ["command_processing", new ApiError(409, "command_processing", "processing", [], operationId, true, [], { requestKey: transportKey })],
   ["command_applied", new ApiError(409, "command_applied", "applied", [], operationId, true, [], { requestKey: transportKey })],
@@ -134,8 +146,10 @@ test("an answered 4xx resets the key; network faults and 5xx keep it", () => {
   expect(keepsKey(new TypeError("Failed to fetch"))).toBe(true);
 });
 
-test("409 refreshes stale reads; other failures do not", () => {
+test("409 and an erased customer refresh stale reads; other failures do not", () => {
   expect(readsAreStale(new ApiError(409, "stale_revision", "newer revision"))).toBe(true);
+  expect(readsAreStale(new ApiError(404, "tenant_erased", "erased"))).toBe(true);
+  expect(readsAreStale(new ApiError(404, "not_found", "missing"))).toBe(false);
   expect(readsAreStale(new ApiError(422, "validation", "bad"))).toBe(false);
   expect(readsAreStale(new ApiError(500, "internal", "bad"))).toBe(false);
   expect(readsAreStale(new TypeError("Failed to fetch"))).toBe(false);

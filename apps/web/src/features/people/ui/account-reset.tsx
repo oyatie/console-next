@@ -19,7 +19,7 @@ import { useIssueCode, type Issued } from "./use-issue-code";
 
 type User = Pick<components["schemas"]["DirectoryPerson"], "id" | "display_name" | "sign_in_id" | "is_tenant_ops" | "branch_ids">;
 
-/** A login without a passkey: only a one-time code lets the person in. */
+/** A login without a passkey: only a sign-in code lets the person in. */
 export function IssueCode({ u, onIssued }: { u: User; onIssued: (r: Issued) => void }) {
   const issue = useIssueCode(onIssued);
   return (
@@ -30,12 +30,12 @@ export function IssueCode({ u, onIssued }: { u: User; onIssued: (r: Issued) => v
           <KeyRound size={16} aria-hidden /> {t("accounts.issueCode")}
         </Button>
       </div>
-      <PasskeyError error={issue.error} />
+      <PasskeyError error={issue.error} own={accountRefusal} />
     </>
   );
 }
 
-/** A lost phone in one step: the login's passkeys and open sessions end and a new one-time code is shown. */
+/** A lost phone in one step: the login's passkeys and open sessions end and a new sign-in code is shown. */
 export function ResetSignIn({ u, onIssued, onRecorded }: { u: User; onIssued: (r: Issued) => void; onRecorded?: (message: string) => void }) {
   const [open, setOpen] = useState(false);
   const own = u.id === mySub();
@@ -63,7 +63,7 @@ export function ResetSignIn({ u, onIssued, onRecorded }: { u: User; onIssued: (r
   return (
     <>
       <Button onClick={() => setOpen(true)}>{t("accounts.reset")}</Button>
-      <ConfirmOnAccount open={open} title={t("accounts.reset")} consequence={t("accounts.reset.consequence", { name })} commit={t("accounts.reset.commit")} command={reset} onClose={() => setOpen(false)} />
+      <ConfirmOnAccount open={open} title={t("accounts.reset")} consequence={t(u.is_tenant_ops ? "accounts.reset.peerConsequence" : "accounts.reset.consequence", { name })} commit={t("accounts.reset.commit")} command={reset} onClose={() => setOpen(false)} />
     </>
   );
 }

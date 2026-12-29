@@ -1,6 +1,54 @@
 //! The global-table allowlist, out of the pinned `lib.rs` so lanes can add a
 //! row without growing it (file-size ratchet).
 
+/// Platform-global or cross-tenant control/authorization tables that
+/// intentionally have no `org_id`, no RLS policy, and no runtime-role raw table
+/// grants. They are not "global read" tables; access is limited to the migration
+/// owner or a narrow NOLOGIN/SECURITY DEFINER capability. A table listed here is
+/// classified for the tenant gate, and a direct GRANT to console_rt/PUBLIC is a
+/// violation.
+#[must_use]
+pub fn owner_only_table_allowlist() -> &'static [(&'static str, &'static str)] {
+    &[
+        (
+            "group_memberships",
+            "cross-tenant group membership authorization; resolver only",
+        ),
+        (
+            "group_role_grants",
+            "cross-tenant group role authorization; own-grants resolver only",
+        ),
+        (
+            "ont_builtin_catalog_allowlist",
+            "migration-pinned ontology manifest digests; readable only by the NOLOGIN ontology writer capability",
+        ),
+        // 0236: one row per PostgreSQL cluster (singleton PK), naming the fenced
+        // physical writer. No tenant exists at that level; REVOKE ALL from
+        // PUBLIC/console_rt, and only the separately fenced durability
+        // coordinator installs or advances it.
+        (
+            "platform_durability_epoch",
+            "cluster-level physical-writer fencing singleton; no tenant, coordinator-only",
+        ),
+        (
+            "removed_companies",
+            "retention of the audit rows a removed company left; its tenant is gone, read only by the daily job's function",
+        ),
+        (
+            "audit_setting_sets",
+            "checksums of the program's default settings, the same for every tenant; reached only through two functions",
+        ),
+        (
+            "audit_expiry_marks",
+            "how far the daily job emptied a company's audit rows, also after its removal; read only by that job's functions",
+        ),
+        (
+            "audit_rows_late",
+            "which customer's old audit rows the daily job is behind with; read only by our own pages' function",
+        ),
+    ]
+}
+
 /// Tables that are intentionally GLOBAL — no `org_id`. RLS may limit global
 /// visibility. Each entry gives a rationale so a reviewer can see exactly
 /// why tenant isolation does not apply. A NEW table that is neither tenant-scoped nor

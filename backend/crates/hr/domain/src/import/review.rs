@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::facts::STAGED_FACTS;
 use super::names::{NameCandidate, answer_key};
 use super::normalize::employment_type_choices;
 use super::plan::{ImportRow, PlannedRow};
@@ -78,14 +77,14 @@ fn resolution(decision: &'static str, key: &str, choices: Vec<String>) -> Option
     })
 }
 
-struct Builder<'a> {
+pub(super) struct Builder<'a> {
     items: Vec<ReviewItem>,
     grouped: BTreeMap<(&'static str, String), usize>,
     cell: &'a dyn Fn(&str, &str) -> Option<String>,
 }
 
 impl Builder<'_> {
-    fn row(
+    pub(super) fn row(
         &mut self,
         plan: &PlannedRow,
         reason: &'static str,
@@ -179,7 +178,6 @@ pub fn review_queue(
     let refusals: Vec<_> = plans.iter().map(key).collect();
     let fresh = |n: &&Note| !refusals.contains(&(n.sheet.clone(), n.row, Some(n.reason)));
     for note in notes.iter().filter(fresh) {
-        let id = format!("sheet:{}#{}", note.sheet, note.reason);
         let res = (note.reason == "sheet_needs_mapping").then(|| Resolution {
             decision: "mapping",
             key: note.sheet.clone(),
@@ -187,7 +185,7 @@ pub fn review_queue(
         });
         b.items.push(ReviewItem {
             source_column: None,
-            id: note.row.map_or(id.clone(), |r| format!("{id}@{r}")),
+            id: note.item_id(),
             reason: note.reason,
             blocking: note.blocking,
             sheet: note.sheet.clone(),
@@ -290,18 +288,7 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // A new person's phone is kept, typed or not; a person on file keeps theirs
-        // (changed on their card). Said per person, never blocking.
-        if row.has_phone && matches!(plan.outcome, "update" | "unchanged") {
-            b.row(plan, "phone_unstored", false, Some("phone"), None);
-        }
-        // A value the record holds and the uploader cannot read is kept: said per field, no value.
-        for field in STAGED_FACTS
-            .into_iter()
-            .filter(|f| plan.staged_kept.iter().any(|k| k == f))
-        {
-            b.row(plan, "staged_fact_kept", false, Some(field), None);
-        }
+        b.said(plan, row);
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
             .new_person

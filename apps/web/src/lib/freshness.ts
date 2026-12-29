@@ -11,6 +11,9 @@ export const STALE_TIME_MS = 30_000;
 /** `display.search_debounce`: wait for a pause in typing before a server search. */
 export const SEARCH_DEBOUNCE_MS = 100;
 
+/** The longest a page keeps its first loading for a read that only adds to it; then it is drawn, and that part may land late. */
+export const PAGE_HOLD_MS = 2_000;
+
 /** `realtime.*` stream tunables (spec §5.1). */
 export const REALTIME: RealtimeTunables = {
   retryHint: 3_000,

@@ -3,6 +3,7 @@ import { lazy, type ReactNode } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { chunk } from "../../../lib/chunk-guard";
 import type { ScopeKind } from "../api";
+import { useShownMonth } from "./use-shown-period";
 import styles from "./records.module.css";
 
 // A tab is a script of its own: the route asks for the one in the address while this page is still on its way.
@@ -18,7 +19,7 @@ const LeaveConsoleView = lazy(() => chunk(import("./leave-console-view")).then((
 
 export type View = "calendar" | "types" | "crews" | "holidays" | "public";
 export type Tab = "month" | "day" | "week" | "schedule" | "overtime" | "issues" | "close" | "import" | "leave";
-export type AttendanceSearch = { view?: View; kind?: ScopeKind; id?: string; month?: string; tab?: Tab; date?: string; wp?: string; unit?: string; person?: string; detail?: boolean; issues?: boolean; mark?: string; unscheduled?: boolean; row?: string; from?: string; to?: string };
+export type AttendanceSearch = { view?: View; kind?: ScopeKind; id?: string; month?: string; tab?: Tab; date?: string; at?: string; wp?: string; unit?: string; person?: string; detail?: boolean; issues?: boolean; mark?: string; unscheduled?: boolean; row?: string; from?: string; to?: string };
 
 const route = getRouteApi("/app/attendance");
 
@@ -60,8 +61,9 @@ export function LeavePage() {
 }
 
 export function PersonPage() {
-  const search = route.useSearch();
-  return <AttendanceLayout>{() => <PersonCard id={search.person!} month={search.month} />}</AttendanceLayout>;
+  const { person } = route.useSearch();
+  const month = useShownMonth();
+  return <AttendanceLayout>{() => <PersonCard id={person!} month={month} />}</AttendanceLayout>;
 }
 
 function AttendanceLayout({ children }: { children: () => ReactNode }) {

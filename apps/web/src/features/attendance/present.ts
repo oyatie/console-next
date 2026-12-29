@@ -70,10 +70,16 @@ export function clockedText({ in_minutes: from, out_minutes: to, clocked_minutes
 export const weekUncounted = ({ uncounted = [], clocked_minutes: clocked = 0 }: Week52Row) =>
   [uncounted.length > 0 && t("me.attendance.desk.uncounted", { count: uncounted.length }), clocked > 0 && t("attendance.overtime.inclBreaks", { time: fmtMinutes(clocked) })].filter(Boolean).join(" · ");
 
+/** "09:00–18:00": a shift's hours, its breaks unsaid. */
+export const spanText = ({ start, end }: { start: number; end: number }) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
+
+/** "Break 12:00–13:00" for each break. A shift lasts a day at most, so no break needs the next-day mark. */
+export const breakTexts = ({ breaks }: Shift) => breaks.map(({ start, end }) => `${t("attendanceOverview.interval.BREAK")} ${t("attendancePatterns.shift.span", { start: clock(start), end: clock(end) })}`);
+
 /** "08:00–17:00 · break 1:00": the window, then its breaks as a duration. */
 export function shiftText(s: Shift): string {
   const rest = s.end - s.start - workMinutes(s);
-  const span = t("attendancePatterns.shift.span", { start: clockText(s.start), end: clockText(s.end) });
+  const span = spanText(s);
   return rest ? t("attendancePatterns.shift.withBreak", { span, rest: duration(rest) }) : span;
 }
 
@@ -86,7 +92,7 @@ export function patternShape(p: Pick<Pattern, "kind" | "days" | "slots" | "start
   const working = days.filter((d) => d.kind === "WORK" && d.shift);
   const first = working[0]?.shift;
   if (p.kind === "ROTATION") return t("attendancePatterns.shape.rotation", { cycle: p.cycle_days, days: working.length });
-  const span = first ? t("attendancePatterns.shift.span", { start: clockText(first.start), end: clockText(first.end) }) : "";
+  const span = first ? spanText(first) : "";
   if (p.kind === "STAGGERED") return t("attendancePatterns.shape.staggered", { starts: (p.start_choices ?? []).map(clock).join(" · "), days: working.length });
   return t("attendancePatterns.shape.weekly", { days: working.length, span });
 }
@@ -111,10 +117,14 @@ export const heldRowText = ({ code, message, employee_number, person }: RowFound
     : code === "employee_name_mismatch" && employee_number ? t("attendance.import.numberOf", { name: person.name })
       : t("attendance.import.idOf", { name: [person.name, person.employee_number].filter(Boolean).join(" ") });
 
-/** A saved entry in words: "07:52–17:04", "07:52– (no clock-out)", "8h+2 · no clock times", or its kind (absent …). */
+/** The hours a day has recorded; a clock-in stays open until the clock-out. */
+export const recordedText = ({ kind, segments, declared }: Entry) =>
+  kind === "CLOCK_IN_ONLY" ? `${clockText(segments[0]?.start ?? 0)}–` : kind === "TIMES" || kind === "DECLARED" ? entryText(kind, segments, declared) : undefined;
+
+/** A saved entry in words: "07:52–17:04", "07:52 in", "8h+2 · no clock times", or its kind (absent …). */
 export function entryText(kind: Entry["kind"], segments: readonly { start: number; end: number }[], declared?: DeclaredHours, breakMinutes?: number): string {
   if (kind === "TIMES") {
-    const spans = segments.map((w) => t("attendancePatterns.shift.span", { start: clockText(w.start), end: clockText(w.end) })).join(", ");
+    const spans = segments.map(spanText).join(", ");
     return breakMinutes ? t("attendance.hours.entry.withBreak", { value: spans, break: duration(breakMinutes) }) : spans;
   }
   if (kind === "CLOCK_IN_ONLY") return t("attendanceRecords.entry.inOnly", { time: clockText(segments[0]?.start ?? 0) });
@@ -169,7 +179,12 @@ export const ruleText = (h: ContractualHoliday) =>
 export function problemText(row: BoardRow): string {
   const r = row.day.recognition;
   const m = row.day.marks[0];
-  if (!m) return t("attendanceRecords.board.fine", { recognised: duration(r.recognised) });
+  if (!m) {
+    // Nothing to say yet: the hours beside the bar tell when somebody at work came in.
+    const kind = row.day.entry?.kind ?? "VOID";
+    if (kind === "VOID" || kind === "CLOCK_IN_ONLY") return "";
+    return t("attendanceRecords.board.fine", { recognised: duration(r.recognised) });
+  }
   return t(`attendanceRecords.board.why.${m}`, {
     recognised: duration(r.recognised),
     late: duration(r.excess_open ?? r.early_unrecognised + r.late_unrecognised),
@@ -178,13 +193,17 @@ export function problemText(row: BoardRow): string {
   });
 }
 
+/** Why a day of a closed month takes nothing. The way to change it is the banner's to name, for whoever may use it. */
+export const closedText = (date: string) => t("attendanceRecords.card.closed", { month: monthText(date.slice(0, 7)) });
+
 /** The sentence for a closed or reopened month, and where its link goes (a closed month's to the lock behind it). */
 export function monthStateText(state: PageState, month: string) {
   const m = monthText(month);
   if (state.state === "REOPENED") {
     return { text: state.relockAt ? t("attendanceRecords.month.reopened", { month: m, at: fmtDateTime(state.relockAt) }) : t("attendanceRecords.month.reopenedOpenEnded", { month: m }), link: t("attendanceRecords.month.locks"), unlock: undefined };
   }
-  return { text: t(state.lockId ? "attendanceRecords.month.closed" : "attendanceRecords.month.closedNoLock", { month: m }), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
+  // Beside a pay group's lock no way is named: no unlock of the month opens it.
+  return { text: t(state.lockId ? "attendanceRecords.month.closed" : state.noLock ? "attendanceRecords.month.closedNoLock" : "attendanceRecords.card.closed", { month: m }), link: t(state.lockId ? "attendanceRecords.month.requestUnlock" : "attendanceRecords.month.locks"), unlock: state.lockId ?? undefined };
 }
 
 export function provenanceLabel(code: string): string {
@@ -221,6 +240,8 @@ export function closeCheckLabel(c: CloseCheck): string {
   const count = Number(c.note ?? 0);
   if (!Number.isFinite(count)) return c.note ?? c.key;
   if (c.key === "blocking_marks" && c.mark) return t("attendanceClose.check.mark", { mark: t(`attendanceRecords.mark.${c.mark}`), count });
+  // The day page's word for them.
+  if (c.key === "still_working") return `${t("attendanceOverview.day.part.clocked_in")} ${t("attendance.people", { count })}`;
   const id = c.key === "not_already_closed" && !c.ok ? "attendanceClose.check.already_closed" : `attendanceClose.check.${c.key}`;
   return isMessageId(id) ? t(id, { count }) : c.note ?? c.key;
 }

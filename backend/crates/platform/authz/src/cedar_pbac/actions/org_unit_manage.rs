@@ -1,8 +1,13 @@
-//! Direct department writes require tenant-wide `org_change_apply`.
+//! Direct department writes require `org_change_apply` where the department lies. Cedar decides
+//! whether the holder may change departments at all; [`reach`] says where, and the write refuses a
+//! department outside it in its own transaction, by the place the department has then.
 //! Approval mode `route` refuses before Cedar authorization; no legacy decision is allowed.
+
+use uuid::Uuid;
 
 use super::super::action_schema::ActionSchema;
 use super::super::facts::Facts;
+use super::super::facts::scope::granted_scope;
 use super::super::facts::second_person::ACTOR_HOLDS_PERMISSION;
 use crate::{Feature, PermissionLevel, Principal};
 
@@ -19,25 +24,35 @@ when {
 "#,
 };
 
-/// The facts of one decision: whether the principal holds `org_change_apply` over its whole
-/// scope (by role or by a grant covering that scope), which every direct department writer
-/// (the screens and a setup import) asks for. A support session never does.
+/// Where `principal` may change departments: `None` is the whole company, otherwise the legal
+/// entities and workplaces its own `org_change_apply` grants name. What else it may read never moves
+/// this, in either direction. A support session never changes one.
 #[must_use]
-pub fn decision_facts(principal: &Principal) -> Facts {
+pub fn reach(principal: &Principal) -> Option<Vec<Uuid>> {
     let feature = Feature::OrgChangeApply;
+    if principal.support.is_some() || !crate::decide::has_branch_scope(principal) {
+        return Some(Vec::new());
+    }
     let by_role = (principal.roles.iter()).any(|role| {
         crate::decide::permission_for(*role, feature).satisfies(PermissionLevel::Allow)
     });
-    let holds = principal.support.is_none()
-        && crate::decide::has_branch_scope(principal)
-        && (by_role
-            || crate::decide::has_covering_feature_grant(
-                principal,
-                feature,
-                PermissionLevel::Allow,
-                None,
-            ));
-    Facts::new().bool(ACTOR_HOLDS_PERMISSION.name, holds)
+    if by_role {
+        return None;
+    }
+    granted_scope(principal.scopes_for(feature).map(|g| (g.kind, g.id)))
+}
+
+/// The fact of a door over the whole company (a setup import, a setup removal).
+#[must_use]
+pub fn decision_facts(principal: &Principal) -> Facts {
+    Facts::new().bool(ACTOR_HOLDS_PERMISSION.name, reach(principal).is_none())
+}
+
+/// The fact of a door that then asks where the department lies: held somewhere in the company.
+#[must_use]
+pub fn decision_facts_at_a_place(principal: &Principal) -> Facts {
+    let somewhere = reach(principal).is_none_or(|places| !places.is_empty());
+    Facts::new().bool(ACTOR_HOLDS_PERMISSION.name, somewhere)
 }
 
 #[cfg(test)]
@@ -92,7 +107,42 @@ mod tests {
     }
 
     #[test]
-    fn the_holder_fact_follows_the_role_or_a_grant_covering_the_whole_scope() {
+    fn a_grant_at_one_workplace_reaches_that_workplace_whatever_else_is_read() {
+        use crate::access::model::{NodeKind, ScopeGrant};
+        use crate::{EffectiveFeatureGrant, PermissionLevel};
+        use console_kernel_core::BranchId;
+        let (workplace, elsewhere) = (uuid::Uuid::new_v4(), uuid::Uuid::new_v4());
+        let here = BranchScope::single(BranchId::new());
+        let grant = |feature, kind, id| ScopeGrant { feature, kind, id };
+        for reading in [here.clone(), BranchScope::All] {
+            let person = Principal::new(
+                UserId::new(),
+                OrgId::new(),
+                Default::default(),
+                reading.clone(),
+            )
+            .with_effective_feature_grants(vec![
+                EffectiveFeatureGrant::new(
+                    Feature::OrgChangeApply,
+                    PermissionLevel::Allow,
+                    here.clone(),
+                ),
+                EffectiveFeatureGrant::new(Feature::OrgChangeRead, PermissionLevel::Allow, reading),
+            ])
+            .with_scope_grants(vec![
+                grant(Feature::OrgChangeApply, NodeKind::Workplace, workplace),
+                grant(Feature::OrgChangeRead, NodeKind::Workplace, elsewhere),
+            ]);
+            assert_eq!(super::reach(&person), Some(vec![workplace]));
+            let holds = |facts| facts == Facts::new().bool("actor_holds_permission", true);
+            assert!(holds(super::decision_facts_at_a_place(&person)));
+            assert!(!holds(super::decision_facts(&person)));
+        }
+    }
+
+    #[test]
+    fn the_whole_company_follows_the_role_or_a_grant_over_the_company() {
+        use crate::access::model::{NodeKind, ScopeGrant};
         use crate::{EffectiveFeatureGrant, PermissionLevel, Role};
         let person = |role: Role| {
             Principal::new(
@@ -113,6 +163,13 @@ mod tests {
                 PermissionLevel::Allow,
                 BranchScope::All,
             )]);
-        assert!(holds(&granted));
+        // Reading the whole company beside a grant of no place does not say where it counts.
+        assert!(!holds(&granted));
+        let over_the_company = granted.with_scope_grants(vec![ScopeGrant {
+            feature: Feature::OrgChangeApply,
+            kind: NodeKind::Tenant,
+            id: uuid::Uuid::nil(),
+        }]);
+        assert!(holds(&over_the_company));
     }
 }

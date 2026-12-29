@@ -39,7 +39,7 @@ export function ChartEditors({ s, c, zoom, visible, pending, onHeight, onAdd, on
         : b.ghost ? <NameBox key={`add:${b.node.id}`} box={b} parent={b.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date, done) => onAdd(b.node.id, name, date, done)} onCancel={() => leave(b.node.id, () => c.setAdding(null))} />
         : null,
       )}
-      {!s.readOnly && c.focus.kind === "tenant" && c.shown.get(s.root.id) && <RootActions box={c.shown.get(s.root.id)!} zoom={zoom} visible={visible} setup={s.phase === "SETUP"} />}
+      {!s.readOnly && !s.root.locked && c.focus.kind === "tenant" && c.shown.get(s.root.id) && <RootActions box={c.shown.get(s.root.id)!} zoom={zoom} visible={visible} setup={s.phase === "SETUP"} />}
       {renamed && parent && (
         <NameBox key={`ren:${renamed.node.id}`} box={renamed} parent={parent} renaming={renamed.node} setup={setup} asOf={s.asOf} pending={pending} onHeight={onHeight} onSubmit={(name, date, _done, at) => onRename(renamed.node.id, name, date, at)} onCancel={() => leave(renamed.node.id, () => c.setRenaming(null))} />
       )}

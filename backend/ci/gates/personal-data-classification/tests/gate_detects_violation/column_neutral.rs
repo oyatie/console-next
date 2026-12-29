@@ -28,6 +28,7 @@ fn gate_accepts_the_column_neutral_statements_the_repo_writes()
          ALTER TABLE staff OWNER TO console_app;
          ALTER TABLE staff RENAME CONSTRAINT staff_org_check TO staff_org_required;
          ALTER TABLE staff DROP CONSTRAINT staff_org_required;
+         ALTER TABLE staff SET (fillfactor = 80);
          LOCK TABLE public.staff IN SHARE ROW EXCLUSIVE MODE;
          SET LOCAL lock_timeout = '2s';
          SET LOCAL statement_timeout = '5min';
@@ -65,6 +66,10 @@ fn gate_rejects_other_lock_and_setting_heads() -> Result<(), Box<dyn std::error:
         (
             "table-rename",
             "CREATE TABLE staff(id uuid); ALTER TABLE staff RENAME TO people;",
+        ),
+        (
+            "schema-move",
+            "CREATE TABLE staff(id uuid); ALTER TABLE staff SET SCHEMA hidden;",
         ),
         ("invalid-timing", "SET CONSTRAINTS staff_check DISABLED;"),
         ("missing-constraint", "SET CONSTRAINTS IMMEDIATE;"),

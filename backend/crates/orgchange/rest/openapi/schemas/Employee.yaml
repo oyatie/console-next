@@ -174,7 +174,8 @@ properties:
           format: date
         failure_code:
           type: string
-          description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code).
+          description: The refusal code recorded on its date (as EmployeeLifecycleEvent.failure_code). For an exit always
+            exit_not_applied, because what refuses it tells the reason; the history names it to whoever reads the reason.
     - type: 'null'
   custom_fields:
     type: object

@@ -1,4 +1,4 @@
-x-console-authz: {"permission": "tenant:approve", "scope": "ops"}
+x-console-authz: {"permission": "tenant:approve", "scope": "tenant"}
 tags:
 - onboarding
 operationId: getGoLivePreview

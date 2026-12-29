@@ -162,7 +162,8 @@ async fn an_exit_ends_or_cancels_pending_grants_before_activation(pool: PgPool) 
             org,
             employee,
             ends_at,
-            UserId::from_uuid(actor),
+            None,
+            Some(UserId::from_uuid(actor)),
             now,
         )
         .await

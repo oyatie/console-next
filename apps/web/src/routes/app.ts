@@ -35,7 +35,7 @@ export const flag = (v: unknown) => v === true || v === "true" || undefined;
 export { screen };
 
 let loadedGuards: typeof import("../lib/react/session") | undefined;
-const guards = () => chunk(import("../lib/react/session")).then(module => (loadedGuards = module));
+const guards = () => chunk(() => import("../lib/react/session")).then(module => (loadedGuards = module));
 // Deferring an already-loaded guard loses consecutive keyboard navigations.
 const ensureSession: typeof import("../lib/react/session").ensureSession = context => loadedGuards
   ? loadedGuards.ensureSession(context) : guards().then(module => module.ensureSession(context));
@@ -45,7 +45,8 @@ export const login = createRoute({
   path: "/login",
   staticData: { pattern: "sign-in" },
   // `enrolled`: a passkey was just registered but the automatic sign-in with it failed (e.g. rate-limited).
-  validateSearch: (s: Record<string, unknown>): { enrolled?: boolean; cancelled?: 1; code?: boolean } => ({ enrolled: flag(s.enrolled), code: flag(s.code), cancelled: s.cancelled === 1 || s.cancelled === "1" ? 1 : undefined }),
+  // `next`: the link that was opened while signed out (consentDestination refuses one outside this app).
+  validateSearch: (s: Record<string, unknown>): { enrolled?: boolean; cancelled?: 1; code?: boolean; next?: string } => ({ enrolled: flag(s.enrolled), code: flag(s.code), cancelled: s.cancelled === 1 || s.cancelled === "1" ? 1 : undefined, next: str(s.next) }),
   beforeLoad: async () => (await guards()).leaveSignInWhenSignedIn(),
   component: lazyRouteComponent(bootScreen(() => import("../auth/Login")), "Login"),
 });

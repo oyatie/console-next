@@ -23,7 +23,9 @@ export function CodeDialog({ issued, onClose }: { issued: Issued | null; onClose
       ? "tenants.operators.codeTitle"
       : issued?.kind === "groupAccount"
         ? "tenants.groups.codeTitle"
-        : "tenants.code.title";
+        : issued?.recoveryMinutes
+          ? "opsRecovery.codeTitle"
+          : "tenants.code.title";
   const leadKey =
     issued?.kind === "operator"
       ? "tenants.operators.codeFor"
@@ -34,7 +36,7 @@ export function CodeDialog({ issued, onClose }: { issued: Issued | null; onClose
     <Dialog open={issued !== null} title={t(titleKey)} onClose={onClose} dismissable={false}>
       {issued && (
         <>
-          <p>{t(leadKey, { org: issued.org, at: fmtDateTime(issued.expiresAt) })} {issued.recoveryMinutes ? <>{t("opsRecovery.issued", { minutes: issued.recoveryMinutes })} {t("opsRecovery.codeLost")}</> : t("tenants.next.lost")} {t("tenants.code.closeNote")}</p>
+          <p>{issued.holder ? t("opsRecovery.codeFor", { org: issued.org, name: issued.holder, at: fmtDateTime(issued.expiresAt) }) : t(leadKey, { org: issued.org, at: fmtDateTime(issued.expiresAt) })} {issued.recoveryMinutes ? <>{t("opsRecovery.issued", { minutes: issued.recoveryMinutes })} {t("opsRecovery.codeLost")}</> : t("tenants.next.lost")} {t("tenants.code.closeNote")}</p>
           {issued.signInId && <div role="group" aria-label={t("tenants.code.signInId")}><code>{issued.signInId}</code><Button onClick={() => copy(issued.signInId!)}>{t("tenants.code.copyId")}</Button></div>}
           <div className="secret" role="group" aria-label={t("common.oneTimeCode")}>{issued.otp}</div>
           {inviteUrl && (

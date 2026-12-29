@@ -105,6 +105,7 @@ impl PgOrgStore {
                     }
                     Some(false) => {}
                 }
+                crate::users::leaver::refuse_leaver_tx(tx, org, employee).await?;
                 record_in_tx(tx, org, actor, employee, confirmed_name.as_deref()).await?;
                 binding_in_tx(tx, org, actor, employee, confirmed_name.as_deref()).await
             })

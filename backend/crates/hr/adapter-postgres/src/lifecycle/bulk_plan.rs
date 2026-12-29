@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use time::Date;
 use uuid::Uuid;
 
-use super::bulk_placement::{InitialPlacement, initial_placement};
+use super::bulk_placement::{InitialPlacement, first_place, initial_placement};
 use super::bulk_selection::{
     BulkSelection, BulkTransferLine, resolve_selection_in, validate_bulk_targets,
 };
@@ -48,6 +48,7 @@ pub(super) struct BulkInput {
     pub lines: Vec<BulkTransferLine>,
     pub employee_ids: Vec<Uuid>,
     pub selection: Option<BulkSelection>,
+    pub place_from_hire: bool,
 }
 
 /// Every employee of the batch, validated: `refusals` is empty exactly when
@@ -101,6 +102,12 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
         .iter()
         .map(|line| (line.employee_id, line.to_org_unit_id))
         .collect();
+    let place_from_hire = body.place_from_hire;
+    if place_from_hire && event_type != "TRANSFER" {
+        return Err(HrError::validation(
+            "place_from_hire is only allowed for TRANSFER",
+        ));
+    }
     // A blank note is kept blank here: `setup_note` refuses it after go-live, in the write's transaction.
     let transition =
         normalize_unexplained_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
@@ -138,6 +145,7 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
         lines: body.lines,
         employee_ids: body.employee_ids,
         selection: body.selection,
+        place_from_hire,
     })
 }
 
@@ -193,8 +201,11 @@ pub(super) async fn plan_bulk(
             employee_id,
             transition,
             today,
-            heads.remove(&employee_id),
-            schedules.remove(&employee_id).unwrap_or_default(),
+            (
+                heads.remove(&employee_id),
+                schedules.remove(&employee_id).unwrap_or_default(),
+            ),
+            input.place_from_hire,
         )
         .await
         {
@@ -227,12 +238,17 @@ async fn prepare_one(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
     employee_id: Uuid,
-    transition: NormalizedEmployeeLifecycleTransition,
+    mut transition: NormalizedEmployeeLifecycleTransition,
     today: Date,
-    head: Option<LifecycleHead>,
-    schedule: Vec<console_hr_domain::lifecycle::schedule::ScheduledLifecycleRow>,
+    (head, schedule): (
+        Option<LifecycleHead>,
+        Vec<console_hr_domain::lifecycle::schedule::ScheduledLifecycleRow>,
+    ),
+    from_hire: bool,
 ) -> Result<PreparedBulkEvent, HrError> {
     let org_uuid = *org.as_uuid();
+    let first = first_place(tx, org_uuid, employee_id, &transition).await?;
+    transition.unplaced = first.is_some();
     let context = (head.as_ref().map(|head| &head.current), schedule.as_slice());
     let mut prepared = prepare_lifecycle_event_with_context(
         tx,
@@ -241,6 +257,7 @@ async fn prepare_one(
         transition,
         today,
         Some(context),
+        None,
     )
     .await?;
     let head = head.ok_or_else(|| HrError::internal("prepared bulk employee was not loaded"))?;
@@ -257,7 +274,10 @@ async fn prepare_one(
     if prepared.transition.event_type == "CONTRACT_RENEWAL" {
         check_fixed_term_renewal(tx, org_uuid, employee_id, &prepared.transition, None).await?;
     }
-    let initial = initial_placement(tx, org_uuid, employee_id, &prepared).await?;
+    let initial = match first {
+        Some(first) => Some(initial_placement(tx, org_uuid, &prepared, first, from_hire).await?),
+        None => None,
+    };
     Ok(PreparedBulkEvent {
         event: prepared,
         initial,

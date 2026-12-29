@@ -59,48 +59,37 @@ async fn the_record_of_an_erased_company_is_kept_for_its_own_retention(owner: Pg
             .unwrap();
     }
 
+    let record = async || -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT to_jsonb(a) FROM audit_events a WHERE a.org_id = $1 AND a.action = 'test.kept' ORDER BY a.target_id",
+        )
+        .bind(leaving)
+        .fetch_all(&owner)
+        .await
+        .unwrap()
+    };
+    let before = record().await;
+    assert_eq!(before.len(), 2);
+
     erase::due(&owner, leaving, *operator.as_uuid()).await;
     assert_eq!(run_due(&h).await, 1);
 
+    assert_eq!(record().await, before, "the erasure rewrites no row");
     // The longer value the company chose holds; a shorter one never goes below the legal floor.
-    for (target, until) in [("looked", "2031-02-28"), ("changed", "2029-02-28")] {
-        let kept: (Option<Uuid>, Option<Uuid>, String, String, String, String) = sqlx::query_as(
-            "SELECT org_id, actor, actor_display, ip, user_agent, (keep_until AT TIME ZONE 'UTC')::date::text
-               FROM audit_events WHERE action = 'test.kept' AND target_id = $1 AND erased_org_id = $2",
-        )
-        .bind(target)
-        .bind(leaving)
-        .fetch_one(&owner)
-        .await
-        .unwrap();
-        let expected = (
-            None,
-            Some(person),
-            "Kept name".to_owned(),
-            "192.0.2.7".to_owned(),
-            "Kept browser".to_owned(),
-            until.to_owned(),
-        );
-        assert_eq!(kept, expected, "{target}");
-    }
-    let (unmarked, proven): (i64, i64) = sqlx::query_as(
-        "SELECT (SELECT count(*) FROM audit_events WHERE org_id = $2 AND (erased_org_id IS NOT NULL OR keep_until IS NOT NULL)),
+    let (looks, changes, proven): (i32, i32, i64) = sqlx::query_as(
+        "SELECT access_log_years, permission_change_years,
                 (SELECT count(*) FROM erasure_ledger l JOIN tenant_erase_requests r
-                   ON (r.target_org_id, r.erasure_witness_seq) = (l.org_id, l.seq) WHERE l.org_id = $1)",
+                   ON (r.target_org_id, r.erasure_witness_seq) = (l.org_id, l.seq) WHERE l.org_id = company_id)
+           FROM removed_companies WHERE company_id = $1",
     )
     .bind(leaving)
-    .bind(staying)
     .fetch_one(&owner)
     .await
     .unwrap();
-    assert_eq!(
-        (unmarked, proven),
-        (0, 1),
-        "the reference leads to the proof"
-    );
+    assert_eq!((looks, changes, proven), (5, 3, 1));
 
     // No customer's session reads them, not even one that still names the erased company.
-    for org in [leaving, staying] {
+    for (org, readable) in [(leaving, 0), (staying, 1)] {
         let mut tx = h.rt_pool.begin().await.unwrap();
         sqlx::query("SELECT set_config('app.current_org', $1, true)")
             .bind(org.to_string())
@@ -108,10 +97,10 @@ async fn the_record_of_an_erased_company_is_kept_for_its_own_retention(owner: Pg
             .await
             .unwrap();
         let seen: i64 =
-            sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE erased_org_id IS NOT NULL")
+            sqlx::query_scalar("SELECT count(*) FROM audit_events WHERE action = 'test.kept'")
                 .fetch_one(&mut *tx)
                 .await
                 .unwrap();
-        assert_eq!(seen, 0);
+        assert_eq!(seen, readable);
     }
 }

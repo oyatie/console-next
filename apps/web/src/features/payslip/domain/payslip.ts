@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { kstDayIso } from "../../../lib/pure/kst-day";
+import type { WorkedTime } from "../../../lib/worked-time";
 import { readEarningItems, type IssuedEarning } from "./earning-items";
 import type { components } from "@console/api/schema";
 
@@ -45,9 +46,7 @@ export type PayslipPayload = {
   bankRegistered: boolean | null;
   workDays: number | null;
   paidHolidayDays: number | null;
-  overtimeHours: number | null;
-  /** Exact overtime in whole minutes; null on payslips issued before it was stated. */
-  overtimeMinutes: number | null;
+  workedTime: WorkedTime;
   leaveUsed: number | null;
   earningItems?: IssuedEarning[] | null;
   basePayWon: number | null;
@@ -66,7 +65,7 @@ export type PayslipPayload = {
 type EarningLine =
   | IssuedEarning
   | { kind: "base"; amountWon: number }
-  | { kind: "overtime"; amountWon: number; overtimeHours: number | null; overtimeMinutes?: number | null }
+  | { kind: "overtime"; amountWon: number }
   | { kind: "meal"; amountWon: number }
   | { kind: "retro"; amountWon: number }
   | { kind: "other"; amountWon: number }
@@ -134,20 +133,12 @@ export function findDocForMonth(items: readonly InboxDocSummary[], month: string
   return items.find(item => payslipMonth(item) === month) ?? null;
 }
 
-export function stepBoundaries(currentMonth: string | null, items: readonly InboxDocSummary[]) {
+export function stepBoundaries(items: readonly InboxDocSummary[]) {
   const months = items
     .map(item => payslipMonth(item))
     .filter((m): m is string => m !== null)
     .sort();
-  const minMonth = months[0] ?? null;
-  const maxMonth = months.at(-1) ?? null;
-  return {
-    minMonth,
-    maxMonth,
-    latestDoc: items[0] ?? null,
-    disablePrev: !currentMonth || !minMonth || currentMonth <= minMonth,
-    disableNext: !currentMonth || !maxMonth || currentMonth >= maxMonth,
-  };
+  return { minMonth: months[0] ?? null, maxMonth: months.at(-1) ?? null, latestDoc: items[0] ?? null };
 }
 
 function asInt(value: unknown): number | null {
@@ -202,8 +193,11 @@ export function parsePayslipPayload(raw: unknown): PayslipPayload | null {
     bankRegistered: typeof obj.bank_account_registered === "boolean" ? obj.bank_account_registered : null,
     workDays: asNonNegativeNumber(obj.work_days),
     paidHolidayDays: asNonNegativeNumber(obj.paid_holiday_days),
-    overtimeHours: asNonNegativeNumber(obj.overtime_hours),
-    overtimeMinutes: asNonNegativeInt(obj.overtime_minutes),
+    workedTime: {
+      overtime_minutes: asNonNegativeInt(obj.overtime_minutes), overtime_hours: asNonNegativeNumber(obj.overtime_hours),
+      night_minutes: asNonNegativeInt(obj.night_minutes), night_hours: asNonNegativeNumber(obj.night_hours),
+      holiday_minutes: asNonNegativeInt(obj.holiday_minutes), holiday_hours: asNonNegativeNumber(obj.holiday_hours),
+    },
     leaveUsed: asNonNegativeNumber(obj.leave_used),
     basePayWon: asNonNegativeInt(obj.base_pay_won),
     overtimePayWon: asNonNegativeInt(obj.overtime_pay_won),
@@ -237,16 +231,8 @@ export function buildEarningLines(payload: PayslipPayload): EarningLine[] {
   if (payload.basePayWon !== null) {
     lines.push({ kind: "base", amountWon: payload.basePayWon });
   }
-  if (
-    payload.overtimePayWon !== null &&
-    (payload.overtimePayWon > 0 || (payload.overtimeHours !== null && payload.overtimeHours > 0))
-  ) {
-    lines.push({
-      kind: "overtime",
-      amountWon: payload.overtimePayWon,
-      overtimeHours: payload.overtimeHours,
-      ...(payload.overtimeMinutes !== null ? { overtimeMinutes: payload.overtimeMinutes } : {}),
-    });
+  if (payload.overtimePayWon) {
+    lines.push({ kind: "overtime", amountWon: payload.overtimePayWon });
   }
   if (payload.mealAllowanceWon !== null) {
     lines.push({ kind: "meal", amountWon: payload.mealAllowanceWon });

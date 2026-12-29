@@ -9,16 +9,16 @@ export const CHART_KEYS = [
   ["select", ["Ctrl Space", "Shift ArrowUp", "Shift ArrowDown", "Ctrl A"]],
   ["reorder", ["Alt ArrowUp", "Alt ArrowDown"]],
   ["add", ["A"]], ["rename", ["F2"]], ["move", ["M"]], ["end", ["Delete", "Backspace"]],
-  ["focus", ["F"]], ["expand", ["Space"]], ["open", ["Enter"]], ["find", ["/"]],
+  ["focus", ["F"]], ["expand", ["Space"]], ["open", ["Enter"]],
   ["menu", ["Shift F10", "ContextMenu"]], ["clear", ["Escape"]],
 ] as const;
 
 /**
  * The chart's keys (spec S1/S2, D14, D15), live only while focus is on a box: never in an input, never page-wide.
  * Arrows walk the drawn tree; Space previews (opens) a collapsed box; Ctrl+Space, Shift+↑↓ and Ctrl+A select (APG
- * multi-select tree); A, F2, M, Del and F are the box verbs; / jumps to find; Shift+F10 opens the ⋯ menu.
+ * multi-select tree); A, F2, M, Del and F are the box verbs; Shift+F10 opens the ⋯ menu.
  */
-export function useChartKeys(c: ChartState, g: Gestures & { open: (n: ChartNode) => void; menu: (n: ChartNode) => void; find: () => void }) {
+export function useChartKeys(c: ChartState, g: Gestures & { open: (n: ChartNode) => void; menu: (n: ChartNode) => void }) {
   return (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (target.closest("input, textarea, select, button, a, [role=menu], [data-tools]")) return;
@@ -30,6 +30,7 @@ export function useChartKeys(c: ChartState, g: Gestures & { open: (n: ChartNode)
     const parent = n.parentId ? c.order.find((x) => x.id === n.parentId) : undefined;
     const open = c.expanded.has(n.id) || n.id === c.focus.id;
     const ctrl = e.ctrlKey || e.metaKey;
+    // A layout can have the slash, the search key of every page, where another has a letter.
     const letter = e.key !== "/" && e.code.startsWith("Key");
     const key = letter ? e.code.slice(3) : e.key === " " ? "Space" : e.key;
     const vertical = key === "ArrowUp" || key === "ArrowDown";
@@ -80,7 +81,6 @@ export function useChartKeys(c: ChartState, g: Gestures & { open: (n: ChartNode)
       case "rename": return (g.rename(n), handled());
       case "end": return (g.remove(n), handled());
       case "menu": return (g.menu(n), handled());
-      case "find": return (g.find(), handled());
       case "add": return (g.add(n), handled());
       case "move": return (g.move(n), handled());
       case "focus": return (g.focusOn(n), handled());

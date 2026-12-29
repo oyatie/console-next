@@ -216,8 +216,8 @@ async fn seed_employee(owner_pool: &PgPool, org: Uuid, name: &str) -> Uuid {
         Box::pin(async move {
             sqlx::query(
                 "INSERT INTO employees \
-                 (id, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
-                 VALUES ($1, $2, 'SAE', $3, 'roster.xlsx', 'Sheet1', 1, $4)",
+                 (birth_date, id, org_id, company, name, source_filename, source_sheet, source_row, source_key) \
+                 VALUES ('1990-01-01', $1, $2, 'SAE', $3, 'roster.xlsx', 'Sheet1', 1, $4)",
             )
             .bind(id)
             .bind(org)

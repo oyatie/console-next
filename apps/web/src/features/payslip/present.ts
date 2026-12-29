@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { t, type MessageId } from "@console/i18n";
-import { fmtMinutes, fmtNumber } from "@console/i18n/format";
+import { fmtNumber } from "@console/i18n/format";
+import { placeTime } from "../../lib/worked-time";
 import {
   buildEarningLines,
   buildWorkSummary,
@@ -25,7 +26,7 @@ type PresentedLedgerRow = {
   label: string;
   detail?: string;
   amount: string;
-  numericValue: number;
+  numericValue?: number;
 };
 
 type PresentedStatItem = {
@@ -35,17 +36,21 @@ type PresentedStatItem = {
   meta?: string;
 };
 
+/** What was paid, with the hours of overtime, night and holiday work beside their pay or on lines of their own: a payslip has to state them. */
 export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[] {
   const labels = {
     BASE: "payslip.item.basePay", PREMIUM: "payslip.item.premium",
     MEAL: "payslip.item.mealAllowance", ALLOWANCE: "payslip.item.allowance",
   } as const;
-  return buildEarningLines(payload).map((line, index) => {
+  const lines = buildEarningLines(payload);
+  const { beside, rows } = placeTime(lines.map(line => (line.kind === "overtime" ? ["overtime"]
+    : line.kind === "issued" && line.bucket === "PREMIUM" && line.amountWon > 0 ? line.codes : [])), payload.workedTime);
+  return [...lines.map((line, index) => {
     if (line.kind === "issued") {
       return {
         key: "issued-" + index,
         label: line.timeOffsetFor ? t("payslip.item.timeOffset") : t(labels[line.bucket]),
-        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : line.codes.join(" · "),
+        detail: line.timeOffsetFor ? [line.codes[0], line.timeOffsetFor].join(" → ") : [...line.codes, ...beside[index]!].join(" · "),
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -62,13 +67,7 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       return {
         key: "overtime",
         label: t("payslip.item.overtimePay"),
-        // Minutes as stated; a payslip issued before they were carried keeps its hours.
-        detail:
-          line.overtimeMinutes != null && line.overtimeMinutes > 0
-            ? t("payslip.item.overtimeTime", { time: fmtMinutes(line.overtimeMinutes) })
-            : line.overtimeHours != null && line.overtimeHours > 0
-              ? t("payslip.item.overtimeHours", { hours: fmtNumber(line.overtimeHours) })
-              : undefined,
+        detail: beside[index]!.join(" · ") || undefined,
         amount: fmtNumber(line.amountWon),
         numericValue: line.amountWon,
       };
@@ -105,7 +104,7 @@ export function presentEarningRows(payload: PayslipPayload): PresentedLedgerRow[
       amount: fmtNumber(line.amountWon),
       numericValue: line.amountWon,
     };
-  });
+  }), ...rows];
 }
 
 export function presentDeductionRows(payload: PayslipPayload): PresentedLedgerRow[] {

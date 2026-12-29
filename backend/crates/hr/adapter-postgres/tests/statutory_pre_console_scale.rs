@@ -101,7 +101,7 @@ async fn two_thousand_pre_console_hires_do_not_rescan_before_the_pending_tail(po
         queries
             .statements()
             .iter()
-            .filter(|s| s.contains("array_agg(inbox_id)"))
+            .filter(|s| s.contains("array_agg(event_id)"))
             .count(),
         20,
         "each read must finish in one candidate page"

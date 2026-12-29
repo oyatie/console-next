@@ -16,7 +16,7 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   await tenantNameField(v).fill(company);
   await tenantSlugField(v).fill(slug);
   await tenantOnboardSubmit(v).click();
-  const lost = (await v.getByLabel("일회용 코드").textContent())!.trim();
+  const lost = (await v.getByLabel("로그인 코드", { exact: true }).textContent())!.trim();
   // The code dialog ignores Escape and outside clicks: only its own button closes it, and it claims no delivery.
   await v.keyboard.press("Escape");
   await expect(v.getByRole("dialog")).toContainText("닫으면 다시 볼 수 없습니다");
@@ -43,8 +43,8 @@ test("vendor reissues a lost first-admin code; an admin resets a user's passkeys
   // The replaced code no longer signs in.
   const stale = await (await newContext(browser)).newPage();
   await stale.goto("/login");
-  await stale.locator("summary").filter({ hasText: "처음이면 일회용 코드" }).click();
-  await stale.getByLabel("일회용 코드").fill(lost);
+  await stale.locator("summary").filter({ hasText: "처음이면 로그인 코드" }).click();
+  await stale.getByLabel("로그인 코드", { exact: true }).fill(lost);
   await stale.getByRole("button", { name: "코드로 로그인" }).click();
   await expect(stale.getByRole("alert")).toBeVisible();
   await stale.context().close();

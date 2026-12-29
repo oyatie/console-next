@@ -7,7 +7,7 @@ use crate::authz::authorize_org_manage;
 use crate::context::resolve_request_principal;
 use crate::error::RestError;
 use crate::state::IdentityRestState;
-use crate::users::authz::account_scope;
+use crate::users::lifecycle::ensure_manages_login;
 use axum::Json;
 use axum::extract::Extension;
 use axum::extract::Path;
@@ -17,6 +17,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use console_identity_adapter_postgres::sign_in_id::{SignInIdChange, parse_login};
 use console_kernel_core::UserId;
+use console_platform_authz::account_scope;
 use console_platform_authz::{Feature, Principal};
 use serde::Deserialize;
 use time::Date;
@@ -45,6 +46,7 @@ pub(crate) async fn change_sign_in_id(
     let principal = resolve_request_principal(&state, principal, &headers).await?;
     authorize_org_manage(&principal, Feature::UserManage)?;
     let target = UserId::from_uuid(id);
+    ensure_manages_login(&state, &principal, id, "user.sign_in_id").await?;
     // The account must be inside the caller's account scope (IDOR): 404 else.
     state
         .store

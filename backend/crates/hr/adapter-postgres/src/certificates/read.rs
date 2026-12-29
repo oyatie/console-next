@@ -6,6 +6,7 @@ use crate::{
     HrError, HrService,
     authz::{hr_reach, push_reach},
     lifecycle::events_page::{LifecycleEventsQuery, encode_events_cursor},
+    pay_right::may_read_pay,
 };
 use console_platform_authz::Principal;
 use console_platform_db::with_audits;
@@ -46,8 +47,14 @@ pub(super) async fn load(
         .fetch_optional(tx.as_mut())
         .await?
         .ok_or_else(not_found)?;
-    let cert = from_row(&row)?;
+    let mut cert = from_row(&row)?;
     access::person(tx, p, action, cert.employee_id).await?;
+    // The paper keeps its wage; a reader without the payroll right is not served it.
+    if cert.snapshot.get("wage").is_some() && !may_read_pay(tx, p, cert.employee_id).await? {
+        cert.snapshot
+            .as_object_mut()
+            .map(|facts| facts.remove("wage"));
+    }
     Ok(cert)
 }
 impl HrService {

@@ -3,7 +3,7 @@
 use super::*;
 use crate::harness::Importer;
 
-async fn workplace(i: &Importer, branch: Option<Uuid>) -> Uuid {
+pub(super) async fn workplace(i: &Importer, branch: Option<Uuid>) -> Uuid {
     let (org, entity, place) = (i.org(), Uuid::new_v4(), Uuid::new_v4());
     let mut tx = i.owner.begin().await.unwrap();
     sqlx::query("SET LOCAL session_replication_role = replica")
@@ -38,7 +38,7 @@ async fn workplace(i: &Importer, branch: Option<Uuid>) -> Uuid {
     place
 }
 
-async fn stage(i: &Importer, rows: usize, position: &str) -> (Uuid, String) {
+pub(super) async fn stage(i: &Importer, rows: usize, position: &str) -> (Uuid, String) {
     let mut lines = vec![vec![
         "사번".into(),
         "성명".into(),
@@ -76,7 +76,7 @@ async fn stage(i: &Importer, rows: usize, position: &str) -> (Uuid, String) {
     (run, dry.dry_run_digest)
 }
 
-async fn branches(i: &Importer) -> Vec<Option<Uuid>> {
+pub(super) async fn branches(i: &Importer) -> Vec<Option<Uuid>> {
     sqlx::query_scalar(
         "SELECT home_branch_id FROM employees WHERE org_id=$1 ORDER BY employee_number",
     )

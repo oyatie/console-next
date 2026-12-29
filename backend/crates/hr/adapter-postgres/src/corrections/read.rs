@@ -11,9 +11,12 @@ use sqlx::Row;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::authz::{authorize_hr_org_wide, authorize_hr_person, hr_may_person, hr_reach};
+use crate::authz::{
+    HrCaseFacts, authorize_hr_org_wide, authorize_hr_person, hr_may_person, hr_reach,
+};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::metrics::record_hr_read;
+use crate::pay_right::may_read_pay;
 use crate::{HrError, HrService};
 
 /// Default number of correction rows per page.
@@ -41,12 +44,13 @@ const DIRECTORY_READ_FIELDS: &[&str] = &[
     "job_family_id",
 ];
 
+/// What a person is paid: the person-scoped read, and the payroll right as well.
+const PAY_FIELDS: &[&str] = &["base_pay", "pay_unit"];
+
 /// Personal and employment-fact fields whose dedicated reads require person-scoped
 /// `EmployeeDirectoryManage` (`employment_facts`, `personal_facts`, manager detail view).
 const PERSON_MANAGE_FIELDS: &[&str] = &[
     "id_type",
-    "base_pay",
-    "pay_unit",
     "probation_end_date",
     "phone",
     "birth_date",
@@ -73,6 +77,11 @@ const PERSON_MANAGE_FIELDS: &[&str] = &[
 const ORG_WIDE_MANAGE_FIELDS: &[&str] =
     &["sex", "address", "careers", "exit_reason", "register_note"];
 
+/// Whether the worker register alone serves `field`; an address is opened on the person's card as well.
+pub(crate) fn only_in_register(field: &str) -> bool {
+    field != "address" && ORG_WIDE_MANAGE_FIELDS.contains(&field)
+}
+
 /// Caller access tiers for the corrections ledger, keyed to each field's dedicated-read gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CorrectionsReadAccess {
@@ -80,12 +89,17 @@ pub(crate) struct CorrectionsReadAccess {
     pub person_manage: bool,
     /// Holds org-wide `EmployeeDirectoryManage`.
     pub org_wide_manage: bool,
+    /// May read this person's pay.
+    pub pay: bool,
+    /// The record is the reader's own.
+    pub own: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FieldGate {
     DirectoryRead,
     PersonManage,
+    Pay,
     OrgWideManage,
 }
 
@@ -94,6 +108,8 @@ fn field_gate(field: &str) -> Option<FieldGate> {
         Some(FieldGate::DirectoryRead)
     } else if PERSON_MANAGE_FIELDS.contains(&field) {
         Some(FieldGate::PersonManage)
+    } else if PAY_FIELDS.contains(&field) {
+        Some(FieldGate::Pay)
     } else if ORG_WIDE_MANAGE_FIELDS.contains(&field) {
         Some(FieldGate::OrgWideManage)
     } else {
@@ -193,6 +209,9 @@ pub(crate) fn project_for_access(
     let allowed = match field_gate(&item.field) {
         Some(FieldGate::DirectoryRead) => true,
         Some(FieldGate::PersonManage) => access.person_manage,
+        Some(FieldGate::Pay) => access.person_manage && access.pay,
+        // Nobody reads why their own employment ended.
+        Some(FieldGate::OrgWideManage) if access.own && item.field == "exit_reason" => false,
         Some(FieldGate::OrgWideManage) => access.person_manage && access.org_wide_manage,
         None => false,
     };
@@ -287,6 +306,8 @@ impl HrService {
                     });
                 }
                 let me = actor_employee_id(tx, &reader).await?;
+                let people =
+                    HrCaseFacts::load(tx, *reader.user_id.as_uuid(), &[employee_id]).await?;
                 let event = access_event(
                     &reader,
                     DirectoryAccess::Detail,
@@ -297,6 +318,8 @@ impl HrService {
                 let access = CorrectionsReadAccess {
                     person_manage,
                     org_wide_manage,
+                    pay: may_read_pay(tx, &reader, employee_id).await?,
+                    own: people.is_own(employee_id),
                 };
                 Ok(((items, access), vec![event]))
             })

@@ -76,6 +76,25 @@ pub fn can_change(principal: &Principal, resource_entities: &[uuid::Uuid]) -> bo
     .is_ok()
 }
 
+/// Authority over the settings of any place at all, for what no longer belongs to one.
+///
+/// # Errors
+/// Forbidden for whoever may change no setting anywhere.
+pub fn authorize_somewhere(principal: &Principal) -> Result<(), KernelError> {
+    let places = granted_scope(
+        principal
+            .scopes_for(Feature::SettingsManage)
+            .map(|g| (g.kind, g.id)),
+    );
+    authorize_settings(
+        principal,
+        Direction::Neutral,
+        true,
+        false,
+        &places.unwrap_or_default(),
+    )
+}
+
 /// Authorizes a setting change through Cedar `settings_manage`.
 pub fn authorize_change(principal: &Principal, facts: &ChangeFacts) -> Result<(), KernelError> {
     authorize_settings(

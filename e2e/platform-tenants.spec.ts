@@ -4,7 +4,7 @@ import { OTP_PATTERN } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
 import type { components } from "@console/api/schema";
 import { atPhoneWidth, expectAccessible } from "./a11y";
-import { tenantOnboardSubmit, firstSignIn, go, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
+import { tenantOnboardSubmit, firstSignIn, go, reloadAndWait, takeCode, tenantSlugField, unique, vendorPage, vendorStepUp } from "./flows";
 import { forgetResize } from "./stability";
 import { approveErase, archive, requestErase, secondOperator } from "./helpers/erase";
 
@@ -34,12 +34,12 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   await vendor.setViewportSize({ width: 1440, height: 1000 });
   await forgetResize(vendor);
   const issued = await openTenant(vendor, name, slug);
-  const dialog = vendor.getByRole("dialog", { name: "첫 관리자 로그인 코드" });
+  const dialog = vendor.getByRole("dialog", { name: "첫 관리자 코드 전달" });
   await expect(dialog).toBeVisible();
   expect(issued.admin_sign_in_id).toBeTruthy();
   await expect(dialog.getByRole("group", { name: "아이디", exact: true })).toContainText(issued.admin_sign_in_id!);
   await expect(dialog.getByRole("button", { name: "아이디 복사" })).toBeVisible();
-  const code = dialog.getByRole("group", { name: "일회용 코드", exact: true });
+  const code = dialog.getByRole("group", { name: "로그인 코드", exact: true });
   await expect(code).toHaveText(new RegExp(OTP_PATTERN));
   await expect(dialog).toContainText(/코드는 한 번만 쓸 수 있으며 .+에 만료됩니다\./);
   await expectAccessible(vendor, "platform code handover at 1440px");
@@ -104,6 +104,8 @@ test("tenant facts drive lifecycle, account counts and disabled deletion; first-
   await expect(admin.getByRole("heading", { name: "고객 계정", exact: true })).toHaveCount(0);
   await admin.context().close();
 
+  // The page still holds the planted answer, and an address inside the app reads no list again.
+  await reloadAndWait(vendor);
   // Offered on the page, so it works: this customer recorded nothing yet.
   await go(vendor, `/platform?view=all&sel=${issued.org.id}`);
   const remove = t("tenants.remove", { org: name });

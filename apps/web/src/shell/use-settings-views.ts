@@ -4,7 +4,7 @@ import { useRouter } from "@tanstack/react-router";
 import type { AllPaths } from "@console/api/pending";
 import type { MessageId } from "@console/i18n";
 import { modulesQuery } from "../features/onboarding/api";
-import { released } from "../lib/release-toggles";
+import { released, useReleasedToggles } from "../lib/release-toggles";
 import { myAccessQuery, type AccessEffective } from "../reference/authz/api";
 import { accessRefusal, type ServedCapability } from "../reference/authz/domain/access";
 import { useServedDestinations } from "../reference/authz/ui/use-documents-served";
@@ -57,7 +57,8 @@ export function settingsHostedLinks(
 export function useSettingsViews(): readonly SettingsView[] {
   const access = useQuery(myAccessQuery);
   const router = useRouter();
-  return settingsViews(Object.values(router.routesByPath ?? {}), access.data);
+  const releases = useReleasedToggles();
+  return settingsViews(Object.values(router.routesByPath ?? {}), access.data, releases);
 }
 
 /** Hosted governance destinations (Access, Audit and served fallbacks) reachable under `/settings`. */

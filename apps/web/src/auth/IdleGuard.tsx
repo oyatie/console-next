@@ -80,8 +80,8 @@ export function IdleGuard({ onCodeSignIn, signingIn }: { onCodeSignIn: () => voi
 }
 
 function IdleWarning() {
-  // Tenant passkey sessions read the tenant's value; the vendor tier has no tenant settings to read.
-  const tenant = useSyncExternalStore(session.subscribe, () => Boolean(session.token) && session.stage === "app" && !session.claims?.platform);
+  // Tenant passkey sessions read the tenant's value; the vendor tier and somebody who has left may read no tenant settings.
+  const tenant = useSyncExternalStore(session.subscribe, () => Boolean(session.token) && session.stage === "app" && !session.claims?.platform && !session.claims?.former_until);
   // Read once per session: the full registry is large, and a change made in the settings screen refreshes it.
   const settings = useQuery({ ...settingsRead, queryFn: async () => {
     await streamReady();

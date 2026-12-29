@@ -5,7 +5,7 @@ import { firstSignIn, go } from "./flows";
 import { inviteAccount } from "./access-flows";
 import { homeRail, setupCompany, setupRail } from "./setup-flows";
 import { grantSetupRole, probeActions } from "./helpers/first-run";
-import { expectStreamBack, expectStreamDown } from "./helpers/stream";
+import { expectOffline, expectStreamBack } from "./helpers/stream";
 
 test("BL-015: lazy exact terms refuse a wrong hash and acceptance resolves in place", { tag: ["@first-run", "@negative"] }, async ({ browser }, info) => {
   const admin = await soloTenant(browser, "ideal-terms", "약관그룹");
@@ -74,7 +74,7 @@ test("BL-017: HR with no grant is refused; an employees setup grant gives a read
   await probeActions(hr);
   await hr.screenshot({ path: info.outputPath("employees-only-rail.png"), fullPage: true });
   await hr.context().setOffline(true);
-  await expectStreamDown(hr, 20_000);
+  await expectOffline(hr, 20_000);
   await expect(rail).toBeVisible();
   await expect(legal).toHaveAttribute("data-locked", "");
   await expect(legal).toContainText("조직 등록·수정 권한");

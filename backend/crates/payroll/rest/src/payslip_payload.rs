@@ -17,8 +17,8 @@ pub(crate) fn build(run_id: Uuid, run: &RunHead, line: &IssuanceLine) -> Value {
         "pay_date": run.pay_date.map(|d| d.to_string()),
         "employee_number": line.employee_number,
         "employee_display_name": line.employee_display_name,
-        // The roster writes this placeholder for a legal entity with no confirmed registration:
-        // its name is not evidenced, so the payslip leaves the company out.
+        // The roster writes this placeholder where no legal entity is on record: the payslip
+        // leaves the company out.
         "employee_company": Some(line.employee_company.as_str()).filter(|c| *c != "UNKNOWN_COMPANY"),
         "org_unit": line.org_unit,
         "position": line.position,

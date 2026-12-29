@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
 import { expectAccessible } from "./a11y";
-import { go, passkeyLogin, routeReady, stepUp } from "./flows";
+import { go, passkeyLogin, routeReady, stepUp, reloadAndWait } from "./flows";
 import { tenantWithExecutive } from "./setup-flows";
 import { expectSignedInAs, setTheme, signOut } from "./shell";
 
@@ -35,7 +35,7 @@ test("onboarding creates every account through the product", { tag: "@smoke" }, 
   await expect(admin.getByText("아직 직원이 없습니다")).toBeVisible();
   await expectAccessible(admin, "people list (empty)");
   // A reload drops the in-memory access token; the refresh cookie restores the session.
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(admin.getByText("아직 직원이 없습니다")).toBeVisible();
 
   // Passkey sign-in after sign-out (usernameless, discoverable credential).

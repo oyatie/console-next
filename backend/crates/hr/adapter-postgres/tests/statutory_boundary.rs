@@ -153,7 +153,7 @@ async fn boundary(pool: PgPool, kind: &str, first: &str, holiday: &str, value: i
             queries
                 .statements()
                 .iter()
-                .filter(|s| s.contains("array_agg(inbox_id)"))
+                .filter(|s| s.contains("array_agg(event_id)"))
                 .count(),
             1,
             "SQL must exclude pre-console candidates using the shared clock"

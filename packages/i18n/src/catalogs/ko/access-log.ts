@@ -8,6 +8,8 @@ export const koAccessLog: Record<keyof typeof enAccessLog, string> = {
   "accessLog.target.access_log": "접속기록",
   "accessLog.action.account.list_read": "계정 목록 조회",
   "accessLog.action.account.read": "계정 조회",
+  "accessLog.action.auth.otp.issue": "패스키 초기화 후 로그인 코드 발급",
+  "accessLog.action.auth.lost_phone.report": "로그인 화면에서 휴대전화 분실 신고",
   "accessLog.action.directory.list_read": "구성원 목록 조회",
   "accessLog.action.employee.list_read": "직원 목록 조회",
   "accessLog.action.employee.read": "직원 조회",

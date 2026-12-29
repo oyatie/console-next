@@ -55,6 +55,7 @@ pub async fn load_exit_case_context(
             b.name AS branch_name,
             c.status,
             c.hr_confirmed_by,
+            c.hr_confirmed_at,
             c.effective_exit_date::TEXT AS effective_exit_date,
             c.site_manager_note
         FROM employee_exit_cases c
@@ -98,6 +99,7 @@ pub async fn load_exit_case_context(
         branch_name: row.try_get("branch_name")?,
         status: row.try_get("status")?,
         hr_confirmed_by: row.try_get("hr_confirmed_by")?,
+        hr_confirmed_at: row.try_get("hr_confirmed_at")?,
         effective_exit_date: row.try_get("effective_exit_date")?,
         site_manager_note: row.try_get("site_manager_note")?,
     })
@@ -210,6 +212,7 @@ pub async fn insert_confirmed_exit_lifecycle_event(
         to_job_title_id: None,
         reason_code: None,
         to_workplace_id: None,
+        unplaced: false,
         classify: Default::default(),
         effective_date: context.effective_exit_date.clone(),
         // The history shows why the employee left: the reported reason, or

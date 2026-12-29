@@ -21,6 +21,9 @@ import { WorkplaceRegistrationChangeHost } from "./workplace-registration-change
 import { WorkplaceCodeEdit } from "./workplace-code-edit";
 import { WorkplaceEdit } from "./workplace-edit";
 import type { InfoKey } from "./workplace-edit-fields";
+import { Planned, PlannedOutcome, PlannedRest } from "./planned";
+import { rowless, useWorkplacePlan } from "./use-planned";
+import { SuspendedSince } from "./suspended-since";
 import { WorkplaceMoveSheet } from "./workplace-move-sheet";
 import { WorkplaceStatusSheet } from "./workplace-status";
 import { Muted } from "../../../ui/muted/muted";
@@ -43,6 +46,7 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
   const asof = useRecordLock() === "asof";
   const manage = !asof && !e.read_only && !w.read_only && w.can_manage;
   const why = w.closed_on ? t("workplace.closed.noEdit") : undefined;
+  const plan = useWorkplacePlan(e, w, Boolean(manage && !why));
   const row = (label: string, value: ReactNode, o: Open, extra?: { add?: boolean; enter?: boolean; correct?: boolean; clear?: boolean }): Fact => ({
     label,
     value,
@@ -59,12 +63,11 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
   });
   const none = <Muted>{t("entityOps.info.none")}</Muted>;
   const opening = openingOf(w);
-  const info = (field: InfoKey, value: string | null | undefined) => row(INFO_LABEL[field](), value || none, { k: "info", field }, { clear: field === "mail" && Boolean(value) });
+  const info = (field: InfoKey, value: string | null | undefined) => row(INFO_LABEL[field](), <>{value || none}<Planned plan={plan} fact={field} /></>, { k: "info", field }, { clear: field === "mail" && Boolean(value) });
   const reg = registrationOf(e, w.registration_id);
   const filing = registrationOf(e, w.filing_registration_id);
   const roles = [w.is_primary && t("workplace.primary"), w.is_head_office && t("workplace.headOffice")].filter(Boolean).join(" · ");
   const st = labeled(RECORD_STATUS, c?.status ?? "CONTINUING");
-  const suspended = c?.status === "SUSPENDED";
   const wh = w.withholding;
   const basis = wh.basis ? codeText(`workplace.withholding.basis.${wh.basis}`, wh.basis) : wh.remedy ? codeText(`workplace.withholding.remedy.${wh.remedy}`, wh.remedy) : null;
   const siblings = place?.entity.children.filter((x) => x.kind === "WORKPLACE") ?? [];
@@ -73,13 +76,13 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
     row(t("workplace.create.kind"), w.kind_code ? kindName(kinds, w.kind_code) : none, { k: "kind" }),
     w.is_abstract
       ? { label: t("workplace.create.address"), value: w.not_registered_reason?.label ?? none }
-      : row(t("workplace.create.address"), addressLine(c?.address) || none, { k: "move" }),
+      : row(t("workplace.create.address"), <>{addressLine(c?.address) || none}<Planned plan={plan} fact="address" /></>, { k: "move" }),
     row(
       t("workplace.field.status"),
-      <span className="row">
-        <Chip tone={st.tone}>{st.label}</Chip>
-        {suspended && c?.status_since && <span className="muted num">{c.status_until ? t("entityOps.status.window", { since: fmtDate(c.status_since), until: fmtDate(c.status_until) }) : t("entityOps.status.since", { since: fmtDate(c.status_since) })}</span>}
-      </span>,
+      <>
+        <div className="row"><Chip tone={st.tone}>{st.label}</Chip><SuspendedSince c={c} /></div>
+        <Planned plan={plan} fact="status" />
+      </>,
       { k: "status" },
     ),
     row(t("orgStructure.wp.roles"), roles || none, { k: "primary" }),
@@ -137,7 +140,7 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
     !!place && siblings.length > 1 && {
       label: t("orgStructure.order.field"),
       value: t("orgStructure.order.place", { n: siblings.findIndex((x) => x.id === place.node.id) + 1, of: siblings.length, entity: place.entity.name }),
-      act: manage && !why ? (
+      act: manage && !why && place.entity.can_manage !== false ? (
         <>
           <ToggleButton size="sm" pressed={ordering} onClick={() => setOrdering(!ordering)}>{t("orgStructure.order.field")}</ToggleButton>
           <OrderButtons parent={place.entity} node={place.node} kind="WORKPLACE" editing={ordering} />
@@ -149,10 +152,12 @@ export function WorkplaceFacts({ e, w, place, onAct }: { e: LegalEntity; w: Work
       label: t("workplace.create.withholding"),
       value: <>{withholdingText(w.withholding)}{basis && <> <Muted>· {basis}</Muted></>}</>,
     },
+    rowless(plan).length > 0 && { label: t("entityRecord.history.scheduledWhat"), value: <PlannedRest plan={plan} /> },
   ];
   return (
     <>
       <Facts rows={rows} />
+      <PlannedOutcome plan={plan} />
       {open?.k === "code" && <WorkplaceCodeEdit w={w} onDone={close} />}
       {open?.k === "info" && <WorkplaceEdit e={e} w={w} field={open.field} clear={open.clear} setup={setup} onClose={close} />}
       {open?.k === "move" && <WorkplaceMoveSheet e={e} w={w} setup={setup} onClose={close} />}

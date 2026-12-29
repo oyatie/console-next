@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { t } from "@console/i18n";
+import { chunk } from "../../../lib/chunk-guard";
 import { Button } from "../../../ui/button/button";
 import { Segmented } from "../../../ui/button/segmented";
 import { EmptyState } from "../../../ui/empty-state";
@@ -15,7 +16,7 @@ import accountStyles from "./account.module.css";
 import s from "./privacy-intake.module.css";
 
 const PrivacyOffAppComposer = lazy(() =>
-  import("./privacy-off-app-composer").then(m => ({ default: m.PrivacyOffAppComposer })),
+  chunk(() => import("./privacy-off-app-composer")).then(m => ({ default: m.PrivacyOffAppComposer })),
 );
 
 type StatusFilter = "ALL" | "RECEIVED" | "DECIDED";

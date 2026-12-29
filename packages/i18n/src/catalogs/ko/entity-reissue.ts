@@ -19,7 +19,7 @@ export const koEntityReissue: Record<keyof typeof enEntityReissue, string> = {
   "entityReissue.effectiveFrom": "적용일",
   "entityReissue.problem.future": "오늘 이후 날짜는 기록할 수 없습니다.",
   "entityReissue.problem.beforeInForce": "지금 등록증 내용은 {date}부터입니다. 그 전부터 틀린 값이면 발급 사유로 「정정 · 처음부터 잘못 입력함」을 선택하십시오.",
-  "entityReissue.problem.entityScheduled": "{date}부터 적용되는 법인 변경이 예약돼 있어 대표자·법인명·본점은 이 적용일부터 함께 기록할 수 없습니다. 예약된 변경이 적용된 뒤 기록하십시오",
+  "entityReissue.problem.entityScheduled": "{date}부터 적용되는 법인 변경이 예약돼 있어 대표자·법인명·본점은 이 적용일부터 함께 기록할 수 없습니다. 법인의 예약을 취소하거나, 예약된 변경이 적용된 뒤 기록하십시오",
   "entityReissue.facts": "바뀐 항목",
   "entityReissue.diff": "기록하면 바뀌는 내용",
   "entityReissue.noBefore": "첨부된 등록증 없음",

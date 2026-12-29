@@ -270,6 +270,8 @@ export function payrollLifecycleError(code: string) {
 
 /** The run changed since the version a decision named. */
 export const isStaleVersion = (error: unknown) => error instanceof ApiError && error.code === "stale_version";
+/** The payment's state on record does not lead to the step that was sent. */
+export const isTransitionRefused = (error: unknown) => error instanceof ApiError && error.code === "invalid_transition";
 
 /** Whose pay source an upload refused, and which earning item in it; or whom an answer cannot stand for, and from which income. */
 export function refusedSource(error: unknown) {
@@ -295,9 +297,8 @@ function earningTerms(item: EarningItem["items"][number]) {
   return terms.length > 1 || item.supplement_won ? terms.join(" × ") : "";
 }
 
-/** The calculated earning items as ledger rows; the overtime attendance approved sits on the first premium it pays. */
-export function earningItemRows(items: readonly EarningItem[] | undefined, overtime?: string) {
-  const premium = items?.findIndex(item => item.bucket === "PREMIUM");
+/** The calculated earning items as ledger rows, each with the worked time that stands `beside` it. */
+export function earningItemRows(items: readonly EarningItem[] | undefined, beside: readonly (readonly string[])[]) {
   return (items ?? []).map((item, index) => ({
     key: `item-${index}`,
     label: item.time_offset_for ? t("payslip.item.timeOffset")
@@ -307,7 +308,7 @@ export function earningItemRows(items: readonly EarningItem[] | undefined, overt
         const priced = item.items.find(entry => entry.code === code);
         return [code, item.time_offset_for && `→ ${item.time_offset_for}`, priced && earningTerms(priced)].filter(Boolean).join(" ");
       }),
-      ...(index === premium && overtime ? [overtime] : []),
+      ...beside[index]!,
     ].join(" · "),
     amount: fmtNumber(item.amount_won),
     numericValue: item.amount_won,

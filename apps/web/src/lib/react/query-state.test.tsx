@@ -5,6 +5,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@console/api";
 import { loadCatalog, t } from "@console/i18n";
+import { LineStripContext } from "./line-strip-context";
 import { QueryState } from "./query-state";
 import { queryView, readGroup } from "./query-view";
 import { SidePanel } from "../../ui/side-panel/side-panel";
@@ -20,6 +21,16 @@ test("a browser offline event marks a successful cached read without waiting for
   const html = await markup({ isPending: false, error: null, data: "last good record", refetch: () => {} });
   expect(html).toContain("last good record");
   expect(html).toContain(t("common.read.offline"));
+});
+
+test("where the window says that the line is gone, no read says it again", async () => {
+  network.online = false;
+  const held = (data: string | undefined) => <LineStripContext value={true}><QueryState q={{ isPending: data === undefined, error: null, data, refetch: () => {} }}>{value => <span>{value}</span>}</QueryState></LineStripContext>;
+  expect(renderToStaticMarkup(held("last good record"))).toContain("last good record");
+  expect(renderToStaticMarkup(held("last good record"))).not.toContain(t("common.read.offline"));
+  // A read without an answer keeps its place until the line brings one.
+  expect(renderToStaticMarkup(held(undefined))).toContain('data-bone="line"');
+  expect(renderToStaticMarkup(held(undefined))).not.toContain(t("common.read.offline"));
 });
 
 test("a missing read shows its catalog reason without a server fallback", async () => {

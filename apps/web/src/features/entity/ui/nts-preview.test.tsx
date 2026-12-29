@@ -97,7 +97,7 @@ test("a suspended answer asks for the person's recorded start date, never a gues
   html(c);
   const date = view.dates.find((props) => props.label === t("nts.preview.statusSince"))!;
   expect(date).toMatchObject({ required: true, value: "", min: draft().openedOn, max: c.today });
-  date.onChange("2026-10-21");
+  date.onChange("2026-10-21", true);
   expect(c.setPreview).toHaveBeenCalledWith({ ...p, status_since: "2026-10-21" });
 });
 

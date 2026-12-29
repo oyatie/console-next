@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Query parameter structs for attendance record read endpoints.
 
+use console_attendance_adapter_postgres::RECORDS_PAGE_LIMIT;
 use console_attendance_domain::records::Mark;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::RestError;
+
 #[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Rows {
     All,
+    ClockedIn,
+    Waiting,
+    Others,
 }
 
 #[derive(Deserialize)]
@@ -45,6 +51,14 @@ pub(crate) struct PersonMonthQuery {
     pub(crate) month: String,
 }
 
+/// A page length nobody may ask for is refused, not cut.
+pub(crate) fn read_limit(limit: Option<usize>) -> Result<Option<usize>, RestError> {
+    if limit.is_some_and(|limit| !(1..=RECORDS_PAGE_LIMIT).contains(&limit)) {
+        return Err(RestError::malformed_query());
+    }
+    Ok(limit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -59,6 +73,10 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(days_scoped.legal_entity_id, Some(entity));
+
+        let folded: DaysQuery =
+            serde_json::from_str(r#"{"date":"2026-10-06","rows":"clocked_in"}"#).unwrap();
+        assert!(matches!(folded.rows, Some(Rows::ClockedIn)));
 
         let month_plain: MonthQuery = serde_json::from_str(r#"{"month":"2026-10"}"#).unwrap();
         assert!(month_plain.legal_entity_id.is_none());

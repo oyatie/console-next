@@ -6,8 +6,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, beforeEach, expect, test, vi } from "vitest";
 import type { LegalEntity, Workplace } from "@console/api/pending";
 import { loadCatalog, t } from "@console/i18n";
+import { fmtDate } from "@console/i18n/format";
 import { ReviseSheet, type FieldSpec } from "./record-revise-sheet";
 import { WorkplaceMoveSheet } from "./workplace-move-sheet";
+import { WorkplaceStatusSheet } from "./workplace-status";
 
 const run = vi.hoisted(() => ({ last: undefined as undefined | ((v: undefined, key: string) => Promise<unknown>) }));
 const sent = vi.hoisted(() => ({ body: undefined as unknown }));
@@ -63,4 +65,14 @@ test("a first address, or any address fix in setup, is entered as is: no move-or
 
 test("after go-live a workplace with an address still asks move or correct", () => {
   expect(move(site({ road_addr_part1: "Sample-ro 1" }), false)).toContain(t("entityOps.move.mode"));
+});
+
+test("a suspension, which takes no day ahead, says which planned change comes first", () => {
+  const planned = { ...site(null), scheduled: [{ version: 2, effective_from: "2027-03-01" }] } as unknown as Workplace;
+  const suspend = (w: Workplace) => renderToStaticMarkup(<WorkplaceStatusSheet e={holder} w={w} onClose={() => undefined} />);
+  const first = t("entityRecord.planned.first", { date: fmtDate("2027-03-01") });
+  expect(suspend(planned)).toContain(first);
+  expect(suspend(site(null))).not.toContain(first);
+  // A first address is recorded for the state that stands, which the planned one follows.
+  expect(move(planned, false)).toContain(first);
 });

@@ -97,7 +97,8 @@ impl PgOrgStore {
                 let rows = sqlx::query(
                     r#"
                     SELECT a.id, a.occurred_at, a.created_at, a.action, a.target_type,
-                           COALESCE(NULLIF(a.actor_display, ''), u.display_name, '') AS actor_name,
+                           CASE WHEN a.emptied_at IS NULL THEN COALESCE(NULLIF(a.actor_display, ''), u.display_name, '') ELSE '' END AS actor_name,
+                           a.emptied_at,
                            a.actor_display IS NULL AND audit_actor_erased(a.actor) AS actor_erased,
                            COALESCE(
                                NULLIF(btrim(unit.unit_name), ''),
@@ -129,7 +130,8 @@ impl PgOrgStore {
                         ORDER BY r.version DESC
                         LIMIT 1
                     ) unit ON e.org_unit_id IS NOT NULL
-                    WHERE a.after_snap ? 'self_read'
+                    WHERE (a.after_snap ? 'self_read'
+                           OR a.action IN ('auth.otp.issue', 'auth.lost_phone.report'))
                       AND CASE
                           WHEN jsonb_typeof(a.after_snap->'self_read') = 'boolean'
                           THEN (a.after_snap->>'self_read')::boolean
@@ -167,6 +169,7 @@ impl PgOrgStore {
                     let event_id: Uuid = row.try_get("id")?;
                     let created_at: OffsetDateTime = row.try_get("created_at")?;
                     let occurred_at: OffsetDateTime = row.try_get("occurred_at")?;
+                    let emptied_at: Option<OffsetDateTime> = row.try_get("emptied_at")?;
                     let occurred_at = occurred_at
                         .format(&Rfc3339)
                         .map_err(|err| KernelError::internal(err.to_string()))?;
@@ -176,6 +179,10 @@ impl PgOrgStore {
                         occurred_at,
                         actor_name: row.try_get("actor_name")?,
                         actor_erased: row.try_get("actor_erased")?,
+                        emptied_at: emptied_at
+                            .map(|at| at.format(&Rfc3339))
+                            .transpose()
+                            .map_err(|err| KernelError::internal(err.to_string()))?,
                         actor_team: row.try_get("actor_team")?,
                         action: row.try_get("action")?,
                         field: row.try_get("field")?,

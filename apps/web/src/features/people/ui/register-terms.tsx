@@ -34,10 +34,9 @@ export const HireField = ({ d, set, shown, today, tried, hireRefusal, quick, onU
   />
 );
 
-export const TypeField = ({ d, set, shown, look }: FieldProps & { look?: "chips" }) => (
+export const TypeField = ({ d, set, shown }: FieldProps) => (
   <ChoiceField
     label={t("register.type")} required={false}
-    look={look}
     options={EMPLOYMENT_TYPES.map((v) => ({ value: v, label: label(TYPE, v) }))}
     value={d.type}
     onChange={(v) => set("type", v as EmploymentType)}
@@ -70,12 +69,12 @@ export const PayField = ({ d, set, shown, hint, hintHeld, warning }: FieldProps 
  * When and how: start date chips (no default, weekday echo, what the date makes the person), the nine employment type chips (no
  * default), and the fields the server still needs today (phone, title, base pay).
  */
-export function RegisterTerms({ d, set, shown, today, tried, hireRefusal, consoleMode }: { d: Draft; set: Set; shown: ReadonlySet<Gap>; today: string; tried: boolean; hireRefusal?: string | null; consoleMode?: boolean }) {
+export function RegisterTerms({ d, set, shown, today, tried, hireRefusal }: { d: Draft; set: Set; shown: ReadonlySet<Gap>; today: string; tried: boolean; hireRefusal?: string | null }) {
   return (
     <>
       <div className={s.termsRow}>
         <HireField quick d={d} set={set} shown={shown} today={today} tried={tried} hireRefusal={hireRefusal} />
-        <TypeField d={d} set={set} shown={shown} look={consoleMode ? undefined : "chips"} />
+        <TypeField d={d} set={set} shown={shown} />
       </div>
       {d.type === "CONTRACT" && <ContractEndField d={d} set={set} today={today} />}
       <fieldset className={s.extra}>

@@ -68,6 +68,9 @@ pub struct Principal {
     /// doors that decide per resource read this, never the branch projection.
     #[serde(default)]
     pub scope_grants: Vec<ScopeGrant>,
+    /// Somebody who has left, reading their own pay slips and certificates.
+    #[serde(default)]
+    pub former: bool,
 }
 
 /// A machine identity resolved from the production-service-principal resolver.
@@ -122,7 +125,14 @@ impl Principal {
             },
             is_tenant_ops: false,
             scope_grants: Vec::new(),
+            former: false,
         }
+    }
+
+    #[must_use]
+    pub const fn with_former(mut self) -> Self {
+        self.former = true;
+        self
     }
 
     #[must_use]

@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use console_hr_domain::import::facts::read_staged;
 use sqlx::Postgres;
 use uuid::Uuid;
 
@@ -14,6 +15,22 @@ use crate::HrError;
 
 /// `(source_key, field, value)` of a run's staged facts, each in the form the record keeps.
 pub type StagedFact = (String, String, String);
+
+/// A staged fact cell in the form the record keeps: an address through the register's
+/// own address check.
+pub(super) fn staged_value(target: &str, text: &str) -> Option<String> {
+    let value = read_staged(target, text)?;
+    let value = if target == "address" {
+        let checked =
+            crate::register_facts::normalize("address", &serde_json::Value::String(value))
+                .ok()??;
+        crate::import::fact_catalogs::canonical_address(&checked)?
+    } else {
+        value
+    };
+    // The stage's own bound (data_import_row_facts.value).
+    (value.chars().count() <= 2000).then_some(value)
+}
 
 /// Stages a run's facts.
 pub async fn stage(

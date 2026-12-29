@@ -2,7 +2,7 @@ import { beforeAll, expect, test } from "vitest";
 import { i18n, loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import type { ChangeRequest, LifecycleEvent } from "./api";
-import { describeEvent, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, workingDayText } from "./present";
+import { describeEvent, eventWhat, fmtDay, hrConfirmedTitle, nextEventText, pasteSkippedText, reasonText, receiptKey, subjectText, titleLine, titleSlots, valueText, withStay, workingDayText } from "./present";
 import { employeeWarningText, placeText } from "./ui/register-text";
 
 beforeAll(() => loadCatalog("ko"));
@@ -15,6 +15,14 @@ test("applied exit history states the derived retirement date", () => {
   const described = describeEvent(event({ event_type: "TERMINATE", effective_date: "2026-10-31", applied_at: "2026-11-01T00:00:05Z" }), "경계직원");
   expect(described.title).toContain("2026. 11. 01.자로 퇴직했습니다");
   expect(described.detail).toContain("2026. 11. 01.");
+});
+
+test("an exit whose reason the reader may not see says so, whatever became of it", () => {
+  for (const state of ["APPLIED", "SCHEDULED", "APPLY_FAILED"] as const) {
+    const { detail } = describeEvent(event({ event_type: "TERMINATE", state, comment: "", reason_withheld: true }), "Synthetic employee");
+    expect(detail).toContain("2026. 10. 16.");
+    expect(detail).toContain(t("exit.reason.withheld"));
+  }
 });
 
 test.each(["APPLIED", "SCHEDULED", "CANCELLED", "APPLY_FAILED"] as const)("%s history keeps a future leave type readable", (state) => {
@@ -162,11 +170,32 @@ test.each([{}, { applied_at: "2026-10-15T00:00:05Z" }] as const)("a relocation t
   expect(title).toContain(t("lifecycle.menu.relocate"));
 });
 
+// The usual first placement after an import: there is no department to come from.
+test("a first department is told as a placement", () => {
+  const first = event({ from_org_unit: "", to_org_unit: "Unit A" });
+  expect(describeEvent(first, "Synthetic employee").title).toBe(t("people.event.PLACE", { actor: first.created_by_name!, name: "Synthetic employee", to: "Unit A" }));
+  expect(eventWhat(first, () => undefined)).toBe("Unit A");
+  expect(eventWhat(event({ from_org_unit: "Unit A", to_org_unit: "Unit A" }), () => undefined)).toBe("Unit A");
+});
+
+// Somebody who already had the department was given their place of work there: nobody went from X to X.
+test.each([{}, { applied_at: "2026-10-15T00:00:05Z" }, { state: "SCHEDULED" }] as const)("a placement in the department somebody already had says so (%o)", (x) => {
+  const title = describeEvent(event({ ...x, from_org_unit: "Unit A", to_org_unit: "Unit A" }), "Synthetic employee").title;
+  expect(title.split("Unit A")).toHaveLength(2);
+  expect(title).not.toContain(t("people.lifecycle.action.TRANSFER"));
+});
+
 test("the receipt of a workplace move names a relocation", () => {
   expect(receiptKey("TRANSFER", { event_type: "TRANSFER", to_workplace_id: "wp-2" })).toBe("lifecycle.receipt.RELOCATE");
   expect(receiptKey("TRANSFER", { event_type: "TRANSFER" })).toBe("lifecycle.receipt.TRANSFER");
   expect(receiptKey("PROMOTE", { event_type: "PROMOTE" })).toBe("lifecycle.receipt.PROMOTE");
   expect(t("lifecycle.receipt.RELOCATE", { name: "A", unit: "B" })).toContain(t("lifecycle.menu.relocate"));
+});
+
+test("a receipt says that the person stays in the present department, and only then", () => {
+  expect(withStay("Recorded", { kept: [{ field: "org_unit", value: "Unit B" }] })).toBe(`Recorded · ${t("people.receipt.stays", { unit: "Unit B" })}`);
+  expect(t("people.receipt.stays", { unit: "Unit B" })).toContain("Unit B");
+  expect(withStay("Recorded", {})).toBe("Recorded");
 });
 
 test("a setup rescission and a setup cancellation read the setup label, never the raw code", () => {

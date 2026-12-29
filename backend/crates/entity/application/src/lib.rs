@@ -156,11 +156,12 @@ pub struct ReissuedEntity {
     pub input: LegalEntityInput,
 }
 
-/// The four social insurances' relations a dated insurance change sets (only those listed).
+/// The four social insurances' relations a dated insurance change sets: only those listed, and of
+/// each only what its row names.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InsuranceChange {
     #[serde(default)]
-    pub insurers: Vec<console_entity_domain::insurance::InsurerInput>,
+    pub insurers: Vec<console_entity_domain::insurance_change::InsurerChange>,
 }
 
 /// `expected_version` is the highest insurance version of the workplace read.
@@ -232,6 +233,16 @@ pub struct CloseWithdrawal {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VoidRecord {
     pub reason_code: Option<String>,
+}
+
+/// Take back what is planned for a day of a legal entity, a business registration or a workplace.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WithdrawPlanned {
+    /// The version the client read. Required, as in [`Revision`].
+    pub expected_version: Option<i32>,
+    /// The day the planned change would have applied from.
+    pub effective_from: Option<String>,
 }
 
 /// Bind an employee to a legal entity and workplace from a date (INTEG seam:

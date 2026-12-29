@@ -16,7 +16,7 @@ const toned = <V extends string>(type: string, tone: Record<V, Tone>, message?: 
 
 export const ROLE = values("role", ["SUPER_ADMIN", "EXECUTIVE", "ADMIN", "MEMBER", "MECHANIC", "RECEPTIONIST"]);
 export const ACCOUNT_STATUS = toned<S["AccountStatus"]>("accountStatus", { ACTIVE: "ok", PENDING_SETUP: "warn", ARCHIVED: "neutral" });
-export const TENANT_LIFECYCLE = toned("tenantLifecycle", { OPENED: "neutral", CODE_ISSUED: "info", ENROLLED: "info", SETUP: "warn", OPERATING: "ok" });
+export const TENANT_LIFECYCLE = toned("tenantLifecycle", { OPENED: "warn", CODE_ISSUED: "info", ENROLLED: "info", SETUP: "warn", OPERATING: "ok" });
 export const TENANT_STATUS = toned("tenantStatus", { ACTIVE: "ok", SUSPENDED: "warn", ARCHIVED: "neutral" });
 export const EMPLOYMENT_TYPE = values<NonNullable<S["EmployeeEmploymentDetail"]["employment_type"]>>("employmentType", ["REGULAR", "CONTRACT", "PART_TIME", "INTERN"]);
 export const ORG_CHANGE_KIND = values<S["OrgChangeKind"]>("orgChangeKind", ["NEW", "REORG", "DISSOLVE"]);
@@ -34,7 +34,10 @@ export const ORG_CHANGE_STATUS = toned("orgChangeStatus", {
   CANCELLED: "neutral",
 });
 export const ORG_CHANGE_TARGET = values<S["OrgChangeTargetKind"]>("orgChangeTarget", ["ENTITY", "REGION", "BRANCH", "SITE", "ORG_UNIT"]);
-export const APPROVAL_ROLE = values("approvalRole", ["hr", "finance", "legal", "executive", "org_unit_head", "parent_unit_head", "workplace_head", "named_user"]);
+const APPROVAL_ROLES = ["hr", "finance", "legal", "executive", "org_unit_head", "parent_unit_head", "workplace_head", "named_user"] as const;
+/** A step decided by whoever holds a grant names that grant's key, which is no word for a reader. */
+export const APPROVAL_ROLE: Enum = { ...values("approvalRole", APPROVAL_ROLES),
+  message: (key) => `enum.approvalRole.${!(APPROVAL_ROLES as readonly string[]).includes(key) && /^[a-z][a-z0-9_.:]*$/.test(key) ? "grant_holder" : key}` };
 export const STEP_DECISION = toned("stepDecision", { PENDING: "neutral", APPROVED: "ok", REJECTED: "danger", RETURNED: "warn" });
 export const SETTLEMENT = values<S["OrgChangeSettlementKey"]>("settlement", [
   "TRANSFER_EMPLOYEES",

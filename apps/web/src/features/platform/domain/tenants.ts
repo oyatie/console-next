@@ -37,8 +37,8 @@ export const PLATFORM_GROUP_ROLE: {
   message: (v) => `enum.platformGroupRole.${v}`,
 };
 
-export const needsAttention = (o: Pick<Org, "status" | "pending_domain" | "lifecycle" | "erase_notice">) =>
-  Boolean(o.pending_domain || o.erase_notice) || o.status === "SUSPENDED" || o.lifecycle === "OPENED" || o.lifecycle === "CODE_ISSUED";
+export const needsAttention = (o: Pick<Org, "status" | "pending_domain" | "lifecycle" | "erase_notice" | "audit_rows_late_days" | "ops_handover_due">) =>
+  Boolean(o.pending_domain || o.erase_notice || o.audit_rows_late_days || o.ops_handover_due) || o.status === "SUSPENDED" || o.lifecycle === "OPENED" || o.lifecycle === "CODE_ISSUED";
 
 export function tenantKpiCounts(orgs: readonly Org[]) {
   return {

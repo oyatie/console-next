@@ -8,18 +8,18 @@ import { canOpenOvertimeSettings, SETTINGS_VIEWS, settingsRequirement, settingsV
 
 const router = createRouter({ routeTree });
 const routes = Object.values(router.routesByPath);
-const paths = (access: ReturnType<typeof screenAccess>) => settingsViews(routes, access).map(row => row.to);
+const paths = (access: ReturnType<typeof screenAccess>) => settingsViews(routes, access, new Set(["hr-custom-fields"])).map(row => row.to);
 
 test("tenant operator sees all four existing settings pages; unknown access shows none", () => {
   expect(paths({ ...screenAccess("/"), is_ops: true })).toEqual(SETTINGS_VIEWS.map(row => row.to));
-  expect(settingsViews(routes, undefined)).toEqual([]);
+  expect(settingsViews(routes, undefined, new Set())).toEqual([]);
 });
 
 test.each(SETTINGS_VIEWS)("$to derives visibility from its own served route requirement", view => {
   const access = screenAccess(view.to);
   expect(paths(access).includes(view.to)).toBe(view.to !== "/settings/company-domain");
     const without = routes.filter(route => route.fullPath !== view.to);
-  expect(settingsViews(without, { ...access, is_ops: true }).some(row => row.to === view.to)).toBe(false);
+  expect(settingsViews(without, { ...access, is_ops: true }, new Set(["hr-custom-fields"])).some(row => row.to === view.to)).toBe(false);
 });
 
 test("branch HR sees job titles and card fields; tenant HR may also open numbering; no grant sees no rows", () => {
@@ -30,6 +30,13 @@ test("branch HR sees job titles and card fields; tenant HR may also open numberi
   expect(paths(branch)).toEqual(["/people/job-titles", "/people/roster-fields"]);
   expect(paths(screenAccess("/people/numbering"))).toEqual(["/people/numbering", "/people/job-titles", "/people/roster-fields"]);
   expect(paths(screenAccess("/"))).toEqual([]);
+});
+
+test("card fields are no row until they are released, nor while the released names are unread", () => {
+  const operator = { ...screenAccess("/"), is_ops: true };
+  for (const releases of [undefined, new Set<string>(), new Set(["notification-center"])]) {
+    expect(settingsViews(routes, operator, releases).map(row => row.to)).toEqual(SETTINGS_VIEWS.map(row => row.to).filter(to => to !== "/people/roster-fields"));
+  }
 });
 
 test("the route guard opens the hub exactly when at least one served destination opens", () => {
@@ -46,7 +53,7 @@ test("changing a destination's requirement changes both visibility and the hub g
   const moved = ["/people/job-titles", "/people/roster-fields"];
   const changed = routes.map(route => moved.includes(route.fullPath) ? { options: { path: route.fullPath, staticData: { access: { domain: "org", level: "view" } } as StaticDataRouteOption } } : route);
   const branch = screenAccess("/people/job-titles");
-  expect(settingsViews(changed, branch)).toEqual([]);
+  expect(settingsViews(changed, branch, new Set(["hr-custom-fields"]))).toEqual([]);
   expect(accessRefusal(branch, settingsRequirement(changed))).toBe("access_denied");
 });
 

@@ -23,6 +23,8 @@ export type Issued = {
   expiresAt: string;
   signInId?: string | null;
   recoveryMinutes?: number;
+  /** Whom a recovery code is for. */
+  holder?: string;
   kind?: "tenant" | "operator" | "groupAccount";
 };
 /** A recorded command's receipt, shown once at the top of the page. */

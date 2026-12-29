@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! An overtime question whose figure is gone must stay answerable.
 use super::fixture::{seed_employee, seed_line, seed_org_and_actor, seed_run};
+use super::pension_not_insured::dates;
 use console_payroll_adapter_postgres::PgPayrollError;
 use console_payroll_adapter_postgres::approval_steps::load_payroll_decision_version_in_tx;
 use console_payroll_adapter_postgres::lifecycle::not_insured::wish_in_tx;
@@ -244,6 +245,7 @@ impl Desk {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_register_corrected_to_no_overtime_leaves_an_answerable_question(pool: PgPool) {
     let (desk, run) = Desk::new(&pool).await;
+    dates(&pool, desk.employee, Some("1990-01-01"), None).await;
     desk.upload(run, desk.employee, 0, 100_000, false).await;
     desk.calculate(run).await;
     let (_, status, itemize) = desk.question(run).await;
@@ -259,6 +261,7 @@ async fn a_register_corrected_to_no_overtime_leaves_an_answerable_question(pool:
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn stating_the_pay_before_overtime_answers_the_question(pool: PgPool) {
     let (desk, run) = Desk::new(&pool).await;
+    dates(&pool, desk.employee, Some("1990-01-01"), None).await;
     desk.upload(run, desk.employee, 0, 100_000, false).await;
     desk.calculate(run).await;
     desk.upload(run, desk.employee, 1, 0, false).await;
@@ -274,6 +277,7 @@ async fn stating_the_pay_before_overtime_answers_the_question(pool: PgPool) {
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_question_held_after_itemizing_is_answerable_on_the_next_run(pool: PgPool) {
     let (desk, run) = Desk::new(&pool).await;
+    dates(&pool, desk.employee, Some("1990-01-01"), None).await;
     desk.upload(run, desk.employee, 0, 100_000, false).await;
     desk.calculate(run).await;
     desk.upload(run, desk.employee, 1, 0, true).await;
@@ -306,6 +310,7 @@ async fn disputed_time_of_somebody_not_on_the_next_run_is_answerable(pool: PgPoo
     .await
     .unwrap();
     let stays = seed_employee(&pool, desk.org, "E-02", "Brook").await;
+    dates(&pool, stays, Some("1990-01-01"), None).await;
     let next = desk.next(run, stays).await;
     desk.upload(next, stays, 0, 0, false).await;
     desk.calculate(next).await;

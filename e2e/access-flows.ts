@@ -141,7 +141,7 @@ export async function inviteAccount(admin: Page, name: string, access: Access | 
   await sheet.getByRole("button", { name: "직원이 아닌 사람 초대" }).click();
   // The label carries its 필수 marker, so the field is found by its name prefix.
   await sheet.getByRole("textbox", { name: /^이름/ }).fill(name);
-  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(sheet, "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   const code = await takeCode(admin, audit);
   if (access !== "none") await grantAccess(admin, name, access);
   return code;

@@ -6,7 +6,7 @@ import { REACH } from "../e2e/record-actions/reach";
 import { spawnSync } from "node:child_process";
 import { expect, test } from "vitest";
 // @ts-expect-error: a plain .mjs script, typed by its use here
-import { check, editableLabels, required, operationGaps, checkOperations, lowerOperations, releasePackages, releasePathFilter, operationsAtBase } from "./check-reach.mjs";
+import { check, editableLabels, required, operationGaps, checkOperations, lowerOperations, releasePackages, releasePathFilter, operationsAtBase, loadFacts } from "./check-reach.mjs";
 
 test("a separately mounted router follows its Cargo feature even when it shares a shipped crate", () => {
   const metadata = { console: { "route-features": { "/api/v1/storefront/": "sales" } } };
@@ -19,6 +19,12 @@ test("a separately mounted router follows its Cargo feature even when it shares 
   expect(releasePathFilter(app)("/api/v1/storefront")).toBe(false);
   expect(releasePathFilter(app)("/api/v1/storefront-settings")).toBe(true);
   expect(releasePathFilter({ ...app, features: { ...app.features, default: ["sales"] } })("/api/v1/storefront/listings")).toBe(true);
+});
+
+test("the facts file of a base is read from a copy although it imports from beside itself", async () => {
+  const source = readFileSync("e2e/record-actions/facts.ts", "utf8");
+  expect(source).toMatch(/ from "\.\.\//);
+  expect((await loadFacts(source)).UNTRACKED).toEqual((await import("../e2e/record-actions/facts")).UNTRACKED);
 });
 
 test("a retired N-1 read stays served without requiring a product call", () => {

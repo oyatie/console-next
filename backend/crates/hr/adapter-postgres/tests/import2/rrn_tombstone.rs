@@ -55,4 +55,7 @@ async fn the_tombstone_destroys_the_sealed_rrn(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(left, 0);
+    // Not even a number left behind would bring the birth date back.
+    seal_dummy(&pool, org, id, *f.principal.user_id.as_uuid()).await;
+    assert_eq!(f.hr.fill_birth_dates_from_numbers().await.unwrap(), 0);
 }

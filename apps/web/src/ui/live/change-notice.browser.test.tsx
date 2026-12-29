@@ -55,6 +55,8 @@ beforeAll(async () => {
             return () => window.removeEventListener('toggle-extras', toggle);
           }, []);
           useEffect(() => { document.documentElement.dataset.ready = 'true'; }, []);
+          // Runs after the notice's own effect: from here on a change is taken for this address.
+          useEffect(() => { document.documentElement.dataset.page = JSON.stringify(page); }, [page]);
           return React.createElement(React.Fragment, null,
             React.createElement('main', { style: { height: '2000px' } }, React.createElement('h1', null, '인사카드')),
             React.createElement(ChangeNotice, page),
@@ -125,7 +127,10 @@ for (const engine of engines) test(`${engine.name()}: notices stay fixed and sha
 test("a record's notice stays while the address names the record; one the address does not name goes and returns with its tab", async () => {
   const page = pages.get(engines[0]!.name())!;
   const notice = noticeOn(page);
-  const at = (href: string, tab?: string) => page.evaluate(detail => void window.dispatchEvent(new CustomEvent("page", { detail })), { href, tab });
+  const at = async (href: string, tab?: string) => {
+    await page.evaluate(detail => void window.dispatchEvent(new CustomEvent("page", { detail })), { href, tab });
+    await page.waitForFunction(drawn => document.documentElement.dataset.page === drawn, JSON.stringify({ href, tab }));
+  };
   const change = () => page.evaluate(() => window.dispatchEvent(new Event("record-change")));
   await page.reload();
   await page.waitForFunction(() => document.documentElement.dataset.ready === "true");

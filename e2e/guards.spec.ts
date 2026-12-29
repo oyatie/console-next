@@ -29,7 +29,7 @@ test("nobody acts on their own record, the ops account keeps its sign-in path, a
     await registerEmployee(admin, { name: "김인사", number: "NB-0001", unit: "인사부" });
     const own = path(admin);
     await admin.getByRole("button", { name: "계정 초대" }).click();
-    await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+    await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
     hr = await firstSignIn(browser, await takeCode(admin));
     await grantAccess(admin, "김인사", "full");
     await registerEmployee(admin, { name: "이직원", number: "NB-0002", unit: "인사부" });

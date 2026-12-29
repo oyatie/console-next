@@ -26,6 +26,18 @@ test("privacy intake uses the rights catalog and the server deadline", () => {
   expect(t("account.privacy.status.RECEIVED")).toBe("접수됨");
 });
 
+test.each([
+  ["approval.delegation.max_days", "/settings?key=approval.delegation.max_days"],
+  ["attendance.late.grace_minutes/site", "/settings?key=attendance.late.grace_minutes&amp;entity=site"],
+])("a planned loosening is named by its setting and opens it where it was planned: %s", (id, href) => {
+  const markup = html([item("planned", { kind: "setting_planned", title: "Colleague", links: [{ kind: "setting", id }] })]);
+  expect(markup).toContain(t(`settingsHub.key.${id.split("/")[0]}` as MessageId));
+  expect(markup).toContain("Colleague");
+  expect(markup).toContain(t("home.inbox.reason.setting_planned"));
+  expect(markup, "the source").toContain(`title="${t("shell.link.settings")}"`);
+  expect(markup).toContain(`href="${href}"`);
+});
+
 test("deadline groups put the D-day exit before undated reviews in the server item set", () => {
   const items = [
     item("undated review", { links: [] }),
@@ -214,6 +226,11 @@ for (const locale of ["ko", "en"] as const) test.each([
   } finally { i18n.set("ko"); }
 });
 
+test("a full list of reported phones says that there may be more", () => {
+  const more = item("lost_phone:more", { kind: "lost_phone", links: [], context: { review_count: 20 } });
+  expect(html([more])).toContain(t("home.inbox.atLeast", { count: 20 }));
+});
+
 test("folded org-change rows use the same inbox reason path", () => {
   const markup = html(["NEW", "REORG"].map((reason, index) => item(`draft-${index}`, {
     kind: "org_change_draft", fold_key: "org-change-drafts", context: { reason },
@@ -234,10 +251,10 @@ test("every registered operational source kind has Korean and English task and v
     EntityCorrections: ["identifier_correction_waiting", "identifier_correction_decide", "identifier_correction_apply", "identifier_correction_review"],
     RegistrationChecks: ["registration_check"], OrgChange: ["org_change_draft", "org_change_rejected", "org_change_settle", "org_change_scheduled", "org_change_apply", "org_change_waiting", "org_change_approve"],
     HrExit: ["hr_exit_confirm", "hr_exit_confirm_hq", "hr_exit_settle"], HrLifecycle: ["lifecycle_apply_failed"], HrRequests: ["hr_request"], HrRegister: ["register_review"], HrInsurance: ["insurance_filing"],
-    HrIdentity: ["identity_review"], HrUnplaced: ["unplaced"], HrContract: ["contract_renewal"], HrResidence: ["residence_ending"], PeriodUnlock: ["period_unlock"],
+    HrIdentity: ["identity_review"], HrUnplaced: ["unplaced"], HrContract: ["contract_renewal"], HrContractPay: ["contract_pay"], HrResidence: ["residence_ending"], PeriodUnlock: ["period_unlock"],
     Setup: [], // Setup work is rendered by the checklist, never as selectable queue rows.
-    GrantNotice: ["grant_notice", "account_security"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
-    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"],
+    GrantNotice: ["grant_notice", "account_security", "ops_handover", "former_job_roles"], SupportAccess: ["support_access"], PrivacyRequests: ["privacy_request"],
+    AccountBindingReview: ["account_binding_review"], SoleHolderReview: ["payroll_sole_holder_review", "bank_account_sole_holder_review"], AccessMoves: ["access_move"], LoginCodeFailed: ["login_code_failed"], LostPhone: ["lost_phone"], PlannedSettings: ["setting_planned"],
     // To-do requests are served only in the full build; their kinds gain labels with the ask sheet.
     TodoAssigned: [], TodoRequested: [],
   };

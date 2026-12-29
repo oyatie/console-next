@@ -48,6 +48,10 @@ fn requests() -> Vec<(Method, String)> {
         (Method::GET, format!("/api/v1/settings/{KEY}/history")),
         (Method::POST, format!("/api/v1/settings/{KEY}")),
         (
+            Method::POST,
+            format!("/api/v1/settings/{KEY}/planned/00000000-0000-0000-0000-000000000001/cancel"),
+        ),
+        (
             Method::GET,
             "/api/v1/settings/overtime-attestations".to_owned(),
         ),
@@ -95,6 +99,7 @@ fn route_paths_name_every_mounted_route() {
             "/api/v1/settings",
             "/api/v1/settings/{key}",
             "/api/v1/settings/{key}/history",
+            "/api/v1/settings/{key}/planned/{id}/cancel",
             "/api/v1/settings/overtime-attestations",
             "/api/v1/approval-policies",
             "/api/v1/approval-policies/{doc_class}",

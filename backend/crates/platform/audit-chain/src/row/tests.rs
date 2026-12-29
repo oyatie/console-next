@@ -1,7 +1,6 @@
 use super::{AuditRow, row_hash};
 use crate::{
-    AuditChainError, InMemoryEd25519Signer, SealSigner, batch_hash, row_context::RowContext,
-    seal_hash,
+    AuditChainError, InMemoryEd25519Signer, SealSigner, row_context::RowContext, seal_hash,
 };
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -24,8 +23,14 @@ fn fixture(version: i16) -> AuditRow {
         span_id: "0".repeat(16),
         occurred_at: OffsetDateTime::from_unix_timestamp(1_700_000_000).unwrap(),
         created_at: OffsetDateTime::from_unix_timestamp(1_700_000_001).unwrap(),
+        emptied_at: None,
         context,
     }
+}
+
+fn batch_hash(rows: &[AuditRow]) -> Result<[u8; 32], AuditChainError> {
+    let hashes = rows.iter().map(row_hash).collect::<Result<Vec<_>, _>>()?;
+    Ok(crate::batch_hash(&hashes))
 }
 fn seal(rows: &[AuditRow]) -> [u8; 32] {
     let first = rows.first().unwrap();

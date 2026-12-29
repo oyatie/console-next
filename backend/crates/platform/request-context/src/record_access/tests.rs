@@ -1,11 +1,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use super::*;
-use console_kernel_core::{AccessScope, AccessScopeLevel, OrgId, ScopeNodeId, UserId};
-use console_platform_authz::{EffectiveFeatureGrant, Role};
+use console_kernel_core::{AccessScope, AccessScopeLevel, BranchScope, OrgId, ScopeNodeId, UserId};
+use console_platform_authz::{EffectiveFeatureGrant, PermissionLevel, Role};
 use console_platform_test_support::{
     runtime_role_pool, seed_active_user, seed_org_and_super_admin,
 };
-use serde_json::json;
 use std::collections::BTreeSet;
 
 struct Fixture {
@@ -100,6 +99,26 @@ async fn account_reads_match_membership_scope_and_fail_closed(pool: PgPool) {
     let org_wide = f.principal(Role::Admin, BranchScope::All);
     assert!(may_read(&f.rt, &org_wide, "user", &unassigned.to_string(), None).await);
     assert!(!may_read(&f.rt, &org_wide, "user", &foreign.to_string(), None).await);
+
+    // Where the person works decides over a membership of before the move.
+    let mut tx = f.owner.begin().await.unwrap(); // rls-arming: ok owner fixture
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    sqlx::query(
+        "WITH e AS (INSERT INTO employees (org_id, company, name, home_branch_id, source_filename, source_sheet, \
+                source_row, source_key) VALUES ($1, 'Co', 'Moved', $2, 'test', 'test', 1, 'moved') RETURNING id) \
+         UPDATE users u SET employee_id = e.id FROM e WHERE u.id = $3",
+    )
+    .bind(f.org.as_uuid())
+    .bind(b.as_uuid())
+    .bind(inside.as_uuid())
+    .execute(tx.as_mut())
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert!(!may_read(&f.rt, &scoped, "user", &inside.to_string(), None).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -126,7 +145,8 @@ async fn account_feature_scope_is_independent_of_other_grants(pool: PgPool) {
     assert!(may_read(&f.rt, &tenant_access, "user", &unassigned.to_string(), None).await);
     let mut partial = scoped;
     partial.branch_scope = BranchScope::All;
-    assert!(!may_read(&f.rt, &partial, "user", &inside.to_string(), None).await);
+    assert!(may_read(&f.rt, &partial, "user", &inside.to_string(), None).await);
+    assert!(!may_read(&f.rt, &partial, "user", &outside.to_string(), None).await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
@@ -136,9 +156,7 @@ async fn employee_view_reach_uses_the_stored_owner(pool: PgPool) {
     let view = Uuid::new_v4();
     sqlx::query("INSERT INTO employee_views(org_id,user_id,id,name,filters) VALUES($1,$2,$3,'owner view','{}')")
         .bind(f.org.as_uuid()).bind(f.actor.as_uuid()).bind(view).execute(&f.owner).await.unwrap(); // rls-arming: owner fixture
-    let mut owner = person_principal(Role::Member);
-    owner.user_id = f.actor;
-    owner.org_id = f.org;
+    let mut owner = f.principal(Role::Member, BranchScope::All);
     owner.access_scope = AccessScope::legacy_org(f.org);
     let mut other = owner.clone();
     other.user_id = other_user;
@@ -220,86 +238,4 @@ async fn scoped_registration_reads_use_parent_legal_entity_branches(pool: PgPool
         )
         .await
     );
-}
-
-fn lifecycle_result() -> Value {
-    json!({"items":[{"wrapper":{"employee_id":Uuid::new_v4(),"event_type":"GROUP_TRANSFER",
-        "to_status":"ACTIVE","leave_type":"ILLNESS","cancel_reason":"private reason",
-        "comment":"public note","group_transfer":{"consent_evidence_ref":"private-consent",
-        "succession_evidence_ref":"private-succession","continuity":"CARRIED"}}}],
-        "unrelated":{"leave_type":"unchanged","cancel_reason":"unchanged",
-          "group_transfer":{"consent_evidence_ref":"unchanged"}}})
-}
-fn person_principal(role: Role) -> Principal {
-    Principal::new(
-        UserId::new(),
-        OrgId::new(),
-        BTreeSet::from([role]),
-        BranchScope::All,
-    )
-}
-#[test]
-fn lost_manage_access_masks_lifecycle_results_recursively() {
-    let reader = person_principal(Role::Executive);
-    assert!(authorize_org_wide(&reader, Action::new(Feature::EmployeeDirectoryRead)).is_ok());
-    let mut result = lifecycle_result();
-    let unrelated = result["unrelated"].clone();
-    mask_result(&reader, &mut result);
-    let item = &result["items"][0]["wrapper"];
-    assert!(item.get("leave_type").is_none());
-    assert!(item.get("cancel_reason").is_none());
-    assert!(item["group_transfer"].get("consent_evidence_ref").is_none());
-    assert!(
-        item["group_transfer"]
-            .get("succession_evidence_ref")
-            .is_none()
-    );
-    assert_eq!(item["comment"], "public note");
-    assert_eq!(item["group_transfer"]["continuity"], "CARRIED");
-    assert_eq!(result["unrelated"], unrelated);
-}
-#[test]
-fn current_manager_keeps_lifecycle_details() {
-    let mut result = lifecycle_result();
-    let before = result.clone();
-    mask_result(&person_principal(Role::SuperAdmin), &mut result);
-    assert_eq!(result, before);
-}
-#[test]
-fn scoped_manage_grant_does_not_unmask_org_wide_history() {
-    let mut manager = person_principal(Role::Member);
-    manager.effective_feature_grants = vec![EffectiveFeatureGrant::new(
-        Feature::EmployeeDirectoryManage,
-        PermissionLevel::Allow,
-        BranchScope::Branches(BTreeSet::from([BranchId::new()])),
-    )];
-    let mut result = lifecycle_result();
-    mask_result(&manager, &mut result);
-    assert!(result["items"][0]["wrapper"].get("leave_type").is_none());
-}
-
-#[test]
-fn saved_workplace_masking_uses_the_shared_personal_fields() {
-    let id = Uuid::new_v4();
-    let mut result = json!({"workplace":{
-        "id":id,"legal_entity_id":Uuid::new_v4(),"default_branch_id":null,
-        "current":{"name":"Public"},"can_manage":true
-    },"unrelated":{"email":"Public"}});
-    for field in WORKPLACE_PERSONAL_FIELDS {
-        result["workplace"]["current"][field.name()] = json!("Private");
-    }
-    let original = result.clone();
-    super::mask_entity_fields(
-        &mut result,
-        &std::collections::BTreeMap::from([(("workplace", id), true)]),
-        None,
-    );
-    assert_eq!(result, original);
-    super::mask_entity_fields(&mut result, &std::collections::BTreeMap::new(), None);
-    for field in WORKPLACE_PERSONAL_FIELDS {
-        assert_eq!(result["workplace"]["current"][field.name()], Value::Null);
-    }
-    assert_eq!(result["workplace"]["can_manage"], false);
-    assert_eq!(result["workplace"]["current"]["name"], "Public");
-    assert_eq!(result["unrelated"]["email"], "Public");
 }

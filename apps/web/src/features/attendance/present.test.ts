@@ -77,12 +77,19 @@ test("a blocking mark counts person-days and names the grid as the grid names it
 test.each([
   [{ key: "open_exceptions", ok: true, note: "0" }, "attendanceClose.check.open_exceptions"],
   [{ key: "pending_leave", ok: true, warn: true, note: "2" }, "attendanceClose.check.pending_leave"],
+  [{ key: "undecided", ok: true, warn: true, note: "3" }, "attendanceClose.check.undecided"],
   [{ key: "not_already_closed", ok: true }, "attendanceClose.check.not_already_closed"],
   [{ key: "not_already_closed", ok: false }, "attendanceClose.check.already_closed"],
   [{ key: "blocking_marks", ok: true, note: "0" }, "attendanceClose.check.blocking_marks"],
 ] satisfies [Check, Parameters<typeof t>[0]][])("each check reads as what it checks, never its key or bare count (%o)", (check: Check, id) => {
   expect(closeCheckLabel(check)).toBe(t(id, { count: Number(check.note ?? 0) }));
   expect(closeCheckLabel(check)).not.toBe(check.note ?? check.key);
+});
+
+test("a close held by people at work names them as the day page does", () => {
+  const check: Check = { key: "still_working", ok: false, note: "2" };
+  expect(closeCheckLabel(check)).toBe(`${t("attendanceOverview.day.part.clocked_in")} ${t("attendance.people", { count: 2 })}`);
+  expect(closeCheckDetail(check)).toBe(t("attendanceClose.detail.still_working"));
 });
 
 test("an unknown check falls back to what the server sent", () => {

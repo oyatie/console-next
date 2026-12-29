@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectAccessible } from "../a11y";
 import { pick } from "../emp/steps";
-import { go } from "../flows";
+import { go, reloadAndWait } from "../flows";
 import { reasonChip } from "../helpers/lifecycle";
 import { reloadWithoutStream } from "../helpers/stream";
 import { andReread, openCard, soloWorld } from "./world";
@@ -207,7 +207,7 @@ test("setup phase: contacts, photo, entries and careers are added, edited, trace
     const facts = await response.json();
     await route.fulfill({ response, json: { ...facts, photo: { ...facts.photo, url: "javascript:alert(1)" } } });
   });
-  await admin.reload();
+  await reloadAndWait(admin);
   await expect(personal.getByRole("img", { name: "사진 없음", exact: true })).toBeVisible();
   await expect(admin.getByRole("img", { name: "사진 없음", exact: true })).toHaveCount(1);
   await expect(admin.locator(`img[alt="${w.person} 사진"]`)).toHaveCount(0);

@@ -9,7 +9,7 @@
 //!   (c) a non-platform (tenant) principal is rejected with 403;
 //!   (d) cross-tenant: removing org A does not touch org B's rows;
 //!   (e) audit-immutability is intact — a direct `console_rt` UPDATE on audit_events
-//!       still raises (the removal's re-home is the ONLY sanctioned path).
+//!       still raises (only the daily job may change a row, once its retention has passed).
 //!
 //! The app router runs against a pool whose connections `SET ROLE console_rt`, so the
 //! removal exercises the production runtime role under FORCE RLS — a superuser
@@ -564,8 +564,8 @@ async fn seed_force_data(owner_pool: &PgPool, org_id: Uuid) -> Uuid {
     .execute(&mut *tx)
     .await
     .unwrap();
-    // An audit_events row carrying actor + branch_id, so the force-removal's
-    // re-home must release those tenant FKs before the user/branch deletes.
+    // An audit_events row that names an account and a branch, which the
+    // force-removal deletes while the row stays.
     sqlx::query(
         r#"
         INSERT INTO audit_events
@@ -644,7 +644,6 @@ async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgP
     );
     let audit_before = count_in_org(&owner_pool, "audit_events", org_id).await;
     assert!(audit_before >= 1, "onboarding writes an audit row");
-    let kept_before = erase::audits_without_company(&owner_pool).await;
 
     let (status, body) = delete_org(&service, &platform_token, org_id).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{body:?}");
@@ -668,16 +667,10 @@ async fn platform_admin_removes_empty_tenant_and_preserves_audit(owner_pool: PgP
         );
     }
 
-    // The tenant's audit rows are NOT destroyed — they stay without a company
-    // (so the immutable trail survives the tenant).
+    // The tenant's audit rows survive the tenant, under the id it had.
     assert_eq!(
         count_in_org(&owner_pool, "audit_events", org_id).await,
-        0,
-        "no audit rows should still carry the removed org id"
-    );
-    assert!(
-        erase::audits_without_company(&owner_pool).await >= kept_before + audit_before,
-        "the tenant's audit rows must survive the tenant"
+        audit_before
     );
 
     // The removal itself is audited as platform.tenant.remove by the operator.
@@ -801,8 +794,7 @@ async fn removing_one_tenant_does_not_touch_another(owner_pool: PgPool) {
 }
 
 // ---------------------------------------------------------------------------
-// (e) Audit-immutability is intact: a direct console_rt UPDATE still raises (the
-// removal re-home is the ONLY path that may release audit references).
+// (e) Audit-immutability is intact: a direct console_rt UPDATE still raises.
 // ---------------------------------------------------------------------------
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn direct_runtime_update_on_audit_events_is_still_rejected(owner_pool: PgPool) {
@@ -949,8 +941,7 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
         a_before.insert(table, count_in_org(&owner_pool, table, org_a).await);
     }
     let a_audit_before = count_in_org(&owner_pool, "audit_events", org_a).await;
-    assert!(a_audit_before >= 1, "org A has audit rows to re-home");
-    let kept_before = erase::audits_without_company(&owner_pool).await;
+    assert!(a_audit_before >= 1, "org A has audit rows to keep");
 
     erase::due(&owner_pool, org_a, *admin.as_uuid()).await;
     let erased = erase::due_erase::run_due(&harness).await;
@@ -961,7 +952,7 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
         !org_exists(&owner_pool, org_a).await,
         "org A must be force-removed"
     );
-    for table in tables {
+    for table in tables.into_iter().filter(|table| *table != "audit_events") {
         assert_eq!(
             count_in_org(&owner_pool, table, org_a).await,
             0,
@@ -969,11 +960,8 @@ async fn force_removes_archived_tenant_with_data_and_isolates_other_tenant(owner
         );
     }
 
-    // Org A's audit trail SURVIVES without a company.
-    assert!(
-        erase::audits_without_company(&owner_pool).await >= kept_before + a_audit_before,
-        "org A's audit rows must survive org A"
-    );
+    // Org A's audit trail survives, under the id it had.
+    assert!(count_in_org(&owner_pool, "audit_events", org_a).await >= a_audit_before);
 
     // The force-removal itself is audited DISTINCTLY as platform.tenant.force_remove.
     let force_audits: i64 = sqlx::query_scalar(

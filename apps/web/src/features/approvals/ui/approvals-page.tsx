@@ -4,12 +4,14 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-qu
 import { getRouteApi, Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtNumber } from "@console/i18n/format";
+import { chunk } from "../../../lib/chunk-guard";
 import { SEARCH_DEBOUNCE_MS } from "../../../lib/freshness";
 import { readIdentity } from "../../../lib/query";
 import { useReleaseToggle } from "../../../lib/release-toggles";
 import { announce } from "../../../lib/react/announce";
 import { useMarkActiveCachedQuery } from "../../../lib/react/cached-pages";
 import { useCommand } from "../../../lib/react/command";
+import { isAnswer } from "../../../lib/react/query-defaults";
 import { QueryState } from "../../../lib/react/query-state";
 import { columnSelection } from "../../../lib/react/use-column-selection";
 import { modulesQuery } from "../../../reference/onboarding/api";
@@ -27,6 +29,7 @@ import {
   type BulkApprovalDecisionItem,
   type BulkApprovalDecisionResult,
 } from "../api";
+import { submittableDefinitionsQuery } from "../api/new-approval";
 import type { ApprovalBox } from "../domain/inbox";
 import { bulkEligible, bulkSelectAll, bulkToggle, type ApprovalTicks } from "../present";
 import { ApprovalBoxTabs } from "./approval-box-tabs";
@@ -76,9 +79,11 @@ function useApprovalsSearch() {
   return { box, urlQuery, source, selection, filters, set, query, setQuery, inbox, first, items, tabs, sourceOptions };
 }
 
+/** Only where the server names a form the reader may start, not where it refuses. A read that fails hides nothing: the page behind it asks again. */
 function NewApprovalLink() {
-  const modules = useQuery(modulesQuery);
-  return moduleReady(modules.data, APPROVAL_SUBMISSION_MODULE) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
+  const ready = moduleReady(useQuery(modulesQuery).data, APPROVAL_SUBMISSION_MODULE);
+  const forms = useQuery({ ...submittableDefinitionsQuery, enabled: ready });
+  return ready && !isAnswer(forms.error) && (forms.isError || forms.data?.items.length) ? <Link to="/approvals/new" className={buttonClass("primary", { size: "sm" })}>{t("approvals.new.cta")}</Link> : null;
 }
 
 export function ApprovalsPage() {
@@ -107,7 +112,7 @@ export function ApprovalsPage() {
   const changed = ticked.filter(item => item.revision !== ticks[item.id]);
 
   const bulkApproveCmd = useCommand({
-    run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string }, key: string) => bulkDecideApprovals(batch.items, key),
+    run: (batch: { items: BulkApprovalDecisionItem[]; names: Record<string, string>; view: string; ticks: ApprovalTicks }, key: string) => bulkDecideApprovals(batch.items, key),
     invalidates: ["/api/v1/approvals"],
     settle: true,
     onSuccess: (response, batch) => {
@@ -115,7 +120,8 @@ export function ApprovalsPage() {
       const decided = response.results.filter(r => r.status === "DECIDED").length;
       const refused = response.results.length - decided;
       announce(t("approvals.bulk.receipt", { decided, refused }));
-      setTicks({});
+      // What was ticked after the press was not sent, and stays ticked.
+      setTicks(now => Object.fromEntries(Object.entries(now).filter(([id, revision]) => batch.ticks[id] !== revision)));
     },
   });
 
@@ -130,6 +136,7 @@ export function ApprovalsPage() {
       items: chosen.map(item => ({ id: item.id, revision: item.revision!, decision: "APPROVE" as const })),
       names: Object.fromEntries(chosen.map(item => [item.id, documentName(item)])),
       view: baseFilterKey,
+      ticks,
     });
   };
 
@@ -169,7 +176,7 @@ export function ApprovalsPage() {
       </div>}
       list={() => (
         <div className={s.consoleListWrap}>
-          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={bulkApproveCmd.isPending ? [] : changed.map(documentName)} /> : null}
+          {allowReturnBulkPrint ? <BulkOutcome error={bulkApproveCmd.error} receipt={bulkReceipt} changed={[]} /> : null}
           <ConsoleApprovalsTable
             ref={rows}
             items={visibleItems}
@@ -186,6 +193,7 @@ export function ApprovalsPage() {
             onBulkApprove={handleBulkApprove}
             onClearSelection={() => setTicks({})}
             bulkPending={bulkApproveCmd.isPending}
+            notice={!bulkApproveCmd.isPending && changed.length > 0 && <BulkOutcome error={null} receipt={null} changed={changed.map(documentName)} />}
             emptiedFocus={findInput}
           />
         </div>
@@ -226,5 +234,5 @@ export function ApprovalsPage() {
   );
 }
 
-const LazyApprovalNewPage = lazy(() => import("./approval-new-page").then(m => ({ default: m.ApprovalNewPage })));
+const LazyApprovalNewPage = lazy(() => chunk(() => import("./approval-new-page")).then(m => ({ default: m.ApprovalNewPage })));
 export function ApprovalNew() { return <Suspense fallback={null}><LazyApprovalNewPage /></Suspense>; }

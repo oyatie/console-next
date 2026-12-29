@@ -12,7 +12,8 @@ import { EnumValue } from "../../../ui/enum-value";
 import { SectionHead } from "../../../ui/card/section-head";
 import { applyJobQuery, crewsQuery, runQuery } from "../api";
 import { IMPORT_RUN_STATUS } from "../../../lib/labels";
-import type { ImportReport, ImportRow } from "../domain/contract";
+import type { ImportReport } from "../domain/contract";
+import { LEFT_OUT, leftOut } from "../present";
 import { ImportCrews } from "./import-crews";
 import { ReconcilePanel } from "./reconcile-panel";
 import { RegisterGaps } from "./register-gaps";
@@ -23,11 +24,9 @@ import { HeldChanges } from "./held-changes";
 import { SkippedRows } from "./skipped-rows";
 
 /** What apply wrote. Differences import never writes stay with their own flows (appointment, exit, correction). */
-export function DoneStep({ report, runId, planned = [], shellActions = false }: {
+export function DoneStep({ report, runId, shellActions = false }: {
   report?: ImportReport;
   runId: string;
-  /** The dry run's rows this apply wrote from, when the screen still holds them: their held differences are listed. */
-  planned?: readonly ImportRow[];
   /** The Console wizard's action bar carries the restart and roster links, so the result does not repeat them. */
   shellActions?: boolean;
 }) {
@@ -64,6 +63,8 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
       );
       const summarySkipped = (r.apply_summary as ImportReport | null | undefined)?.skipped_rows;
       const skippedRows: NonNullable<ImportReport["skipped_rows"]> = report?.skipped_rows ?? job.data?.report?.skipped_rows ?? summarySkipped ?? [];
+      const heldRows = (report ?? job.data?.report)?.held_rows ?? [];
+      const left = leftOut(skippedRows, heldRows);
       return <>
     <section className="card panel" aria-labelledby="import-done">
       <h2 id="import-done" className="panel__title" tabIndex={-1}>{t(r.status === "APPLIED" ? "import.done.title" : "importRollback.run.title")}</h2>
@@ -74,32 +75,19 @@ export function DoneStep({ report, runId, planned = [], shellActions = false }: 
         </time> : t("importRollback.run.notApplied")}
         {r.apply_summary && <> · {t("import.summary", { inserted: r.apply_summary.inserted, updated: r.apply_summary.updated, skipped: r.apply_summary.skipped })}</>}
       </p>
-      {(!shellActions || skippedRows.length > 0) && <div className="form__actions">
+      {(!shellActions || left.length > 0) && <div className="form__actions">
         {!shellActions && <Link to="/people/import" search={{}} className="btn" reloadDocument>{t("import.again")}</Link>}
-        {skippedRows.length > 0 && (
+        {left.length > 0 && (
           <Button
-            onClick={() =>
-              downloadCsv(
-                "employee-import-skipped.csv",
-                ["sheet", "row", "source_key", "employee_number", "outcome", "reason_code"],
-                skippedRows.map((x) => [
-                  x.sheet,
-                  x.row,
-                  x.source_key,
-                  x.employee_number ?? "",
-                  x.outcome,
-                  x.reason_code ?? "",
-                ]),
-              )
-            }
+            onClick={() => downloadCsv("employee-import-skipped.csv", LEFT_OUT, left)}
           >
-            {t("import.downloadSkippedCsv", { count: skippedRows.length })}
+            {t("import.downloadSkippedCsv", { count: left.length })}
           </Button>
         )}
         {!shellActions && <Link to="/people" search={{}} className="btn btn--primary">{t("import.viewEmployees")}</Link>}
       </div>}
     </section>
-    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges rows={planned} /></>}
+    {r.status === "APPLIED" && <><SkippedRows rows={skippedRows} /><HeldChanges rows={heldRows} /></>}
     {(r.status !== "APPLIED" || !crews.isPending) && <>
     {r.status === "APPLIED" && <ImportCrews runId={runId} />}
     {report?.register_gaps && <RegisterGaps gaps={report.register_gaps} />}

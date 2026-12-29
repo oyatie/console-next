@@ -5,6 +5,7 @@ import { useRouter } from "@tanstack/react-router";
 import { refresh, session } from "@console/api";
 import { t } from "@console/i18n";
 import { read } from "../lib/query";
+import { takeStart } from "../lib/session-start";
 import { QueryState } from "../lib/react/query-state";
 import { streamReady } from "../lib/live/session-stream";
 
@@ -16,9 +17,15 @@ export function SessionRecovery({ children }: { children: ReactNode }) {
   const ready = active && (stream || session.lost);
   const restore = useQuery({
     ...read("/api/v1/auth/token/refresh", async () => {
-      if (!(await refresh())) { await router.navigate({ to: "/login" }); return false; }
+      // The guards wait for the renewal the opening page began, back or not; for any other they read the session again.
+      const start = session.token ? true : takeStart();
+      if (!(await (start ?? refresh()))) {
+        const { href } = router.state.location;
+        await router.navigate({ to: "/login", search: session.held || href === "/" ? {} : { next: href } });
+        return false;
+      }
       await streamReady();
-      await router.invalidate();
+      if (!start) await router.invalidate();
       return true;
     }),
     enabled: !ready,

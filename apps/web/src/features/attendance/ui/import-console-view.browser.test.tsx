@@ -54,6 +54,7 @@ beforeEach(async () => {
   };
   await dropRoutes(h.page);
   await h.page.route("**/api/v1/**", (route) => route.fulfill({ json: { items: [] } }));
+  await h.page.route("**/api/v1/access/me", (route) => route.fulfill({ json: { is_ops: true, entries: [] } }));
   await h.page.route("**/api/v1/hr/attendance-import/preview", (route) => {
     const run_id = `run-${++reads}`;
     return answer("preview", route, { run_id, columns: [{ source_header: `Column of ${run_id}`, classification: "canonical" }] });

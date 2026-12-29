@@ -23,6 +23,9 @@ properties:
         type: integer
         format: int64
         nullable: true
+      hour_of_day:
+        type: boolean
+        description: The value is an hour on the clock, 0 to 23, not a duration. Present only when true.
       allowed:
         type: array
         description: Allowed codes, strictest first.
@@ -55,6 +58,11 @@ properties:
     - $ref: '#/components/schemas/SettingValue'
     nullable: true
     description: Null for a tenant fact not declared yet.
+  until_confirmed:
+    allOf:
+    - $ref: '#/components/schemas/SettingValue'
+    description: What applies today whatever is stored, present only while no work-rule confirmation covers today.
+      Only attendance.overtime_recognition waits for one.
   version:
     description: '"code_default", or {"override": <row id>}; null when value is null.'
     nullable: true
@@ -68,7 +76,7 @@ properties:
     items:
       type: object
       additionalProperties: false
-      required: [id, scope_entity_id, value, effective_from]
+      required: [id, scope_entity_id, value, effective_from, set_by_name]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -80,6 +88,10 @@ properties:
           $ref: '#/components/schemas/SettingValue'
         effective_from:
           $ref: '#/components/schemas/Timestamp'
+        set_by_name:
+          type: string
+          nullable: true
+          description: Who planned it; null for a reader who may not change settings at the requested scope.
   source:
     type: object
     additionalProperties: false

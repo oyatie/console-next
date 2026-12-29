@@ -64,7 +64,7 @@ export function RegisterDeskForm({ form: f }: { form: RegisterForm }) {
           : <BirthField bare {...field} />}
       </FieldRow>
       <FieldRow className={s.place} held={!f.place && !shown.has("unit")}>
-        <RegisterPlace consoleMode unplaced={f.tenantWide} d={d} set={set} units={f.units} options={f.options} workplaces={f.workplaces} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(f.hireRefusal)} />
+        <RegisterPlace unplaced={f.tenantWide} d={d} set={set} units={f.units} options={f.options} workplaces={f.workplaces} shown={shown} hireLabel={d.hire ? fmtDate(d.hire) : null} hidePreview={Boolean(f.hireRefusal)} />
       </FieldRow>
       <FieldRow><HireField {...field} onUnsaved={f.setHireBegun} today={f.today} tried={f.tried} hireRefusal={f.hireRefusal} /></FieldRow>
       <FieldRow beside className={s.number}><EmployeeNumberField {...field} next={rules && nextNumber(rules, f.place)} /></FieldRow>

@@ -16,9 +16,9 @@ use console_platform_db::{
     command_outcomes::{self, Reservation},
     idempotency::validate_idempotency_key,
 };
-use http::{Method, StatusCode};
+use http::{HeaderMap, HeaderValue, Method, StatusCode};
 pub use request::fingerprint;
-use request::target;
+use request::{name, target};
 use response::{audited_refusal, refusal, with_operation};
 use serde_json::json;
 use sqlx::PgPool;
@@ -38,11 +38,19 @@ pub struct SupportsDryRun;
 #[derive(Clone, Copy)]
 pub struct ReadInviteReceipt;
 
+/// The command's key. The handler parses the key this layer compares as text: both read one spelling.
+fn one_spelling(headers: &mut HeaderMap) -> Option<String> {
+    let sent = headers.get("idempotency-key")?.to_str().ok()?;
+    let key = validate_idempotency_key(Some(sent)).ok()?;
+    headers.insert("idempotency-key", HeaderValue::from_str(&key).ok()?);
+    Some(key)
+}
+
 pub(crate) async fn run(
     pool: &PgPool,
     p: &Principal,
     transport: RequestAuditContext,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
     let mut audit = AuditCommandContext::for_actor(Some(p.user_id));
@@ -104,44 +112,25 @@ pub(crate) async fn run(
         })
         .await;
     }
-    let key = match request.headers().get("idempotency-key") {
-        Some(value) => match value
-            .to_str()
-            .ok()
-            .and_then(|s| validate_idempotency_key(Some(s)).ok())
-        {
-            Some(key) => key,
-            None => {
-                return command_context::scope(
-                    audit.clone(),
-                    audited_refusal(
-                        pool,
-                        p,
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        command_outcomes::INVALID_REQUEST_KEY_CODE,
-                        None,
-                    ),
-                )
-                .await;
-            }
-        },
-        None => Uuid::new_v4().to_string(),
+    let sent = request.headers().contains_key("idempotency-key");
+    let key = match one_spelling(request.headers_mut()) {
+        Some(key) => key,
+        None if !sent => Uuid::new_v4().to_string(),
+        None => {
+            return command_context::scope(
+                audit.clone(),
+                audited_refusal(
+                    pool,
+                    p,
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    command_outcomes::INVALID_REQUEST_KEY_CODE,
+                    None,
+                ),
+            )
+            .await;
+        }
     };
-    let representation = if request
-        .headers()
-        .get("prefer")
-        .is_some_and(|v| v.as_bytes() == b"respond-async")
-    {
-        " [respond-async]"
-    } else {
-        ""
-    };
-    let command = format!(
-        "{} {}{}",
-        request.method(),
-        request.uri().path(),
-        representation
-    );
+    let command = name(&request);
     let query = request.uri().query().map(str::to_owned);
     let fallback = target(request.uri().path());
     let max_body_bytes = request
@@ -169,6 +158,7 @@ pub(crate) async fn run(
         .extensions()
         .get::<super::record_access::outcome::Reader>()
         .copied();
+    let pay_reader = super::record_access::pay::PayReader::of(&request);
     let reserved = command_context::scope(
         audit.clone(),
         command_outcomes::reserve(
@@ -231,7 +221,14 @@ pub(crate) async fn run(
                 && super::record_access::outcome::readable(pool, p, &mut out, outcome_reader).await
                 && let Some(mut result) = out.result
             {
-                super::record_access::mask_saved_result(pool, p, &mut result).await;
+                super::record_access::mask_saved_result(
+                    pool,
+                    p,
+                    &out.touched,
+                    pay_reader,
+                    &mut result,
+                )
+                .await;
                 return with_operation(
                     response::replay(&out.command, out.response_status, result),
                     out.id,
@@ -304,6 +301,8 @@ pub(crate) async fn run(
     .await
 }
 
+#[cfg(test)]
+mod key_tests;
 #[cfg(test)]
 mod preview_tests;
 #[cfg(test)]

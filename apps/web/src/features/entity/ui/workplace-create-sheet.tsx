@@ -9,6 +9,7 @@ import { Button } from "../../../ui/button/button";
 import { DateField } from "../../../ui/date/date-field";
 import { Field, TextInput } from "../../../ui/field/field";
 import { Sheet } from "../../../ui/sheet/sheet";
+import { placesFrom } from "../domain/record-values";
 import { addressLine, workplaceName } from "../domain/view";
 import { entityName } from "../../../reference/entity/domain/names";
 import { DistrictPick } from "./district-pick";
@@ -26,10 +27,12 @@ import css from "../../../reference/org/ui/structure.module.css";
 export function WorkplaceCreateSheet({ e, kinds, setup, onClose, onSaved }: { e: LegalEntity; kinds?: readonly WorkplaceKind[]; setup: boolean; onClose: () => void; onSaved: (id: string, another: boolean) => void }) {
   // the kind list is ENT-KIND (MR-19); a server without it (or a failed read) saves without a kind and the section is not drawn.
   const kindsServed = kinds !== undefined;
-  const c = useWorkplaceCreate(e, { kinds: kindsServed, setup, onSaved });
   const search = useAddressSearch();
+  const c = useWorkplaceCreate(e, { kinds: kindsServed, setup, onSaved: (id, another) => {
+    if (another) search.setQuery("");
+    onSaved(id, another);
+  } });
   const head = e.workplaces.find((w) => w.id === e.head_office_workplace_id);
-  const own = c.mode === "NEW" || c.mode === "EXISTING";
   // org-18: a sibling with the same name is named as it is typed (two identical names cannot be told apart in pickers).
   const [workplaces, setWorkplaces] = useState(e.workplaces);
   if (!c.save.isPending && workplaces !== e.workplaces) setWorkplaces(e.workplaces);
@@ -51,11 +54,11 @@ export function WorkplaceCreateSheet({ e, kinds, setup, onClose, onSaved }: { e:
         <Field label={t("workplace.field.name")} required warning={twin ? t("entityOps.create.twin", { name: typed, address: addressLine(twin.current?.address) || t("entityOps.info.none") }) : undefined}>
           {(p) => <TextInput {...p} maxLength={200} placeholder={t("workplace.create.namePlaceholder")} value={c.w.name} onChange={(x) => c.set("name", x.target.value)} />}
         </Field>
-        {!own && <DateField label={t("workplace.field.openedOn")} required={!setup} value={c.w.openedOn} onChange={(v) => c.set("openedOn", v)} today={c.today}  />}
+        {c.asks.openedOn && <DateField label={t("workplace.field.openedOn")} required={!setup} value={c.w.openedOn} onChange={(v) => c.set("openedOn", v)} today={c.today}  />}
       </div>
       {kinds && <KindChoice kinds={kinds} value={c.kind} onChange={c.setKind} headOffice={head ? workplaceName(head) : undefined} />}
       <RegistrationChoice e={e} c={c} />
-      {!own && !(c.mode === "NOT_REQUIRED" && c.w.isAbstract) && (
+      {c.asks.address && (
         <AddressField label={t("workplace.create.address")} required value={c.w.address} onChange={(v) => c.set("address", v && search.withCodes(v))} query={search.query} onQueryChange={search.setQuery} hits={search.hits} loading={search.loading} problem={search.problem}>
           <DistrictPick a={c.w.address} onChange={(a) => c.set("address", a)} />
         </AddressField>
@@ -72,6 +75,7 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
     // company-38: the foot names exactly what is still open, so it never disagrees with the subtitle.
     const open = [
       c.missing.name && t("workplace.field.name"),
+      c.problems.openedOn && t("workplace.field.openedOn"),
       c.missing.kind && t("workplace.create.kind"),
       c.missing.withholding && t("workplace.create.withholding"),
       c.missing.insurance && t("workplace.field.insurance"),
@@ -86,7 +90,10 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
       </span>
     );
   }
-  const future = c.w.openedOn && c.w.openedOn > c.today && !(c.mode === "NEW" || c.mode === "EXISTING");
+  const opens = c.asks.openedOn && c.w.openedOn;
+  const future = opens && opens > c.today;
+  // What the opening date decides: nobody is placed, and so paid, here before it.
+  const places = opens && !setup ? placesFrom(e, opens) : undefined;
   const todo = [
     c.mode === "LATER" && t("workplace.create.todo.registration"),
     c.mode === "LATER" && c.w.address && !c.w.address.verified && t("workplace.create.todo.addressVerify"),
@@ -104,7 +111,7 @@ function Foot({ c, e, setup }: { c: WorkplaceCreate; e: LegalEntity; setup: bool
   ].filter(Boolean);
   return (
     <>
-      <span>{future ? t("workplace.create.consequenceFuture", { entity: entityName(e), name: c.w.name.trim(), date: fmtDate(c.w.openedOn) }) : t("workplace.create.consequence", { entity: entityName(e), name: c.w.name.trim() })}</span>
+      <span>{future ? t("workplace.create.consequenceFuture", { entity: entityName(e), name: c.w.name.trim(), date: fmtDate(c.w.openedOn) }) : t("workplace.create.consequence", { entity: entityName(e), name: c.w.name.trim() })}{places !== undefined && ` ${places ? t("workplace.create.placesFrom", { date: fmtDate(places) }) : t("workplace.create.placesFromSaved")}`}</span>
       <span className="muted">
         {blank.length > 0 ? t("workplace.create.notEntered", { items: blank.join(" · ") }) : todo.length > 0 && t("workplace.create.todo", { items: todo.join(" · ") })}
         {setup && ` ${t("workplace.create.undoable")}`}

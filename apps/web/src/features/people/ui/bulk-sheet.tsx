@@ -10,6 +10,7 @@ import { TextArea } from "../../../ui/field/text-area";
 import { Receipt } from "../../../ui/receipt/receipt";
 import { Composer } from "../../../ui/composer/composer";
 import { CommandError } from "../../../lib/react/command-error";
+import { bulkRefusal } from "../present";
 import { announce } from "../../../lib/react/announce";
 import { todayKst } from "../../../lib/pure/today";
 import { LIFECYCLE_EVENT, label } from "../../../lib/labels";
@@ -41,8 +42,11 @@ const draftKey = (source: Source) => ("paste" in source ? "paste" : [...source.p
 const REASON_MAX = 1000;
 
 /** The message for what was recorded (the roster's receipt). */
-const recordedText = (kind: Kind, date: string, rs: Recorded[]) =>
-  t(`bulk.recorded.${kind}.${rs.some((r) => r.scheduled) ? "future" : "now"}`, { count: rs.reduce((n, r) => n + r.count, 0), date: fmtDate(date) });
+const recordedText = (kind: Kind, date: string, rs: Recorded[]) => {
+  const sum = (of: "count" | "stays") => rs.reduce((n, r) => n + r[of], 0);
+  const said = t(`bulk.recorded.${kind}.${rs.some((r) => r.scheduled) ? "future" : "now"}`, { count: sum("count"), date: fmtDate(date) });
+  return sum("stays") ? `${said} · ${t("bulk.recorded.stays", { count: sum("stays") })}` : said;
+};
 
 /**
  * Bulk appointment: one transfer or promotion for many people, from a roster selection or a paste keyed by employee number.
@@ -118,9 +122,10 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
     code: codes && asks && (!d.code || (demotion && d.code !== DEMOTION_REASON)) ? t(demotion ? "lifecycle.promote.demotionMissing" : "reason.field.missing") : undefined,
     comment: asks && !d.comment.trim() ? t("bulk.reason.missing") : undefined,
   };
-  const missingCount = Object.values(missing).filter(Boolean).length;
+  const named = { targets: t("bulk.paste.label"), kind: t("bulk.kind"), unit: t("bulk.unit"), position: t("bulk.position"), date: t("bulk.date"), catalog: t("bulk.position"), code: t("lifecycle.reasonCode"), comment: t("bulk.reason") };
+  const waits = (Object.keys(named) as (keyof typeof named)[]).filter((k) => missing[k]).map((k) => named[k]);
   const hasTargets = paste ? resolved.lines.length > 0 : source.picked.size > 0;
-  const block = bulkBlock({ missingCount, errorLines, count, checking: (hasTargets && !resolved.ready) || !titlesQ.isSuccess, failed: resolved.failed, progress: resolved.progress });
+  const block = bulkBlock({ missing: waits, errorLines, count, checking: (hasTargets && !resolved.ready) || !titlesQ.isSuccess, failed: resolved.failed, progress: resolved.progress });
   const blockedWhy = block ? t(block.id, block.params) : null;
   const shown = (m: string | undefined) => (tried ? m : undefined);
 
@@ -212,7 +217,7 @@ export function BulkSheet({ source, matching, onClose, onDone }: {
               <Button onClick={retryWithout} disabled={cmd.busy}>{t("bulk.retryWithout", { count: refusedKeys.length })}</Button>
             </div>
           )}
-          <CommandError error={cmd.error} />
+          <CommandError error={cmd.error} own={bulkRefusal} />
         </>
       }
       consequence={

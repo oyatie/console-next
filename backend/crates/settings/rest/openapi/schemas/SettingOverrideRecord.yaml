@@ -1,6 +1,6 @@
 type: object
 additionalProperties: false
-required: [id, scope_entity_id, value, effective_from, direction, onboarding_exempt, set_by, reason_code, reason_note,
+required: [id, scope_entity_id, value, effective_from, direction, onboarding_exempt, set_by, set_by_name, reason_code, reason_note,
   step_up_assertion_id, created_at]
 properties:
   actor_kind: {oneOf: [{$ref: '#/components/schemas/ActorKind'}, {type: 'null'}]}
@@ -21,6 +21,9 @@ properties:
     type: boolean
   set_by:
     $ref: '#/components/schemas/Uuid'
+  set_by_name:
+    type: string
+    nullable: true
   reason_code:
     type: string
   reason_note:

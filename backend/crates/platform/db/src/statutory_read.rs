@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Shared read of the migration-owned statutory register on the caller's connection.
+use console_compliance_domain::statutory::filing::FilingRule;
 use console_compliance_domain::statutory::{
     Citation, InsuranceLossCode, Insurer, LossReasonGroup, ReleaseDisposition, StatutoryRegister,
     StatutoryRule,
 };
 pub use console_compliance_domain::statutory::{StatutoryUnit, codes};
 use console_kernel_core::KernelError;
-use sqlx::{PgConnection, Row, postgres::PgRow};
+use sqlx::{PgConnection, Row, postgres::PgRow, types::Json};
 use time::Date;
 
 pub async fn load_statutory_register(
@@ -40,16 +41,19 @@ async fn load_register(
     let from = dates.iter().min().copied();
     let through = dates.iter().max().copied();
     let rows = sqlx::query(
-        "WITH available AS MATERIALIZED (SELECT r.*, \
-           min(effective_from) FILTER (WHERE filing_rule IS NOT NULL) OVER (PARTITION BY code) AS first_from, \
-           min(LEAST(COALESCE((filing_rule->>'loss_offset_days')::int,0),0)) OVER () AS min_offset, \
-           max(GREATEST(COALESCE((filing_rule->>'loss_offset_days')::int,0),0)) OVER () AS max_offset \
-         FROM lifecycle_statutory_rules r \
-         WHERE $1::text[] IS NULL OR filing_rule IS NULL OR code=ANY($1)) \
+        // The register holds some two thousand versions with their whole text, and a day needs about a hundred:
+        // only keys and offsets are read of them all.
+        "WITH firsts AS MATERIALIZED (SELECT code,min(effective_from) AS first_from FROM lifecycle_statutory_rules \
+           WHERE filing_rule IS NOT NULL GROUP BY code), \
+         offsets AS MATERIALIZED (SELECT min(LEAST(COALESCE((filing_rule->>'loss_offset_days')::int,0),0)) AS lowest, \
+           max(GREATEST(COALESCE((filing_rule->>'loss_offset_days')::int,0),0)) AS highest FROM lifecycle_statutory_rules \
+           WHERE $1::text[] IS NULL OR filing_rule IS NULL OR code=ANY($1)) \
          SELECT code, effective_from, effective_to_exclusive, unit, value_num, value_den, \
            instrument_ko, article_ko, source_url, release_disposition, review_receipt_ref, filing_rule, trigger_event_kinds \
-         FROM available WHERE ($2::date IS NULL OR filing_rule IS NULL OR effective_from=first_from \
-           OR (effective_from<=$3::date+max_offset AND (effective_to_exclusive IS NULL OR effective_to_exclusive>$2::date+min_offset))) \
+         FROM lifecycle_statutory_rules r WHERE ($1::text[] IS NULL OR filing_rule IS NULL OR code=ANY($1)) \
+           AND ($2::date IS NULL OR filing_rule IS NULL OR (code,effective_from) IN (SELECT code,first_from FROM firsts) \
+           OR (effective_from<=$3::date+(SELECT highest FROM offsets) \
+             AND (effective_to_exclusive IS NULL OR effective_to_exclusive>$2::date+(SELECT lowest FROM offsets)))) \
          ORDER BY code,effective_from",
     )
     .bind(filing_codes)
@@ -76,14 +80,12 @@ async fn load_register(
     .collect::<Result<Vec<_>, _>>()?;
     let mut filing_rules = Vec::new();
     for row in &rows {
-        let Some(value) = row
-            .try_get::<Option<serde_json::Value>, _>("filing_rule")
-            .map_err(db_error)?
+        let Some(Json(mut rule)) = row
+            .try_get::<Option<Json<FilingRule>>, _>("filing_rule")
+            .map_err(|e| KernelError::validation(e.to_string()))?
         else {
             continue;
         };
-        let mut rule: console_compliance_domain::statutory::filing::FilingRule =
-            serde_json::from_value(value).map_err(|e| KernelError::validation(e.to_string()))?;
         rule.trigger_event_kinds = row.try_get("trigger_event_kinds").map_err(db_error)?;
         filing_rules.push(rule);
     }

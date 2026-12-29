@@ -2,7 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { grantAccess } from "./access-flows";
 import { tenantInSetup } from "./setup-flows";
-import { chooseRadio, go, registerEmployee, stepUp, firstSignIn, takeCode } from "./flows";
+import { chooseRadio, go, registerEmployee, stepUp, firstSignIn, takeCode, reloadAndWait } from "./flows";
 import { fits, expectAccessible } from "./a11y";
 import { clearShifts } from "./stability";
 
@@ -10,7 +10,7 @@ import { clearShifts } from "./stability";
 async function employeeAccount(admin: Page, name: string, number: string) {
   await registerEmployee(admin, { name, number, unit: "본점" });
   await admin.getByRole("button", { name: "계정 초대" }).click();
-  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("일회용 코드"));
+  await stepUp(admin.getByRole("dialog", { name: "계정 초대" }), "패스키로 확인하고 계정 초대", admin.getByLabel("로그인 코드", { exact: true }));
   return takeCode(admin);
 }
 
@@ -56,7 +56,7 @@ test("linked subject files an HR rights request with a real passkey during setup
   expect(receipt.kinds.ACCESS.due.on).toBe(options.kinds.find((kind: { code: string }) => kind.code === "ACCESS").due_on);
   // The filed receipt opens as its own record, headed by its number (the list's rows name it without a heading).
   await expect(subject.getByRole("heading", { name: receipt.receipt_no, exact: true })).toBeVisible();
-  await subject.reload();
+  await reloadAndWait(subject);
   await expect(subject.getByRole("textbox", { name: /내용/ })).toHaveValue("");
   await expect(subject.getByRole("row").filter({ hasText: receipt.receipt_no })).toBeVisible();
   await expect(subject.getByRole("row").filter({ hasText: receipt.receipt_no })).toContainText("접수됨");

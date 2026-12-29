@@ -10,6 +10,7 @@
 //!   workplace column.
 //! - [`hire_in_tx`] writes the first assignment from the hire date, once;
 //!   [`hire_all_in_tx`] writes many in one statement.
+//! - [`take_back_first_in_tx`] supersedes the one a taken-back act of hr wrote.
 //! - [`withdraw_voided_in_tx`] supersedes every live one of a voided record.
 //!
 //! The caller holds the employee row (it has just inserted it), which
@@ -17,10 +18,11 @@
 
 use console_kernel_core::KernelError;
 use sqlx::PgConnection;
-use time::Date;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
-use crate::employment_moves::{MoveWrite, open_workplace_entity};
+use crate::employment_moves::{MoveWrite, later_refusal, open_workplace_entity};
+use crate::employment_rows::supersede;
 
 /// Where a person is placed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,10 +147,12 @@ pub async fn hire_in_tx(
     let entity = open_workplace_entity(conn, w.org_id, workplace, Some(from)).await?;
     let placed: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT 1 FROM employment_assignments \
-         WHERE org_id = $1 AND employee_id = $2 AND superseded_at IS NULL)",
+         WHERE org_id = $1 AND employee_id = $2 AND superseded_at IS NULL \
+           AND (valid_to IS NULL OR valid_to > $3))",
     )
     .bind(w.org_id)
     .bind(w.employee_id)
+    .bind(from)
     .fetch_one(&mut *conn)
     .await
     .map_err(internal)?;
@@ -236,6 +240,51 @@ pub async fn hire_all_in_tx(
     .fetch_all(&mut *conn)
     .await
     .map_err(internal)
+}
+
+/// A placement taken back: its legal entity, its first day, when the act first wrote it.
+pub type TakenBack = (Option<Uuid>, Date, OffsetDateTime);
+
+/// Takes back the first placement that one of `acts` wrote (an act of hr and those it corrects),
+/// also when its row was copied since (a corrected hire date, a move taken back): the person is at
+/// no legal entity · workplace again. Returns the legal entity, the day it started and when it was
+/// written; `None` when the acts placed nobody, or the placement was corrected since.
+///
+/// # Errors
+/// 409 `assignment_after_move` when a later placement follows it; internal on a database fault.
+pub async fn take_back_first_in_tx(
+    conn: &mut PgConnection,
+    org: Uuid,
+    employee: Uuid,
+    acts: &[Uuid],
+) -> Result<Option<TakenBack>, KernelError> {
+    let live: Vec<(Uuid, Option<Uuid>, Date, OffsetDateTime, bool)> = sqlx::query_as(
+        "SELECT a.id, a.legal_entity_id, a.valid_from, \
+           (SELECT min(f.created_at) FROM employment_assignments f WHERE f.org_id = a.org_id \
+              AND f.employee_id = a.employee_id AND f.command_id = ANY($3) \
+              AND f.cause IN ('HIRE', 'SETUP_BIND')), \
+           a.cause IN ('HIRE', 'SETUP_BIND') \
+         FROM employment_assignments a \
+         WHERE a.org_id = $1 AND a.employee_id = $2 AND a.superseded_at IS NULL AND EXISTS ( \
+           SELECT 1 FROM employment_assignments f WHERE f.org_id = a.org_id \
+             AND f.employee_id = a.employee_id AND f.command_id = ANY($3) \
+             AND f.cause IN ('HIRE', 'SETUP_BIND') \
+             AND (a.valid_to IS NULL OR a.valid_to > f.valid_from)) FOR UPDATE",
+    )
+    .bind(org)
+    .bind(employee)
+    .bind(acts)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(internal)?;
+    match live[..] {
+        [(id, entity, from, written, true)] => {
+            supersede(conn, org, id).await?;
+            Ok(Some((entity, from, written)))
+        }
+        [] | [_] => Ok(None),
+        _ => Err(later_refusal()),
+    }
 }
 
 /// A voided registration (MR-26) never held its legal entity · workplace:

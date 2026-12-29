@@ -198,12 +198,39 @@ async fn days_before_a_move_keep_the_department_it_left(owner: PgPool) {
     // The board names the department they left even once that is dissolved.
     let named = board_group(&w, TUESDAYS[0]).await;
     assert_ne!(named, board_group(&w, TUESDAYS[3]).await);
-    seed(&w.owner, format!(
-        "INSERT INTO org_unit_revisions (org_id, org_unit_id, version, command_id, actor_id, payload_digest, attributes, receipt) \
-         SELECT org_id, org_unit_id, version + 1, gen_random_uuid(), actor_id, payload_digest, attributes || '{{\"status\": \"dissolved\"}}', receipt \
-         FROM org_unit_revisions WHERE org_unit_id = '{}' ORDER BY version DESC LIMIT 1", w.dept,
-    )).await;
+    let dissolve = |unit: String| {
+        let sql = format!(
+            "INSERT INTO org_unit_revisions (org_id, org_unit_id, version, command_id, actor_id, payload_digest, attributes, receipt) \
+             SELECT org_id, org_unit_id, version + 1, gen_random_uuid(), actor_id, payload_digest, attributes || '{{\"status\": \"dissolved\"}}', receipt \
+             FROM org_unit_revisions WHERE org_unit_id = {unit} ORDER BY version DESC LIMIT 1"
+        );
+        seed(&w.owner, sql)
+    };
+    dissolve(format!("'{}'", w.dept)).await;
     assert_eq!(board_group(&w, TUESDAYS[0]).await, named);
+    // Its line on that day still opens, also once its workplace is closed.
+    let line = async || {
+        let line = BoardQuery {
+            date: Some(TUESDAYS[0]),
+            unit_id: Some(w.dept),
+            all_rows: true,
+            ..Default::default()
+        };
+        let opened = w.store.day_board(&w.hr(), line).await.unwrap();
+        let mut rows = opened.groups.iter().flat_map(|g| &g.rows);
+        rows.any(|r| r.employee_id == w.people[0])
+    };
+    assert!(line().await);
+    let site = format!(
+        "(SELECT org_unit_id FROM org_unit_placements WHERE represents_workplace AND workplace_id = '{}')",
+        w.workplaces[0]
+    );
+    dissolve(site.clone()).await;
+    let closed = format!(
+        "UPDATE org_unit_placements SET valid_to = '2026-12-31' WHERE represents_workplace AND org_unit_id = {site}"
+    );
+    seed(&w.owner, closed).await;
+    assert!(line().await);
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]

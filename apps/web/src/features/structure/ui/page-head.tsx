@@ -17,10 +17,15 @@ export function StructureAuthz({ children }: {
   const can = (f: Feature, scope?: "tenant") => authz.isPending || granted(authz.data?.capabilities, authz.isError)(f, scope);
   const orgEdit = can("org_change_draft") || can("org_change_apply");
   const imports = [
-    ...(orgEdit
+    // A sheet and a paste are setup batches: a company-wide right.
+    ...(can("org_change_draft", "tenant") || can("org_change_apply", "tenant")
       ? [
           { id: "sheet", label: t("orgBulk.links.import"), onAction: () => void navigate({ to: "/org/import" }) },
           { id: "paste", label: t("orgBulk.links.paste"), onAction: () => void navigate({ to: "/org/paste" }) },
+        ]
+      : []),
+    ...(orgEdit
+      ? [
           { id: "edit", label: t("orgBulk.links.edit"), onAction: () => void navigate({ to: "/org/workplaces/edit" }) },
         ]
       : []),

@@ -55,7 +55,12 @@ pub(crate) async fn workplaces(
     let (a, personal, gate) = read_gate(&s, &h, Need::Read, Target::Entity(id)).await?;
     let mut e = s
         .store
-        .get_entity_at(&a, id, personal, validated(&s, &a, q.parse()).await?)
+        .get_entity_at(
+            &a,
+            id,
+            gate.personal(personal),
+            validated(&s, &a, q.parse()).await?,
+        )
         .await?;
     for w in &mut e.workplaces {
         w.can_manage = !w.read.read_only && gate.may(&[e.id, w.id]);
@@ -79,7 +84,7 @@ pub(crate) async fn list_workplaces(
         .store
         .list_entities_at(
             &a,
-            personal,
+            gate.personal(personal),
             crate::asof::validated(&s, &a, q.parse()).await?,
         )
         .await?;

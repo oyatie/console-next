@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
+tags: [users]
+operationId: listAccountLinkRequests
+summary: Employee-link requests that wait for a second person
+description: Requests about logins inside the caller's login management scope, oldest first. A request whose starting point has changed since is left out.
+security:
+- bearerAuth: []
+responses:
+  '200':
+    description: The waiting requests.
+    content:
+      application/json:
+        schema:
+          type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/WaitingAccountLink'
+  '401':
+    $ref: '#/components/responses/Unauthorized'
+  '403':
+    $ref: '#/components/responses/Forbidden'

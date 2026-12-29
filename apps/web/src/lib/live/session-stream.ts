@@ -6,6 +6,10 @@ let pending: Promise<void> | undefined;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(listener => listener());
 
+let fetched: typeof import("./live") | undefined;
+/** Fetches the event client while a page opens, so its stream opens in the moment the session is back. */
+export const fetchLive = () => import("./live").then(module => { fetched = module; });
+
 /** Screen loaders wait for the current principal's stream, including a replacement during the chunk load. */
 export async function streamReady() {
   while (pending) {
@@ -17,13 +21,13 @@ streamReady.get = () => !pending;
 
 /** Load the event client only for an active session; a late chunk cannot reopen a superseded session. */
 export function sessionStream(qc: QueryClient) {
-  let live: typeof import("./live") | undefined;
+  let live: typeof fetched;
   let revision = 0;
   return (active: boolean) => {
     const current = ++revision;
     pending = undefined;
     if (!active) live?.closeLive();
-    else if (live) live.openLive(qc);
+    else if ((live ??= fetched)) live.openLive(qc);
     else {
       pending = chunk(import("./live")).then(module => {
         live = module;

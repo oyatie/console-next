@@ -11,7 +11,7 @@ const read = vi.hoisted(() => ({ phase: "SETUP" }));
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { phase: read.phase, items: [] } }) }));
 vi.mock("../../../lib/react/command", () => ({ useCommand: () => ({ isPending: false, error: null, mutate: vi.fn() }) }));
 vi.mock("../../../ui/composer/composer", () => ({ Composer: (p: { children?: ReactNode }) => <>{p.children}</> }));
-const entry = { key: "approval.delegation.max_days", value: 30, version: null, kind: { type: "int", min: 1, max: 365 } } as unknown as SettingEntry;
+const entry = { key: "approval.delegation.max_days", value: 30, version: null, scheduled: [], kind: { type: "int", min: 1, max: 365 } } as unknown as SettingEntry;
 
 function render(phase: string) {
   read.phase = phase;

@@ -2,12 +2,10 @@
 import { personName } from "../../../reference/person/present";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { KeyRound } from "lucide-react";
 import type { components } from "@console/api/schema";
 import { isMessageId, t } from "@console/i18n";
-import { Sheet } from "../../../ui/sheet/sheet";
+import { Composer } from "../../../ui/composer/composer";
 import { Button } from "../../../ui/button/button";
-import { DisabledReason } from "../../../ui/disabled-reason/disabled-reason";
 import { Field, TextInput } from "../../../ui/field/field";
 import { ServerPicker } from "../../../ui/server-picker/server-picker";
 import { CommandError } from "../../../lib/react/command-error";
@@ -15,10 +13,12 @@ import { useCommand } from "../../../lib/react/command";
 import { get } from "../../../lib/query";
 import { EMPLOYEE_STATUS, label } from "../../../lib/labels";
 import { PasskeyError } from "../../../lib/react/passkey-error";
+import { useManagedLogins } from "../../../reference/authz/ui/use-managed-logins";
 import { useInviteWithRolesSlot } from "../../../reference/authz/ui/use-invite-roles-slot";
 import { createAccount, employeeQuery } from "../api";
 import { useFocusInvalid } from "./use-focus-invalid";
 import { useIssueCode, type Issued } from "./use-issue-code";
+import { linkedAccountQuery } from "./use-linked-account";
 import { inviteBlock, LOGIN_MAX, loginProblem, normalizeLogin, suggestLogin } from "../domain/sign-in-id";
 import { personOption } from "../../../reference/person/ui/person-option";
 import { PersonLabel } from "../../../reference/person/ui/person-label";
@@ -57,11 +57,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
     enabled: !nonEmployee && text.trim() !== "" && text !== who?.name,
   });
   const options = [...(found.data?.items ?? []), ...(who && !found.data?.items.some((e) => e.id === who.id) ? [who] : [])];
-  // The directory searches the linked employee's number, so an existing account for this person is one read away.
-  const linked = useQuery({
-    ...get("/api/v1/directory/people", { params: { query: { search: who?.employee_number ?? who?.name ?? "", include_inactive: true, limit: 20 } } }),
-    enabled: who != null,
-  });
+  const linked = useQuery({ ...linkedAccountQuery(who?.id ?? ""), enabled: who != null });
   const existing = who ? linked.data?.items.find((p) => p.employee_id === who.id) : undefined;
   const displayName = nonEmployee ? name.trim() : (who?.name ?? "");
   // The sign-in ID (decisions #33): suggested from the name (else the employee number) until the admin types one;
@@ -71,7 +67,10 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
   const loginError = loginValue.trim() ? loginProblem(loginValue) : null;
   const domain = useQuery(get("/api/v1/users/me")).data?.sign_in_id?.split("@")[1];
 
-  const renderInviteWithRoles = useInviteWithRolesSlot();
+  // Roles come with an invite only from whoever manages access in the whole company; the server refuses the others.
+  const withRoles = useInviteWithRolesSlot();
+  const logins = useManagedLogins();
+  const renderInviteWithRoles = logins === "all" ? withRoles : null;
   // The account, once created: a failed code issue then retries only the issue, never the creation.
   const [created, setCreated] = useState<{ id: string; name: string; signInId?: string | null } | null>(null);
   const [grantingRoles, setGrantingRoles] = useState(false);
@@ -86,7 +85,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
       issue.mutate(target);
     },
   });
-  const block = inviteBlock({ created: created !== null, nonEmployee, who: who !== null, name: displayName, login: loginValue, existing: !!existing, checking: linked.isFetching });
+  const block = inviteBlock({ created: created !== null, nonEmployee, who: who !== null, name: displayName, login: loginValue, existing: !!existing, elsewhere: who !== null && linked.data?.works_elsewhere === true, checking: linked.isFetching });
   const blockedWhy = block ? t(block) : null;
 
   const accountFields = (
@@ -131,6 +130,7 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
               {t(grantingRoles ? "accounts.invite.removeRoles" : "accounts.invite.addRoles")}
             </Button>
           )}
+          {withRoles && logins === "some" && <Muted>{t("accounts.invite.rolesBy")}</Muted>}
         </div>
         {/* A re-check while the alert is shown draws no line above it, so the alert's button stays where it was. */}
         {who && linked.isFetching && !existing && <span className="muted" role="status">{t("accounts.invite.checking")}</span>}
@@ -173,36 +173,19 @@ export function InviteSheet({ employeeId, onClose, onIssued, onOpenAccount }: {
         : t("accounts.invite.consequence.nonEmployee", { name: displayName });
 
   return (
-    <Sheet
-      open
+    <Composer
       title={t("accounts.invite")}
       onClose={onClose}
       pending={pending}
+      dirty={created ? false : undefined}
       consequence={<span>{consequence}</span>}
-      actions={
-        <>
-          <Button onClick={onClose} disabled={pending}>{t("common.back")}</Button>
-          {blockedWhy ? (
-            <DisabledReason
-              control={(p) => (
-                <Button variant="primary" {...p} onClick={(e) => { p.onClick(e); commit(); }}>
-                  <KeyRound size={16} aria-hidden /> {t("accounts.invite.commit")}
-                </Button>
-              )}
-              reason={blockedWhy}
-            />
-          ) : (
-            <Button variant="primary" onClick={commit} disabled={pending}>
-              <KeyRound size={16} aria-hidden /> {created ? t("accounts.invite.retryCode") : t("accounts.invite.commit")}
-            </Button>
-          )}
-        </>
-      }
+      notice={<><CommandError error={create.error} own={own} /><PasskeyError error={issue.error} own={own} /></>}
+      action={{ kind: "account", mode: created ? "reissueCode" : "invite" }}
+      blocked={blockedWhy ? { reason: blockedWhy, press: commit } : undefined}
+      onSubmit={() => void commit()}
     >
       {accountFields}
       {created && issue.error ? <Muted>{t("accounts.invite.created", { name: created.name })}</Muted> : null}
-      <CommandError error={create.error} own={own} />
-      <PasskeyError error={issue.error} />
-    </Sheet>
+    </Composer>
   );
 }

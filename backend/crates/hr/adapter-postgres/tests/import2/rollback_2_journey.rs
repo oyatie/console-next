@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 use super::*;
+use crate::own_row_makers::sign_in;
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn rollback_dependency_kinds_block_the_entire_batch(pool: PgPool) {
     for kind in [
@@ -8,7 +9,7 @@ async fn rollback_dependency_kinds_block_the_entire_batch(pool: PgPool) {
         "account_linked",
         "later_run",
     ] {
-        let i = importer(pool.clone()).await;
+        let mut i = importer(pool.clone()).await;
         let run = applied(&i).await;
         let employee = i.person("거절가").await.0;
         match kind {
@@ -26,6 +27,7 @@ async fn rollback_dependency_kinds_block_the_entire_batch(pool: PgPool) {
                     .execute(&i.owner)
                     .await
                     .unwrap();
+                sign_in(&mut i, "Undoing Clerk").await;
             }
             "later_run" => {
                 i.load(

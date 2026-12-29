@@ -51,8 +51,7 @@ export function EraseControls({
   const close = () => { setOpening(false); setTyped(""); write.reset(); };
   const approveReason = reason ?? (request?.requested_by === operatorId() ? "erase_same_operator" : undefined);
   const scheduled = {
-    label: t(!request?.failed_at || held ? "tenants.erase.scheduled"
-      : request.failure === "storage_check" ? "tenants.erase.storageWait" : "tenants.erase.failed"),
+    label: t(request?.failed_at && !held ? "tenants.erase.failed" : "tenants.erase.scheduled"),
     why: refusal(reason ?? request?.failure ?? "") ?? (request?.failed_at
       ? t("tenants.erase.failedAt", { at: fmtDateTime(request.failed_at), code: request.failure ?? "" })
       : t("tenants.erase.coolingUntil", { at: fmtDateTime(request?.cooling_until) })),

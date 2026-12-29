@@ -3,7 +3,7 @@
 .grid { position: relative; display: grid; grid-template-columns: max-content var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 4), 1fr)) calc(var(--space-6) * 3); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); font-size: var(--text-sm); }
 .grid { border: 0; border-radius: 0; border-top: 1px solid var(--border); }
 .head, .row { display: contents; }
-.head > span { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); background: var(--canvas); font-size: var(--text-xs); font-weight: var(--fw-medium); color: var(--steel); }
+.head > span { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-1); min-height: var(--target); padding: 0 var(--space-3); border-bottom: 1px solid var(--border); background: var(--canvas); font-size: var(--text-xs); font-weight: var(--fw-medium); color: var(--steel); }
 .row > span { display: flex; align-items: center; gap: var(--space-1); min-height: calc(var(--target) + var(--space-1)); padding: 0 var(--space-3); border-bottom: 1px solid var(--border-soft); overflow: hidden; white-space: nowrap; }
 /* Room for four digits from the start (one of equal width is a little wider than ch): a column that grew with the numbers drawn, or with the list, would move every column, and WebKit scrolls back to a focused field whose width changes. */
 .n { min-inline-size: calc(4.4ch + 2 * var(--space-3)); justify-content: flex-end; color: var(--steel); font-variant-numeric: tabular-nums; }
@@ -17,15 +17,19 @@
 .cell[aria-selected="true"] { background: var(--primary-soft); }
 .cell[data-readonly] { background: var(--muted); color: var(--steel); cursor: not-allowed; }
 .cell[data-readonly] input { cursor: not-allowed; }
+.cell > span { overflow: hidden; text-overflow: ellipsis; }
 .old { color: var(--steel); text-decoration: line-through; font-size: var(--text-xs); text-overflow: ellipsis; overflow: hidden; max-width: 45%; }
 .new { font-weight: var(--fw-strong); }
 .input { width: 100%; height: calc(var(--target) - var(--space-1)); }
 .status[data-tone="changed"] { color: var(--ink); }
 .status[data-tone="error"] { color: var(--danger-tx); }
 .status[data-tone="same"] { color: var(--steel); }
-.tip { position: absolute; bottom: var(--space-2); right: var(--space-2); max-width: calc(100% - 2 * var(--space-2)); display: flex; flex-direction: column; gap: var(--space-1); margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--surface); font-size: var(--text-sm); box-shadow: var(--shadow-pop); }
+/* What is said about the active cell stays in the viewport, whichever rows are drawn. */
+.tip { position: sticky; grid-column: 1 / -1; justify-self: end; bottom: var(--space-2); left: var(--space-2); right: var(--space-2); max-inline-size: calc(100cqi - 2 * var(--space-2)); padding: var(--space-2) var(--space-3); border-radius: var(--radius); background: var(--ink); color: var(--surface); font-size: var(--text-sm); overflow-wrap: anywhere; box-shadow: var(--shadow-pop); }
+.tip [role="status"] { display: flex; flex-direction: column; gap: var(--space-1); }
 @media (--phone) {
-  .grid { --sheet-key-col: calc(var(--space-6) * 2.5); width: max-content; min-width: 100%; grid-template-columns: var(--sheet-key-col) var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 4), 1fr)) calc(var(--space-6) * 3); }
+  /* As wide as its columns, and no column by what it holds: one long text would widen them all. */
+  .grid { --sheet-key-col: calc(var(--space-6) * 2.5); width: min-content; min-width: 100%; grid-template-columns: var(--sheet-key-col) var(--sheet-lead,) repeat(var(--sheet-cols), minmax(calc(var(--space-6) * 6), 1fr)) calc(var(--space-6) * 3); }
   .stickyRow, .stickyLead { position: sticky; z-index: 2; background: var(--surface); }
   .stickyRow { left: 0; }
   .stickyLead { left: var(--sheet-key-col); }

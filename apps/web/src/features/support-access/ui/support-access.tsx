@@ -94,7 +94,8 @@ function SessionDetails({ session: s, canApprove, onClose }: { session: SupportS
   const composing = command === "approve" ? approval : command === "end" && terminable;
   const error = decide.error ?? end.error;
   const notice = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (error && !focusStays.has(error)) notice.current?.focus({ preventScroll: true }); }, [error, composing]);
+  // In the open sheet a refusal gives the cursor back to its button (useCommand). With the sheet gone, the refusal is what is left to read.
+  useEffect(() => { if (error && !composing && !focusStays.has(error)) notice.current?.focus({ preventScroll: true }); }, [error, composing]);
   const refusal = error && <div ref={notice} tabIndex={-1}><CommandError error={error} own={supportRefusal} /></div>;
   const facts = <KeyValue items={[
       { key: "operator", label: t("supportAccess.operator"), value: s.operator_label },

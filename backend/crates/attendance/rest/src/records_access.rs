@@ -1,11 +1,19 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Attendance read set, filter and count decisions use one Cedar snapshot.
 use console_attendance_adapter_postgres::{BoardReadAccess, BoardReadTarget, ScheduleStoreError};
+use console_attendance_application::CallerScope;
 use console_attendance_domain::schedule::Level;
 use console_kernel_core::OrgId;
-use console_platform_authz::Feature;
 use console_platform_authz::access::{NodeKind, NodeRef};
 use console_platform_authz::cedar_pbac::visible::DecisionFacts;
+use console_platform_authz::{Feature, Principal};
+
+use crate::schedule::{WRITE, caller};
+
+/// Who writes hours. A holder of departments alone has no branch: the store checks each day.
+pub(super) fn writer(p: &Principal) -> CallerScope {
+    caller(p, WRITE).unwrap_or_else(|_| super::read_scope(p))
+}
 
 pub(crate) fn unavailable(_: impl std::fmt::Display) -> ScheduleStoreError {
     ScheduleStoreError::Corrupt("attendance read access")
@@ -25,7 +33,11 @@ pub(crate) fn target_node(
             },
             id,
         },
-        BoardReadTarget::Department { .. } => return Err(ScheduleStoreError::Forbidden),
+        BoardReadTarget::Department { .. }
+        | BoardReadTarget::Position(..)
+        | BoardReadTarget::PeriodLocks => {
+            return Err(ScheduleStoreError::Forbidden);
+        }
         BoardReadTarget::Person { workplace } => NodeRef {
             kind: if workplace.is_some() {
                 NodeKind::Workplace
@@ -40,10 +52,9 @@ pub(crate) fn target_node(
 pub(crate) fn access_for(
     facts: DecisionFacts,
     org: OrgId,
-    feature: Feature,
+    action: &'static str,
     dated_roster: bool,
 ) -> Result<BoardReadAccess, ScheduleStoreError> {
-    let action = feature.as_str();
     let mut admitted = false;
     for kind in [NodeKind::Tenant, NodeKind::LegalEntity, NodeKind::Workplace] {
         admitted |= !facts
@@ -71,6 +82,24 @@ pub(crate) fn access_for(
             }
             // A site may be selected as a filter without granting its other people.
             BoardReadTarget::Scope(Level::Workplace, id) if sites.contains(&id) => return Ok(true),
+            BoardReadTarget::Position(unit, workplace) => {
+                let staff = Feature::EmployeeDirectoryRead.as_str();
+                let place = target_node(org, BoardReadTarget::Person { workplace })?;
+                let kind = NodeKind::Department;
+                let unit = unit.map(|id| NodeRef { kind, id });
+                for node in unit.into_iter().chain([place]) {
+                    if facts.authorize(staff, node).map_err(unavailable)? {
+                        return Ok(true);
+                    }
+                }
+                return Ok(false);
+            }
+            BoardReadTarget::PeriodLocks => {
+                let tenant = target_node(org, BoardReadTarget::Person { workplace: None })?;
+                return facts
+                    .authorize(crate::CLOSE.as_str(), tenant)
+                    .map_err(unavailable);
+            }
             _ => {}
         }
         let node = target_node(org, target)?;
@@ -83,7 +112,7 @@ macro_rules! load {
         $crate::records::access::load!(
             $org,
             $actor,
-            console_platform_authz::Feature::EmployeeDirectoryRead,
+            console_platform_authz::access::cedar::ATTENDANCE_READ,
             true
         )
     };
@@ -91,20 +120,21 @@ macro_rules! load {
         $crate::records::access::load!(
             $org,
             $actor,
-            console_platform_authz::Feature::EmployeeDirectoryRead
+            console_platform_authz::access::cedar::ATTENDANCE_READ,
+            false
         )
     };
     ($org:expr, $actor:expr, $feature:expr) => {
-        $crate::records::access::load!($org, $actor, $feature, false)
+        $crate::records::access::load!($org, $actor, $feature.as_str(), true)
     };
-    ($org:expr, $actor:expr, $feature:expr, $dated:expr) => {{
+    ($org:expr, $actor:expr, $action:expr, $dated:expr) => {{
         let (org, actor) = ($org, $actor);
         move |tx| {
             Box::pin(async move {
                 let facts = console_platform_authz::cedar_pbac::visible::load_facts(tx, org, actor)
                     .await
                     .map_err($crate::records::access::unavailable)?;
-                $crate::records::access::access_for(facts, org, $feature, $dated)
+                $crate::records::access::access_for(facts, org, $action, $dated)
             })
         }
     }};

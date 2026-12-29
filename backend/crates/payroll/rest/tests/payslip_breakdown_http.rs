@@ -113,8 +113,9 @@ async fn run_detail_bank_filters_breakdown_rbac_and_readiness_me(pool: PgPool) {
         })).fetch_one(&pool).await.unwrap();
         sqlx::query(
             "INSERT INTO payroll_draft_lines (org_id, run_id, employee_id, employee_source_key, employee_display_name, employee_company, attendance_source_row_count, overtime_hours, gross_pay_source_present, nts_tax_row_status, bank_account_registered, source_data_import_row_ids) \
-             VALUES ($1, $2, $3, $4, $5, 'SAE', 20, 2.0, true, 'VERIFIED_SOURCE_ROW', $6, $7)",
-        ).bind(*org.as_uuid()).bind(run).bind(emp).bind(format!("s-{emp}")).bind(name).bind(bank).bind(vec![row_id]).execute(&pool).await.unwrap();
+             VALUES ($1, $2, $3, $4, $5, $8, 20, 2.0, true, 'VERIFIED_SOURCE_ROW', $6, $7)",
+        ).bind(*org.as_uuid()).bind(run).bind(emp).bind(format!("s-{emp}")).bind(name).bind(bank).bind(vec![row_id])
+        .bind(if bank { "SAE" } else { "UNKNOWN_COMPANY" }).execute(&pool).await.unwrap();
         if bank {
             seed_bank_account(&pool, *org.as_uuid(), emp, *hr.as_uuid(), true).await;
         }
@@ -161,6 +162,9 @@ async fn run_detail_bank_filters_breakdown_rbac_and_readiness_me(pool: PgPool) {
     assert_eq!(st, StatusCode::OK, "{full}");
     assert_eq!(full["missing_bank_account_count"], 1);
     assert_eq!(full["lines"].as_array().unwrap().len(), 2);
+    // Bob is at no legal entity on record: the page gets no name, not the roster's word for that.
+    assert_eq!(full["lines"][0]["employee_company"], "SAE");
+    assert_eq!(full["lines"][1]["employee_company"], "");
     assert_eq!(full["lines"][0]["base_pay_won"], 2_500_000);
     assert_eq!(full["lines"][0]["overtime_pay_won"], 300_000);
     assert_eq!(full["lines"][0]["meal_allowance_won"], 200_000);

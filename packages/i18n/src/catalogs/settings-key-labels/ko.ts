@@ -101,7 +101,7 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.privacy.rights.objection_review_days": "개인정보 이의제기 처리 기한",
   "settingsHub.key.privacy.rights.detail_max_length": "권리 행사 요청 상세 최대 길이",
   "settingsHub.key.audit.permission_change.retention": "권한 변경 기록 보존 기간",
-  "settingsHub.key.audit.access_log.retention": "접속기록 보존 기간",
+  "settingsHub.key.audit.access_log.retention": "로그인·개인정보 열람 기록 보존 기간",
   "settingsHub.key.retention.labor.employee_register": "근로자 명부 보존 기간",
   "settingsHub.key.retention.labor.employment_contract": "근로계약서 보존 기간",
   "settingsHub.key.retention.labor.wage_ledger": "임금대장 보존 기간",
@@ -170,6 +170,6 @@ export const koSettingLabels: Record<keyof typeof enSettingLabels, string> = {
   "settingsHub.key.db.pool.peak_worker_processes": "최대 작업자 프로세스",
   "settingsHub.key.db.pool.reserved_connections": "예약 데이터베이스 연결",
   "settingsHub.key.action_inbox.source_concurrency": "할 일 조회 동시성",
-  "settingsHub.key.attendance.overtime_recognition": "연장근로 인정 기준 (규정 기록용)", "settingsHub.key.attendance.console_clock_out": "콘솔에서 퇴근 기록",
-  "settingsHub.key.hr.fixed_term_limit_months": "기간제 사용 한도", "settingsHub.code.approval": "승인 기준",
+  "settingsHub.key.attendance.overtime_recognition": "연장근로 인정 기준", "settingsHub.key.attendance.console_clock_out": "콘솔에서 퇴근 기록",
+  "settingsHub.key.hr.fixed_term_limit_months": "기간제 사용 한도", "settingsHub.code.approval": "미승인 연장근로는 보류하고 지급 여부 확인",
 };

@@ -22,7 +22,8 @@ export function DateField({ label, required, value, onChange, onDraftChange, onI
   onUnsaved?: (unsaved: boolean) => void;
   /** `YYYY-MM-DD`, or "" while empty. */
   value: string;
-  onChange: (value: string) => void;
+  /** `entered` is false for a complete date still being typed (see DateInput). */
+  onChange: (value: string, entered: boolean) => void;
   today: string;
   min?: string;
   minFrom?: { date: string; reason: ReactNode };
@@ -70,7 +71,8 @@ export function DateField({ label, required, value, onChange, onDraftChange, onI
   const details = [
     filled ? echo : null,
     basis,
-    why,
+    // Told beforehand, not once more under the line that refuses an earlier date with it.
+    problemShown || shown === below ? null : why,
     !why && presets?.some((pr) => !inBounds(pr.date, min, max)) ? t("uiDate.outOfRange") : null,
     disabled.size > 0 ? t("uiDate.disabled") : null,
   ].filter((detail) => detail != null);
@@ -100,7 +102,7 @@ export function DateField({ label, required, value, onChange, onDraftChange, onI
                       aria-disabled={off || undefined}
                       aria-describedby={off ? p["aria-describedby"] : undefined}
                       title={pr.disabledReason}
-                      onClick={() => !off && onChange(pr.date)}
+                      onClick={() => !off && onChange(pr.date, true)}
                     >
                       {pr.label}
                       <span className={s.resolved}>{fmtDate(pr.date, { weekday: "short" })}{pr.disabledReason && <> · {pr.disabledReason}</>}</span>
@@ -137,7 +139,7 @@ export function DateField({ label, required, value, onChange, onDraftChange, onI
       {next && (
         <p className={s.suggest}>
           {t("uiDate.weekend", { day: fmtDate(value, { weekday: "long" }), next: fmtDate(next, { weekday: "short" }) })}
-          <button type="button" className="link" onClick={() => onChange(next)}>{t("uiDate.weekend.use", { next: fmtDate(next, { weekday: "short" }) })}</button>
+          <button type="button" className="link" onClick={() => onChange(next, true)}>{t("uiDate.weekend.use", { next: fmtDate(next, { weekday: "short" }) })}</button>
         </p>
       )}
     </div>

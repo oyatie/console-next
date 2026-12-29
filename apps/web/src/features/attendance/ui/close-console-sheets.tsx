@@ -6,10 +6,7 @@ import { CommandError } from "../../../lib/react/command-error";
 import { Banner } from "../../../ui/banner/banner";
 import { Checks } from "../../../ui/choice/checks";
 import { Composer } from "../../../ui/composer/composer";
-import { Field } from "../../../ui/field/field";
-import { TextArea } from "../../../ui/field/text-area";
-import { TextInput } from "../../../ui/field/text-input";
-import { amendClose, confirmClose, type ClosePreflight } from "../api";
+import { confirmClose, type ClosePreflight } from "../api";
 import { closeRefusal } from "../present";
 
 export function CloseConfirmSheet({
@@ -66,62 +63,6 @@ export function CloseConfirmSheet({
         value={attest}
         onChange={setAttest}
       />
-    </Composer>
-  );
-}
-
-export function CloseAmendSheet({
-  closeId,
-  scopeLabel,
-  onClose,
-}: {
-  closeId: string;
-  scopeLabel: string;
-  onClose: () => void;
-}) {
-  const [reason, setReason] = useState("");
-  const [detail, setDetail] = useState("");
-  const [ref, setRef] = useState("");
-  const cmd = useCommand({
-    run: (_input: void, key) =>
-      amendClose(closeId, {
-        reason: reason.trim(),
-        detail: detail.trim(),
-        ref: ref.trim() || null,
-      }, key),
-    invalidates: ["/api/v1/attendance"],
-    awaitFirstRead: true,
-    announce: () => t("attendance.close.amendedDone"),
-    onSuccess: () => onClose(),
-  });
-
-  const blocked = !reason.trim() || !detail.trim();
-
-  return (
-    <Composer
-      open
-      title={t("attendance.close.amendTitle")}
-      subtitle={scopeLabel}
-      action={{ kind: "attendanceClose", mode: "record" }}
-      onClose={onClose}
-      pending={cmd.isPending}
-      error={cmd.error}
-      notice={<CommandError error={cmd.error} />}
-      dirty={Boolean(reason || detail || ref)}
-      blocked={blocked ? { reason: t("attendance.issues.missingReason") } : undefined}
-      onSubmit={() => {
-        cmd.mutate(undefined);
-      }}
-    >
-      <Field label={t("attendance.close.amendReason")} required>
-        {(props) => <TextInput {...props} value={reason} onChange={(e) => setReason(e.target.value)} />}
-      </Field>
-      <Field label={t("attendance.close.amendDetail")} required>
-        {(props) => <TextArea {...props} value={detail} onChange={(e) => setDetail(e.target.value)} />}
-      </Field>
-      <Field label={t("attendance.close.amendRef")} required={false}>
-        {(props) => <TextInput {...props} value={ref} onChange={(e) => setRef(e.target.value)} />}
-      </Field>
     </Composer>
   );
 }

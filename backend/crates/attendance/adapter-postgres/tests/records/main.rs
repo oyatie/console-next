@@ -1,6 +1,7 @@
 #![allow(clippy::expect_used, clippy::unwrap_used, clippy::panic)]
 //! Attendance records (ATT S2) against Postgres with RLS, one test binary.
 
+mod beginnings;
 mod both_halves;
 mod close_marks;
 mod close_snapshot;
@@ -33,10 +34,13 @@ mod month_grid_summary;
 mod off_work_days;
 mod open_shift;
 mod overtime;
+mod overtime_days;
+mod overtime_days_beside;
 mod overtime_holds;
 mod overtime_source;
 mod own_limits;
 mod own_month;
+mod own_record;
 mod own_uncounted;
 mod punch_import;
 mod reach;
@@ -48,8 +52,10 @@ mod security;
 mod security_support;
 #[path = "../schedule/support.rs"]
 mod support;
+mod team_leader;
 mod thresholds;
 mod typed_buckets;
+mod undecided;
 mod unscheduled;
 mod watched_week;
 mod week52;

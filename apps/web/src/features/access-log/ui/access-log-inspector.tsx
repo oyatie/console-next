@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { auditActor } from "../../../lib/audit-actor";
 import { t } from "@console/i18n";
 import { fmtDateTime, fmtNumber } from "@console/i18n/format";
 import { codeText } from "../../../lib/labels";
@@ -50,7 +51,16 @@ export function AccessLogInspector({
     },
   });
 
-  const actor = event.actor_erased ? t("audit.actorErased") : event.actor_name;
+  const actor = auditActor(event, event.actor_name);
+  const summary = useRef<HTMLInputElement>(null);
+  const [tried, setTried] = useState(false);
+  const needsOutcome = disposition === "confirmed";
+  const noOutcome = needsOutcome && !outcome.trim();
+  const record = () => {
+    setTried(noOutcome);
+    if (noOutcome) summary.current?.focus();
+    else findingCmd.mutate(undefined);
+  };
   const actionLabel = codeText(`accessLog.action.${event.action}`, event.action);
   const targetLabel = event.target_type
     ? codeText(`accessLog.target.${event.target_type}`, event.target_type)
@@ -112,19 +122,14 @@ export function AccessLogInspector({
                 { id: "action_required", label: t("accessLog.review.disposition.action_required") },
               ]}
             />
-            <Field label={t("accessLog.review.outcomeInput")} required={null}>
-              {(p) => <TextInput {...p} value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
+            <Field label={t("accessLog.review.outcomeInput")} required={needsOutcome} error={tried && noOutcome ? t("common.failed.code.outcome_required") : undefined}>
+              {(p) => <TextInput {...p} ref={summary} value={outcome} onChange={(e) => setOutcome(e.target.value)} />}
             </Field>
             <Field label={t("accessLog.review.noteInput")} required={null}>
               {(p) => <TextInput {...p} value={note} onChange={(e) => setNote(e.target.value)} />}
             </Field>
             <div className={s.footActions}>
-              <Button
-                size="sm"
-                variant="primary"
-                disabled={findingCmd.isPending}
-                onClick={() => findingCmd.mutate(undefined)}
-              >
+              <Button size="sm" variant="primary" disabled={findingCmd.isPending} onClick={record}>
                 {t("accessLog.review.recordFinding")}
               </Button>
             </div>

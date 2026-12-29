@@ -6,7 +6,7 @@ import type { Page, Route } from "@playwright/test";
 import { loadCatalog } from "@console/i18n";
 import { createServer, type ViteDevServer } from "vite";
 import type { components } from "@console/api/schema";
-import { browserEngine, browserTestOptimizeDeps, type Browser, dropRoutes } from "../../../lib/browser-test";
+import { browserEngine, browserTestOptimizeDeps, type Browser, dropRoutes, platformFromAddress } from "../../../lib/browser-test";
 
 const [fixtureUrl] = Object.values(import.meta.glob<string>("./month-tab.browser-fixture.tsx", { query: "?url", import: "default", eager: true }));
 
@@ -44,6 +44,7 @@ export function serveMonthTab(cache: string) {
     await server.listen();
     browser = await browserEngine().launch();
     page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await platformFromAddress(page);
   }, 60_000);
   afterAll(async () => {
     await browser?.close();
@@ -58,6 +59,7 @@ export function serveMonthTab(cache: string) {
     const held: (() => void)[] = [];
     const release = () => held.splice(0).forEach((go) => go());
     await page.route("**/api/v1/**", (route) => route.fulfill({ status: 404, json: { code: "not_found" } }));
+    await page.route("**/api/v1/access/me", (route) => route.fulfill({ json: { is_ops: false, entries: [["exceptions", "edit"], ["attendance", "edit"], ["hr_basic", "view"]].map(([domain, level]) => ({ grant_id: domain, domain, level, enforcement: "ENFORCED", scope: { kind: "TENANT" } })) } }));
     await page.route("**/api/v1/attendance/month?*", async (route: Route) => {
       const asked = new URL(route.request().url()).searchParams, m = asked.get("month")!;
       if (second && asked.has("cursor")) return route.fulfill({ json: { ...second, next_cursor: null } });
@@ -70,7 +72,8 @@ export function serveMonthTab(cache: string) {
     if (second) await page.route("**/api/v1/attendance/people/*/month?*", (route) => heldMonth === "person" ? void held.push(() => void route.fulfill({ json: {} })) : route.fulfill({ json: {} }));
     await page.route("**/month-tab-test*", (route) => route.fulfill({
       contentType: "text/html",
-      body: `<html lang="ko"><div id="root"></div><script type="module" src="${fixtureUrl}"></script></html>`,
+      // Each test is a browser tab of its own.
+      body: `<html lang="ko"><script>sessionStorage.clear()</script><div id="root"></div><script type="module" src="${fixtureUrl}"></script></html>`,
     }));
     await page.goto(`${server.resolvedUrls!.local[0]}month-tab-test?${search}`);
     const readsOf = (m: string) => reads.filter((r) => r === m).length;

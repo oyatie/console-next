@@ -2,8 +2,10 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { chunk, crashed } from "../chunk-guard";
-import { sessionStream, streamReady } from "./session-stream";
+import { fetchLive, sessionStream, streamReady } from "./session-stream";
 
+const fetched = vi.hoisted(() => ({ openLive: vi.fn(), closeLive: vi.fn() }));
+vi.mock("./live", () => fetched);
 vi.mock("../chunk-guard", () => ({ chunk: vi.fn(), crashed: vi.fn() }));
 afterEach(() => { sessionStream(new QueryClient())(false); vi.clearAllMocks(); });
 
@@ -142,4 +144,16 @@ test("failed readiness stays closed and notifies no successful revision", async 
     expect(changed).toHaveBeenCalledOnce();
     expect(crashed).toHaveBeenCalledOnce();
   } finally { off(); }
+});
+
+// Last: this page has the event client from here on.
+test("an event client fetched with the page opens in the moment the session is back", async () => {
+  await fetchLive();
+  const { setActive, qc } = setup();
+  setActive(true);
+  expect(fetched.openLive).toHaveBeenCalledExactlyOnceWith(qc);
+  expect(streamReady.get()).toBe(true);
+  expect(chunk).not.toHaveBeenCalled();
+  setActive(false);
+  expect(fetched.closeLive).toHaveBeenCalledOnce();
 });

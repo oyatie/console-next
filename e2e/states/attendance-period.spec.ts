@@ -43,7 +43,7 @@ for (const screen of periodScreens) for (const theme of ["light", "dark"]) {
       await expect(period).toBeInViewport();
       const before = await previous.boundingBox(), after = await next.boundingBox();
       expect(Math.abs(before!.y - after!.y), "period arrows must remain on the same row").toBeLessThan(1);
-      const text = period.locator("strong");
+      const text = day ? period.getByRole("textbox") : period.locator("strong");
       if (week) {
         const start = addDays(nextMonday(value), -7);
         const ds = seededDateStyle(storageState);
@@ -67,9 +67,11 @@ for (const screen of periodScreens) for (const theme of ["light", "dark"]) {
     await expect.poll(() => new URL(page.url()).searchParams.get(key)).toBe(value);
     await jump.click();
     await expect.poll(() => new URL(page.url()).searchParams.get(key)).toBe(week || day ? todayKst() : todayKst().slice(0, 7));
-    for (const param of ["tab", "wp", "unit", week || day ? "month" : "date"]) {
+    for (const param of ["tab", "wp", "unit"]) {
       expect(new URL(page.url()).searchParams.get(param), `preserve ${param}`).toBe(initial.searchParams.get(param));
     }
+    // The other pages open on the period moved to, not on the one left.
+    expect(new URL(page.url()).searchParams.get(week || day ? "month" : "date"), "drop the period left").toBeNull();
     expect(fixture.unexpected).toEqual([]);
     fixture.release();
   });

@@ -7,7 +7,7 @@ use super::plan::{
     Candidate, Decisions, Deferred, FactChange, FieldChange, ImportRow, OnFile, PlanFacts,
     PlannedRow,
 };
-use super::plan_identity::candidate;
+use super::plan_identity::{candidate, other_birthday};
 use super::plan_status::status_of;
 
 /// People of the same name (spaces ignored) a row without an employee number
@@ -38,23 +38,23 @@ pub(super) fn unresolved(
     }
 }
 
+/// `birth`: the file's date of birth, which must agree with the person's; `born`: that or the one the row's registration
+/// number says, which only fills an empty one.
 pub(super) fn existing(
     base: PlannedRow,
     row: &ImportRow,
     person: &OnFile,
     hire: Option<time::Date>,
-    birth: Option<time::Date>,
+    (birth, born): (Option<time::Date>, Option<time::Date>),
     decisions: &Decisions,
     facts: &PlanFacts<'_>,
 ) -> PlannedRow {
     if row.name_key != person.name_key {
         return refused(base, "identity_mismatch", "name");
     }
-    if let (Some(a), Some(b)) = (birth, person.birth_date)
-        && a != b
-    {
+    let Ok(other_birthday) = other_birthday(row, person, birth) else {
         return refused(base, "identity_mismatch", "birth_date");
-    }
+    };
     // A hire date after someone left, on a row that does not say they left, is their rehire.
     let rehire = hire.filter(|hire| {
         person.status == "EXITED"
@@ -92,14 +92,14 @@ pub(super) fn existing(
             });
         }
     }
-    if let (Some(birth), None) = (birth, person.birth_date) {
+    if let (Some(born), None) = (born, person.birth_date) {
         diff.push(FieldChange {
             field: "birth_date",
             from: None,
-            to: birth.to_string(),
+            to: born.to_string(),
         });
     }
-    let mut deferred = Vec::new();
+    let mut deferred = Vec::from_iter(other_birthday);
     // Employment type fills an empty profile (the person has none yet, MR-7); a
     // different one is a correction (BW-18), never an import overwrite.
     let (kind, unmapped) = employment_type(row.employment_type.as_ref(), decisions);
