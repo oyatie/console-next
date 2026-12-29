@@ -69,6 +69,10 @@ properties:
     type: array
     items:
       $ref: '#/components/schemas/LegalEntityState'
+  newest_version:
+    type: integer
+    description: The newest revision of the legal entity, whatever its date (0 when it has none); always sent. A revision
+      names it as `expected_version`.
   registrations:
     type: array
     items:

@@ -48,6 +48,15 @@ properties:
     anyOf:
     - $ref: '#/components/schemas/RegistrationState'
     - type: 'null'
+  scheduled:
+    type: array
+    description: Revisions dated after today (KST), oldest first; always sent.
+    items:
+      $ref: '#/components/schemas/RegistrationState'
+  newest_version:
+    type: integer
+    description: The newest revision of the registration, whatever its date (0 when it has none); always sent. A revision
+      names it as `expected_version`.
   nts_check:
     $ref: '#/components/schemas/RegistrationCheckEvidence'
   voided:

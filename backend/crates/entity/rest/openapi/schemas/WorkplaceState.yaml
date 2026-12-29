@@ -34,6 +34,7 @@ properties:
     - string
     - 'null'
     format: date
+    description: When the workplace opened, as last recorded; the same in every state of the workplace.
   representative_name:
     type:
     - string

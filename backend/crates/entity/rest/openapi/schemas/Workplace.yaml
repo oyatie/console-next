@@ -106,9 +106,13 @@ properties:
     - type: 'null'
   scheduled:
     type: array
-    description: Revisions dated after today (KST), oldest first; always sent. A revision names the newest version read, in force or scheduled.
+    description: Revisions dated after today (KST), oldest first; always sent.
     items:
       $ref: '#/components/schemas/WorkplaceState'
+  newest_version:
+    type: integer
+    description: The newest revision of the workplace, whatever its date (0 when it has none); always sent. A revision
+      names it as `expected_version`.
   insurance:
     type: array
     items:

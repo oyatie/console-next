@@ -10,8 +10,8 @@ allOf:
     expected_version:
       type: integer
       minimum: 1
-      description: The version the client read. A later revision since then is 409 stale_revision, with
-        error.current_version.
+      description: The record's `newest_version` the client read. A revision since then, whatever its date, is 409
+        stale_revision, with error.current_version.
     effective_from:
       type: string
       format: date
