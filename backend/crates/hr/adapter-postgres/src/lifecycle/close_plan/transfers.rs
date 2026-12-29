@@ -75,7 +75,7 @@ pub(super) async fn record(
         match own.get(&person) {
             Some(OwnRecord::NotOwn) => {}
             Some(OwnRecord::SoleHolderOps) => {
-                record_break_glass(tx, org, actor, person, EmployeeDirectoryManage).await?;
+                record_break_glass(tx, org, actor, person, EmployeeDirectoryManage, None).await?;
             }
             Some(OwnRecord::Refused) | None => {
                 refusals.push(own_record_forbidden().naming(person));

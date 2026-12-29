@@ -10,7 +10,7 @@ use console_attendance_application::records_read::{
     AdjustmentKind, CellPreview, EntryRead, MarkCounts, SaveAdjustment,
 };
 use console_attendance_domain::records::{
-    CellRefusal, Declared, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
+    CellRefusal, EntryKind, ParseRefusal, classify, resolve_hours, resolve_value,
 };
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;

@@ -279,7 +279,10 @@ mod tests {
     #[test]
     fn an_export_imported_again_takes_the_last_working_day() {
         let register = vec![(12, Some(ExitDay::LastDay)), (13, None)];
-        for (header, exits) in [(REGISTER_HEADER, register), (CSV_HEADER, vec![(8, None)])] {
+        for (header, exits) in [
+            (REGISTER_HEADER, register),
+            (CSV_HEADER.as_str(), vec![(8, None)]),
+        ] {
             let cells = (0..).zip(header.trim_end().split(','));
             let row = GridRow {
                 index: 0,
