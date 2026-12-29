@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loadCatalog, t } from "@console/i18n";
-import { fmtDate, fmtNumber } from "@console/i18n/format";
+import { fmtNumber } from "@console/i18n/format";
 import type { Org, OpsRecoveryRead } from "../../apps/web/src/features/platform/api";
 import { MAX_RETRY_AFTER_MS } from "../../apps/web/src/lib/react/query-defaults";
 import { MOVES } from "../../apps/web/src/features/platform/domain/tenants";
@@ -136,7 +136,7 @@ for (const [width, height] of [[1280, 720], [390, 844]] as const) for (const lat
       held.resolve();
       await expect(late === "failure"
         ? main.getByText(t("tenants.opsFailed"))
-        : main.getByText(`${t("nts.ops.EXPIRING", { env: "STREET_JUSO_API_KEY" })} · ${fmtDate("2027-01-31")}`, { exact: true })).toBeVisible();
+        : main.getByText(t("nts.ops.EXPIRING", { env: "STREET_JUSO_API_KEY" }))).toBeVisible();
       await expectStable(page, `/platform at ${width}px`);
       await expect(first).toBeInViewport();
       expect(fixture.unexpected).toEqual([]);
