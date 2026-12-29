@@ -13,12 +13,13 @@ import { RegisterFoot } from "./register-foot";
 import { RegisterPerson } from "./register-person";
 import { RegisterPlace } from "./register-place";
 import { RegisterTerms } from "./register-terms";
-import { RegisterToast } from "./register-toast";
 import { focusFirstInput } from "./use-register-focus";
 import type { RegisterForm } from "./use-register-form";
 import { useReceipts } from "./use-register-receipts";
 import s from "./register.module.css";
 
+// The roster behind the sheet has it already.
+const RegisterToast = lazy(() => chunk(import("./register-toast")).then((m) => ({ default: m.RegisterToast })));
 const RegisterDup = lazy(() => chunk(import("./register-dup")).then((m) => ({ default: m.RegisterDup })));
 const RegisterConsoleFooter = lazy(() => chunk(import("./register-console-footer")).then((m) => ({ default: m.RegisterConsoleFooter })));
 
@@ -40,7 +41,7 @@ function RegisterSheetInner({ form: f }: { form: RegisterForm }) {
       onClose={f.onClose}
       pending={reg.isSending}
       locked={reg.isChecking}
-      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? <RegisterToast inline /> : undefined}
+      notice={reg.error && !f.openingRefused && (cands.length === 0 || reg.isChecking) ? <RegisterError form={f} /> : cands.length === 0 && hasReceipts ? <Suspense fallback={null}><RegisterToast inline /></Suspense> : undefined}
       consequence={<div className={s.consequence}>{hireRefusal ?? <RegisterFoot d={d} gaps={f.gaps} tried={f.tried} dup={cands.length > 0} place={f.placeText} status={f.status} setup={f.setup} />}</div>}
       sections={preview}
       action={{ kind: "ONBOARD", mode: "apply", count: 1, continuation: "next" }}
