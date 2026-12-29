@@ -10,7 +10,9 @@ use sqlx::PgPool;
 use time::macros::date;
 use uuid::Uuid;
 
-use super::support::{TestReads, World, assign, code, key, office, rows, today, world};
+use super::support::{
+    TestReads, World, assign, code, key, office, rows, second_holder, today, world,
+};
 
 pub fn cell(w: &World, who: usize, d: time::Date, value: &str) -> CellInput {
     CellInput {
@@ -239,6 +241,7 @@ async fn every_cell_refusal_saves_nothing(owner: PgPool) {
         .await
         .unwrap();
 
+    second_holder(&w).await;
     sqlx::query("UPDATE users SET employee_id = $1 WHERE id = $2")
         .bind(w.people[1])
         .bind(w.admin)

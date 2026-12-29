@@ -13,7 +13,11 @@ pub struct BoardRow {
     pub employee_id: Uuid,
     pub employee_number: Option<String>,
     pub name: String,
+    /// The reader's own row, which somebody else records.
     pub own: bool,
+    /// The reader's own row, which nobody else may record, so the reader does.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub own_alone: bool,
     pub day: DayRead,
     /// Whether this person's day takes writes (see [`super::GridRow::month_state`]).
     pub month_state: MonthState,

@@ -52,6 +52,8 @@ properties:
         minimum: 0
   skipped_rows:
     type: array
+    description: The rows left out, with where each is and why. A row without a name (reason_code name_missing) is one
+      of them, and input_rows and skipped count it.
     items:
       type: object
       required: [sheet, row, source_key, outcome]

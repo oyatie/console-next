@@ -34,7 +34,10 @@ export const ORG_CHANGE_STATUS = toned("orgChangeStatus", {
   CANCELLED: "neutral",
 });
 export const ORG_CHANGE_TARGET = values<S["OrgChangeTargetKind"]>("orgChangeTarget", ["ENTITY", "REGION", "BRANCH", "SITE", "ORG_UNIT"]);
-export const APPROVAL_ROLE = values("approvalRole", ["hr", "finance", "legal", "executive", "org_unit_head", "parent_unit_head", "workplace_head", "named_user"]);
+const APPROVAL_ROLES = ["hr", "finance", "legal", "executive", "org_unit_head", "parent_unit_head", "workplace_head", "named_user"] as const;
+/** A step decided by whoever holds a grant names that grant's key, which is no word for a reader. */
+export const APPROVAL_ROLE: Enum = { ...values("approvalRole", APPROVAL_ROLES),
+  message: (key) => `enum.approvalRole.${!(APPROVAL_ROLES as readonly string[]).includes(key) && /^[a-z][a-z0-9_.:]*$/.test(key) ? "grant_holder" : key}` };
 export const STEP_DECISION = toned("stepDecision", { PENDING: "neutral", APPROVED: "ok", REJECTED: "danger", RETURNED: "warn" });
 export const SETTLEMENT = values<S["OrgChangeSettlementKey"]>("settlement", [
   "TRANSFER_EMPLOYEES",

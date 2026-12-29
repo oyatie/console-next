@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import { api, ApiError, assertBoundPasskeyHash, assertPasskey, unwrap } from "@console/api";
 import { t, type MessageId } from "@console/i18n";
-import { fmtDate, fmtKrw, fmtMinutes, fmtNumber } from "@console/i18n/format";
+import { fmtDate, fmtKrw, fmtMinutes, fmtMonth, fmtNumber } from "@console/i18n/format";
 import { accessStateText, accessSummary } from "../../reference/org/domain/access-moves";
 import { describeOp } from "../../reference/org/present";
 import { codeText } from "../../lib/code-text";
 import { read } from "../../lib/query";
+import { decisionReason, isOwnReason, reasonLabel, type ReasonDomain } from "../../lib/reason-codes";
 import { todayKst } from "../../lib/pure/today";
 import { APPROVAL_ROLE, ORG_CHANGE_STATUS, label, labeled } from "../../lib/labels";
 import { leavePeriodText, leavePlaceText, leaveText, leaveUnitsText, suggestedDaysText } from "../../lib/leave-text";
@@ -142,6 +143,21 @@ type WireApprovalDocument = components["schemas"]["ApprovalDocument"] & {
   })[];
   viewer?: ApprovalViewer | null;
 };
+
+/** A pay run by its own name: one made here carries only its id as the title. */
+const titleOf = ({ title, pay_run: run }: WireApprovalDocument) =>
+  run ? t("payroll.runLabel", { group: run.pay_group, month: fmtMonth(run.month), kind: codeText(`payroll.create.kind.${run.kind}`, run.kind) }) : title;
+
+type ReasonEntries = readonly components["schemas"]["ReasonCatalogEntry"][];
+const rejectionDomain = (status: string): ReasonDomain => (status === "RETURNED" ? "approval_return" : "org_change_reject");
+/** A pay run's rejection is stored as `CODE: note`; any other text is what a person wrote. */
+const summaryOf = ({ source, status, summary }: WireApprovalDocument, entries?: ReasonEntries) => {
+  const [, code, note] = (source.key === "payroll" && /^([A-Z][A-Z0-9_]*)(?:: ([^]*))?$/.exec(summary)) || [];
+  const domain = rejectionDomain(status.key);
+  if (!code || (!isOwnReason(code) && reasonLabel(domain, code) === code)) return summary;
+  return decisionReason(domain, code, note, entries?.find(entry => entry.code === code));
+};
+
 export const presentStatus = (key: string, leave: boolean): ApprovalItem["status"] => {
   // Approved leave is approved, not an organization change scheduled for its date.
   if (key === "APPROVED" && leave) return { key, label: t("leave.status.approved"), tone: "ok" };
@@ -173,13 +189,14 @@ const leaveFacts = (leave: components["schemas"]["ApprovalLeave"]) => [
 const effective = ({ source, status }: WireApprovalDocument, day: string) =>
   source.key === "org_change" && status.key === "IN_APPROVAL" && day < todayKst() ? t("approvals.effective.passed", { date: fmtDate(day) }) : fmtDate(day);
 
-const present = (raw: WireApprovalDocument): ApprovalItem => {
+const present = (raw: WireApprovalDocument, entries?: ReasonEntries): ApprovalItem => {
   const isPayroll = raw.source.key === "payroll";
   const baseFacts = isPayroll ? raw.facts.map(presentFact) : raw.facts;
   const hasPayDate = baseFacts.some(f => f.key === "pay_date");
   return {
     ...raw,
-    title: raw.leave ? `${raw.title} · ${leaveText(raw.leave)}` : raw.title,
+    title: raw.leave ? `${raw.title} · ${leaveText(raw.leave)}` : titleOf(raw),
+    summary: summaryOf(raw, entries),
     source: { ...raw.source, label: sourceLabel(raw.source) },
     facts: [
       ...(raw.leave ? leaveFacts(raw.leave) : []),
@@ -200,7 +217,7 @@ const present = (raw: WireApprovalDocument): ApprovalItem => {
 
 const page = async (query: ApprovalQuery, signal?: AbortSignal): Promise<ApprovalPage> => {
   const result = await unwrap(api.GET("/api/v1/approvals", { params: { query }, signal }));
-  const items = (result.items as WireApprovalDocument[]).map(present);
+  const items = (result.items as WireApprovalDocument[]).map(item => present(item));
   const focused = result.focused ? present(result.focused as WireApprovalDocument) : result.focused;
   return {
     ...result,
@@ -236,8 +253,12 @@ const accessFacts = (rows: NonNullable<components["schemas"]["ApprovalDocumentDe
 const fetchApprovalDocument = async (id: string, signal?: AbortSignal): Promise<ApprovalDocument> => {
   const document = await unwrap(api.GET("/api/v1/approvals/{id}", { params: { path: { id } }, signal }));
   const name = (unitId?: string | null) => (unitId ? document.proposal_names?.[unitId] : undefined);
-  const presented = present(document as unknown as WireApprovalDocument);
   const isPayroll = document.source.key === "payroll";
+  // The document reads without the company's own wording rather than not at all.
+  const entries = isPayroll && isOwnReason(document.summary?.split(":")[0])
+    ? await unwrap(api.GET("/api/v1/reason-codes", { params: { query: { domain: rejectionDomain(document.status.key) } }, signal })).then(list => list.items, () => undefined)
+    : undefined;
+  const presented = present(document as unknown as WireApprovalDocument, entries);
   return {
     ...document,
     ...presented,

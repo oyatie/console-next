@@ -29,5 +29,13 @@ export function entityPlace(e: LegalEntity): { address: Addr | null; openedOn: s
   const cert = unheld(e).find((r) => r.current)?.current;
   return { address: toAddr(cert?.business_address ?? e.current?.head_office_address), openedOn: cert?.opened_on ?? "" };
 }
+/**
+ * The first day people can be placed at a workplace that opened on `openedOn`: not before its legal entity, by the founding
+ * date entered or else its earliest registration. Null while neither is entered: then it is the day the legal entity was saved.
+ */
+export function placesFrom(e: LegalEntity, openedOn: string): string | null {
+  const entity = e.current?.incorporated_on ?? e.registrations.flatMap((r) => r.current?.opened_on ?? []).sort()[0];
+  return entity ? (entity > openedOn ? entity : openedOn) : null;
+}
 /** Back to the structured address: the same place with a new detail keeps its codes; a new place is sent anew. */
 export const toKr = (v: Addr | null, old: KrAddress | null | undefined): KrAddress | null => (!v ? null : (addressChange(old, v) ?? old ?? null));

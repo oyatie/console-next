@@ -36,7 +36,6 @@ export const enFacts = {
   "facts.edit.nothing": "Nothing changed",
   "facts.edit.payPair": "Enter base pay and its unit together",
   "facts.edit.saved": "Saved {name}'s employment record",
-  "facts.edit.consequence": "Saving applies at once; the audit log keeps only the names of the changed fields.",
   "facts.contracts.title": "Contracts",
   "facts.contracts.empty": "No contract is recorded.",
   "facts.contracts.inForce": "In force",

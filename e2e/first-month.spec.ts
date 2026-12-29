@@ -179,7 +179,8 @@ test("the closed month becomes pay: every deduction and the payslip agree with t
   await expect.poll(status).toBe("CALCULATED");
   // Nobody approved Bora's four hours, so they stand unpaid: 0 won in the list below. Once a run holds such hours this press is gone: approve them before the month closes and expect their pay.
   await admin.getByRole("button", { name: t("payrollRun.tool.exceptions"), exact: true }).first().click();
-  await expect(admin.getByText(t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: "4" }), { exact: true })).toBeVisible();
+  const asked = [t("payrollRun.exceptions.overtimeSummary", { summary: t("payrollRun.exceptions.kind.OVERTIME_ALLOWANCE"), hours: "4" }), t("payrollRun.exceptions.overtimeOpen", { hours: fmtMinutes(240) })];
+  await expect(admin.getByText(asked.join(" · "), { exact: true })).toBeVisible();
   const settled = admin.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.startsWith(`${runPath}/exceptions/`));
   await admin.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
   expect((await settled).ok()).toBe(true);

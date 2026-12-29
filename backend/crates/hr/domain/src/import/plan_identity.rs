@@ -9,7 +9,7 @@
 //! when the birth date agrees too). An employee number and a registration number that
 //! name two different people are a conflict for the operator, not a merge.
 
-use super::plan::{Candidate, ImportRow, OnFile, PlanFacts, PlannedRow};
+use super::plan::{Candidate, Deferred, ImportRow, OnFile, PlanFacts, PlannedRow};
 use super::plan_people::refused;
 use super::plan_people::unresolved;
 
@@ -119,4 +119,27 @@ pub(super) fn identify<'a>(
 
 fn holds(person: &OnFile, number: &str) -> bool {
     person.employee_number.as_deref() == Some(number) || person.aliases.iter().any(|a| a == number)
+}
+
+/// The file's birthday where the record has another: left to a correction when the registration number is the same, so the
+/// person is too (a lunar birthday, say), and an error when no number says so.
+pub(super) fn other_birthday(
+    row: &ImportRow,
+    person: &OnFile,
+    birth: Option<time::Date>,
+) -> Result<Option<Deferred>, ()> {
+    match birth.zip(person.birth_date) {
+        Some((file, on_file)) if file != on_file => {
+            if row.matches_person_rrn(person) != Some(true) {
+                return Err(());
+            }
+            Ok(Some(Deferred {
+                field: "birth_date",
+                from: Some(on_file.to_string()),
+                to: Some(file.to_string()),
+                route: "correction",
+            }))
+        }
+        _ => Ok(None),
+    }
 }

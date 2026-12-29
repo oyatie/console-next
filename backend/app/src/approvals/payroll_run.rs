@@ -15,7 +15,8 @@ use std::collections::{BTreeMap, HashMap};
 
 type Tx<'a> = Transaction<'a, Postgres>;
 
-const PHASE1_SCAN_SQL: &str = "\
+const PHASE1_SCAN_SQL: &str = concat!(
+    "\
 SELECT r.id, r.status, r.submitted_by, r.pay_group_id, \
        COALESCE(r.submitted_at, r.created_at) AS sort_at, \
        (d.maker_person IS NOT NULL AND d.checker_person IS NOT NULL AND COALESCE(cur.bound, true)) AS bound, \
@@ -57,8 +58,11 @@ WHERE r.org_id = $1 AND r.submitted_by IS NOT NULL \
   AND r.status IN ('SUBMITTED', 'APPROVED', 'REJECTED', 'DISBURSEMENT_SCHEDULED', 'PAID', 'ISSUED') \
   AND (r.pay_group_id IS NULL OR r.pay_group_id = ANY($5::uuid[])) \
   AND ($3::uuid IS NULL OR r.id = $3) \
-  AND ($4::text IS NULL OR strpos(lower(r.source_label || ' ' || coalesce(to_char(r.attribution_month,'YYYY-MM'), '') || ' ' || r.id::text), lower($4)) > 0) \
-ORDER BY COALESCE(r.submitted_at, r.created_at) DESC, r.id DESC";
+  AND ($4::text IS NULL OR strpos(lower(r.source_label || ' ' || ",
+    console_payroll_adapter_postgres::run_name!("r"),
+    " || ' ' || coalesce(to_char(r.attribution_month,'YYYY-MM'), '') || ' ' || r.id::text), lower($4)) > 0) \
+ORDER BY COALESCE(r.submitted_at, r.created_at) DESC, r.id DESC"
+);
 
 const PHASE2_HYDRATE_SQL: &str = concat!(
     "\
@@ -67,6 +71,8 @@ SELECT r.id, r.source_label, r.status, r.period_start, r.period_end, r.pay_date,
        r.submitted_by, coalesce(su.display_name, '') AS submitter_name, \
        COALESCE(r.submitted_at, r.created_at) AS sort_at, \
        coalesce(r.decision_reason, '') AS summary, \
+       (SELECT jsonb_build_object('pay_group', g.name, 'month', to_char(r.attribution_month, 'YYYY-MM'), 'kind', r.kind) \
+          FROM pay_groups g WHERE g.org_id = r.org_id AND g.id = r.pay_group_id) AS pay_run, \
        (SELECT count(*) FROM payroll_draft_lines l WHERE l.org_id = r.org_id AND l.run_id = r.id AND l.calculation_status <> 'VOID') AS headcount, \
        calc.gross_sum, calc.deductions_sum, calc.net_sum, calc.provisional_lines, \
        overtime.people AS overtime_people, overtime.minutes AS overtime_minutes, \

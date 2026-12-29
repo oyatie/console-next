@@ -6,7 +6,7 @@ use sqlx::Row;
 
 /// A legal entity and workplace confirmed with the opening dates a person entered (during setup a
 /// draft's dates are placeholders that hold no one).
-async fn target(f: &Fixture, entity_open: &str, workplace_open: &str) -> (Uuid, Uuid) {
+pub(super) async fn target(f: &Fixture, entity_open: &str, workplace_open: &str) -> (Uuid, Uuid) {
     let (entity, workplaces) = f.entity(1).await;
     let workplace = workplaces[0];
     seed(&f.owner, f.org, format!(
@@ -22,7 +22,7 @@ async fn target(f: &Fixture, entity_open: &str, workplace_open: &str) -> (Uuid, 
     (workplace, f.unit_at(entity, workplace).await)
 }
 
-fn request(ids: &[Uuid], unit: Uuid, on: &str) -> BulkEmployeeLifecycleEventRequest {
+pub(super) fn request(ids: &[Uuid], unit: Uuid, on: &str) -> BulkEmployeeLifecycleEventRequest {
     serde_json::from_value(json!({"event_type":"TRANSFER", "employee_ids":ids,
         "to_org_unit_id":unit, "effective_date":on, "comment":"미배치 처리"}))
     .unwrap()

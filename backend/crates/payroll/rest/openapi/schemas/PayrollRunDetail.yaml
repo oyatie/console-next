@@ -23,6 +23,28 @@ properties:
     type: [string, 'null']
     description: Opaque version of the run these figures state, sent back as expected_version with a decision.
       null when scope_limited.
+  rejection:
+    description: >-
+      Who sent the run back, when and why. Kept after the run goes back to calculation and until it is
+      submitted again. null when scope_limited; optional for older servers.
+    anyOf:
+    - type: object
+      required: [decision, decided_by_name, decided_at, reason_code, comment]
+      properties:
+        decision:
+          type: string
+          enum: [REJECTED, RETURNED]
+        decided_by_name:
+          type: [string, 'null']
+        decided_at:
+          type: [string, 'null']
+          format: date-time
+        reason_code:
+          type: [string, 'null']
+          description: A code of the reason list org_change_reject for a rejection, approval_return for a return.
+        comment:
+          type: [string, 'null']
+    - type: 'null'
   legal_basis:
     type: object
   source_summary:

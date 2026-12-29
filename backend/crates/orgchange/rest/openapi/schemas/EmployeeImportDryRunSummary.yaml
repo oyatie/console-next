@@ -114,12 +114,37 @@ properties:
     description: 'W02: new people who come in with no employment type (the apply button names it).'
   unplaced:
     $ref: '#/components/schemas/EmployeeImportUnplaced'
+  nameless_rows:
+    type: array
+    description: Rows of the file that hold something but no name. They are never planned, so rows does not hold them;
+      the apply reports them in skipped_rows. Absent when there is none.
+    items:
+      type: object
+      required: [sheet, row, source_key, outcome]
+      properties:
+        sheet:
+          type: string
+        row:
+          type: integer
+        source_key:
+          type: string
+        employee_number:
+          type: [string, 'null']
+        outcome:
+          type: string
+        reason_code:
+          type: [string, 'null']
   phone_unstored_rows:
     type: integer
     minimum: 0
     description: 'W12: rows whose mobile phone is not stored: the uploader''s own, which an import never changes. A new
       person''s phone is kept, and a person on file takes one that differs (facts phone), on the employment profile or,
       with no employment type, as their phone fact.'
+  leave_unstored_rows:
+    type: integer
+    minimum: 0
+    description: Rows of people on file whose leave accrued, used or remaining is not taken over. The apply writes a leave
+      balance for a new person only.
   setup_creates:
     type: object
     description: During setup, how many legal entities (drafts), workplaces and departments the file names that the

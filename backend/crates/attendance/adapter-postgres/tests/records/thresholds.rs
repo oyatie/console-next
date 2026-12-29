@@ -212,3 +212,41 @@ async fn corrupt_registry_value_refuses_a_save_without_writing_entries(owner: Pg
         .unwrap();
     assert_eq!(count, 0, "corruption never falls back or writes");
 }
+
+/// Its people moved over and the entity closed: the month they worked there still opens, for them and
+/// for everybody else in it, by the limits the entity had.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_months_before_a_legal_entity_closed_stay_open_to_read(owner: PgPool) {
+    let w = scheduled(owner).await;
+    seed_override(
+        &w,
+        "attendance.late.grace_minutes",
+        Some(w.entity),
+        5,
+        false,
+    )
+    .await;
+    let entry = save(vec![cell(&w, 0, TUE, "9:05-18:10")]);
+    w.store.save_entries(&w.hr(), &key(), entry).await.unwrap();
+    let closed = "UPDATE legal_entities SET closed_on = '2026-10-31', close_reason_code = 'BUSINESS_CLOSED' WHERE id = $1";
+    let closed = sqlx::query(closed)
+        .bind(w.entity)
+        .execute(&w.owner)
+        .await
+        .unwrap();
+    assert_eq!(closed.rows_affected(), 1);
+
+    let month = GridQuery {
+        month: "2026-10".into(),
+        limit: 100,
+        ..Default::default()
+    };
+    let grid = w.store.month_grid(&w.hr(), month).await.unwrap();
+    let row = grid
+        .rows
+        .iter()
+        .find(|r| r.employee_id == w.people[0])
+        .unwrap();
+    let day = row.cells.iter().find(|c| c.date == TUE).unwrap();
+    assert_eq!(day.marks, vec![Mark::UnapprovedExcess]);
+}

@@ -9,7 +9,7 @@ description: Adds a field definition. Type and section are fixed once added. Fir
   employee_directory_manage; a legal-entity- or workplace-scoped grant is 403. 409 roster_field_label_taken (any field of
   the tenant, retired included, has the label ignoring case), roster_field_limit (the tenant has active_limit
   active fields); 422 roster_field_label_invalid, roster_field_choices_invalid. Audited as
-  roster_field.create.
+  roster_field.create. 403 feature_not_released until personnel card fields are released on this deployment.
 security:
 - bearerAuth: []
 requestBody:

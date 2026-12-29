@@ -229,7 +229,8 @@ async fn an_answer_that_may_have_changed_is_asked_once_a_year(pool: PgPool) {
         Ok(())
     );
     let kept: Vec<(String, String)> = sqlx::query_as(
-        "SELECT employee_display_name, resolved_reason FROM payroll_run_exceptions WHERE run_id = $1 ORDER BY 1",
+        "SELECT employee_display_name, resolved_reason FROM payroll_run_exceptions WHERE run_id = $1 \
+         AND detail->'pension_not_insured' = 'true' ORDER BY 1",
     )
     .bind(january)
     .fetch_all(&pool)

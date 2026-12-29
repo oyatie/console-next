@@ -9,6 +9,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::authz::{HrReach, Tier, hr_reach_in};
+use crate::import::nameless::count_as_told;
 use crate::{HrError, HrService};
 
 #[path = "run_left.rs"]
@@ -169,18 +170,12 @@ impl HrService {
         let reach = hr_reach_in(&principal, Feature::EmployeeDirectoryManage, Tier::Tenant)?;
         with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
+                let org = *principal.org_id.as_uuid();
                 if let HrReach::Within { scope, .. } = reach {
-                    return scoped::read(
-                        tx,
-                        *principal.org_id.as_uuid(),
-                        scope,
-                        Some(run),
-                        None,
-                        1,
-                    )
-                    .await?
-                    .pop()
-                    .ok_or_else(not_found);
+                    return scoped::read(tx, org, scope, Some(run), None, 1)
+                        .await?
+                        .pop()
+                        .ok_or_else(not_found);
                 }
                 let org = *principal.org_id.as_uuid();
                 let row = sqlx::query(concat!(record_select!(), "AND r.id = $2"))
@@ -199,6 +194,7 @@ impl HrService {
                     }
                 }
                 left::name(tx, org, &mut whole).await?;
+                count_as_told(tx, org, std::slice::from_mut(&mut whole)).await?;
                 Ok(whole)
             })
         })
@@ -220,16 +216,9 @@ impl HrService {
         let after = query.after.as_deref().map(page::cursor).transpose()?;
         with_org_conn::<_, _, HrError>(&self.pool, principal.org_id, move |tx| {
             Box::pin(async move {
+                let org = *principal.org_id.as_uuid();
                 let items: Vec<_> = if let HrReach::Within { scope, .. } = reach {
-                    scoped::read(
-                        tx,
-                        *principal.org_id.as_uuid(),
-                        scope,
-                        None,
-                        after,
-                        limit + 1,
-                    )
-                    .await?
+                    scoped::read(tx, org, scope, None, after, limit + 1).await?
                 } else {
                     let rows = sqlx::query(concat!(
                         record_select!(),
@@ -238,16 +227,19 @@ impl HrService {
                      AND ($2::TIMESTAMPTZ IS NULL OR (r.applied_at, r.id) < ($2, $3)) \
                      ORDER BY r.applied_at DESC, r.id DESC LIMIT $4"
                     ))
-                    .bind(*principal.org_id.as_uuid())
+                    .bind(org)
                     .bind(after.map(|p| p.0))
                     .bind(after.map(|p| p.1))
                     .bind(limit + 1)
                     .fetch_all(tx.as_mut())
                     .await?;
-                    let policy = policy_in_tx(tx, *principal.org_id.as_uuid()).await?;
-                    rows.into_iter()
+                    let policy = policy_in_tx(tx, org).await?;
+                    let mut told = rows
+                        .into_iter()
                         .map(|row| record(row, &policy))
-                        .collect::<Result<_, _>>()?
+                        .collect::<Result<Vec<_>, _>>()?;
+                    count_as_told(tx, org, &mut told).await?;
+                    told
                 };
                 page::page(items, limit)
             })

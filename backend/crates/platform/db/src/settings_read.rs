@@ -48,7 +48,8 @@ pub type ResolvedSettings = BTreeMap<SettingKey, Result<Resolved<SettingValue>, 
 /// Every override row of `keys` for the armed tenant, at the tenant scope
 /// and the scope chain (workplace, then its legal entity), plus platform rows.
 /// Returns the chain beside the rows on the caller's armed
-/// transaction (`with_org_conn` / `with_audits`).
+/// transaction (`with_org_conn` / `with_audits`). A closed workplace or legal entity is read as well:
+/// the months before it closed still go by its values. A change there is refused where it is made.
 ///
 /// # Errors
 /// Internal when the query fails or a stored value no longer parses as its
@@ -59,7 +60,7 @@ pub async fn load_rows_in_tx(
     keys: &[SettingKey],
     entity: Option<Uuid>,
 ) -> Result<(Vec<SettingScope>, BTreeMap<SettingKey, Vec<OverrideRow>>), KernelError> {
-    load_scoped_rows_in_tx(conn, org, keys, entity, false).await
+    load_scoped_rows_in_tx(conn, org, keys, entity, true).await
 }
 
 /// Historical document retention can resolve settings for archived workplaces and legal entities.

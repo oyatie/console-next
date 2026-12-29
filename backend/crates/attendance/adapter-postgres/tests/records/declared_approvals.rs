@@ -12,7 +12,7 @@ use uuid::Uuid;
 use super::declared::{THU, TUE, WED, allow, day, deny, no_grant, only};
 use super::declared_shown::shown;
 use super::save::{cell, paper, save, scheduled};
-use super::support::{TestReads, World, key};
+use super::support::{TestReads, World, key, second_holder};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it(owner: PgPool) {
@@ -29,6 +29,7 @@ async fn typed_overtime_is_approved_only_when_an_approver_of_the_person_types_it
     assert_eq!(day(&w, 0, THU).await.0, 120);
     assert_eq!(day(&w, 1, TUE).await.0, 120);
 
+    second_holder(&w).await;
     // rls-arming: ok owner links the HR account to the second person's employee record.
     sqlx::query("UPDATE users SET employee_id=$1 WHERE org_id=$2 AND id=$3")
         .bind(w.people[1])

@@ -8,8 +8,8 @@ pub mod decide;
 pub mod done;
 pub mod inbox;
 pub mod read;
+pub mod values;
 
-use console_hr_domain::profile::mask::RevealField;
 use http::StatusCode;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
@@ -125,12 +125,7 @@ fn served_payload<S: Serializer>(payload: &Value, serializer: S) -> Result<S::Ok
     let mut payload = payload.clone();
     if let Some(changes) = payload.get_mut("changes").and_then(Value::as_object_mut) {
         for (field, value) in changes.iter_mut() {
-            if let Some(reveal) = RevealField::from_column(field).filter(|_| !value.is_null()) {
-                let text = value
-                    .as_str()
-                    .map_or_else(|| value.to_string(), str::to_owned);
-                *value = Value::String(reveal.masked(&text));
-            }
+            *value = values::masked(field, value.take());
         }
     }
     payload.serialize(serializer)

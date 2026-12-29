@@ -108,7 +108,7 @@ impl PgAttendanceStore {
             if !checks.ready() {
                 return Err(AttendanceStoreError::CloseBlocked(checks.read().into_iter().filter(|c| !c.ok).collect()));
             }
-            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks, "before_start": checks.before_start});
+            let checks_json = json!({"open_exceptions": checks.open_exceptions, "pending_leave": checks.pending_leave, "already_closed": checks.already_closed, "blocking_marks": checks.blocking_marks, "before_start": checks.before_start, "undecided": checks.undecided});
             // A branch close is an attendance evidence snapshot only. It must
             // never acquire or create the organization-wide payroll period lock.
             // Organization-wide closes reuse or create that lock atomically.

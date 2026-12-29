@@ -38,6 +38,7 @@ fn responses(at: OffsetDateTime, optional: Option<OffsetDateTime>) -> Vec<Value>
             resolved_by: None,
             resolved_at: optional,
             resolved_reason: None,
+            resolved_by_name: None,
             carried_from_run_id: None,
             created_at: at,
         })

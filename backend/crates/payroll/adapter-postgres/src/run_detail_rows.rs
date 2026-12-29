@@ -121,7 +121,9 @@ pub(super) async fn fetch_filtered_lines_in_tx(
 ) -> Result<Vec<PayrollLineSummary>, PgPayrollError> {
     let line_rows = sqlx::query(concat!(
         r#"
-        SELECT l.id, l.employee_id, e.employee_number, l.legal_entity_id, l.workplace_id, c.employer_contributions, l.employee_display_name, l.employee_company,
+        SELECT l.id, l.employee_id, e.employee_number, l.legal_entity_id, l.workplace_id, c.employer_contributions, l.employee_display_name,
+               -- The roster's word for a line with no legal entity on record is no name to show.
+               COALESCE(NULLIF(l.employee_company, 'UNKNOWN_COMPANY'), '') AS employee_company,
                COALESCE(NULLIF(ou.attributes->>'name', ''), NULLIF(e.org_unit, '')) AS org_unit,
                COALESCE(NULLIF(jt.label, ''), NULLIF(e.position, '')) AS position,
                COALESCE(l.work_days_exact, l.work_days)::float8 AS work_days,

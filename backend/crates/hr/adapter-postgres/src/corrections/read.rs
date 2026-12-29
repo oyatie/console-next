@@ -78,6 +78,11 @@ const PERSON_MANAGE_FIELDS: &[&str] = &[
 const ORG_WIDE_MANAGE_FIELDS: &[&str] =
     &["sex", "address", "careers", "exit_reason", "register_note"];
 
+/// Whether the worker register alone serves `field`; an address is opened on the person's card as well.
+pub(crate) fn only_in_register(field: &str) -> bool {
+    field != "address" && ORG_WIDE_MANAGE_FIELDS.contains(&field)
+}
+
 /// Caller access tiers for the corrections ledger, keyed to each field's dedicated-read gate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct CorrectionsReadAccess {

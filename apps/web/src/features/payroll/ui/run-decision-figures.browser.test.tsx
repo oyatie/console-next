@@ -5,6 +5,7 @@ import { loadCatalog, t } from "@console/i18n";
 import { fmtMinutes } from "@console/i18n/format";
 import { pressOnceDrawn, startHarness } from "../../../lib/browser-test";
 import type { PayrollRun } from "../api";
+import { sourceHeaders } from "../domain/wage-source-sheet";
 
 const code = `
 import { createElement as e } from 'react';
@@ -153,6 +154,86 @@ test("an approval of figures that changed under the open sheet is refused, and o
   expect(sent).toEqual(["run-at-840000", "run-at-840000", "run-at-900000"]);
 }, 60_000);
 
+test("the refusal of a wage file goes away once a corrected one is read", async () => {
+  const { page } = h;
+  await serve(() => runDetail("ATTENDANCE_CLOSED", 0));
+  await page.route("**/api/v1/payroll/runs/*/wage-sources", route => route.fulfill({ status: 409, json: { error: { code: "payroll_source_outdated", message: "" } } }));
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.cta.calculate") }).first().click({ timeout: 15_000 });
+  const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.calculate") });
+  const choose = (expected_revision: string) => {
+    const row: Record<string, string> = { employee_id: id(10), expected_revision, source_ref: "Reviewed", monthly_gross_pay_won: "3000000",
+      table_version: "fixture", monthly_income_tax_won: "0", local_income_tax_won: "0" };
+    return sheet.locator('input[type="file"]').setInputFiles({ name: "wages.csv", mimeType: "text/csv",
+      buffer: Buffer.from([sourceHeaders, sourceHeaders.map(key => row[key] ?? "")].join("\n")) });
+  };
+  await choose("0");
+  await sheet.locator('button[type="submit"]').click();
+  await expect(sheet.getByRole("alert")).toContainText(t("payrollRun.error.payroll_source_outdated"));
+  await choose("1");
+  await expect(sheet.getByRole("alert")).toHaveCount(0);
+}, 60_000);
+
+const question = (value: number, status: string) => ({ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10), employee_display_name: "Someone",
+  kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail: { overtime_hours: value },
+  status, resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at });
+
+test("a refusal about the pay source goes away once the run is calculated from another one", async () => {
+  const { page } = h;
+  let version = "v1";
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: version, total: 1, open: 1, limit: 50, offset: 0, items: [question(4, "OPEN")] } }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => route.fulfill({ status: 422, json: { error: { code: "payroll_held_overtime_unverified", message: "" } } }));
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
+  const refusal = page.getByRole("alert").filter({ hasText: t("payrollRun.error.payroll_held_overtime_unverified") });
+  await expect(refusal).toBeVisible();
+  version = "v2";
+  await page.evaluate("readAgain()");
+  await expect(refusal).toHaveCount(0);
+}, 60_000);
+
+// Somebody else records the bank submission while this sheet, opened for that step, is still on screen.
+test("a payment sheet sends the step it was opened for, and offers the one possible now once that was refused", async () => {
+  const { page } = h;
+  let status = "SCHEDULED";
+  const sent: unknown[] = [];
+  await serve(() => ({ ...runDetail("DISBURSEMENT_SCHEDULED", 840_000), disbursement: { id: id(30), run_id: RUN, status, scheduled_at: at,
+    attested_by: null, attested_at: null, reason: null, created_at: at, updated_at: at } }));
+  await page.route("**/api/v1/payroll/runs/*/disbursement/attest", route => {
+    sent.push(route.request().postDataJSON().status);
+    if (sent.length === 2) status = "PAID";
+    return route.fulfill({ status: 409, json: { error: { code: "invalid_transition", message: "" } } });
+  });
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  const open = page.getByRole("button", { name: t("payrollRun.cta.attestDisbursement") }).first();
+  await open.click({ timeout: 15_000 });
+  const sheet = page.getByRole("dialog", { name: t("payrollRun.cta.attestDisbursement") });
+  const steps = sheet.getByRole("radio");
+  await expect(steps).toHaveCount(1);
+  status = "SUBMITTED_TO_BANK";
+  const read = page.waitForResponse(`**/api/v1/payroll/runs/${RUN}*`);
+  await page.evaluate("readAgain()");
+  await read;
+  const commit = sheet.locator('button[type="submit"]');
+  await expect(steps).toHaveCount(1);
+  // The second press of a double click lands as the refusal shows the next step: that step is not taken unseen.
+  const second = pressOnceDrawn(commit, t("crud.refused.stale_revision"));
+  await commit.click();
+  await second;
+  await expect(sheet.getByRole("alert")).toContainText(t("crud.refused.stale_revision"));
+  await expect(steps).toHaveCount(2);
+  await expect(sheet.getByRole("radio", { name: t("payrollRun.disbursement.status.PAID") })).toBeChecked();
+  await expect(commit).toBeEnabled();
+  expect(sent).toEqual(["SUBMITTED_TO_BANK"]);
+  // Somebody else is first once more, and the run is paid: nothing is left to record.
+  await commit.click();
+  await expect(steps).toHaveCount(0);
+  await expect(commit).toHaveCount(0);
+  expect(sent).toEqual(["SUBMITTED_TO_BANK", "PAID"]);
+}, 60_000);
+
 // Somebody else calculates the run again while its open question is on screen: four hours have become forty.
 test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation changed is refused, and only a later press answers the ones on screen", async action => {
   const { page } = h;
@@ -160,9 +241,7 @@ test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation change
   const sent: string[] = [];
   await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
   await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
-    total: 1, open: 1, limit: 50, offset: 0, items: [{ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10),
-      employee_display_name: "Someone", kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [],
-      detail: { overtime_hours: hours }, status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at }] } }));
+    total: 1, open: 1, limit: 50, offset: 0, items: [question(hours, "OPEN")] } }));
   await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => {
     const answer = route.request().postDataJSON();
     expect(answer.action).toBe(action);
@@ -202,9 +281,6 @@ test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation change
 test("an answer that arrives after a recalculation does not show the question as answered", async () => {
   const { page } = h;
   let hours = 4;
-  const question = (value: number, status: string) => ({ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10), employee_display_name: "Someone",
-    kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail: { overtime_hours: value },
-    status, resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at });
   await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
   await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
     total: 1, open: 1, limit: 50, offset: 0, items: [question(hours, "OPEN")] } }));

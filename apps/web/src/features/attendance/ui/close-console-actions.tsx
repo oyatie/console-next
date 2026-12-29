@@ -56,6 +56,7 @@ function BeforeStart({ groups, month }: { groups: NonNullable<ClosePreflight["be
 
 export function CloseConsoleActions({
   row,
+  workplace,
   activePreflight,
   preflightError,
   preflightPending,
@@ -63,6 +64,8 @@ export function CloseConsoleActions({
   onOpenConfirm,
 }: {
   row: AttendanceMonthCloseItem;
+  /** The row's workplace; none for the whole company. */
+  workplace: string | undefined;
   activePreflight: ClosePreflight | null;
   preflightError: unknown;
   preflightPending: boolean;
@@ -93,7 +96,10 @@ export function CloseConsoleActions({
                 // A warning passes yet is shown as one: pending leave with a count reads "warning", not "pass".
                 const tone = c.warn ? "warn" : c.ok ? "ok" : "danger";
                 const early = c.key === "before_start" && activePreflight.before_start?.length ? activePreflight.before_start : null;
-                const detail = early ? <BeforeStart groups={early} month={activePreflight.month.slice(0, 7)} /> : closeCheckDetail(c);
+                const month = activePreflight.month.slice(0, 7);
+                const detail = early ? <BeforeStart groups={early} month={month} />
+                  : c.key === "undecided" ? <><Link to="/attendance" search={{ tab: "month", month, wp: workplace }}>{t("attendance.tab.month")}</Link> · {closeCheckDetail(c)}</>
+                  : closeCheckDetail(c);
                 const undecided = c.key === "pending_leave" ? activePreflight.undecided_leave ?? [] : [];
                 return {
                   key: `${c.key}-${c.mark ?? i}`,

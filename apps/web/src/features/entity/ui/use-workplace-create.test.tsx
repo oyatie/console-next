@@ -34,9 +34,12 @@ test("after go-live a name alone is not enough", () => {
   expect(hook(false).ready).toBe(false);
 });
 
-// After go-live the opening date is asked for, with today shown in the field rather than sent unseen; in setup it may stay blank.
-test("after go-live the opening date starts as today in the field, and blank in setup", () => {
-  expect(hook(false).w.openedOn).toBe(todayKst());
+// After go-live the opening date is asked for: today is offered for a further workplace only, for the first one stood there
+// before the console did; in setup it may stay blank.
+test("after go-live only a further workplace's opening date starts as today, and it stays blank in setup", () => {
+  expect(hook(false, { ...entity, workplaces: [{ id: "hq", insurance: [] }] } as unknown as LegalEntity).w.openedOn).toBe(todayKst());
+  expect(hook(false).w.openedOn).toBe("");
+  expect(hook(false).problems.openedOn).toBe("required");
   expect(hook(true).w.openedOn).toBe("");
 });
 

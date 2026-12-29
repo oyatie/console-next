@@ -47,7 +47,7 @@ test("an early hire explains the opening-date placement and preserved hire date"
   expect(html).toContain("김승계");
   expect(html).toContain("명부 시트 C2");
   expect(html).toContain("확인만");
-  expect(html).toContain("사업장 배치는 2020-01-01부터 반영합니다. 입사일은 원본대로 유지합니다.");
+  expect(html).toContain(t("importReview.info.workplace_not_open_on_date", { date: "2020-01-01" }));
   expect(html).not.toContain("<button");
 });
 
@@ -76,7 +76,6 @@ test.each(["fact_invalid", "phone_invalid", "number_invalid"])("%s says the valu
   const dry = { rows: [{ source_key: "r2", sheet: "Roster", row: 2, name: "Uma Left", outcome: "insert" }] } as ImportDryRun;
   const html = renderToStaticMarkup(<ReviewResolve item={item} dry={dry} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
   expect(html).toContain(t(`importReview.reason.${reason}` as "importReview.reason.fact_invalid"));
-  expect(html).toContain(t("importReview.info.leftOut"));
   expect(html).not.toContain(t("importReview.info.other"));
   expect(html).not.toContain(t("importReview.toSheets"));
 });
@@ -94,4 +93,19 @@ test("a held difference leads to the person's record", () => {
   const row = { source_key: "h", sheet: "Roster", row: 2, name: "Uma Held", employee_id: "e-1", outcome: "unchanged", deferred: [{ field: "workplace", from: "A", to: "B", route: "lifecycle_transfer" }] };
   const html = renderToStaticMarkup(<ReviewResolve item={item} dry={{ rows: [row] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
   expect(html).toContain('data-to="/people/$id">Uma Held');
+});
+
+const info = (reason: string) => {
+  const item: ReviewItem = { id: `sheet:Roster#${reason}@B4`, reason, blocking: false, sheet: "Roster", row: 4, cell: "B4", rows: 1 };
+  const html = renderToStaticMarkup(<ReviewResolve item={item} dry={{ rows: [] } as unknown as ImportDryRun} picks={initialPicks()} busy={false} onResolve={() => undefined} onSheets={() => undefined} />);
+  expect(html).toContain(t(`importReview.reason.${reason as "name_missing"}`));
+  expect(html).not.toContain(t("importReview.info.other"));
+  return html;
+};
+// An import never writes a phone or a leave balance for a person on file: once applied, only the card takes the first, and nothing the second.
+test.each([
+  ["name_missing", "not_imported"], ["fact_invalid", "value_left_out_card"], ["phone_invalid", "value_left_out_card"],
+  ["number_invalid", "value_left_out"], ["summary_row_skipped", "left_out"], ["work_period_missing", "left_out"],
+] as const)("%s says it is not imported and what is left to do, never that it is applied as written", (reason, says) => {
+  expect(info(reason)).toContain(`<p>${t(`importReview.info.${says}`)}</p>`);
 });

@@ -8,7 +8,7 @@ const gridViewport = (grid: HTMLDivElement) => {
   const top = (scroller ? Math.max(0, scroller.getBoundingClientRect().top + scroller.clientTop) : 0) + (parseFloat(padding.scrollPaddingTop) || 0);
   const bottom = (scroller ? Math.min(window.innerHeight, scroller.getBoundingClientRect().top + scroller.clientTop + scroller.clientHeight) : window.innerHeight) - (parseFloat(padding.scrollPaddingBottom) || 0);
   const rowsTop = grid.getBoundingClientRect().top + grid.clientTop + (grid.firstElementChild?.firstElementChild?.getBoundingClientRect().height ?? 0);
-  return { scroller: scroller ?? window, top, bottom: bottom - (grid.querySelector<HTMLElement>(':scope > [role="status"]')?.offsetHeight ?? 0), rowsTop };
+  return { scroller: scroller ?? window, top, bottom: bottom - (grid.querySelector<HTMLElement>(":scope > [data-tip]")?.offsetHeight ?? 0), rowsTop };
 };
 
 function rowsInViewport(view: ReturnType<typeof gridViewport>, height: number, minimum: number) {

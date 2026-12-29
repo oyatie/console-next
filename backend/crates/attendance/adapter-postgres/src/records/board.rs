@@ -23,6 +23,7 @@ use super::board_ledger::{Counted, classify};
 use super::clocks::{clocks, unrecorded};
 use super::day::{count, day_read};
 use super::decisions::DayRecords;
+use super::own_record::records_alone;
 use super::roster::{load_members, own_employee};
 use super::thresholds::RecordSettings;
 use super::weekly_limit::{FirstRuleMonths, PartTime, lead, person_days};
@@ -145,6 +146,8 @@ impl PgAttendanceStore {
                             people.push(p);
                         }
                     }
+                    let mine = members.iter().find(|m| own == Some(m.id));
+                    let own_alone = records_alone(tx, &caller, mine, [date]).await?;
                     let ids: Vec<Uuid> = members.iter().map(|m| m.id).collect();
                     let settings = RecordSettings::load(
                         tx,
@@ -213,7 +216,8 @@ impl PgAttendanceStore {
                             employee_id: p.id,
                             employee_number: p.number.clone(),
                             name: p.name.clone(),
-                            own: own == Some(p.id),
+                            own: own == Some(p.id) && !own_alone,
+                            own_alone: own == Some(p.id) && own_alone,
                             day: DayRead {
                                 clock,
                                 ..day_read(date, e, entry)

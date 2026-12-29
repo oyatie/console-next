@@ -75,6 +75,9 @@ export const weekUncounted = ({ uncounted = [], clocked_minutes: clocked = 0 }: 
 /** "09:00–18:00": a shift's hours, its breaks unsaid. */
 export const spanText = ({ start, end }: { start: number; end: number }) => t("attendancePatterns.shift.span", { start: clockText(start), end: clockText(end) });
 
+/** "Break 12:00–13:00" for each break. A shift lasts a day at most, so no break needs the next-day mark. */
+export const breakTexts = ({ breaks }: Shift) => breaks.map(({ start, end }) => `${t("attendanceOverview.interval.BREAK")} ${t("attendancePatterns.shift.span", { start: clock(start), end: clock(end) })}`);
+
 /** "08:00–17:00 · break 1:00": the window, then its breaks as a duration. */
 export function shiftText(s: Shift): string {
   const rest = s.end - s.start - workMinutes(s);

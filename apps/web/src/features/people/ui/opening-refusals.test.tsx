@@ -2,7 +2,7 @@
 import { beforeAll, expect, test, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ComponentProps, ReactNode } from "react";
-import { loadCatalog } from "@console/i18n";
+import { loadCatalog, t } from "@console/i18n";
 import { LifecycleRefusal } from "./lifecycle-refusal";
 import { RehireSheet } from "./register-rehire";
 import { UnplacedRefused } from "./unplaced-refused";
@@ -21,6 +21,13 @@ test("a pre-opening transfer offers a valid date or another workplace", () => {
   const html = renderToStaticMarkup(<LifecycleRefusal {...props} />);
   expect(html).toContain("개설일 이후 날짜를 선택하거나 다른 사업장을 선택하십시오");
   expect(html).not.toContain("명부 가져오기");
+});
+
+test.each(["placement_in_closed_payroll", "assignment_after_move"] as const)("taking a first placement back is refused with what to do (%s)", (code) => {
+  const props = { error: new ApiError(409, code, "a payroll month is closed"), kind: "RESCIND", onLeave: false, target: "본사", onCancelEvent: vi.fn(), onClose: vi.fn(), onFocusTarget: vi.fn() };
+  const html = renderToStaticMarkup(<LifecycleRefusal {...props} />);
+  expect(html).toContain(t(`people.refusal.${code}`));
+  expect(html).not.toContain("a payroll month is closed");
 });
 
 test("a refused placement offers a valid date or another workplace", () => {

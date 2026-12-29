@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 import {
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
   type FocusEventHandler,
@@ -20,6 +19,7 @@ import {
   valueToCanonical,
   type NumberVariant,
 } from "./number-format";
+import { useArrival } from "./use-arrival";
 import { normalizeNumericInput } from "./whole-amount";
 import s from "./number-field.module.css";
 
@@ -114,9 +114,9 @@ export function NumberField({
 }: NumberFieldProps) {
   const controlled = value !== undefined;
   const [internal, setInternal] = useState(() => valueToCanonical(defaultValue));
-  const [focused, setFocused] = useState(false);
   const [draft, setDraft] = useState("");
   const inputNode = useRef<HTMLInputElement | null>(null);
+  const { focused, arrival } = useArrival(inputNode);
   const hiddenNode = useRef<HTMLInputElement | null>(null);
   const canonical = controlled ? valueToCanonical(value) : internal;
   const emitted = useRef<string | undefined>(undefined);
@@ -131,16 +131,6 @@ export function NumberField({
     }
     setDraft(canonical);
   }, [canonical]);
-  // Plain digits replace the grouped ones on focus, which drops a selection: what is typed would be added to the amount.
-  // So it is selected again, but never by touch, where a selection opens the phone's menu over the field.
-  const visit = useRef<"key" | "mouse" | "on">("key");
-  useLayoutEffect(() => {
-    const input = inputNode.current;
-    if (!focused || !input) return;
-    if (visit.current === "key" && !matchMedia("(pointer: coarse)").matches) input.select();
-    // A field left for another window stays the active element: back here the amount is typed on, not over.
-    return () => { visit.current = document.activeElement === input ? "on" : "key"; };
-  }, [focused]);
   const effectiveStep = step ?? (variant === "decimal" ? "any" : 1);
   const parsed = parseNumberText(canonical, variant);
   const displayAtRest = formatNumberDisplay(canonical, variant, useGrouping);
@@ -220,21 +210,14 @@ export function NumberField({
         aria-valuemax={max}
         aria-valuetext={displayAtRest || undefined}
         value={shown}
-        onPointerDown={(event) => {
-          visit.current = !focused && event.pointerType === "mouse" ? "mouse" : "on";
-        }}
-        // A finger that scrolls away from the field never reached it.
-        onPointerCancel={() => { if (!focused) visit.current = "key"; }}
-        onClick={({ currentTarget: input }) => {
-          if (visit.current === "mouse" && input.selectionStart === input.selectionEnd) input.select();
-        }}
+        {...arrival}
         onFocus={(event) => {
-          setFocused(true);
-          setDraft(canonical);
+          arrival.onFocus();
+          if (!focused) setDraft(canonical);
           onFocus?.(event);
         }}
         onBlur={(event) => {
-          setFocused(false);
+          arrival.onBlur();
           onBlur?.(event);
         }}
         onChange={(event) => {

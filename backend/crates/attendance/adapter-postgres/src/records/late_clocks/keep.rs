@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use super::{LateDay, late_days, load};
 use crate::PgAttendanceStore;
+use crate::records::own_record::{recorded_alone, records_alone};
 use crate::records::roster::own_employee;
 use crate::records::thresholds::RecordSettings;
 use crate::schedule::preview::visible;
@@ -64,6 +65,21 @@ pub(super) async fn kept_records(
     Ok(kept.collect())
 }
 
+/// Whose day each of these records is of.
+async fn person_days(
+    tx: &mut Transaction<'_, Postgres>,
+    org: Uuid,
+    entries: &[Uuid],
+) -> Result<Vec<(Uuid, Uuid, Date)>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, employee_id, work_date FROM attendance_entries WHERE org_id = $1 AND id = ANY($2)",
+    )
+    .bind(org)
+    .bind(entries)
+    .fetch_all(tx.as_mut())
+    .await
+}
+
 /// The days of these records that a close left out, by record.
 async fn left_out_days(
     tx: &mut Transaction<'_, Postgres>,
@@ -71,13 +87,8 @@ async fn left_out_days(
     days: &[KeepDay],
 ) -> Result<HashMap<Uuid, LateDay>, ScheduleStoreError> {
     let entries: HashSet<Uuid> = days.iter().map(|d| d.entry_id).collect();
-    let found: Vec<(Uuid, Uuid, Date)> = sqlx::query_as(
-        "SELECT id, employee_id, work_date FROM attendance_entries WHERE org_id = $1 AND id = ANY($2)",
-    )
-    .bind(caller.org_id)
-    .bind(entries.iter().copied().collect::<Vec<_>>())
-    .fetch_all(tx.as_mut())
-    .await?;
+    let entries: Vec<Uuid> = entries.into_iter().collect();
+    let found = person_days(tx, caller.org_id, &entries).await?;
     let dates = || found.iter().map(|x| x.2);
     let range = dates().min().zip(dates().max());
     let Some(range) = range.filter(|_| found.len() == entries.len()) else {
@@ -86,14 +97,17 @@ async fn left_out_days(
     let people: HashSet<Uuid> = found.iter().map(|x| x.1).collect();
     let people: Vec<Uuid> = people.into_iter().collect();
     let (members, u) = load(tx, &people, range).await?;
-    let own = own_employee(tx, caller.user_id).await?;
     for (_, person, date) in &found {
         let member = members.iter().find(|m| m.id == *person);
         let placed = member.and_then(|m| m.on(*date));
         if !placed.is_some_and(|p| visible(caller, &u, &p)) {
             return Err(ScheduleStoreError::Forbidden);
         }
-        if own == Some(*person) {
+    }
+    if let Some(own) = own_employee(tx, caller.user_id).await? {
+        let mine = members.iter().find(|m| m.id == own);
+        let mut dates = found.iter().filter(|x| x.1 == own).map(|x| x.2).peekable();
+        if dates.peek().is_some() && !records_alone(tx, caller, mine, dates).await? {
             return Err(ScheduleStoreError::Invalid(codes::OWN_ROW));
         }
     }
@@ -209,7 +223,11 @@ impl PgAttendanceStore {
             move |tx| {
                 Box::pin(async move {
                     let days = decided(tx, &caller, &input).await?;
-                    let events = store(tx, &caller, input.keep, &days).await?;
+                    let mut events = store(tx, &caller, input.keep, &days).await?;
+                    let entries: Vec<Uuid> = days.iter().map(|d| d.0.entry_id).collect();
+                    let whose = person_days(tx, caller.org_id, &entries).await?;
+                    let whose: Vec<_> = whose.into_iter().map(|x| (x.1, x.2)).collect();
+                    events.extend(recorded_alone(tx, &caller, None, &whose).await?);
                     Ok((days.len(), events))
                 })
             },

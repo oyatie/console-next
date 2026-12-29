@@ -13,7 +13,7 @@ use super::after_close::{MONDAY, at, board, clock_difference, later, locked_on_m
 use super::own_month::{linked, on, read, record, unlink_hr};
 use super::own_uncounted::clocks;
 use super::save::cell;
-use super::support::{TestReads, World, seed};
+use super::support::{TestReads, World, second_holder, seed};
 
 pub(super) async fn day(w: &World, date: Date) -> DayRead {
     let hr = w.hr();
@@ -168,10 +168,21 @@ async fn a_record_is_kept_by_whoever_may_correct_it_and_all_or_none(owner: PgPoo
         person = w.people[0]
     );
     seed(&w.owner, own).await;
+    let second = second_holder(&w).await;
     assert_eq!(code(keep(&w, vec![day], true).await), "own_row");
-    let decided: i64 = sqlx::query_scalar("SELECT count(*) FROM attendance_kept_records")
-        .fetch_one(&w.owner)
-        .await
-        .unwrap();
-    assert_eq!(decided, 0);
+    let reviews = "SELECT count(*) FROM audit_events WHERE action = 'authz.own_record.break_glass' AND after_snap->'review_required' = 'true'";
+    let counted = async |sql: &'static str| -> i64 {
+        let count = sqlx::query_scalar(sql).fetch_one(&w.owner);
+        count.await.unwrap()
+    };
+    let kept = "SELECT count(*) FROM attendance_kept_records";
+    assert_eq!((counted(kept).await, counted(reviews).await), (0, 0));
+
+    // Where nobody else may decide it, the person does, and each decision asks for a review.
+    let leaves = format!("UPDATE users SET is_active = false WHERE id = '{second}'");
+    seed(&w.owner, leaves).await;
+    for (as_it_is, decided) in [(true, 1), (true, 0), (false, 1)] {
+        assert_eq!(keep(&w, vec![day], as_it_is).await.unwrap(), decided);
+    }
+    assert_eq!((counted(kept).await, counted(reviews).await), (2, 2));
 }

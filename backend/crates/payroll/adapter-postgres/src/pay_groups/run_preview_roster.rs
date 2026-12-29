@@ -24,15 +24,20 @@ pub(crate) fn expected_month<'de, D: serde::Deserializer<'de>>(
 }
 
 /// People employed in `[period_start, period_end]`, as a run's roster counts them, with no legal entity in it.
-/// No pay group can hold them, so every pay-group run leaves them out until they are placed.
+/// No pay group can hold them, so every pay-group run leaves them out until they are placed; and how
+/// many of them are placed, but from a day after it.
 pub(crate) async fn people_without_legal_entity_in_tx(
     tx: &mut Transaction<'_, Postgres>,
     org_id: Uuid,
     period_start: Date,
     period_end: Date,
-) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar(
-        "SELECT count(*) FROM employees em
+) -> Result<(i64, i64), sqlx::Error> {
+    sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE EXISTS (
+               SELECT 1 FROM employment_assignments ea
+               WHERE ea.org_id = em.org_id AND ea.employee_id = em.id AND ea.superseded_at IS NULL
+                 AND ea.legal_entity_id IS NOT NULL AND ea.valid_from > $3
+           )) FROM employees em
          WHERE em.org_id = $1
            AND em.merged_into_employee_id IS NULL AND em.employment_status <> 'VOIDED'
            AND (em.hire_on IS NULL OR em.hire_on <= LEAST($3, entity_today()))

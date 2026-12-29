@@ -41,6 +41,7 @@ pub struct PayrollRunDetail {
     pub run: PayrollRunSummary,
     /// The run as these figures state it: a decision names it, and one that changed since is refused.
     pub decision_version: Option<String>,
+    pub rejection: Option<crate::approval_steps::RunRejection>,
     pub legal_basis: Value,
     pub source_summary: Value,
     pub lines: Vec<PayrollLineSummary>,
@@ -306,6 +307,7 @@ pub async fn get_run_with_filter_in_tx(
         scope_limited: scoped,
         run,
         decision_version,
+        rejection: crate::approval_steps::rejection_in_tx(tx, run_id, scoped).await?,
         legal_basis: if scoped {
             serde_json::json!({})
         } else {

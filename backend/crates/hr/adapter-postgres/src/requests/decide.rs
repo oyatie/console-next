@@ -15,6 +15,7 @@ use uuid::Uuid;
 
 use super::cedar::{DecideFacts, enforce_change_request_decide};
 use super::read::{change_request_from_row, hydrate_subject_meta};
+use super::values::readable_to_approve;
 use super::{
     ChangeRequestResponse, DecideChangeRequest, approval_class, note, reason_code, refusal,
 };
@@ -156,6 +157,7 @@ impl HrService {
                 }
                 // Kinds with something to carry out apply it in this transaction.
                 let mut events = if decision == ChangeRequestDecision::Apply {
+                    readable_to_approve(tx, &principal, &current).await?;
                     apply_requested_correction_in_tx(
                         tx,
                         &principal,
@@ -212,7 +214,7 @@ impl HrService {
     }
 }
 
-fn not_found() -> HrError {
+pub(super) fn not_found() -> HrError {
     HrError::from_kernel(KernelError::not_found(
         "change request was not found in this organization",
     ))

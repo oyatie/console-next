@@ -10,6 +10,7 @@ use console_ontology_canonical_adapter_postgres::{employment, employment_job_tit
 use sqlx::Postgres;
 use uuid::Uuid;
 
+use super::bulk_placement::take_back_first_placement;
 use super::classification::apply_classification;
 use super::hooks::{LIFECYCLE_HOOKS, LifecycleTrailHooks, apply_event, rescinded};
 use super::placement::apply_move;
@@ -217,6 +218,9 @@ pub async fn cancel_scheduled_lifecycle_event_tx(
             &effective_date,
         )?;
         rescinded(tx, &event).await?;
+        if event_type == "TRANSFER" {
+            take_back_first_placement(tx, org_uuid, employee_id, event_id).await?;
+        }
     }
     Ok(())
 }

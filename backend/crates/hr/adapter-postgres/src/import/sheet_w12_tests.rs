@@ -272,42 +272,50 @@ fn days_and_hours_are_typed_by_mapping_and_a_bad_number_is_a_note() -> Result<()
 /// neither the typed value nor the cell is kept, and one note says so.
 #[test]
 fn without_a_pay_period_the_days_and_hours_are_not_kept() -> Result<(), String> {
-    let mut parsed = parse(
-        &[period_sheet()],
-        &BTreeMap::new(),
-        &WorkbookMappingRequest::default(),
-    )?;
-    crate::import::period::drop_period_values(&mut parsed);
-    for row in &parsed.rows {
-        let typed = row.canonical.as_ref().ok_or("a person")?;
-        assert_eq!((&typed.work_days, &typed.overtime_hours), (&None, &None));
-        let kept = row.raw_row.to_string();
+    let sheet = period_sheet();
+    // The page sends the columns it shows as left out back as left out.
+    let confirmed = SheetMappingRequest {
+        header_row: Some(1),
+        columns: ["C", "E"].map(|c| (c.to_owned(), None)).into(),
+        ..SheetMappingRequest::default()
+    };
+    let confirmed = WorkbookMappingRequest {
+        sheets: BTreeMap::from([(sheet.name.clone(), confirmed)]),
+    };
+    for mapping in [WorkbookMappingRequest::default(), confirmed] {
+        let mut parsed = parse(std::slice::from_ref(&sheet), &BTreeMap::new(), &mapping)?;
+        crate::import::period::drop_period_values(&mut parsed);
+        for row in &parsed.rows {
+            let typed = row.canonical.as_ref().ok_or("a person")?;
+            assert_eq!((&typed.work_days, &typed.overtime_hours), (&None, &None));
+            let kept = row.raw_row.to_string();
+            assert!(
+                !kept.contains("근무일수") && !kept.contains("연장시간"),
+                "{kept}"
+            );
+            assert!(kept.contains("성명"), "{kept}");
+        }
+        let last = parsed.notes.last().ok_or("a note")?;
+        assert_eq!((last.reason, last.blocking), ("work_period_missing", false));
+        // The preview shows them as not imported and not stored.
+        for header in ["근무일수", "연장시간"] {
+            let column = parsed.columns.iter().find(|c| c.source_header == header);
+            let column = column.ok_or("the column is still listed")?;
+            assert_eq!(
+                (
+                    column.target.as_deref(),
+                    column.classification.as_str(),
+                    column.preview_allowed
+                ),
+                (None, "restricted", false),
+                "{header}"
+            );
+        }
+        let shown = serde_json::to_string(&parsed.shown).map_err(|e| e.to_string())?;
         assert!(
-            !kept.contains("근무일수") && !kept.contains("연장시간"),
-            "{kept}"
-        );
-        assert!(kept.contains("성명"), "{kept}");
-    }
-    let last = parsed.notes.last().ok_or("a note")?;
-    assert_eq!((last.reason, last.blocking), ("work_period_missing", false));
-    // The preview shows them as not imported and not stored.
-    for header in ["근무일수", "연장시간"] {
-        let column = parsed.columns.iter().find(|c| c.source_header == header);
-        let column = column.ok_or("the column is still listed")?;
-        assert_eq!(
-            (
-                column.target.as_deref(),
-                column.classification.as_str(),
-                column.preview_allowed
-            ),
-            (None, "restricted", false),
-            "{header}"
+            !shown.contains("work_days") && !shown.contains("overtime_hours"),
+            "{shown}"
         );
     }
-    let shown = serde_json::to_string(&parsed.shown).map_err(|e| e.to_string())?;
-    assert!(
-        !shown.contains("work_days") && !shown.contains("overtime_hours"),
-        "{shown}"
-    );
     Ok(())
 }

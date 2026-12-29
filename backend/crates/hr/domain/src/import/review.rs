@@ -9,8 +9,6 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::detect::known_target;
-use super::facts::STAGED_FACTS;
 use super::names::{NameCandidate, answer_key};
 use super::plan::{ImportRow, PlannedRow};
 use super::plan_group::{ReviewGroup, review_groups};
@@ -89,14 +87,6 @@ pub fn review_queue(
     let refusals: Vec<_> = plans.iter().map(key).collect();
     let fresh = |n: &&Note| !refusals.contains(&(n.sheet.clone(), n.row, Some(n.reason)));
     for note in notes.iter().filter(fresh) {
-        // Two cells of one row are two items.
-        let cell = note.cell.as_ref().map(|cell| format!(":{cell}"));
-        let id = format!(
-            "sheet:{}#{}{}",
-            note.sheet,
-            note.reason,
-            cell.unwrap_or_default()
-        );
         let res = (note.reason == "sheet_needs_mapping").then(|| Resolution {
             decision: "mapping",
             key: note.sheet.clone(),
@@ -104,7 +94,7 @@ pub fn review_queue(
         });
         b.items.push(ReviewItem {
             source_column: None,
-            id: note.row.map_or(id.clone(), |r| format!("{id}@{r}")),
+            id: note.item_id(),
             reason: note.reason,
             blocking: note.blocking,
             sheet: note.sheet.clone(),
@@ -214,23 +204,7 @@ pub fn review_queue(
                 resolution("employee_numbers", &plan.source_key, Vec::new()),
             );
         }
-        // The uploader's own phone is not theirs to change by an import: said, never blocking.
-        if super::summary::phone_kept(plan) {
-            b.row(plan, "phone_unstored", false, Some("phone"), None);
-        }
-        // A value the record holds and the uploader cannot read is kept: said per field, no value.
-        for field in STAGED_FACTS
-            .into_iter()
-            .filter(|f| plan.staged_kept.iter().any(|k| k == f))
-        {
-            b.row(plan, "staged_fact_kept", false, Some(field), None);
-        }
-        // A roster fact whose cell did not read stays empty on the person.
-        if matches!(plan.outcome, "insert" | "update" | "unchanged") {
-            for field in plan.facts_unread.iter().filter_map(|f| known_target(f)) {
-                b.row(plan, "fact_invalid", false, Some(field), None);
-            }
-        }
+        b.said(plan, row);
         // Never blocking: the person comes in, and the date can be filled in here or later.
         if plan
             .new_person

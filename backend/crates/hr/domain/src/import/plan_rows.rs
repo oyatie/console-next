@@ -194,6 +194,7 @@ fn plan_row(
     if birth.is_some_and(|birth| birth > facts.today) {
         return refused(base, "invalid_date", "birth_date");
     }
+    let born = birth.or(row.number_birth_date.filter(|birth| *birth <= facts.today));
     if let Err((code, field)) = plan_status::status_of(row, decisions) {
         return refused(base, code, field);
     }
@@ -206,7 +207,7 @@ fn plan_row(
             if let Err((code, field)) = validate_row_id_precheck(row, Some(&person.status)) {
                 return refused(base, code, field);
             }
-            let planned = existing(base, row, person, hire, birth, decisions, facts);
+            let planned = existing(base, row, person, hire, (birth, born), decisions, facts);
             PlannedRow {
                 matched_by: Some(how),
                 // The person the row's number found, for the operator to compare and correct.
@@ -220,7 +221,7 @@ fn plan_row(
         }
         Identity::New => match new_identity_refusal(row) {
             Some(code) => refused(base, code, "rrn"),
-            None => new_person(base, row, (hire, exit, birth), facts, decisions),
+            None => new_person(base, row, (hire, exit, born), facts, decisions),
         },
         Identity::Settled(planned) => *planned,
     }

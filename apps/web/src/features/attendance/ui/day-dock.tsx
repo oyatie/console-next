@@ -38,10 +38,12 @@ import s from "./records.module.css";
  * record again after a void (type in the grid again), and, while hours entry is released, the day's hours as work lines.
  * The own row and a closed month are read-only; a reader who may not write hours has no verbs.
  */
-export function DayDock({ employeeId, date, own, variant = "dock", mode: controlledMode, onModeChange, onClose, onRewrite, onDone }: {
+export function DayDock({ employeeId, date, own, alone = false, variant = "dock", mode: controlledMode, onModeChange, onClose, onRewrite, onDone }: {
   employeeId: string;
   date: string;
   own: boolean;
+  /** The reader's own day, which nobody else may record: its overtime still waits for somebody else. */
+  alone?: boolean;
   variant?: "dock" | "pane";
   mode?: DayDockMode;
   onModeChange?: (mode: DayDockMode) => void;
@@ -90,8 +92,8 @@ export function DayDock({ employeeId, date, own, variant = "dock", mode: control
         {/* A closed month still takes this: it says who read the clock times and changes no hours. */}
         {writes && !own && <KeepRecords days={toKeep(day?.clock_difference)} />}
         {writes && !own && entry && day?.kept && <KeepRecords undo days={[{ entry_id: entry.id, clocked_at: day.kept.clocked_at }]} />}
-        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.excess_open, locked !== null)} />
-        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.post_approved, locked !== null)} undo />
+        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.excess_open, locked !== null || alone)} />
+        <OvertimePress press={press} days={undecided(employeeId, date, entry?.id, day?.recognition.post_approved, locked !== null || alone)} undo />
       </div>
     </div>
   );

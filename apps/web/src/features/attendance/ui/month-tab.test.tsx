@@ -17,7 +17,7 @@ const state = vi.hoisted(() => ({
   load: "ready" as "ready" | "loading" | "error" | "refused",
   blocking: 0,
   unscheduled: false,
-  level: "edit", own: false, picked: false,
+  level: "edit", own: false, alone: false, picked: false,
   tree: undefined as undefined | { people_total: number; people_unscheduled: number; nodes: { id: string; kind: string; layer?: object }[] },
   treeDates: [] as (string | undefined)[],
   orgWide: true, team: false, elsewhere: 0,
@@ -55,6 +55,7 @@ vi.mock("@tanstack/react-query", async original => ({ ...await original<typeof i
       employee_number: "10587",
       name: "Person",
       own: state.own,
+      own_alone: state.alone,
       month_state: { state: "OPEN" },
       totals: { recognised: 9600, approved: 120, unrecognised: 60, not_worked: 0, blocking: state.blocking, decision: 1 },
       cells: [
@@ -92,6 +93,7 @@ beforeEach(() => {
   state.unscheduled = false;
   state.level = "edit";
   state.own = false;
+  state.alone = false;
   state.picked = false;
   state.tree = undefined;
   state.treeDates = [];
@@ -141,6 +143,24 @@ test("the open minutes of the chosen days are approved together, by someone who 
   expect(shown()).toContain(`>${verb}</button>`);
   state.own = true;
   expect(shown()).not.toContain(verb);
+  state.own = false;
+  state.alone = true;
+  expect(shown()).not.toContain(verb);
+});
+
+test("the own row is written where nobody else may record it, and says that the save is marked", () => {
+  state.picked = true;
+  const shown = () => (state.cursor = 0, render());
+  const alone = t("attendanceRecords.grid.ownAlone");
+  const write = `>${t("attendanceRecords.rail.asScheduled")}</button>`;
+  expect(shown()).not.toContain(alone);
+  state.alone = true;
+  expect(shown()).toContain(alone);
+  expect(shown()).toContain(write);
+  state.alone = false;
+  state.own = true;
+  expect(shown()).not.toContain(alone);
+  expect(shown()).not.toContain(write);
 });
 
 const standardWeek = () => commitLabel({ kind: "attendanceStandardWeek", mode: "apply" });

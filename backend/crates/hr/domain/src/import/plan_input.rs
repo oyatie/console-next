@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use uuid::Uuid;
 
 use super::OnFile;
+use crate::import::cells::parse_import_date;
 use crate::import::exit_day::ExitCell;
 
 /// One candidate row as the workbook gave it (cells trimmed, empty = None).
@@ -58,6 +59,9 @@ pub struct ImportRow {
     pub id_type: Option<String>,
     /// Inferred identity class (`RRN` or `ARC`) from the sealed registration number's 7th digit.
     pub inferred_id_type: Option<String>,
+    /// The birth date the row's registration number says. It fills an empty one and never tells people apart: many a
+    /// birthday on file differs from the one in the number.
+    pub number_birth_date: Option<time::Date>,
     /// Whether this row supplied a registration number cell.
     pub has_rrn: bool,
     /// Parse or Mod-11 validation failure detected when scanning the RRN cell.
@@ -129,6 +133,13 @@ impl ImportRow {
             .as_deref()
             .into_iter()
             .chain(self.rrn_hmac_v2_candidates.iter().map(Vec::as_slice))
+    }
+
+    /// The file's birth date is not the one the row's registration number says.
+    #[must_use]
+    pub fn birth_dates_differ(&self) -> bool {
+        let file = self.birth_date.as_deref().and_then(parse_import_date);
+        (file.zip(self.number_birth_date)).is_some_and(|(file, number)| file != number)
     }
 
     /// Compare RRN blind indexes between `self` and `person`: prefers v2+ when both

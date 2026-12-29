@@ -241,6 +241,24 @@ describe("payslip domain", () => {
     ]);
   });
 
+  test("overtime hours are stated whenever there are any, and their pay only where the payslip knows it", () => {
+    const issued = (figures: Record<string, unknown>) => buildEarningLines(parsePayslipPayload({
+      gross_won: 3_500_000, total_deductions_won: 0, net_won: 3_500_000, deductions: [], overtime_minutes: 600, overtime_hours: 10, ...figures,
+    })!);
+    const hours = { kind: "overtime", amountWon: null, overtimeHours: 10, overtimeMinutes: 600 };
+    const base = { kind: "base", amountWon: 3_000_000 }, other = { kind: "other", amountWon: 500_000 };
+    expect(issued({})).toEqual([{ kind: "gross_fallback", amountWon: 3_500_000 }, hours]);
+    // Zero beside other pay may be in that pay.
+    for (const overtime_pay_won of [null, 0]) expect(issued({ base_pay_won: 3_000_000, overtime_pay_won })).toEqual([base, other, hours]);
+    expect(issued({ base_pay_won: 3_500_000, overtime_pay_won: 0 })).toEqual([{ kind: "base", amountWon: 3_500_000 }, { ...hours, amountWon: 0 }]);
+    expect(issued({ base_pay_won: 3_000_000, overtime_pay_won: 500_000 })).toEqual([base, { ...hours, amountWon: 500_000 }]);
+    const items = (bucket: string) => issued({ base_pay_won: 3_000_000, meal_allowance_won: 0, overtime_pay_won: bucket === "PREMIUM" ? 500_000 : 0, earning_items: [
+      { bucket: "BASE", codes: ["monthly"], amount_won: 3_000_000 }, { bucket, codes: ["overtime"], amount_won: 500_000 }] });
+    expect(items("PREMIUM")).toMatchObject([{ bucket: "BASE" }, { bucket: "PREMIUM", overtimeMinutes: 600 }]);
+    expect(items("ALLOWANCE")).toMatchObject([{ bucket: "BASE" }, { bucket: "ALLOWANCE" }, hours]);
+    expect(issued({ overtime_minutes: 0, overtime_hours: 0, base_pay_won: 3_000_000 })).toEqual([base, other]);
+  });
+
   test("a provisional settlement keeps its sign so a refund still counts toward total deductions", () => {
     const refund = parsePayslipPayload({
       gross_won: 3_000_000, total_deductions_won: 197_050, net_won: 2_802_950,

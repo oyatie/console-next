@@ -11,10 +11,14 @@ use crate::lifecycle::{LifecycleError, RunHead, overtime};
 mod delegation;
 #[path = "approval_steps_policy.rs"]
 mod policy;
+#[path = "approval_steps_rejection.rs"]
+mod rejection;
 #[path = "approval_steps_sole_holder.rs"]
 mod sole_holder;
 
 pub use delegation::holds_grant;
+pub use rejection::RunRejection;
+pub(crate) use rejection::rejection_in_tx;
 pub use sole_holder::{
     SoleHolderOffer, SoleHolderStep, decide_as_sole_holder_in_tx, decides_step_in_tx,
     say_before_step_in_tx, sole_holder_step_in_tx,

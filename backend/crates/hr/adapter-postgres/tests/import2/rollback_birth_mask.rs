@@ -21,6 +21,12 @@ async fn a_rollback_preview_serves_a_filled_birth_date_as_its_mask(pool: PgPool)
         decisions(),
     )
     .await;
+    // As a release that did not take the date from the number left them.
+    sqlx::query("UPDATE employees SET birth_date = NULL WHERE org_id = $1")
+        .bind(i.org())
+        .execute(&i.owner)
+        .await
+        .unwrap();
     let run = i
         .preview(
             "birth.xlsx",

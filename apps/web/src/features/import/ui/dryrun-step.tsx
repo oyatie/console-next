@@ -144,13 +144,16 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const missing = reasonsMissing(picks, OTHER, operating ? SETUP_ENTRY : undefined);
   const held = deferredCount(dry);
   const unsettledRows = dry.rows.filter((r) => !["insert", "update", "unchanged", "excluded"].includes(r.outcome));
+  // A row without a name is never planned: it is no answer the apply waits for, only a row of the file it leaves out.
+  const nameless = dry.nameless_rows ?? [];
+  const leftOutRows = unsettledRows.length + nameless.length;
   const reason =
     hold ? t("import.block.busy")
     : block.pending ? t("import.block.pending")
     : block.rows > 0 && !skipUnresolved ? t("import.block.review", { count: block.rows })
     : null;
   const applyLabel = skipUnresolved
-    ? t("import.apply.partial", { insert: dry.insert_candidates, update: dry.update_candidates, skipped: unsettledRows.length })
+    ? t("import.apply.partial", { insert: dry.insert_candidates, update: dry.update_candidates, skipped: leftOutRows })
     : t("import.apply", { insert: dry.insert_candidates, update: dry.update_candidates });
   const stats: [string, number][] = [
     [outcomeLabel("insert"), dry.insert_candidates],
@@ -166,15 +169,15 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   // A value question as the value table groups it (its answer covers every row with its key), remembered and catalog-matched
   // ones included; else a queue item.
   const currentItem = valueItem(dry, sel) ?? asked.find((i) => i.id === sel);
-  // One person at a time: whoever the open question is about, else the chosen one.
+  // One person at a time: whoever the open question is about, else the chosen one. A question about a row the plan does
+  // not hold (no name, a total) has no person: another one is not shown beside it.
   const activeRow =
-    (currentItem ? rowOf(dry, currentItem) : undefined)
-    ?? dry.rows.find((r) => r.source_key === selectedRowKey)
-    ?? (dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)))
-    ?? dry.rows[0];
+    (currentItem ? rowOf(dry, currentItem) : dry.rows.find((r) => r.source_key === selectedRowKey))
+    ?? (currentItem?.row == null ? dry.rows.find((r) => r.source_key === firstActionableRowKey(dry)) : undefined);
 
   const exitCells = <ExitCells dry={dry} picks={picks} busy={rerun.isPending} onDryRun={onDryRun} onExpired={onExpired} person={activeRow?.source_key} onPerson={selectRow} />;
   const noDepartment = withoutDepartment(dry.rows);
+  const leaveUnstored = dry.leave_unstored_rows ?? 0;
   const consequenceBlock = (
     <>
       <p className={s.consequence}>{t("import.apply.consequence", { insert: dry.insert_candidates, update: dry.update_candidates, held })}</p>
@@ -192,6 +195,7 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
           {dry.phone_unstored_rows > 0 && <Chip tone="neutral">{t("import.apply.phoneUnstored", { count: dry.phone_unstored_rows })}</Chip>}
         </div>
       )}
+      {leaveUnstored > 0 && <div className={s.filters}><Chip tone="neutral">{t("importReview.leaveUnstored", { count: leaveUnstored })}</Chip></div>}
       {noDepartment > 0 && <div className={s.filters}><Chip tone="neutral">{t("import.apply.noDepartment", { count: noDepartment })}</Chip></div>}
       {block.canSkip && (
         <Checks
@@ -207,14 +211,17 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
     downloadCsv(
       "employee-import-unresolved.csv",
       ["sheet", "row", "source_key", "employee_number", "outcome", "reason"],
-      unsettledRows.map((r) => [
-        r.sheet,
-        r.row,
-        r.source_key,
-        r.employee_number ?? "",
-        r.outcome,
-        dry.review.items.find((i) => i.sheet === r.sheet && i.row === r.row)?.reason ?? r.exclusion_code ?? "",
-      ]),
+      [
+        ...unsettledRows.map((r) => [
+          r.sheet,
+          r.row,
+          r.source_key,
+          r.employee_number ?? "",
+          r.outcome,
+          dry.review.items.find((i) => i.sheet === r.sheet && i.row === r.row)?.reason ?? r.exclusion_code ?? "",
+        ]),
+        ...nameless.map((r) => [r.sheet, r.row, r.source_key, r.employee_number ?? "", r.outcome, r.reason_code ?? ""]),
+      ],
     );
   const noticeBlock = (
     <>
@@ -225,14 +232,14 @@ export function DryRunStep({ picks, onPicks, dry, preview, signal, onDryRun, onA
   const actionButtons = (
     <>
       {/* An import that was asked for is not left behind unseen: its answer decides the next page. */}
-      <Button disabled={commit.isSending} onClick={() => onRestart(activeRow?.row)}>{restartLabel}</Button>
+      <Button disabled={commit.isSending} onClick={() => onRestart(activeRow?.row ?? currentItem?.row ?? undefined)}>{restartLabel}</Button>
       {missing > 0 ? (
         <DisabledReason control={(p) => <Button {...p}>{t("import.rerun")}</Button>} reason={t("import.block.reasons", { count: missing })} />
       ) : (
         <Button variant={block.pending ? "primary" : "secondary"} disabled={rerun.isPending} onClick={() => (setChanged(0), rerun.mutate(picks))}>{t("import.rerun")}</Button>
       )}
-      {unsettledRows.length > 0 && (
-        <Button onClick={downloadUnresolved}>{t("import.downloadUnresolvedCsv", { count: unsettledRows.length })}</Button>
+      {leftOutRows > 0 && (
+        <Button onClick={downloadUnresolved}>{t("import.downloadUnresolvedCsv", { count: leftOutRows })}</Button>
       )}
       {reason ? (
         <DisabledReason control={(p) => <Button {...p} variant={block.pending ? "secondary" : "primary"}>{applyLabel}</Button>} reason={reason} />

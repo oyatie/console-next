@@ -10,7 +10,7 @@ macro_rules! placement_rows {
     ($lines:literal) => { concat!(r#"
     SELECT dl.id, a.legal_entity_id, a.workplace_id,
            COALESCE(mv.from_org_unit_id, e.org_unit_id) AS org_unit_id,
-           CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(certificate.name, 'UNKNOWN_COMPANY')
+           CASE WHEN a.legal_entity_id IS NOT NULL THEN COALESCE(entity.name, 'UNKNOWN_COMPANY')
                 WHEN dl.legal_entity_id IS NULL THEN dl.employee_company
                 ELSE 'UNKNOWN_COMPANY' END AS company
     FROM "#, $lines, r#" dl
@@ -47,16 +47,25 @@ macro_rules! placement_rows {
         ORDER BY entity_try_iso_date(h.effective_date), h.created_at, h.id LIMIT 1
     ) mv ON TRUE
     LEFT JOIN LATERAL (
-        -- The legal entity name has one stored source (the entity), shown once a non-voided registration certificate open on the date is confirmed; no imported label is evidence.
-        SELECT x.name FROM legal_entity_revisions x
-        WHERE x.org_id = e.org_id AND x.legal_entity_id = a.legal_entity_id AND x.effective_from <= r.period_end
-          AND EXISTS (
-              SELECT 1 FROM business_registrations h
-              WHERE h.org_id = e.org_id AND h.legal_entity_id = a.legal_entity_id AND NOT h.needs_confirmation
-                AND h.voided_at IS NULL AND (h.closed_on IS NULL OR h.closed_on > r.period_end)
-          )
-        ORDER BY x.effective_from DESC, x.version DESC LIMIT 1
-    ) certificate ON TRUE
+        -- The legal entity's own record is the one source of its name; no imported label is
+        -- evidence. A name put right later was wrong in the period too, so the last one on
+        -- record counts, up to the first change of name from a day after the period.
+        SELECT x.name FROM (
+            SELECT n.name, n.effective_from, n.version,
+                   bool_or(n.effective_from > r.period_end AND n.name <> n.name_before
+                           AND n.reason_code NOT IN ('CORRECTION', 'CERT_ERROR_CORRECTION'))
+                       OVER (ORDER BY n.effective_from, n.version) AS renamed
+            FROM (
+                SELECT v.name, v.effective_from, v.version, v.reason_code,
+                       lag(v.name) OVER (ORDER BY v.effective_from, v.version) AS name_before
+                FROM legal_entity_revisions v
+                WHERE v.org_id = e.org_id AND v.legal_entity_id = a.legal_entity_id
+            ) n
+        ) x
+        WHERE x.renamed IS NOT TRUE
+        ORDER BY x.effective_from DESC, x.version DESC
+        LIMIT 1
+    ) entity ON TRUE
     WHERE dl.org_id = $1 AND dl.run_id = $2"#) };
 }
 

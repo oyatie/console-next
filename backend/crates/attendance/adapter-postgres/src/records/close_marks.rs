@@ -24,6 +24,8 @@ use crate::schedule::universe::{Universe, today_kst};
 pub(crate) struct Counted {
     /// The blocking marks, by mark.
     pub marks: BTreeMap<Mark, i64>,
+    /// The marks that wait for a decision.
+    pub undecided: i64,
     /// Who is still at work, also on a shift that began on an earlier day. The sheet marks nothing.
     pub still_working: i64,
     /// The days before the company started that are without a record or a schedule.
@@ -35,8 +37,10 @@ impl Counted {
         self.before_start += i64::from(day.not_yet);
         self.still_working += i64::from(at_work(entry, &day.marks));
         for mark in &day.marks {
-            if mark.tone_on(day.declared) == Tone::Blocking {
-                *self.marks.entry(*mark).or_insert(0) += 1;
+            match mark.tone_on(day.declared) {
+                Tone::Blocking => *self.marks.entry(*mark).or_insert(0) += 1,
+                Tone::Decision => self.undecided += 1,
+                Tone::Info => {}
             }
         }
     }

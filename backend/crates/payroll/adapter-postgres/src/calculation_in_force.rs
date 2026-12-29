@@ -28,12 +28,14 @@ macro_rules! line_in_question {
             " AND ex.line_id IS NOT NULL AND ex.status IN (",
             $statuses,
             ") AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb \
-             AND ex.detail->'pension_not_insured' IS DISTINCT FROM 'false'::jsonb) \
+             AND ex.detail->'pension_not_insured' IS DISTINCT FROM 'false'::jsonb \
+             AND ex.detail->'overtime_open_minutes' IS DISTINCT FROM 'null'::jsonb) \
              OR l.employee_id IN (SELECT ex.employee_id FROM payroll_run_exceptions ex WHERE ex.run_id = ",
             $run,
             " AND ex.line_id IS NULL AND ex.status IN (",
             $statuses,
-            ") AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb), false)"
+            ") AND ex.detail->'unlisted_days' IS DISTINCT FROM '[]'::jsonb \
+             AND ex.detail->'overtime_open_minutes' IS DISTINCT FROM 'null'::jsonb), false)"
         )
     };
 }

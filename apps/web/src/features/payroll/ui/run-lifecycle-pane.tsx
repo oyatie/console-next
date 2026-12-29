@@ -3,7 +3,6 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
-import { fmtMonth } from "@console/i18n/format";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
 import { QueryState } from "../../../lib/react/query-state";
@@ -28,12 +27,12 @@ import {
   type PayrollException,
 } from "../api";
 import { isStaleVersion, payrollLifecycleError, preflightLabel, refusedSource } from "../present";
-import { daysByMonth } from "../domain/days-by-month";
 import type { PayrollRunDetail } from "../domain/run-register";
 import { AnswerSelected } from "./answer-selected";
-import { ExceptionAbout, ExceptionSummary } from "./exception-about";
+import { CarriedPay, ExceptionAbout, ExceptionSummary } from "./exception-about";
 import { PensionQuestion } from "./pension-wish";
 import { PreflightFinding } from "./preflight-finding";
+import { DayLinks } from "./day-links";
 import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
 import { UninsuredAnswer } from "./uninsured-answer";
@@ -44,9 +43,15 @@ export type RunSideTab = "preflight" | "exceptions" | "delivery";
 /** People answered together are on one page. */
 const QUESTIONS = 200;
 const about = (exc: PayrollException) => JSON.stringify(exc.detail);
+const withheld = (exc: PayrollException) => Boolean(exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length);
 /** An open question that a correction has to come before. */
-const awaitsCorrection = (exc: PayrollException) =>
-  Boolean((exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length) && !exc.carried_from_run_id);
+const awaitsCorrection = (exc: PayrollException) => withheld(exc) && !exc.carried_from_run_id;
+/** A question the server takes neither answer to before a new pay source. */
+const awaitsSource = (exc: PayrollException) => exc.status === "OPEN" && Boolean(exc.detail.requires_itemization) && !withheld(exc) && !exc.carried_from_run_id;
+
+/** What a hold pays now, and first how to leave unapproved hours out. Hours that are withheld aren't in what was calculated. */
+const holdEffect = ({ detail }: PayrollException) => detail.attendance_holds?.length || detail.declared_holds?.length ? undefined
+  : <div>{[detail.overtime_open_minutes && t("payrollRun.exceptions.holdLeaveOut"), t("payrollRun.exceptions.holdPays")].filter(Boolean).join(" ")}</div>;
 
 export function RunLifecyclePane({
   tab,
@@ -77,12 +82,17 @@ export function RunLifecyclePane({
   const questions = useSteadyRows(tab === "exceptions" && exceptions.data ? `${offset}:${shown}` : null, exceptions.data?.items ?? []);
   // Several people's questions of one kind take one answer.
   const open = questions.rows.filter(exc => exc.status === "OPEN");
+  const unapproved = open.filter(exc => exc.detail.overtime_open_minutes);
+  // The server takes no confirmation of these before a correction or a new pay source.
+  const apart = unapproved.filter(exc => exc.detail.requires_itemization || exc.detail.attendance_holds?.length || exc.detail.declared_holds?.length);
   const kinds = ([
+    { label: "payrollRun.exceptions.selectUnapproved", apart, rows: unapproved.filter(exc => !apart.includes(exc)) },
     { label: "payrollRun.exceptions.selectUnrecorded", rows: open.filter(exc => exc.detail.uncounted_days?.length) },
+    { label: "payrollRun.exceptions.selectBirthDateMissing", under60: true, rows: open.filter(exc => exc.detail.birth_date_missing) },
     { label: "payrollRun.exceptions.selectAfter60", after60: true, rows: open.filter(exc => exc.detail.continues_won != null && exc.employee_id) },
     { label: "payrollRun.exceptions.selectUninsured", uninsured: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.continues_won == null && !exc.detail.last_reason) },
     { label: "payrollRun.exceptions.selectUninsuredAgain", uninsured: true, again: true, rows: open.filter(exc => exc.detail.pension_not_insured && exc.detail.last_reason) },
-  ] satisfies { label: Parameters<typeof t>[0]; after60?: boolean; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
+  ] satisfies { label: Parameters<typeof t>[0]; apart?: PayrollException[]; under60?: boolean; after60?: boolean; uninsured?: boolean; again?: boolean; rows: PayrollException[] }[]).filter(({ rows }) => rows.length > 1).map(kind => {
     const ticked = kind.rows.filter(exc => ticks.about[exc.id] != null);
     return {
       ...kind,
@@ -129,7 +139,10 @@ export function RunLifecyclePane({
     onSuccess: () => setTicks({ about: {} }),
   });
   const pending = resolveCmd.isPending || resolveSelected.isPending;
-  const refusal = resolveCmd.error ?? resolveSelected.error;
+  // Any other refusal was about the figures the answer was for, and goes away with them.
+  const refused = (cmd: typeof resolveCmd | typeof resolveSelected) =>
+    cmd.isPending || isStaleVersion(cmd.error) || cmd.variables?.expected_version === (shown ?? undefined) ? cmd.error : null;
+  const refusal = refused(resolveCmd) ?? refused(resolveSelected);
 
   if (tab === "preflight") {
     return (
@@ -161,6 +174,8 @@ export function RunLifecyclePane({
   if (tab === "delivery") return <RunDeliveryPane detail={detail} />;
 
   const held = holdTarget && (exceptions.data?.items.find(exc => exc.id === holdTarget.exception.id) ?? holdTarget.exception);
+  const answerSelected = (ids: readonly string[], action: "CONFIRM" | "HOLD", reason?: string) =>
+    resolveSelected.mutate({ action, reason, exception_ids: [...ids], expected_version: ticks.at ?? shown ?? undefined });
   const confirmException = (exc: PayrollException) => {
     resolveCmd.mutate({ exceptionId: exc.id, action: "CONFIRM", expected_version: deciding ?? undefined });
   };
@@ -173,14 +188,17 @@ export function RunLifecyclePane({
           return (
             <div className={s.sectionStack}>
               {!page.items.length && <Banner tone="info">{t("payrollRun.exceptions.empty")}</Banner>}
-              {kinds.map(({ label, after60, uninsured, again, rows, selected, changed }) => {
+              {kinds.map(({ label, apart, under60, after60, uninsured, again, rows, selected, changed }) => {
                 const kept = again ? rows.filter(exc => !picked[exc.id]).map(exc => exc.id) : [];
                 return <AnswerSelected key={label} label={t(label, { count: rows.length })} uninsured={uninsured}
-                  own={after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
+                  own={under60
+                    ? <Button size="sm" variant="primary" disabled={pending || moving || !selected.length} onClick={() => answerSelected(selected, "CONFIRM")}>{t("payrollRun.exceptions.under60Selected", { count: selected.length })}</Button>
+                    : after60 && <PensionQuestion run={detail.run.id} employees={rows.flatMap(exc => (selected.includes(exc.id) ? exc.employee_id! : []))} blocked={pending || moving} />}
                   keep={kept.length} onKeep={() => resolveSelected.mutate({ action: "CONFIRM", exception_ids: kept, expected_version: shown ?? undefined })}
                   open={rows.map(exc => exc.id)} selected={selected} changed={changed.map(exc => exc.employee_display_name)}
+                  apart={apart?.map(exc => exc.employee_display_name)} holdEffect={apart && holdEffect(rows[0]!)}
                   onSelect={ids => tick(label, ids)} pending={pending || moving}
-                  onAnswer={(action, reason) => resolveSelected.mutate({ action, reason, exception_ids: [...selected], expected_version: ticks.at ?? shown ?? undefined })} />;
+                  onAnswer={(action, reason) => answerSelected(selected, action, reason)} />;
               })}
               {questions.rows.map((exc) => {
                 const kind = kinds.find(({ rows }) => rows.includes(exc));
@@ -198,6 +216,8 @@ export function RunLifecyclePane({
                 >
                   <div className={s.sectionStack}>
                     <ExceptionAbout exc={exc} />
+                    {awaitsSource(exc) && <div>{t("payrollRun.error.payroll_overtime_not_itemized")}</div>}
+                    <CarriedPay exc={exc} />
                     <div className={s.headActions}>
                       {exc.status === "HELD" && <Chip tone="info">{t("payroll.run.heldPaid")}</Chip>}
                       {exc.carried_from_run_id && <Chip tone="info">{t("payrollRun.exceptions.carried")}</Chip>}
@@ -209,13 +229,7 @@ export function RunLifecyclePane({
                       )}
                       {exc.status === "OPEN" && (
                         <>
-                          {/* The timesheet knows whether the person's month is closed there, and by which lock. */}
-                          {exc.employee_id && daysByMonth(exc.detail.uncounted_days ?? []).map(({ month, from, to }) => (
-                            <Link key={month} to="/attendance" search={{ tab: "month", month, row: exc.employee_id!, from, to }} preload={false}
-                              className={buttonClass("secondary", { size: "sm", className: s.nowrap })}>
-                              {t("payrollRun.exceptions.enterDays", { month: fmtMonth(month) })}
-                            </Link>
-                          ))}
+                          <DayLinks exc={exc} />
                           {exc.detail.continues_won != null && exc.employee_id ? (
                             <PensionQuestion run={detail.run.id} employees={[exc.employee_id]} won={exc.detail.continues_won} listed={Boolean(kind)} blocked={pending || moving} />
                           ) : exc.detail.pension_not_insured ? (
@@ -226,23 +240,23 @@ export function RunLifecyclePane({
                             size="sm"
                             variant="primary"
                             className={s.nowrap}
-                            disabled={pending || moving || awaitsCorrection(exc)}
+                            disabled={pending || moving || awaitsCorrection(exc) || awaitsSource(exc)}
                             onClick={() => confirmException(exc)}
                           >
-                            {t("payrollRun.exceptions.confirm")}
+                            {t(exc.detail.birth_date_missing ? "payrollRun.exceptions.under60" : "payrollRun.exceptions.confirm")}
                           </Button>
-                          <Button
+                          {!exc.detail.birth_date_missing && <Button
                             size="sm"
                             variant="secondary"
                             className={s.nowrap}
-                            disabled={pending}
+                            disabled={pending || awaitsSource(exc)}
                             onClick={() => {
                               setHoldTarget({ exception: exc, opened: shown });
                               setHoldReason("");
                             }}
                           >
                             {t("payrollRun.exceptions.hold")}
-                          </Button>
+                          </Button>}
                           </>}
                         </>
                       )}
@@ -266,6 +280,7 @@ export function RunLifecyclePane({
           pending={resolveCmd.isPending}
           error={resolveCmd.error}
           notice={<CommandError error={resolveCmd.error} own={payrollLifecycleError} />}
+          consequence={holdEffect(held)}
           dirty={Boolean(holdReason)}
           blocked={!settled ? { reason: t("payrollRun.error.stale_version") }
             : !holdReason.trim() ? { reason: t("payrollRun.exceptions.holdReason") } : undefined}

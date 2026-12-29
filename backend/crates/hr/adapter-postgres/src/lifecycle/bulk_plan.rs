@@ -49,6 +49,7 @@ pub(super) struct BulkInput {
     pub lines: Vec<BulkTransferLine>,
     pub employee_ids: Vec<Uuid>,
     pub selection: Option<BulkSelection>,
+    pub place_from_hire: bool,
 }
 
 /// Every employee of the batch, validated: `refusals` is empty exactly when
@@ -102,6 +103,12 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
         .iter()
         .map(|line| (line.employee_id, line.to_org_unit_id))
         .collect();
+    let place_from_hire = body.place_from_hire;
+    if place_from_hire && event_type != "TRANSFER" {
+        return Err(HrError::validation(
+            "place_from_hire is only allowed for TRANSFER",
+        ));
+    }
     // A blank note is kept blank here: `setup_note` refuses it after go-live, in the write's transaction.
     let transition =
         normalize_unexplained_lifecycle_transition(CreateEmployeeLifecycleEventRequest {
@@ -140,6 +147,7 @@ pub(super) fn bulk_input(body: BulkEmployeeLifecycleEventRequest) -> Result<Bulk
         lines: body.lines,
         employee_ids: body.employee_ids,
         selection: body.selection,
+        place_from_hire,
     })
 }
 
@@ -264,17 +272,7 @@ async fn prepare_one(
     if prepared.transition.event_type == "CONTRACT_RENEWAL" {
         check_fixed_term_renewal(tx, org_uuid, employee_id, &prepared.transition, None).await?;
     }
-    let on = parse_yyyy_mm_dd(&prepared.transition.effective_date)?;
-    let initial = if prepared.transition.event_type == "TRANSFER"
-        && lookups
-            .placement(tx, org_uuid, employee_id, on)
-            .await?
-            .is_none()
-    {
-        initial_placement(tx, org_uuid, employee_id, &prepared).await?
-    } else {
-        None
-    };
+    let initial = initial_placement(tx, org_uuid, employee_id, &prepared, from_hire).await?;
     Ok(PreparedBulkEvent {
         event: prepared,
         initial,

@@ -200,6 +200,16 @@ test("ConsoleApprovalSideView renders delegate chip, acted_as_delegate_for step,
   expect(html).not.toContain(t("approvals.print.stampBox"));
 });
 
+test("a step nobody is named for yet says who decides it once", async () => {
+  i18n.set("en");
+  const doc: ApprovalDocument = {
+    ...eligibleItem, delegated_from: null, route: [{ id: "step-1", label: "Authorized approver", assignee: "", state: "current", decision: "PENDING" }],
+    body: [], revision: 1, fingerprint: "fp-1", consequence: "", opinion_max: 0, my_actions: { kind: "none" },
+  };
+  const html = await renderInRouter(<ConsoleApprovalSideView document={doc} />);
+  expect(html.match(/Authorized approver/g)).toHaveLength(1);
+});
+
 test("ApprovalDecisionPanel hides return action when approvals-return-bulk-print toggle is off", async () => {
   i18n.set("en");
   const doc: ApprovalDocument = {

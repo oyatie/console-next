@@ -16,10 +16,11 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::BoardAccessFuture;
-use super::cells::{Judged, Judging, Outcome, judge, refusal_of};
+use super::cells::{Judged, Judging, Outcome, judge};
 use super::late_clocks::keep_written;
 use super::next_month::retire_next_month;
-use super::save_rules::{approve_as_shown, deltas, show_approvals};
+use super::own_record::recorded_alone;
+use super::save_rules::{approve_as_shown, deltas, refusal_of, show_approvals};
 use crate::PgAttendanceStore;
 use crate::schedule::{ScheduleStoreError, audit, claim_key, codes, fingerprint};
 
@@ -170,6 +171,7 @@ pub(crate) async fn write_batch(
         json!({"batch_id": batch, "cells": writes.len(), "long_span_confirmations": confirmed_long_spans}),
     )?;
     let mut events = vec![event];
+    events.extend(recorded_alone(tx, caller, Some(batch), &days).await?);
     events.extend(keep_written(tx, caller, seen).await?);
     Ok((batch, events))
 }

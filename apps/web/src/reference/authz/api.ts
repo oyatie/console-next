@@ -5,6 +5,7 @@ import { get, type QueryClient } from "../../lib/query";
 
 type Capability = components["schemas"]["MeAuthzCapability"];
 export type Feature =
+  | "login"
   | "legal_entity_manage"
   | "org_change_read"
   | "org_change_draft"

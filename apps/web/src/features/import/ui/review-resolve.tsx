@@ -20,8 +20,6 @@ import s from "./import.module.css";
 
 // The identity fields a person's card corrects (a registration number has its own screen).
 const CORRECTABLE = new Set(["name", "birth_date", "hire_date"]);
-// A cell that does not read: nothing of it is saved.
-const LEFT_OUT = new Set(["fact_invalid", "phone_invalid", "number_invalid"]);
 const Identity = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.Identity })));
 const ExcludeRow = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.ExcludeRow })));
 const NumberAnswer = lazy(() => chunk(import("./resolve-controls")).then(m => ({ default: m.NumberAnswer })));
@@ -128,6 +126,12 @@ export function ReviewResolve({ item, dry, picks, busy, onResolve, onSheets, onD
   );
 }
 
+/** What the parse left out, by reason: a row, a value a later import never brings, or one the person's card takes. */
+const LEFT_OUT: Record<string, "not_imported" | "left_out" | "value_left_out" | "value_left_out_card"> = {
+  name_missing: "not_imported", summary_row_skipped: "left_out", work_period_missing: "left_out",
+  number_invalid: "value_left_out", phone_invalid: "value_left_out_card", fact_invalid: "value_left_out_card",
+};
+
 /** What happens to an item with nothing to answer: a difference another flow makes, an RRN that is set aside. */
 function info(item: ReviewItem, row?: ImportRow) {
   const route = row?.deferred?.find((d) => d.field === item.field)?.route;
@@ -135,7 +139,6 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
   if (item.reason === "form_rows_unread") return t("importReview.info.form_rows_unread", { row: item.row ?? 1, count: item.rows });
-  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason);
-  if (LEFT_OUT.has(item.reason)) return t("importReview.info.leftOut");
+  const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason) ?? LEFT_OUT[item.reason];
   return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }
