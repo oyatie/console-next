@@ -76,7 +76,8 @@ async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
     let state = AppState::from_config(config.clone()).await.unwrap();
     let metrics = install_metrics_recorder().unwrap();
     // The first production interval tick is immediate; no test-only scheduler path.
-    let erased = tokio::time::timeout(Duration::from_secs(10), async {
+    // Ten seconds, and the one and a half slept above.
+    let erased = tokio::time::timeout(Duration::from_millis(11_500), async {
         loop {
             let erased: bool = sqlx::query_scalar(
                 "SELECT erased_at IS NOT NULL FROM tenant_erase_requests WHERE target_org_id=$1",
