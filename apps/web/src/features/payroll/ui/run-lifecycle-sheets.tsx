@@ -138,26 +138,7 @@ export function RunLifecycleSheet({
   // With every line held it sends no calculation, though the run stays calculated.
   const heldLines = detail.calculation?.blocked_lines ?? (detail.run.status === "CALCULATED" ? runHeadcount : 0);
   const attention = Math.max(detail.exceptions_open, heldLines);
-  const title = (() => {
-    switch (kind) {
-      case "closeAttendance":
-        return t("payrollRun.cta.closeAttendance");
-      case "calculate":
-        return t("payrollRun.cta.calculate");
-      case "submit":
-        return t("payroll.run.submitSheetTitle");
-      case "decide":
-        return t("payrollRun.cta.decide");
-      case "withdraw":
-        return t("payrollRun.cta.withdraw");
-      case "scheduleDisbursement":
-        return t("payrollRun.cta.scheduleDisbursement");
-      case "attestDisbursement":
-        return t("payrollRun.cta.attestDisbursement");
-      case "issuePayslips":
-        return t("payrollRun.cta.issuePayslips");
-    }
-  })();
+  const title = kind === "submit" ? t("payroll.run.submitSheetTitle") : t(`payrollRun.cta.${kind}`);
 
   const actionMode = {
     calculate: "calculate", submit: "request", withdraw: "withdraw", scheduleDisbursement: "schedule",
