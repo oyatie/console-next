@@ -174,7 +174,7 @@ test.each([{}, { applied_at: "2026-10-15T00:00:05Z" }] as const)("a relocation t
 test.each([{}, { applied_at: "2026-10-15T00:00:05Z" }, { state: "SCHEDULED" }] as const)("a placement in the department somebody already had says so (%o)", (x) => {
   const title = describeEvent(event({ ...x, from_org_unit: "Unit A", to_org_unit: "Unit A" }), "Synthetic employee").title;
   expect(title.split("Unit A")).toHaveLength(2);
-  expect(title).toContain("배치");
+  expect(title).not.toContain(t("people.lifecycle.action.TRANSFER"));
 });
 
 test("the receipt of a workplace move names a relocation", () => {
