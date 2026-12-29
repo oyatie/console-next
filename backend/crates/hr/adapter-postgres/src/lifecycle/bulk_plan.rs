@@ -257,6 +257,7 @@ async fn prepare_one(
         transition,
         today,
         Some(context),
+        None,
     )
     .await?;
     let head = head.ok_or_else(|| HrError::internal("prepared bulk employee was not loaded"))?;

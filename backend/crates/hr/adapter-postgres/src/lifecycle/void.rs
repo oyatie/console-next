@@ -8,10 +8,10 @@
 //! RESCIND, not voided) may be voided, so the restore is just its `from_`
 //! columns. Voiding an older event needs a replay of everything after it.
 
-use console_hr_domain::import::plan::ENTITY_UNDECIDED;
-use console_hr_domain::lifecycle::classification::ClassificationColumns;
+use console_hr_domain::lifecycle::classification::{ClassificationChange, ClassificationColumns};
 use console_hr_domain::lifecycle::event::EmployeeForLifecycle;
 use console_hr_domain::lifecycle::schedule::ScheduleChange;
+use console_hr_domain::text::parse_yyyy_mm_dd;
 use console_kernel_core::{KernelError, OrgId, UserId};
 use console_ontology_canonical_adapter_postgres::{employment, employment_job_title};
 use console_platform_authz::cedar_pbac::actions::lifecycle_event::{self, EventFacts};
@@ -20,10 +20,12 @@ use time::Date;
 use uuid::Uuid;
 
 use super::bulk_placement::take_back_first_placement;
-use super::classification::{load_before, restore_classification, write_restored};
+use super::classification::{load_before, write_restored};
 use super::hooks::{apply_event, rescinded};
+use super::late::departments_around;
 use super::placement::undo_move;
 use super::record::load_lifecycle_event;
+use super::restored::restored_head;
 use super::schedule_sql::{replay_lifecycle_schedule, scheduled_cascades};
 use super::store::load_employee_for_lifecycle;
 pub(super) use super::title_reason::check_void_reason;
@@ -38,18 +40,20 @@ pub(super) struct Original {
     pub effective_date: String,
     pub expected_return_date: Option<Date>,
     pub contract_end_date: Option<Date>,
-    from_status: Option<String>,
-    from_company: Option<String>,
-    from_org_unit: Option<String>,
-    from_position: Option<String>,
-    from_org_unit_id: Option<Uuid>,
-    from_job_title_id: Option<Uuid>,
+    pub from_status: Option<String>,
+    pub from_company: Option<String>,
+    pub from_org_unit: Option<String>,
+    pub from_position: Option<String>,
+    pub from_org_unit_id: Option<Uuid>,
+    pub from_job_title_id: Option<Uuid>,
     from_contract_end_date: Option<Date>,
-    to_org_unit_id: Option<Uuid>,
+    pub to_org_unit_id: Option<Uuid>,
     /// E-S3b: the workplace the event moved the employee to, if it moved them.
     to_workplace_id: Option<Uuid>,
+    /// The department the order of the latest day gave, if one of a later day than this stands.
+    pub later: Option<(Option<Uuid>, Option<String>)>,
     /// MR-24/25: the grade · position · job · job family and employment window it replaced.
-    before: (ClassificationColumns, Option<Date>),
+    pub before: (ClassificationColumns, Option<Date>),
 }
 
 impl Original {
@@ -127,10 +131,17 @@ pub(super) async fn load_voidable(
             KernelError::invalid_transition(message).with_code(code),
         ));
     }
+    let effective_date: String = row.try_get("effective_date")?;
+    let later = if matches!(kind.as_str(), "TRANSFER" | "GROUP_TRANSFER") {
+        let on = parse_yyyy_mm_dd(&effective_date)?;
+        departments_around(tx, org, employee, on, None).await?
+    } else {
+        None
+    };
     Ok(Original {
         id: event_id,
         event_type: kind,
-        effective_date: row.try_get("effective_date")?,
+        effective_date,
         expected_return_date: row.try_get("expected_return_date")?,
         contract_end_date: row.try_get("contract_end_date")?,
         from_status: row.try_get("from_status")?,
@@ -142,38 +153,9 @@ pub(super) async fn load_voidable(
         from_contract_end_date: row.try_get("from_contract_end_date")?,
         to_org_unit_id: row.try_get("to_org_unit_id")?,
         to_workplace_id: row.try_get("to_workplace_id")?,
+        later: later.map(|(_, present)| present),
         before: load_before(tx, org, event_id).await?,
     })
-}
-
-/// The head with `original` undone (in memory).
-pub(super) fn restored_head(
-    live: &EmployeeForLifecycle,
-    original: &Original,
-) -> EmployeeForLifecycle {
-    let mut head = live.clone();
-    if let Some(status) = &original.from_status {
-        head.employment_status.clone_from(status);
-    }
-    // "Undecided" is no company to go back to: whoever is placed now keeps their legal entity's
-    // name. A group transfer undone is placed again, which names the company it goes back to.
-    if let Some(company) = &original.from_company
-        && (company != ENTITY_UNDECIDED || original.event_type == "GROUP_TRANSFER")
-    {
-        head.company.clone_from(company);
-    }
-    head.org_unit.clone_from(&original.from_org_unit);
-    head.position.clone_from(&original.from_position);
-    if matches!(original.event_type.as_str(), "TRANSFER" | "GROUP_TRANSFER")
-        && original.to_org_unit_id.is_some()
-    {
-        head.org_unit_id = original.from_org_unit_id;
-    }
-    restore_classification(&mut head, &original.event_type, &original.before);
-    if original.event_type == "PROMOTE" {
-        head.job_title_id = original.from_job_title_id;
-    }
-    head
 }
 
 /// Validates the restored head against the employee's SCHEDULED events, then
@@ -187,9 +169,10 @@ pub(super) async fn restore_head(
     employee: Uuid,
     original: &Original,
     undo: (Uuid, Uuid),
+    replacement: Option<&ClassificationChange>,
 ) -> Result<EmployeeForLifecycle, HrError> {
     let live = load_employee_for_lifecycle(tx, org, employee).await?;
-    let head = restored_head(&live, original);
+    let head = restored_head(&live, original, replacement);
     replay_lifecycle_schedule(
         tx,
         org,
@@ -225,11 +208,14 @@ pub(super) async fn restore_head(
     if original.event_type == "CONTRACT_RENEWAL" {
         sqlx::query(
             "UPDATE employee_employment_profiles SET contract_end_date = $3 \
-             WHERE org_id = $1 AND employee_id = $2",
+             WHERE org_id = $1 AND employee_id = $2 \
+               AND ($5 OR contract_end_date IS NOT DISTINCT FROM $4)",
         )
         .bind(org)
         .bind(employee)
         .bind(original.from_contract_end_date)
+        .bind(original.contract_end_date)
+        .bind(replacement.is_some())
         .execute(tx.as_mut())
         .await?;
     }
@@ -279,8 +265,16 @@ pub(super) async fn rescind_tx(
         original.from_company = None;
     }
     let id = Uuid::new_v4();
-    let live = restore_head(tx, org_uuid, employee, &original, (*actor.as_uuid(), id)).await?;
-    let head = restored_head(&live, &original);
+    let live = restore_head(
+        tx,
+        org_uuid,
+        employee,
+        &original,
+        (*actor.as_uuid(), id),
+        None,
+    )
+    .await?;
+    let head = restored_head(&live, &original, None);
     sqlx::query(
         "INSERT INTO employee_lifecycle_events (id, org_id, employee_id, event_type, \
            from_status, to_status, from_company, to_company, from_org_unit, to_org_unit, \
