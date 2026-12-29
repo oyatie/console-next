@@ -150,16 +150,6 @@ pub fn spawn(
                         Ok(filled) => tracing::info!(filled, "birth dates filled from the registration numbers on file"),
                         Err(error) => tracing::warn!(error = %error.message, "birth date pass failed"),
                     }
-                    // A large company takes minutes, and the other customers' steps do not wait for it.
-                    if should_erase(worker, dev_single_process, force_pool.is_some())
-                        && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
-                        // A server on a test date has no nightly release to keep clear of.
-                        let any_hour = today_file.is_some();
-                        let (pool, force_pool) = (pool.clone(), force_pool.clone());
-                        erasure = Some(tokio::spawn(async move {
-                            run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
-                        }));
-                    }
                     // MR-26: voided registrations past people.void_pii_retention
                     // become tombstones. Worker role only (lane correction #14).
                     if worker {
@@ -258,6 +248,17 @@ pub fn spawn(
                             mail_cipher.clone(),
                         )
                         .await;
+                    }
+                    // A large company takes minutes, and the other customers' steps do not wait for it. It starts after this
+                    // round's steps: one that writes for the same company at that moment puts the erasure off by an hour.
+                    if should_erase(worker, dev_single_process, force_pool.is_some())
+                        && erasure.as_ref().is_none_or(tokio::task::JoinHandle::is_finished) {
+                        // A server on a test date has no nightly release to keep clear of.
+                        let any_hour = today_file.is_some();
+                        let (pool, force_pool) = (pool.clone(), force_pool.clone());
+                        erasure = Some(tokio::spawn(async move {
+                            run_tenant_erase_tick(&pool, force_pool.as_ref(), any_hour).await;
+                        }));
                     }
                 }
             }

@@ -62,6 +62,17 @@ async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
         ),
     ])
     .unwrap();
+    // As on a busy server: the day's step still holds the company when the erasure has claimed it.
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "CREATE FUNCTION take_a_while() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN PERFORM pg_sleep(TG_ARGV[0]::float8); RETURN NEW; END';
+         CREATE TRIGGER zz_slow AFTER INSERT ON lifecycle_case_clock_runs FOR EACH ROW
+             WHEN (NEW.org_id = '{}') EXECUTE FUNCTION take_a_while(1);
+         CREATE TRIGGER zz_slow BEFORE UPDATE OF attempted_at ON tenant_erase_requests FOR EACH ROW EXECUTE FUNCTION take_a_while(0.5)",
+        target.as_uuid()
+    )))
+    .execute(&owner)
+    .await
+    .unwrap();
     let state = AppState::from_config(config.clone()).await.unwrap();
     let metrics = install_metrics_recorder().unwrap();
     // The first production interval tick is immediate; no test-only scheduler path.
@@ -82,7 +93,16 @@ async fn worker_from_config_runs_a_due_tenant_erase(owner: PgPool) {
     });
     tokio::select! {
         result = serve(config, state.clone()) => panic!("worker stopped before erasing the due tenant: {result:?}"),
-        result = erased => result.expect("the real worker must execute the due tenant erase"),
+        result = erased => if result.is_err() {
+            let (tried, failure): (bool, Option<String>) = sqlx::query_as(
+                "SELECT attempted_at IS NOT NULL, failure FROM tenant_erase_requests WHERE target_org_id=$1",
+            )
+            .bind(target.as_uuid())
+            .fetch_one(&owner)
+            .await
+            .unwrap();
+            panic!("the real worker must execute the due tenant erase: tried {tried}, failure {failure:?}");
+        }
     }
     state.shutdown_realtime().await;
 

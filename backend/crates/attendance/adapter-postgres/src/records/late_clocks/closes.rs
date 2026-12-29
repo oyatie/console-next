@@ -15,6 +15,8 @@ use super::LateDays;
 /// Everyone's clocked days of `$2..=$3` that a close may have left out: with a clock event stored
 /// after the first close or lock of the day, a night's clock-out on the date after included, or
 /// closed before the day had ended and not recorded in a current close.
+/// The day after is a column of its own: under row security Postgres does not look up a day that the
+/// comparison works out in the index, and reads every event stored since the close for each day.
 const LEFT_SQL: &str = "WITH closed AS ( \
      SELECT period_start AS first, period_end AS last, locked_at AS at FROM period_locks \
       WHERE org_id = $1 AND domain = 'payroll' AND period_start <= $3 AND period_end >= $2 \
@@ -22,16 +24,16 @@ const LEFT_SQL: &str = "WITH closed AS ( \
      SELECT month, (month + interval '1 month')::date - 1, closed_at FROM attendance_month_closes \
       WHERE org_id = $1 AND month BETWEEN date_trunc('month', $2::date)::date AND $3 \
    ), days AS MATERIALIZED ( \
-     SELECT c.first + n AS day, min(c.at) AS at \
+     SELECT c.first + n AS day, c.first + n + 1 AS next, min(c.at) AS at \
      FROM (SELECT GREATEST(first, $2) AS first, LEAST(last, $3) AS last, at FROM closed) c \
-     CROSS JOIN LATERAL generate_series(0, c.last - c.first) n GROUP BY 1 \
+     CROSS JOIN LATERAL generate_series(0, c.last - c.first) n GROUP BY 1, 2 \
    ) \
    SELECT found.employee_id, d.day FROM days d CROSS JOIN LATERAL ( \
      SELECT e.employee_id FROM employee_attendance_records e \
       WHERE e.org_id = $1 AND e.work_date = d.day AND e.created_at > d.at \
      UNION \
      SELECT e.employee_id FROM employee_attendance_records e \
-      WHERE e.org_id = $1 AND e.work_date = d.day + 1 AND e.created_at > d.at AND e.kind <> 'CLOCK_IN' \
+      WHERE e.org_id = $1 AND e.work_date = d.next AND e.created_at > d.at AND e.kind <> 'CLOCK_IN' \
         AND NOT EXISTS (SELECT 1 FROM employee_attendance_records i \
           WHERE i.org_id = $1 AND i.work_date = e.work_date AND i.employee_id = e.employee_id \
             AND i.kind = 'CLOCK_IN' AND i.occurred_at < e.occurred_at) \
@@ -166,3 +168,7 @@ pub(in crate::records) async fn payroll_lock(
         pay_groups: names.unwrap_or_default(),
     }))
 }
+
+#[cfg(test)]
+#[path = "closes_tests.rs"]
+mod tests;
