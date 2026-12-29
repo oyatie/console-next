@@ -155,7 +155,7 @@ test("the company's and the certificate's planned changes are taken back the sam
   // The filing unit follows from the certificate: it is shown, and counts for no press of its own.
   await dom(line(DAY, t("entity.vat.UNIT_TAXATION"))).toBeVisible();
   await dom(press(DAY)).toHaveCount(2);
-  for (const value of ["02-555-0101", "tax@nuri.example"]) await line(DAY, value).locator("..").getByRole("button").click();
+  for (const value of ["02-555-0101", "tax@nuri.example"]) await page.locator(".row").filter({ has: line(DAY, value) }).getByRole("button").click();
   await dom(line(DAY, "tax@nuri.example")).toHaveCount(0);
   await dom(press(DAY)).toHaveCount(0);
   expect(sent.map((x) => x.path)).toEqual(["/api/v1/legal-entities/e/planned-change/withdraw", "/api/v1/business-registrations/r/planned-change/withdraw"]);

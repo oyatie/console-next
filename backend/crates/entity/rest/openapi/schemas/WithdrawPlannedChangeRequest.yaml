@@ -1,4 +1,6 @@
+# SPDX-License-Identifier: LicenseRef-Proprietary
 type: object
+additionalProperties: false
 required:
 - effective_from
 - expected_version

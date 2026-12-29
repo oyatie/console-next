@@ -7747,6 +7747,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/business-registrations/{registrationId}/planned-change/withdraw:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - entity
       operationId: withdrawPlannedRegistrationChange
@@ -22572,6 +22573,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/legal-entities/{entityId}/planned-change/withdraw:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - entity
       operationId: withdrawPlannedLegalEntityChange
@@ -40794,6 +40796,7 @@ paths:
                 $ref: '#/components/schemas/ErrorBody'
   /api/v1/workplaces/{workplaceId}/planned-change/withdraw:
     post:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       tags:
       - entity
       operationId: withdrawPlannedWorkplaceChange
@@ -80852,7 +80855,9 @@ components:
           type: string
           format: date-time
     WithdrawPlannedChangeRequest:
+      # SPDX-License-Identifier: LicenseRef-Proprietary
       type: object
+      additionalProperties: false
       required:
       - effective_from
       - expected_version

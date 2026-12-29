@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
-import type { ReactNode } from "react";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { Button } from "../../../ui/button/button";
 import { Muted } from "../../../ui/muted/muted";
+import { WholeDates } from "../../../ui/whole-dates";
 import { AppliedToast, ReceiptRegion } from "../../../ui/receipt/applied-receipt";
 import { EntityError } from "./entity-error";
 import { rowless, type Plan, type ShownDay } from "./use-planned";
 import { held, useRecordLock } from "./use-record-lock";
 
 /** One planned day beside a fact: what it brings, and the press that takes all of that day back. */
-function Line({ plan, day, given, children }: { plan: Plan; day: ShownDay; given?: boolean; children: ReactNode }) {
+function Line({ plan, day, given, children }: { plan: Plan; day: ShownDay; given?: boolean; children: string }) {
   const loading = useRecordLock() === "loading";
   const verb = t("entityRecord.planned.withdraw", { count: Math.max(1, day.own.length) });
   return (
     <div className="row">
-      <Muted>{children}</Muted>
+      <Muted><WholeDates>{children}</WholeDates></Muted>
       {plan.offered && day.open && !given && (
         <Button variant="link" {...held(loading)} disabled={plan.busy} aria-label={t("entityRecord.planned.withdrawOf", { date: fmtDate(day.from), verb })}
           onClick={(ev) => plan.withdraw(day.from, ev.currentTarget.closest(".row")?.parentElement?.parentElement)}>

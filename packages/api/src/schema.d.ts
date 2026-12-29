@@ -46182,7 +46182,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_first`. */
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit a certificate's change gives the company), `planned_change_first`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -59964,7 +59964,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_first`. */
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit a certificate's change gives the company), `planned_change_first`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77242,7 +77242,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_first`. */
+            /** @description `stale_revision`; `planned_change_gone` (nothing is planned for that day any more), `planned_change_followed` (a later planned change stands on it), `planned_change_closes`, `planned_change_certificate` (it is the VAT unit a certificate's change gives the company), `planned_change_first`. */
             409: {
                 headers: {
                     [name: string]: unknown;
