@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use time::Date;
 use uuid::Uuid;
 
-use super::bulk_placement::{InitialPlacement, initial_placement};
+use super::bulk_placement::{InitialPlacement, first_place, initial_placement};
 use super::bulk_selection::{
     BulkSelection, BulkTransferLine, resolve_selection_in, validate_bulk_targets,
 };
@@ -238,7 +238,7 @@ async fn prepare_one(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     org: OrgId,
     employee_id: Uuid,
-    transition: NormalizedEmployeeLifecycleTransition,
+    mut transition: NormalizedEmployeeLifecycleTransition,
     today: Date,
     (head, schedule): (
         Option<LifecycleHead>,
@@ -247,6 +247,8 @@ async fn prepare_one(
     from_hire: bool,
 ) -> Result<PreparedBulkEvent, HrError> {
     let org_uuid = *org.as_uuid();
+    let first = first_place(tx, org_uuid, employee_id, &transition).await?;
+    transition.unplaced = first.is_some();
     let context = (head.as_ref().map(|head| &head.current), schedule.as_slice());
     let mut prepared = prepare_lifecycle_event_with_context(
         tx,
@@ -271,7 +273,10 @@ async fn prepare_one(
     if prepared.transition.event_type == "CONTRACT_RENEWAL" {
         check_fixed_term_renewal(tx, org_uuid, employee_id, &prepared.transition, None).await?;
     }
-    let initial = initial_placement(tx, org_uuid, employee_id, &prepared, from_hire).await?;
+    let initial = match first {
+        Some(first) => Some(initial_placement(tx, org_uuid, &prepared, first, from_hire).await?),
+        None => None,
+    };
     Ok(PreparedBulkEvent {
         event: prepared,
         initial,

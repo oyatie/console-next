@@ -129,9 +129,9 @@ async fn created_units_keep_the_projected_operation_identity_in_canonical_receip
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_change_takes_somebody_without_a_legal_entity_along(pool: PgPool) {
     let t = tenant(pool).await;
-    let from = t.dept("영업3팀", t.sites[0]).await;
-    let to = t.dept("판교연구소", t.sites[1]).await;
-    let person = t.person("미정인", from, t.workplaces[0], "ACTIVE").await;
+    let from = t.dept("Sales 3", t.sites[0]).await;
+    let to = t.dept("Laboratory", t.sites[1]).await;
+    let person = t.person("Unplaced", from, t.workplaces[0], "ACTIVE").await;
     let sql = format!("DELETE FROM employment_assignments WHERE employee_id = '{person}'");
     seed(&t.owner, t.org, sql).await;
     let ops = json!([

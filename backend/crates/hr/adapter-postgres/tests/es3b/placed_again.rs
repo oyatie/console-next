@@ -23,7 +23,7 @@ async fn written(f: &Fixture) -> (bool, i64) {
 /// Leaves the person in `unit` without a legal entity, as older transfers and imports did.
 async fn only_department(f: &Fixture, unit: Uuid) {
     let sql = format!(
-        "UPDATE employees SET org_unit_id = '{unit}', org_unit = '부산영업팀' WHERE id = '{}'",
+        "UPDATE employees SET org_unit_id = '{unit}', org_unit = 'Sales' WHERE id = '{}'",
         f.employee
     );
     seed(&f.owner, f.org, sql).await;
