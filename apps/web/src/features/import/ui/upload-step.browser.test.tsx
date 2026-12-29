@@ -31,16 +31,21 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => mounted?.close());
 
-test("what stands below the file choice stays where the file's name put it once the kind of file is told", async () => {
+test.each([1280, 390])("what stands below the file choice stays where the file's name put it once the kind of file is told, at %i", async (width) => {
   const { page } = mounted;
+  await page.setViewportSize({ width, height: 720 });
+  await page.reload();
   const top = () => page.locator("#after").evaluate(el => Math.round(el.getBoundingClientRect().top));
   const go = page.getByRole("button", { name: t("import.preview"), exact: true });
   await expect(go).toHaveAccessibleDescription(t("import.block.file"));
   await page.locator('input[type="file"]').setInputFiles({ name: "staff.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from("PK\u0003\u0004") });
   await expect(page.getByText(t("import.chosen", { name: "staff.xlsx" }), { exact: true })).toBeVisible();
+  const reading = page.getByText(t("import.reading"));
+  await expect(reading).toBeVisible();
   await expect(go).toBeDisabled();
   const named = await top();
   await page.evaluate(() => (window as unknown as { tell: () => void }).tell());
   await expect(go).toBeEnabled();
+  await expect(reading).toHaveCount(0);
   expect(await top()).toBe(named);
 }, 30_000);

@@ -68,6 +68,7 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
   // The server tells an unreadable workbook apart too (an upload that skipped the sniff, or a wrapper it missed).
   const refused = refusedKind(upload.error);
   const problem = mode === "file" ? refused ?? (kind && kind !== "xlsx" ? kind : null) : null;
+  const reading = !!file && kind === null;
   const blocked = (mode === "paste" ? !text.trim() : !file) ? t(mode === "paste" ? "setup.paste.empty" : "import.block.file") : null;
 
   return (
@@ -79,7 +80,7 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
           {(f) => <TextArea {...f} value={text} onChange={(e) => { if (upload.isPending) return; setText(e.target.value); upload.reset(); }} spellCheck={false} />}
         </Field> : <>
         <FileDrop label={t("import.file")} accept={FORMATS} maxBytes={MAX_BYTES} onFiles={(f) => void choose(f)} busy={upload.isPending ? t("import.reading") : undefined}>
-          {file && <p className="muted">{t("import.chosen", { name: pickedName })}</p>}
+          {file && <p className="muted"><span>{t("import.chosen", { name: pickedName })}</span>{reading && ` · ${t("import.reading")}`}</p>}
           {/* The form to fill in, beside the file pick: a file in its layout maps every column. */}
           <div className="row"><FormDownload /></div>
         </FileDrop>
@@ -91,7 +92,7 @@ export function UploadStep({ paste = false, onPreview }: { paste?: boolean; onPr
           {blocked || problem ? (
             <DisabledReason control={(p) => <Button {...p} variant="primary">{t("import.preview")}</Button>} reason={blocked ?? t(`import.${problem!}.title`)} />
           ) : (
-            <Button variant="primary" disabled={upload.isPending || (!paste && kind === null)} onClick={() => upload.mutate(undefined)}>{t("import.preview")}</Button>
+            <Button variant="primary" disabled={upload.isPending || reading} onClick={() => upload.mutate(undefined)}>{t("import.preview")}</Button>
           )}
         </div>
       </section>
