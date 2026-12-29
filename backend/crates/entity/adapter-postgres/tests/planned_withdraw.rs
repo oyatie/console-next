@@ -4,6 +4,8 @@
 //! changes again. One whose day has come stays as it was written.
 
 mod common;
+#[path = "planned_withdraw/followed.rs"]
+mod followed;
 #[path = "planned_withdraw/support.rs"]
 mod support;
 

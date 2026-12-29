@@ -49,7 +49,8 @@ pub(crate) async fn lock_entity(tx: &mut Tx<'_>, id: Uuid) -> Result<EntityFacts
 }
 
 /// The registration a workplace points at: same entity, open, and whether it
-/// is a business-unit taxation registration held by another workplace.
+/// is a business-unit taxation registration held by another workplace. The address is the
+/// one in force (a planned one only while there is none), since a plan can be taken back.
 pub(crate) async fn registration_facts(
     tx: &mut Tx<'_>,
     entity: Uuid,
@@ -60,7 +61,10 @@ pub(crate) async fn registration_facts(
         return Ok((false, None));
     };
     let row = sqlx::query(
-        "SELECT h.legal_entity_id, h.holder_workplace_id, r.business_address_id, COALESCE(r.unit_taxation, false) AS unit \
+        "SELECT h.legal_entity_id, h.holder_workplace_id, COALESCE(r.unit_taxation, false) AS unit, \
+           (SELECT x.business_address_id FROM business_registration_revisions x \
+             WHERE x.registration_id = h.id AND x.business_address_id IS NOT NULL \
+             ORDER BY x.effective_from > entity_today(), abs(x.effective_from - entity_today()), x.version DESC LIMIT 1) AS business_address_id \
          FROM business_registrations h LEFT JOIN LATERAL (SELECT * FROM business_registration_revisions x \
               WHERE x.registration_id = h.id ORDER BY x.effective_from DESC, x.version DESC LIMIT 1) r ON true \
          WHERE h.id = $1 AND h.voided_at IS NULL AND h.closed_on IS NULL",
