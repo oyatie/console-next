@@ -18,13 +18,14 @@ mod unrecorded;
 mod unlisted;
 pub(crate) use closed_sql::held_from;
 use closed_sql::{
-    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, NO_ATTENDANCE_DAYS_SQL,
-    REFRESH_CLOSED_TIME_SQL, RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
+    ATTENDANCE_CHANGED_SQL, CHANGED_LINES_SQL, MONTH_OPEN_SQL, REFRESH_CLOSED_TIME_SQL,
+    RETRACT_LEAVERS_SQL, RETURNED_LINES_SQL, REVIEW_WITHDRAWN_EXITS_SQL,
 };
 pub(crate) use placement::place_lines_in_tx;
 pub(crate) use projection::{RosterLine, live_lines_in_tx, projected_lines_in_tx};
 use sql::MATERIALISE_ROSTER_SQL;
 use unlisted::{ASK_ABOUT_UNLISTED_DAYS_SQL, UNLISTED_DAYS_CAME_UP_SQL};
+use unrecorded::NO_ATTENDANCE_DAYS_SQL;
 pub(crate) use unrecorded::unrecorded_days_in_tx;
 
 /// Whether a line of the run reads closed attendance that was replaced, or reopened, since, or

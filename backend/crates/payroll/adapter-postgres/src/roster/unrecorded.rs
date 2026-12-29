@@ -156,6 +156,31 @@ macro_rules! uncounted_days {
     ) };
 }
 
+/// A changed line of someone on the roster who is not employed or not placed yet on any day of the attendance
+/// period, which the new close so holds for no day: their attendance time is none, read from
+/// the same closes, now current, so the line stays tracked. `$1` is the run.
+pub(in crate::roster) const NO_ATTENDANCE_DAYS_SQL: &str = concat!(
+    "UPDATE payroll_draft_lines x SET work_days = 0, work_days_exact = 0, regular_hours = 0, \
+       regular_minutes = 0, overtime_hours = 0, overtime_minutes = 0, night_hours = 0, night_minutes = 0, \
+       holiday_hours = 0, holiday_minutes = 0, holiday_overtime_minutes = 0, updated_at = now(), blockers = '[]'::jsonb, \
+       attendance_snapshot_ids = ARRAY(SELECT DISTINCT n.id FROM unnest(x.attendance_snapshot_ids) sid \
+         JOIN attendance_close_snapshots s ON s.org_id = x.org_id AND s.id = sid \
+         JOIN attendance_close_snapshots n ON n.org_id = s.org_id AND n.close_id = s.close_id \
+         WHERE NOT ",
+    snapshot_changed!("n"),
+    " ORDER BY n.id) \
+     FROM payroll_draft_runs r, employees e \
+     WHERE r.org_id = x.org_id AND r.id = x.run_id AND e.org_id = x.org_id AND e.id = x.employee_id \
+       AND x.id IN (",
+    changed_lines!(),
+    ") AND ",
+    held_from!(
+        "COALESCE(r.variable_period_start, r.period_start)",
+        "x.attendance_source_row_count + x.attendance_event_count = 0"
+    ),
+    " > LEAST(COALESCE(r.variable_period_end, r.period_end), e.exit_on)"
+);
+
 /// What a run does about unrecorded days, the people they are of and the days they share.
 #[derive(Debug, Clone, sqlx::FromRow)]
 pub(crate) struct Unrecorded {
