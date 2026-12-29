@@ -4,6 +4,9 @@
 use super::*;
 use console_attendance_application::overtime::{OvertimeAction, OvertimeDecisionInput};
 
+#[path = "unapproved_hours_held.rs"]
+mod held;
+
 const OPEN_MINUTES: i64 = 180;
 
 /// The first two worked the morning of a holiday the month before last; the second person's day is
@@ -89,6 +92,22 @@ impl Shop {
         assert_eq!(status, StatusCode::OK, "{read}");
     }
 
+    /// The run of the month after the holiday's, worked as planned.
+    async fn next_run(&self) -> Uuid {
+        // Nobody enters a row of their own.
+        let nobody = "UPDATE users SET employee_id = NULL";
+        attendance::seed(&self.pool, nobody.into()).await;
+        let next = month_from_now(-1);
+        let worked = self.work_days(next, last_of(next)).await;
+        for who in &self.w.people {
+            self.record(*who, &worked, "9-18").await;
+        }
+        self.close_month(next).await;
+        let run = self.run(next, last_of(next)).await;
+        self.calculate(run, 0).await;
+        run
+    }
+
     /// Leaves the run's questions as the release before had them: it knew of no unapproved time.
     async fn asked_by_the_release_before(&self) {
         attendance::seed(
@@ -140,17 +159,7 @@ async fn hours_put_off_and_approved_since_do_not_come_to_the_next_run(pool: PgPo
     shop.done(run, "submit", None).await;
     shop.approve_run(run).await;
 
-    // Nobody enters a row of their own.
-    let nobody = "UPDATE users SET employee_id = NULL";
-    attendance::seed(&shop.pool, nobody.into()).await;
-    let next = month_from_now(-1);
-    let worked = shop.work_days(next, last_of(next)).await;
-    for who in &shop.w.people {
-        shop.record(*who, &worked, "9-18").await;
-    }
-    shop.close_month(next).await;
-    let second = shop.run(next, last_of(next)).await;
-    shop.calculate(second, 0).await;
+    let second = shop.next_run().await;
     // Read from the table: a question about nothing is not listed, and still counted for the bank file.
     let carried = "SELECT count(*) FROM payroll_run_exceptions WHERE run_id = $1";
     let carried: i64 = sqlx::query_scalar(carried)
