@@ -190,7 +190,7 @@ async fn an_exception_raised_while_a_month_is_judged_holds_the_close(owner: PgPo
 }
 
 /// A day before the company's start is owed only by whoever clocked on it: who does so once the close has asked is found
-/// among the clock events that came after it.
+/// among the clock events that came after it. The first record of anybody would be a start as well.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_day_before_the_start_clocked_while_a_month_is_judged_waits_for_hr(owner: PgPool) {
     let w = recorded(owner).await;
@@ -199,7 +199,7 @@ async fn a_day_before_the_start_clocked_while_a_month_is_judged_waits_for_hr(own
     seed(&w.owner, format!(
         "UPDATE tenant_phase SET phase = 'OPERATING', go_live_at = '2026-10-13 00:00+09', go_live_by = '{admin}', \
            go_live_preview_digest = repeat('a', 64) WHERE org_id = '{org}'; \
-         DELETE FROM attendance_entries WHERE employee_id = '{person}' AND work_date = '{day}'"
+         DELETE FROM attendance_entries WHERE org_id = '{org}' AND work_date < '2026-10-13'"
     )).await;
     let clocked = format!(
         "INSERT INTO employee_attendance_records (org_id, employee_id, actor_user_id, kind, occurred_at, work_date, state_after, idempotency_key) \
