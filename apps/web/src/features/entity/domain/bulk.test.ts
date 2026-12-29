@@ -117,7 +117,8 @@ test("revise overlays mapped fields on the read entity without clearing registry
 });
 
 test("a workplace rename retains its serial, opening date, contacts and statutory facts", () => {
-  const workplace = { id: "33333333-3333-3333-3333-333333333333", registration_id: "reg", sub_serial: "0002",
+  // A row dated before the state in force is the newest: the version named is that one's.
+  const workplace = { id: "33333333-3333-3333-3333-333333333333", registration_id: "reg", sub_serial: "0002", newest_version: 5,
     current: { version: 4, name: "Before", opened_on: "2019-04-03", phone: { value: "+82212345678" },
       representative_name: "Kim", main_product: "Parts", withholding_mode: "OWN", independent_lsa_unit: true,
       independent_lsa_evidence: "Separate work rules", status: "SUSPENDED", status_until: "2026-12-31" } };
@@ -128,7 +129,7 @@ test("a workplace rename retains its serial, opening date, contacts and statutor
   expect(result.workplace).toMatchObject({ name: "After", registration_id: "reg", sub_serial: "0002", opened_on: "2019-04-03",
     phone: "+82212345678", representative_name: "Kim", main_product: "Parts", withholding_mode: "OWN",
     independent_lsa_unit: true, independent_lsa_evidence: "Separate work rules", status_until: "2026-12-31" });
-  expect(result.expected_version).toBe(4);
+  expect(result.expected_version).toBe(5);
 });
 
 test("workplace creation is held for the existing statutory-answers flow", () => {

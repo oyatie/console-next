@@ -1,8 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { t } from "@console/i18n";
 import { fillDate } from "./sheet";
 import { expectAccessible } from "./a11y";
 import { apiAs, soloTenant } from "./chaos";
-import { go, kstDate, option } from "./flows";
+import { go, kstDate, option, shownDate } from "./flows";
 import { reviseFact } from "./helpers/entity";
 import { addDepartments, box, revealUnit } from "./structure-flows";
 import { registerEntity, SECOND, setupCompany, startOperations } from "./setup-flows";
@@ -101,7 +102,7 @@ test("a 법인 changed twice ahead of its date keeps both changes", { tag: "@fir
 });
 
 // Only an operating tenant dates a workplace change (setup fixes it as entered), so this one goes live first.
-test("a workplace change scheduled ahead does not block the next change", { tag: "@first-run" }, async ({ browser }) => {
+test("neither an opening day corrected back nor a change scheduled ahead blocks the next change of a workplace", { tag: ["@first-run", "@regression"] }, async ({ browser }) => {
   const admin = await soloTenant(browser, "setupsched", "예약변경");
   await setupCompany(admin, "예약변경", "본사");
   const entityPage = new URL(admin.url()).pathname;
@@ -109,6 +110,18 @@ test("a workplace change scheduled ahead does not block the next change", { tag:
   await go(admin, entityPage);
   await admin.getByRole("tab", { name: /^사업장 \d/ }).click();
   const panel = admin.getByRole("complementary", { name: "본사" });
+  // The day a place opened is a fact of every state: corrected, it asks no date or reason and shows at once.
+  const openedOn = t("workplace.field.openedOn");
+  const correct = t("uiRecordActions.of", { field: openedOn, verb: t("uiRecordVerbs.verb.correct") });
+  await panel.getByRole("button", { name: correct }).click();
+  const fix = admin.getByRole("dialog", { name: correct });
+  await expect(fix.getByRole("textbox")).toHaveCount(1);
+  await expect(fix.getByRole("radiogroup")).toHaveCount(0);
+  await fillDate(fix, "2019-03-04", openedOn);
+  await expectAccessible(admin, "workplace opening day correction");
+  await fix.getByRole("button", { name: t("entity.edit.save") }).click();
+  await expect(fix).toBeHidden();
+  await expect(panel.getByRole("definition").filter({ hasText: shownDate("2019-03-04") })).toBeVisible();
   for (const [field, value, reason] of [["사업장 이름", "서울본사", "이름 변경"], ["전화", "02-555-0178", "연락처 변경"]] as const) {
     await admin.getByRole("complementary").filter({ has: admin.getByRole("button", { name: `${field} 수정` }) }).getByRole("button", { name: `${field} 수정` }).click();
     const edit = admin.getByRole("dialog", { name: `${field} 수정` });

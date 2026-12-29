@@ -3,6 +3,7 @@ import { entityBody, entityGaps } from "./create";
 import type { BizKind, EntitySetupOp, KrAddress, LegalEntity, RepresentationMode } from "@console/api/pending";
 import { emptyDraft, type Draft } from "./draft";
 import { krAddress, lacksDistrict } from "../../../reference/entity/domain/address";
+import { readVersion } from "./revise";
 import { entityInput, workplaceInput } from "./view";
 
 export const BULK_FIELDS = [
@@ -190,12 +191,12 @@ function revisionBase(row: EntityRow, records: readonly LegalEntity[]) {
   if (row.op === "REVISE_ENTITY") {
     const entity = records.find((e) => e.id === row.id && !e.read_only && !e.closed_on);
     const input = entity && entityInput(entity);
-    return input && entity ? { entity: input, version: Math.max(entity.current!.version, ...(entity.scheduled ?? []).map((s) => s.version)) } : null;
+    return input && entity ? { entity: input, version: readVersion(entity) } : null;
   }
   const entity = records.find((e) => e.workplaces.some((site) => site.id === row.id) && !e.read_only && !e.closed_on);
   const w = entity?.workplaces.find((site) => site.id === row.id && !site.read_only && !site.closed_on);
   const input = entity && w && workplaceInput(entity, w);
-  return input && w ? { workplace: input, version: w.current!.version } : null;
+  return input && w ? { workplace: input, version: readVersion(w) } : null;
 }
 
 /** Each mapped address column replaces only that part; unmapped detail stays with the record. */

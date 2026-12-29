@@ -64,6 +64,10 @@ export type Act = {
  * then asks from when (today · first of next month · typed, again none preselected) and shows both periods side by side.
  * A correct-only field skips the choice. Nothing is saved until every choice is made.
  */
+/** The record a field belongs to: the legal entity itself, or one of its certificates. */
+const ownerOf = (e: LegalEntity, owner: FieldSpec<unknown>["owner"]) =>
+  owner.kind === "entity" ? e : e.registrations.find((r) => r.id === owner.id);
+
 /** A label ending in a parenthesis ("name (alias)") reads its particle off the word before it (company-22). */
 const josaLabel = (label: string) => label.replace(/\s*\([^()]*\)$/, "");
 
@@ -81,10 +85,10 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
   const [when, setWhen] = useState<When | null>(null);
   const [typed, setTyped] = useState("");
   const [value, setValue] = useState<V>(spec.initial);
-  const reg = spec.owner.kind === "registration" ? e.registrations.find((r) => r.id === (spec.owner as { id: string }).id) : undefined;
-  const since = (reg ? reg.current?.effective_from : e.current?.effective_from) ?? today;
+  const record = ownerOf(e, spec.owner);
+  const since = record?.current?.effective_from ?? today;
   const chosen = dateOf(when, typed, today);
-  const sched = spec.owner.kind === "entity" ? scheduledFrom(e) : undefined;
+  const sched = record && scheduledFrom(record);
   const early = verb === "rev" ? revProblem(chosen, since, sched) : null;
   const earlyText = early === "beforeScheduled" ? t("entityRecord.revise.beforeScheduled", { date: fmtDate(sched!) }) : early ? t("entityRecord.revise.beforeInForce", { date: fmtDate(since) }) : undefined;
   const ready = verb !== null && (verb === "cor" || (chosen !== "" && !early)) && spec.ready(value);
@@ -111,7 +115,7 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
   const stale = isStale(save.error);
   const fresh = latest.isSuccess && latest.dataUpdatedAt > save.submittedAt;
   const owner = spec.owner.kind === "entity" ? { kind: "entity" as const, id: e.id } : { kind: "registration" as const, id: spec.owner.id };
-  const read = owner.kind === "entity" ? readVersion(e) : (reg?.current?.version ?? 0);
+  const read = record ? readVersion(record) : 0;
   const titleVerb = t(spec.empty ? "composer.verb.enter" : spec.corOnly ? "uiRecordVerbs.verb.correct" : "uiRecordActions.edit");
   const title = t("uiRecordActions.of", { field: spec.label, verb: titleVerb });
   // A change frame for this record while the sheet is open (an open sheet holds re-reads, so the frame itself is the signal).
@@ -124,8 +128,8 @@ export function ReviseSheet<V>({ e: opened, spec, phase, onClose }: { e: LegalEn
         if (c.id !== owner.id) return;
         void readEntity(opened.id)
           .then((now) => {
-            const v = owner.kind === "entity" ? readVersion(now) : (now.registrations.find((r) => r.id === owner.id)?.current?.version ?? 0);
-            if (v > read) setMoved(c.at);
+            const newer = ownerOf(now, owner);
+            if (newer && readVersion(newer) > read) setMoved(c.at);
           })
           .catch(() => undefined);
       }),

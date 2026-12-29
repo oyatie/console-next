@@ -49,7 +49,7 @@ impl World {
             .unwrap()
             .record
             .id;
-        let office = workplace_from(registration, "본사");
+        let office = workplace_from(registration, "HQ");
         let workplace = store
             .create_workplace(&cmd(&actor), entity, office, port())
             .await
@@ -132,7 +132,7 @@ fn office(opened_on: &str, phone: Option<&str>) -> WorkplaceInput {
         opened_on: Some(opened_on.into()),
         phone: phone.map(Into::into),
         insurance: None,
-        ..workplace_from(Uuid::nil(), "본사").input
+        ..workplace_from(Uuid::nil(), "HQ").input
     }
 }
 
@@ -197,30 +197,31 @@ async fn a_certificate_stays_open_after_a_backdated_and_a_planned_change(owner: 
         ..certificate("000-81-00009")
     };
     let first = w.read().await;
-    w.change_registration(&first, EARLIER, with("다라세무서", None))
+    w.change_registration(&first, EARLIER, with("Office B", None))
         .await
         .unwrap();
     let stale = w
-        .change_registration(&first, "2026-02-02", with("다라세무서", None))
+        .change_registration(&first, "2026-02-02", with("Office B", None))
         .await
         .unwrap_err();
     assert_eq!(stale.0, "stale_revision");
 
     let read = w.read().await;
-    w.change_registration(&read, PLANNED, with("가나세무서", None))
+    w.change_registration(&read, PLANNED, with("Office C", None))
         .await
         .unwrap();
 
     // The planned state holds everything, so a change dated before it would be undone from its day on.
     let read = w.read().await;
     let certificate = &read["registrations"][0];
-    assert_eq!(certificate["current"]["tax_office_label"], "삼성세무서");
+    let in_force = &first["registrations"][0]["current"];
+    assert_eq!(&certificate["current"], in_force);
     let planned = certificate["scheduled"].as_array().unwrap();
     assert_eq!(planned.len(), 1);
     assert_eq!(planned[0]["effective_from"], PLANNED);
-    assert_eq!(planned[0]["tax_office_label"], "가나세무서");
+    assert_eq!(planned[0]["tax_office_label"], "Office C");
     assert_eq!(planned[0]["trade_name"], ENTITY_NAME);
-    let mail = with("가나세무서", Some("tax@example.com"));
+    let mail = with("Office C", Some("tax@example.com"));
     let before = w
         .change_registration(&read, "2026-02-02", mail.clone())
         .await
