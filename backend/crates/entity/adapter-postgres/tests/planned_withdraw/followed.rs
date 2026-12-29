@@ -9,9 +9,9 @@ use console_entity_domain::registration::RegistrationInput;
 use serde_json::json;
 use sqlx::PgPool;
 
-const PLANNED: &str = "부산광역시 해운대구 센텀중앙로 79";
-const MOVED: &str = "대전광역시 서구 둔산로 100";
-const OWN: &str = "인천광역시 연수구 송도과학로 32";
+const PLANNED: &str = "79 Centum jungang-ro";
+const MOVED: &str = "100 Dunsan-ro";
+const OWN: &str = "32 Songdogwahak-ro";
 
 fn at_road(road: Option<&str>) -> RegistrationInput {
     let now = certificate("000-81-00009");
