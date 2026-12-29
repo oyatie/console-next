@@ -5,6 +5,7 @@ import { ATTENDANCE_EVIDENCE, label as enumLabel } from "../../../lib/labels";
 import { useLiveHold } from "../../../lib/live/hold";
 import { useCommand } from "../../../lib/react/command";
 import { CommandError } from "../../../lib/react/command-error";
+import { useReadAgain } from "../../../lib/react/read-again";
 import { Checks } from "../../../ui/choice/checks";
 import { Button } from "../../../ui/button/button";
 import { ConflictPanel, type ConflictChoice } from "../../../ui/conflict/field-conflict";
@@ -113,6 +114,8 @@ function SaveDockOpen({ drafts, rows, kindOf, month, variant = "dock", onClose, 
     if (approvalChanged(run.error)) setRound(round + 1);
   }
   const serverRefused = refusedOf(run.error);
+  // The page was read before somebody else could record one's own day, or before the month closed: it is read again.
+  useReadAgain(refused.concat(serverRefused).some((c) => c.code === "own_row" || c.code === "entry_month_closed"), "/api/v1/attendance");
   const saving = cells.length - refused.length;
   const left = local.length + refused.length;
   const unresolved = conflicts.some((c) => !choices[keyOf(c)]);

@@ -3,10 +3,12 @@
 
 use console_attendance_adapter_postgres::{BoardQuery, GridQuery, ScheduleStoreError};
 use console_attendance_application::overtime::DeclaredOvertimeDecisionInput;
+use console_attendance_application::punch_import::{ParsedPunchRow, PunchBatchImportReceipt};
 use console_attendance_application::records::{CorrectInput, PreviewInput, UndoInput, VoidInput};
 use console_attendance_domain::records::Mark;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use time::Date;
 use uuid::Uuid;
 
 use super::declared::{THU, TUE, WED, allow, day};
@@ -184,6 +186,41 @@ async fn a_second_holder_who_appears_meanwhile_takes_the_own_row_over(owner: PgP
     assert_eq!(told(&w).await, [(false, true); 2]);
     store.save_entries(&hr, &key(), own(WED)).await.unwrap();
     assert_eq!(reviews(&w).await.len(), 2);
+}
+
+/// A terminal's file with nine to six on this day for these people.
+async fn load(w: &World, who: &[usize], work_date: Date) -> PunchBatchImportReceipt {
+    let rows = who.iter().zip(2..).map(|(i, row_number)| ParsedPunchRow {
+        row_number,
+        employee_id: Some(w.people[*i]),
+        employee_number: None,
+        employee_name: None,
+        work_date,
+        clock_in_minutes: 540,
+        clock_out_minutes: Some(1080),
+    });
+    let (hr, rows, name) = (w.hr(), rows.collect(), "clock.csv".to_owned());
+    let (no_errors, no_spans) = (Vec::new(), Vec::new());
+    w.store
+        .import_punch_batch(&hr, &key(), name, None, false, rows, no_errors, no_spans)
+        .await
+        .unwrap()
+        .0
+}
+
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn the_only_clerks_own_day_in_a_clock_file_asks_for_a_review_too(owner: PgPool) {
+    let w = clerk(owner).await;
+    let saved = load(&w, &[0, 1], TUE).await;
+    assert_eq!((saved.committed, saved.imported_cells), (true, 2));
+    assert_eq!(reviews(&w).await, [json!(["2026-10-06"])]);
+
+    second_holder(&w).await;
+    let refused = load(&w, &[0, 1], WED).await;
+    assert!(!refused.committed);
+    assert_eq!((refused.errors.len(), refused.errors[0].row_number), (1, 3));
+    assert_eq!(refused.errors[0].code, "own_row");
+    assert_eq!(reviews(&w).await.len(), 1);
 }
 
 /// One more account with this right to attendance, over the company or at one workplace, that
