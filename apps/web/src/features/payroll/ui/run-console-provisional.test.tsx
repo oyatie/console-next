@@ -173,13 +173,21 @@ test("an unreadable time cell is a note on a paid line, never a hold or a pay ac
 
 test("the line preview states overtime in hours and minutes, never a rounded hour count", () => {
   const overtime = { ...line("l6", "Lee Foxtrot", false), overtime_pay_won: 100_000, overtime_hours: 1.33, overtime_minutes: 80 } as unknown as PayrollLineSummary;
-  const html = renderToStaticMarkup(
+  const shown = (over: object = {}) => renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
-      <RunPayslipPreview detail={detail} line={overtime} />
+      <RunPayslipPreview detail={detail} line={{ ...overtime, ...over }} />
     </QueryClientProvider>,
   );
-  expect(html).toContain(t("format.hoursMinutes", { hours: 1, minutes: 20 }));
-  expect(html).not.toContain("1.33");
+  const time = t("format.hoursMinutes", { hours: 1, minutes: 20 });
+  expect(shown()).toContain(time);
+  expect(shown()).not.toContain("1.33");
+  // The hours stay when the source states no pay for them, a dash in place of the amount; so do they beside a zero that other pay may cover.
+  for (const overtime_pay_won of [null, 0]) {
+    const [earnings] = shown({ base_pay_won: 2_000_000, meal_allowance_won: 0, overtime_pay_won, gross_won: 2_100_000 }).split("</table>");
+    const row = [...earnings!.matchAll(/<tr[^>]*>(.*?)<\/tr>/g)].map(([, cells]) => cells!.replace(/<[^>]+>/g, "|")).find(cells => cells.includes(time))!;
+    expect(row).toContain("—");
+    expect(row).not.toMatch(/\|0\|/);
+  }
 });
 
 test("December's work paid in January shows December's premium rates and January's tax table", () => {

@@ -69,6 +69,8 @@ export function RunPayslipPreview({
   const itemRows = earningItemRows(line.earning_items, overtimeDetail);
   // Approved overtime that no item pays keeps its own row.
   const overtimeUnpaid = overtimeDetail && !line.earning_items?.some(item => item.bucket === "PREMIUM");
+  // Beside pay of no stated purpose, no overtime pay may as well mean that it is in there.
+  const overtimeWon = overtimeDetail && otherWon ? line.overtime_pay_won || null : line.overtime_pay_won;
   const hasBreakdown = line.base_pay_won != null || line.overtime_pay_won != null || line.meal_allowance_won != null || (retroWon != null && retroWon !== 0);
   const earningsRows: LedgerRow[] = hasBreakdown
     ? [
@@ -84,14 +86,14 @@ export function RunPayslipPreview({
               },
             ]
           : []),
-        ...(line.overtime_pay_won != null && (!itemRows.length || overtimeUnpaid)
+        ...((line.overtime_pay_won != null || overtimeDetail) && (!itemRows.length || overtimeUnpaid)
           ? [
               {
                 key: "overtime-pay",
                 label: t("payroll.run.col.overtimePay"),
                 detail: overtimeDetail,
-                amount: fmtNumber(line.overtime_pay_won),
-                numericValue: line.overtime_pay_won,
+                amount: overtimeWon == null ? "—" : fmtNumber(overtimeWon),
+                numericValue: overtimeWon ?? undefined,
               },
             ]
           : []),
