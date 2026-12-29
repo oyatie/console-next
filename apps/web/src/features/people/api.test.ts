@@ -46,7 +46,7 @@ test("other work on the payroll month or period is an answer; any other server f
     expect(unanswered(new ApiError(503, code, "busy"))).toBe(false);
     expect(failureOf(new ApiError(503, code, "busy"))).toEqual({ kind: "answered" });
   }
-  for (const lost of [new ApiError(503, "unavailable", "shed"), new ApiError(500, "internal", "fault"), new ApiError(0, "command_unknown", ""), new TypeError("Failed to fetch")]) {
+  for (const lost of [new ApiError(503, "unavailable", "shed"), new ApiError(500, "internal", "fault"), new ApiError(0, "command_unknown", ""), new ApiError(409, "command_processing", ""), new ApiError(409, "command_applied", ""), new TypeError("Failed to fetch")]) {
     expect(unanswered(lost)).toBe(true);
     expect(failureOf(lost)).toEqual({ kind: "lost" });
   }
