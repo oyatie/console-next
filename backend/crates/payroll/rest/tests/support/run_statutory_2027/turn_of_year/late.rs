@@ -32,7 +32,7 @@ impl Shop {
     }
 
     /// Stands in for the approval of a run nobody asks about any more.
-    async fn approved(&self, run: &Run) {
+    pub(super) async fn approved(&self, run: &Run) {
         // rls-arming: ok owner stands in for the submission and the approval.
         sqlx::query("UPDATE payroll_draft_runs SET status='APPROVED' WHERE id=$1")
             .bind(run.id)
