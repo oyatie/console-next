@@ -96,6 +96,7 @@ pub async fn sync_in_tx(
             ));
         }
     }
+    // A question whose open minutes are null is about nothing and counts nowhere. A hold makes it one again.
     for (employee, (holds, typed)) in employees {
         let mut detail = serde_json::Map::new();
         if !holds.is_empty() {
@@ -110,10 +111,13 @@ pub async fn sync_in_tx(
           jsonb_build_array(jsonb_build_object('kind','employee','id',employee_id,'code',employee_display_name))
         FROM payroll_draft_lines WHERE run_id=$1 AND employee_id=$2 AND calculation_status<>'VOID'
         ON CONFLICT(org_id,run_id,line_id,kind) WHERE line_id IS NOT NULL DO UPDATE SET
-        detail=(e.detail-'attendance_holds'-'declared_holds') || excluded.detail, status='OPEN',resolved_at=NULL,
+        detail=(e.detail-'attendance_holds'-'declared_holds') || excluded.detail
+          || CASE WHEN e.detail->'overtime_open_minutes'='null' THEN '{\"overtime_open_minutes\":0}'::jsonb ELSE '{}' END,
+        status='OPEN',resolved_at=NULL,
         resolved_by=NULL,resolved_reason=NULL,updated_at=now()
         WHERE e.detail->'attendance_holds' IS DISTINCT FROM excluded.detail->'attendance_holds'
-           OR e.detail->'declared_holds' IS DISTINCT FROM excluded.detail->'declared_holds'")
+           OR e.detail->'declared_holds' IS DISTINCT FROM excluded.detail->'declared_holds'
+           OR e.detail->'overtime_open_minutes'='null'")
           .bind(run).bind(employee).bind(REVIEW_SUMMARY_KO).bind(Value::Object(detail)).execute(tx.as_mut()).await?.rows_affected();
     }
     let previous: Vec<Uuid> = sqlx::query_scalar(
