@@ -18,6 +18,7 @@ use uuid::Uuid;
 
 use crate::HrError;
 use crate::import::apply::apply_support_reference;
+use crate::import::apply_report::held_rows;
 use crate::import::caps::settings_in_tx;
 use crate::import::types::EmployeeImportReport;
 
@@ -153,7 +154,8 @@ impl ApplyJob {
     }
 }
 
-/// The run's job, if one was ever started.
+/// The run's job, if one was ever started, its report with the [`held_rows`]: every answer that
+/// carries a report has it from here, so none leaves out what the import did not write.
 pub async fn read_job(
     tx: &mut sqlx::Transaction<'_, Postgres>,
     org: Uuid,
@@ -166,9 +168,14 @@ pub async fn read_job(
             .fetch_optional(tx.as_mut())
             .await?
             .flatten();
-    job.map(serde_json::from_value)
+    let mut job: Option<ApplyJob> = job
+        .map(serde_json::from_value)
         .transpose()
-        .map_err(|_| HrError::internal("stored import apply job is unreadable"))
+        .map_err(|_| HrError::internal("stored import apply job is unreadable"))?;
+    if let Some(report) = job.as_mut().and_then(|job| job.report.as_mut()) {
+        report.held_rows = held_rows(tx, org, run).await?;
+    }
+    Ok(job)
 }
 
 /// Stores `job` and stamps the heartbeat.

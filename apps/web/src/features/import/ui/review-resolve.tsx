@@ -139,6 +139,7 @@ function info(item: ReviewItem, row?: ImportRow) {
   if (item.reason === "workplace_not_open_on_date") return t("importReview.info.workplace_not_open_on_date", { date: item.value ?? "" });
   if (item.reason === "deferred_change" && route) return t("importReview.info.deferred", { route: routeLabel(route) });
   if (item.reason === "form_rows_unread") return t("importReview.info.form_rows_unread", { row: item.row ?? 1, count: item.rows });
+  // Nothing is said as staged_fact_kept any more, but a file checked by the release before still shows it: its words may go one release after this.
   const own = (["rrn_unavailable", "rrn_invalid", "file_company_missing", "file_workplace_missing", "phone_unstored", "staged_fact_kept"] as const).find((r) => r === item.reason) ?? LEFT_OUT[item.reason];
   return t(own ? `importReview.info.${own}` : "importReview.info.other");
 }

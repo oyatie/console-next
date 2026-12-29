@@ -318,8 +318,7 @@ pub struct PlannedRow {
     /// a person on file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_facts: Vec<String>,
-    /// Staged facts the person's record already holds and the uploader cannot read, and the
-    /// uploader's own mobile phone: kept and named in the review.
+    /// The uploader's own mobile phone, which an import never changes: named in the review.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub staged_kept: Vec<String>,
     /// The file's exit cells of a row that is held, or of which one is not taken over.

@@ -5,8 +5,8 @@ import { EnumCode } from "../../../ui/enum-value";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import type { ImportRow } from "../domain/contract";
-import { heldTasks, stagedOnly } from "../domain/changes";
-import { changedTo, changeLine, changeText, factText, fieldLabel, heldAsOwn, heldName, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
+import { heldTasks, rowOutcome, stagedOnly } from "../domain/changes";
+import { changedTo, changeLine, factText, fieldLabel, heldAsOwn, leaveTypeLabel, outcomeLabel, refusalLabel, routeLabel } from "../present";
 import s from "./import.module.css";
 
 /**
@@ -27,7 +27,7 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
   const staged = stagedOnly(r);
   return (
     <section className={s.detail} aria-label={t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })}>
-      <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(r.outcome)}</h3>
+      <h3 className="toolbar__title">{t("import.rows.detail", { sheet: r.sheet, row: r.row, name: r.name })} · {outcomeLabel(rowOutcome(r))}</h3>
       {extra}
       {r.outcome === "refused" && r.refusal_code && (
         <p className={s.issue}>{r.refusal_field ? t("import.rows.refused", { field: fieldLabel(r.refusal_field), why: refusalLabel(r.refusal_code) }) : refusalLabel(r.refusal_code)}</p>
@@ -49,7 +49,7 @@ export function RowDetail({ r, extra, toCreate = false }: { r: ImportRow; extra?
           {own.length > 0 && <li className={s.held}>{routeLabel(own[0]!.route)}</li>}
           {own.map((h) => <li key={h.field}>{changeLine(h)}</li>)}
           {other.map((h, at) => (
-            <li key={at} className={s.held}>{t("import.rows.held", { field: heldName(h), before: changeText(h, "from"), after: changeText(h, "to"), route: routeLabel(h.route) })}</li>
+            <li key={at} className={s.held}>{changeLine(h)} · {routeLabel(h.route)}</li>
           ))}
           {r.employee_id && <li><Link to="/people/$id" params={{ id: r.employee_id }} target="_blank" rel="noopener noreferrer" className="link">{t("importChanges.openPerson")}</Link></li>}
         </ul>

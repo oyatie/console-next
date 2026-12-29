@@ -23,7 +23,7 @@ import s from "./import.module.css";
  * evidence, marked as matching or differing with what differs. J/K move, Y/N mark. A row
  * someone marked meanwhile is refused (409 stale_revision) and read again; after the sign-off every row is frozen.
  */
-export function ReconcileRows({ runId, frozen }: { runId: string; frozen: boolean }) {
+export function ReconcileRows({ runId, frozen, held }: { runId: string; frozen: boolean; held: ReadonlySet<string> }) {
   const q = useQuery(reconcileRowsQuery(runId));
   const rows = (q.data?.items ?? []) as ImportReconcileRow[];
   const [sel, setSel] = useState<string | null>(null);
@@ -68,7 +68,7 @@ export function ReconcileRows({ runId, frozen }: { runId: string; frozen: boolea
           { header: t("importReconcile.rows.col.at"), cell: (r) => <span className="num">{r.sheet} · {r.row}</span>, fit: true },
           { header: t("importReconcile.rows.col.name"), cell: (r) => r.name ?? "—" },
           { header: t("importReconcile.rows.col.number"), cell: (r) => <span className="code">{r.employee_number ?? "—"}</span>, fit: true },
-          { header: t("importReconcile.rows.col.outcome"), cell: (r) => outcomeLabel(r.outcome), fit: true },
+          { header: t("importReconcile.rows.col.outcome"), cell: (r) => outcomeLabel(held.has(r.source_key) ? "held" : r.outcome), fit: true },
           { header: t("importReconcile.rows.col.state"), cell: (r) => <EnumValue e={IMPORT_RECONCILE_STATE} value={r.state} />, fit: true },
         ]}
       />

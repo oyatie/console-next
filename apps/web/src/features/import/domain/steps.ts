@@ -1,6 +1,6 @@
 // Import rules the screen follows. The server decides every outcome; these only say what is still open before the
 // next step, so a disabled button always names why.
-import { heldTasks } from "./changes";
+import { heldTasks, rowOutcome, type RowOutcome } from "./changes";
 import type { Decision, ImportDecisions, ImportDryRun, ImportOutcome, ImportRow } from "./contract";
 
 /** What the user answered between the preview and apply, sent whole with every dry run so the digest covers it. */
@@ -129,12 +129,12 @@ export function applyBlockers(d: ImportDryRun, c: Picks) {
   return { rows: d.review.blocking, pending, sheetBlocking, canSkip, any: d.review.blocking > 0 || pending };
 }
 
-export const OUTCOMES: readonly ImportOutcome[] = ["insert", "update", "unchanged", "excluded", "refused", "unresolved_identity"];
+export const OUTCOMES: readonly RowOutcome[] = ["insert", "update", "held", "unchanged", "excluded", "refused", "unresolved_identity"];
 
 /** Rows per outcome, every outcome present (zero included) so the summary keeps its shape. */
 export function tally(rows: readonly ImportRow[]) {
-  const n = Object.fromEntries(OUTCOMES.map((o) => [o, 0])) as Record<ImportOutcome, number>;
-  for (const r of rows) n[r.outcome] += 1;
+  const n = Object.fromEntries(OUTCOMES.map((o) => [o, 0])) as Record<RowOutcome, number>;
+  for (const r of rows) n[rowOutcome(r)] += 1;
   return n;
 }
 
@@ -146,9 +146,9 @@ export const needsLook = (r: ImportRow) =>
   needsAnswer(r) || heldTasks(r).length > 0 || Boolean(r.unit_name || r.workplace_name) || (r.new_person != null && r.new_person.employee_number == null);
 
 /** The rows the outcome filter shows. `attention` is everything to look at before apply, the rows that block first. */
-export type RowFilter = "all" | "attention" | "on_leave" | ImportOutcome;
+export type RowFilter = "all" | "attention" | "on_leave" | RowOutcome;
 export const filterRows = (rows: readonly ImportRow[], f: RowFilter) =>
   f === "all" ? rows
   : f === "attention" ? [...rows.filter(needsAnswer), ...rows.filter((r) => !needsAnswer(r) && needsLook(r))]
   : f === "on_leave" ? rows.filter((r) => r.new_person?.status === "ON_LEAVE")
-  : rows.filter((r) => r.outcome === f);
+  : rows.filter((r) => rowOutcome(r) === f);

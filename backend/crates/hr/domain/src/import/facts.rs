@@ -31,8 +31,8 @@ pub const FACT_TARGETS: [&str; 8] = [
 
 /// Facts staged apart from the stored row, like a mobile phone: a home address, a personal
 /// email and the note. Their headers are restricted to their own field, their cells never
-/// reach the stored row, and the plan names them without their values (`staged_facts`),
-/// weighed at the uploader's read level; the settle takes the values from the stage.
+/// reach the stored row, and the plan weighs them against the record and names them without
+/// their values (`staged_facts`, `deferred`); the settle takes the values from the stage.
 pub const STAGED_FACTS: [&str; 4] = [
     "address",
     "personal_email",

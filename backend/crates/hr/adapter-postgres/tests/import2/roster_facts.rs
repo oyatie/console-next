@@ -12,7 +12,7 @@ use sqlx::PgPool;
 
 use crate::harness::importer;
 use crate::roster_sheet::{by_number, facts, run, staged};
-use crate::roster_staged_ttl::{address_rows, kept, ledger_rows};
+use crate::roster_staged_ttl::{address_rows, kept, ledger_rows, left_out};
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgPool) {
@@ -94,17 +94,16 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
         assert_eq!(left, 0, "{text}");
     }
 
-    // The same file again: the note the uploader reads on the record is equal, so nothing is
-    // planned for it; the address and email they cannot read are kept, named, never compared.
+    // The same file again says nothing new, so nothing is planned and nothing is named.
     let addresses = address_rows(&i, "F-1").await;
     let (run_again, again) = run(&i, first).await;
     let row = serde_json::to_value(by_number(&again, "F-1")).unwrap();
     assert_eq!(row["outcome"], "unchanged", "{row}");
     assert_eq!(
-        (&row["staged_facts"], &row["staged_kept"]),
-        (&Value::Null, &json!(["address", "personal_email"]))
+        (&row["staged_facts"], &row["deferred"]),
+        (&Value::Null, &Value::Null)
     );
-    assert_eq!(kept(&again), ["F-1:address", "F-1:personal_email"]);
+    assert!(kept(&again).is_empty(), "{:?}", again.review.items);
     assert_eq!(by_number(&again, "F-2").outcome, "unchanged");
     let before = facts(&i, "F-1").await;
     i.apply(run_again, &again.dry_run_digest).await.unwrap();
@@ -121,17 +120,19 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
     let (run2, plan) = run(&i, changed).await;
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(row["outcome"], "update", "{row}");
-    // The changed note's current and new text come in the answer alone.
+    // The changed note's current and new text come in the answer alone. An email that differs is
+    // a change left out, named by its field; the address is the one on record.
     assert_eq!(
-        (&row["facts"], &row["staged_facts"], &row["staged_kept"]),
+        (&row["facts"], &row["staged_facts"], &row["deferred"]),
         (
             &json!([{"field": "residence_status", "from": "E-9", "to": "F-4"},
                     {"field": "register_note", "from": "Prefers nights", "to": "Prefers days"}]),
             &json!(["register_note"]),
-            &json!(["address", "personal_email"])
+            &left_out("personal_email")
         )
     );
-    for text in ["Prefers nights", "Prefers days"] {
+    assert_eq!(kept(&plan), ["F-1:personal_email"]);
+    for text in ["Prefers nights", "Prefers days", "Nguyen.Van"] {
         let kept = i
             .count(&format!(
                 "SELECT (SELECT count(*) FROM data_import_rows WHERE org_id = $1 \
@@ -155,7 +156,7 @@ async fn roster_facts_land_on_the_person_and_a_rollback_puts_them_back(pool: PgP
             &json!("Van@example.com"),
             &json!("Prefers days")
         ),
-        "a value the uploader cannot read is never overwritten"
+        "a recorded email is never overwritten"
     );
     // The screen judges what changed by the ledger, so the version is the time of the import's own rows.
     let untold = i

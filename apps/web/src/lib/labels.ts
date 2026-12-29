@@ -53,8 +53,8 @@ export const UNIT_KIND = values("unitKind", ["COMPANY", "SITE", "DEPARTMENT", "T
 export const UNIT_STATUS = toned("unitStatus", { ACTIVE: "ok", DISSOLVED: "neutral" });
 export const IMPORT_CLASSIFICATION = toned("importClassification", { canonical: "ok", retained: "neutral", restricted: "warn", location: "info" });
 // Existing domain catalogs keep their wording while the registry owns every tone.
-export const IMPORT_OUTCOME = toned<S["EmployeeImportPlannedRow"]["outcome"]>("importOutcome", {
-  insert: "ok", update: "info", unchanged: "neutral", excluded: "neutral", refused: "danger", unresolved_identity: "warn",
+export const IMPORT_OUTCOME = toned<S["EmployeeImportPlannedRow"]["outcome"] | "held">("importOutcome", {
+  insert: "ok", update: "info", held: "warn", unchanged: "neutral", excluded: "neutral", refused: "danger", unresolved_identity: "warn",
 }, v => `import.outcome.${v}`);
 export const IMPORT_RUN_STATUS = toned<S["EmployeeImportRun"]["status"] | "PREVIEW">("importRunStatus", {
   PREVIEW: "neutral", PREVIEWED: "neutral", DRY_RUN: "neutral", APPLIED: "ok", FAILED: "danger", ROLLBACK_REQUESTED: "warn", ROLLBACK_RUNNING: "warn", ROLLED_BACK: "neutral",

@@ -298,7 +298,7 @@ pub(super) fn existing(
         });
     }
     PlannedRow {
-        // The run's plan weighs a staged fact against the record at the uploader's read level.
+        // The run's plan weighs a staged fact against the record.
         outcome: if diff.is_empty() && fact_changes.is_empty() && staged_facts.is_empty() {
             "unchanged"
         } else {

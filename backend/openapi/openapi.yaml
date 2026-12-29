@@ -54977,16 +54977,16 @@ components:
           type: array
           description: insert or update — the home address, personal email and note this row records, and the mobile phone of
             a person on file, by name alone, each written with a correction ledger row and undone by the import's rollback. A
-            person on file takes the note and the phone only when they differ from the record; an address or email only
-            while the record has none. rrn names the first registration number recorded for a person on file.
+            person on file takes the note and the phone only when they differ from the record; an address, email or emergency
+            contact only while the record has none, and one that differs is in deferred by its field, without its values. rrn names the first registration number recorded for a person on file.
           items:
             type: string
             x-extensible-enum: [address, personal_email, register_note, emergency_contacts, phone, rrn]
         staged_kept:
           type: array
-          description: The home address or personal email the person's record already holds, which the uploader cannot read
-            - kept as it is and never compared with the file (review reason staged_fact_kept). phone - the uploader's own
-            differs, and an import never changes their own record (review reason phone_unstored).
+          description: phone - the uploader's own differs, and an import never changes their own record (review reason
+            phone_unstored). A dry run of an earlier version may name a home address, personal email or emergency contact the
+            record already held.
           items:
             type: string
             x-extensible-enum: [address, personal_email, emergency_contacts, phone]
@@ -55591,8 +55591,8 @@ components:
             field of another roster fact (facts_unread); it is left out. form_rows_unread (non-blocking) names the
             form's own guide or example sheet with rows the form did not write, which are not read (rows counts them and row
             is the first). name_missing (non-blocking) names the empty name cell of a row that holds something, which is left out
-            because no person can be planned from it. staged_fact_kept (non-blocking) names a home address, personal email or emergency contact the person's
-            record already holds, kept as it is.
+            because no person can be planned from it. staged_fact_kept (non-blocking, a dry run of an earlier version) names a home address, personal email or
+            emergency contact the person's record already held.
             A sheet that labels its legal entity and workplace once above its header holds the whole file (no row) with
             file_company_missing or file_workplace_missing (the label has nothing beside it), file_company_unknown (no
             certified legal entity of that name is set up; resolution company_map picks the one the label means),

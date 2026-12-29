@@ -55,7 +55,7 @@ async fn the_schedule_pass_drops_an_abandoned_runs_staged_facts_at_the_ttl(pool:
 }
 
 /// A person on file takes a home address and email the uploader cannot read only while the
-/// record has none; one it holds is kept, named in the review, never compared or written.
+/// record has none; one that differs from it is a change left out, named and never written.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_person_on_file_takes_an_address_and_email_only_while_the_record_has_none(pool: PgPool) {
     let i = importer(pool).await;
@@ -156,12 +156,17 @@ pub(crate) async fn ledger_rows(i: &Importer, run: uuid::Uuid) -> i64 {
     .await
 }
 
-/// The kept staged facts the review names, as `number:field`.
+/// A staged fact that differs from the record, as the row leaves it to a correction: by its field alone.
+pub(crate) fn left_out(field: &str) -> Value {
+    json!([{"field": field, "from": null, "to": null, "route": "correction"}])
+}
+
+/// The changes left out that the review names, as `number:field`.
 pub(crate) fn kept(
     plan: &console_hr_adapter_postgres::import::types::EmployeeImportDryRunSummary,
 ) -> Vec<String> {
     (plan.review.items.iter())
-        .filter(|item| item.reason == "staged_fact_kept")
+        .filter(|item| item.reason == "deferred_change")
         .map(|item| {
             assert!(!item.blocking && item.value.is_none(), "{item:?}");
             let row = plan.rows.iter().find(|r| Some(r.row) == item.row).unwrap();

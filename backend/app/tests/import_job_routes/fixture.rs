@@ -16,6 +16,8 @@ use uuid::Uuid;
 #[path = "../../../crates/hr/adapter-postgres/tests/support/mirror_vault.rs"]
 mod mirror_vault;
 
+const HEADERS: [&str; 5] = ["성명", "입사일", "고용형태", "주민등록번호", "퇴사일"];
+
 pub(super) type Out<T> = Result<T, String>;
 
 pub(super) fn e<E: std::fmt::Display>(error: E) -> String {
@@ -38,6 +40,27 @@ pub(super) async fn planned_people(
     ops: UserId,
     people: u32,
 ) -> Out<(Uuid, String)> {
+    planned_table(pool, org, ops, "c", (0..people).map(person).collect()).await
+}
+
+pub(super) fn person(n: u32) -> Vec<String> {
+    vec![
+        format!("김일{n}"),
+        "2024-03-04".into(),
+        "정규직".into(),
+        // Made up, with a failing check digit (citizen numbers are not held to one).
+        format!("850315-{}", 2_000_029 + n),
+    ]
+}
+
+/// A staged and dry-run list of `rows`, whose content differs from another's by `mark`.
+pub(super) async fn planned_table(
+    pool: &PgPool,
+    org: Uuid,
+    ops: UserId,
+    mark: &str,
+    rows: Vec<Vec<String>>,
+) -> Out<(Uuid, String)> {
     let rt = HrService::new(pool.clone());
     let principal = Principal::new(
         ops,
@@ -49,16 +72,9 @@ pub(super) async fn planned_people(
     let sheet = GridSheet {
         hidden_columns: Vec::new(),
         name: "명부".into(),
-        rows: std::iter::once(["성명", "입사일", "고용형태", "주민등록번호"].map(text))
-            .chain((0..people).map(|n| {
-                [
-                    text(&format!("김일{n}")),
-                    text("2024-03-04"),
-                    text("정규직"),
-                    // Made up, with a failing check digit (citizen numbers are not held to one).
-                    text(&format!("850315-{}", 2_000_029 + n)),
-                ]
-            }))
+        rows: std::iter::once(HEADERS.map(str::to_owned).to_vec())
+            .chain(rows)
+            .map(|row| row.iter().map(|cell| text(cell)).collect::<Vec<_>>())
             .zip(0..)
             .map(|(cells, index)| GridRow {
                 index,
@@ -75,7 +91,7 @@ pub(super) async fn planned_people(
         &ctx,
         &[sheet],
         &BTreeMap::new(),
-        &serde_json::from_value::<WorkbookMappingRequest>(serde_json::json!({"sheets": {"명부": {"header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "employment_type", "D": "rrn"}}}})).unwrap(),
+        &serde_json::from_value::<WorkbookMappingRequest>(serde_json::json!({"sheets": {"명부": {"header_row": 1, "columns": {"A": "name", "B": "hire_date", "C": "employment_type", "D": "rrn", "E": "exit_date"}, "exit_day": {"E": "last_day"}}}})).unwrap(),
     )
     .map_err(|x| x.message)?;
     let upload = XlsxUpload {
@@ -86,7 +102,7 @@ pub(super) async fn planned_people(
         pay_period_end: None,
     };
     let run = rt
-        .preview_import(principal.clone(), upload, "c".repeat(64), parsed)
+        .preview_import(principal.clone(), upload, mark.repeat(64), parsed)
         .await
         .map_err(|x| x.message)?
         .run_id;

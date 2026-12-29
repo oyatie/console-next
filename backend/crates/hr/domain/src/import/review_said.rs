@@ -3,7 +3,6 @@
 
 use super::builder::Builder;
 use crate::import::detect::known_target;
-use crate::import::facts::STAGED_FACTS;
 use crate::import::plan::{ImportRow, PlannedRow};
 
 impl Builder<'_> {
@@ -18,13 +17,6 @@ impl Builder<'_> {
         // The uploader's own phone is not theirs to change by an import.
         if crate::import::summary::phone_kept(plan) {
             self.row(plan, "phone_unstored", false, Some("phone"), None);
-        }
-        // A value the record holds and the uploader cannot read is kept: said per field, no value.
-        for field in STAGED_FACTS
-            .into_iter()
-            .filter(|f| plan.staged_kept.iter().any(|k| k == f))
-        {
-            self.row(plan, "staged_fact_kept", false, Some(field), None);
         }
         // A roster fact whose cell did not read stays empty on the person.
         if matches!(plan.outcome, "insert" | "update" | "unchanged") {
