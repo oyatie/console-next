@@ -131,7 +131,10 @@ export function RunLifecyclePane({
     onSuccess: () => setTicks({ about: {} }),
   });
   const pending = resolveCmd.isPending || resolveSelected.isPending;
-  const refusal = resolveCmd.error ?? resolveSelected.error;
+  // Any other refusal was about the figures the answer was for, and goes away with them.
+  const refused = (cmd: typeof resolveCmd | typeof resolveSelected) =>
+    cmd.isPending || isStaleVersion(cmd.error) || cmd.variables?.expected_version === (shown ?? undefined) ? cmd.error : null;
+  const refusal = refused(resolveCmd) ?? refused(resolveSelected);
 
   if (tab === "preflight") {
     return (

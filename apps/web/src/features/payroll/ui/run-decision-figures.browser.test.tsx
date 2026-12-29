@@ -140,6 +140,26 @@ test("the refusal of a wage file goes away once a corrected one is read", async 
   await expect(sheet.getByRole("alert")).toHaveCount(0);
 }, 60_000);
 
+const question = (value: number, status: string) => ({ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10), employee_display_name: "Someone",
+  kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail: { overtime_hours: value },
+  status, resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at });
+
+test("a refusal about the pay source goes away once the run is calculated from another one", async () => {
+  const { page } = h;
+  let version = "v1";
+  await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: version, total: 1, open: 1, limit: 50, offset: 0, items: [question(4, "OPEN")] } }));
+  await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => route.fulfill({ status: 422, json: { error: { code: "payroll_held_overtime_unverified", message: "" } } }));
+  await page.goto(h.url + "?at=" + encodeURIComponent(`/payroll/runs/${RUN}`));
+  await page.getByRole("button", { name: t("payrollRun.tool.exceptions") }).first().click({ timeout: 15_000 });
+  await page.getByRole("button", { name: t("payrollRun.exceptions.confirm"), exact: true }).click();
+  const refusal = page.getByRole("alert").filter({ hasText: t("payrollRun.error.payroll_held_overtime_unverified") });
+  await expect(refusal).toBeVisible();
+  version = "v2";
+  await page.evaluate("readAgain()");
+  await expect(refusal).toHaveCount(0);
+}, 60_000);
+
 // Somebody else calculates the run again while its open question is on screen: four hours have become forty.
 test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation changed is refused, and only a later press answers the ones on screen", async action => {
   const { page } = h;
@@ -147,9 +167,7 @@ test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation change
   const sent: string[] = [];
   await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
   await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
-    total: 1, open: 1, limit: 50, offset: 0, items: [{ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10),
-      employee_display_name: "Someone", kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [],
-      detail: { overtime_hours: hours }, status: "OPEN", resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at }] } }));
+    total: 1, open: 1, limit: 50, offset: 0, items: [question(hours, "OPEN")] } }));
   await page.route("**/api/v1/payroll/runs/*/exceptions/*/resolve", route => {
     const answer = route.request().postDataJSON();
     expect(answer.action).toBe(action);
@@ -189,9 +207,6 @@ test.each(["CONFIRM", "HOLD"] as const)("%s of hours that a recalculation change
 test("an answer that arrives after a recalculation does not show the question as answered", async () => {
   const { page } = h;
   let hours = 4;
-  const question = (value: number, status: string) => ({ id: id(20), run_id: RUN, line_id: id(9), employee_id: id(10), employee_display_name: "Someone",
-    kind: "OVERTIME_ALLOWANCE", severity: "warn", amount_delta_won: null, summary_ko: "", linked_refs: [], detail: { overtime_hours: value },
-    status, resolved_by: null, resolved_at: null, resolved_reason: null, carried_from_run_id: null, created_at: at });
   await serve(() => ({ ...runDetail("CALCULATED", 840_000), exceptions_open: 1, exceptions_total: 1 }));
   await page.route("**/api/v1/payroll/runs/*/exceptions?*", route => route.fulfill({ json: { decision_version: `hours-${hours}`,
     total: 1, open: 1, limit: 50, offset: 0, items: [question(hours, "OPEN")] } }));
