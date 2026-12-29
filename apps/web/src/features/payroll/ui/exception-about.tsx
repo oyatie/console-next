@@ -20,7 +20,7 @@ export function ExceptionSummary({ exc }: { exc: PayrollException }) {
           { span: daySpan(days), hours: fmtMinutes(days.scheduled_minutes), month: fmtMonth(days.counted_in) })),
     ].join(" · ");
   }
-  if (exc.detail.hours_changed) {
+  if (exc.detail.hours_changed && exc.detail.entered_won != null) {
     return [...exc.detail.hours_changed.map(({ of, from, to }) => t("payrollRun.exceptions.hoursChanged",
       of === "DAYS" ? { of, from: fmtNumber(from), to: fmtNumber(to) } : { of, from: fmtMinutes(from), to: fmtMinutes(to) })),
       t("payrollRun.exceptions.payKept", { won: t("payroll.employee.won", { amount: fmtNumber(exc.detail.entered_won) }) })].join(" · ");
