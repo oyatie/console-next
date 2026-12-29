@@ -18778,6 +18778,13 @@ export interface components {
             /** @enum {string} */
             box: "pending" | "upcoming" | "requested" | "reference" | "completed";
             title: string;
+            /** @description What a pay run is called by. Null for any other document and for a run without a pay group, which its title names. */
+            pay_run?: {
+                pay_group: string;
+                /** @description The month the pay is for */
+                month: string;
+                kind: components["schemas"]["PayrollRunKind"];
+            } | null;
             summary: string;
             document_no: string;
             decision_refusal?: string | null;
@@ -32166,6 +32173,17 @@ export interface components {
             run: components["schemas"]["PayrollRunSummary"];
             /** @description Opaque version of the run these figures state, sent back as expected_version with a decision. null when scope_limited. */
             decision_version?: string | null;
+            /** @description Who sent the run back, when and why. Kept after the run goes back to calculation and until it is submitted again. null when scope_limited; optional for older servers. */
+            rejection?: {
+                /** @enum {string} */
+                decision: "REJECTED" | "RETURNED";
+                decided_by_name: string | null;
+                /** Format: date-time */
+                decided_at: string | null;
+                /** @description A code of the reason list org_change_reject for a rejection, approval_return for a return. */
+                reason_code: string | null;
+                comment: string | null;
+            } | null;
             legal_basis: Record<string, never>;
             source_summary: Record<string, never>;
             lines: components["schemas"]["PayrollLineSummary"][];
