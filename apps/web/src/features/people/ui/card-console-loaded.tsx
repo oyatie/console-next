@@ -43,6 +43,7 @@ import { SecDocs, SecFamily, SecRestricted } from "./sec-more";
 import { SecPersonal } from "./sec-personal";
 import { SecRecords } from "./sec-records";
 import { useOwnRecord } from "./use-case-actions";
+import { useCanPlace } from "./use-can-place";
 import { useCard } from "./use-card";
 import { useLinkedAccount } from "./use-linked-account";
 import { useQuick } from "./use-quick";
@@ -115,6 +116,8 @@ function buildCardMeta({
     id: v.verb, text: label(LIFECYCLE_EVENT, v.verb), label: t(`people.lifecycle.action.${v.verb}`),
     why: v.enabled ? undefined : own ? t("common.failed.code.own_record_forbidden") : whyText(v.why, [t(`people.lifecycle.action.${v.verb}`)]),
   }));
+  // Somebody without a legal entity is placed before anything else, by whoever may open that page.
+  if (useCanPlace(!e.legal_entity_id) && verbs.some(v => v.verb === "TRANSFER" && v.enabled)) acts.unshift({ id: "unplaced", text: t("unplaced.title"), label: t("unplaced.title") });
   const more: MenuEntry[] = [
     { id: "empno", text: t("empCard.more.empno"), label: t("empCard.more.empno") },
     { id: "identifiers", text: t("person.identifiers"), label: t("person.identifiers") },

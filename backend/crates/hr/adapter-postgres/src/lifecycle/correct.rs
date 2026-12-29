@@ -263,6 +263,7 @@ impl HrService {
                         tx, &principal, employee_id, event_id, passkeys.as_ref(), request.step_up, &binding,
                     ).await?
                 } else { None };
+                transition.unplaced = original.placed_in(transition.to_org_unit_id);
                 // The undo of a transfer is its own assignment command (E-S3b).
                 let undo = (*actor.as_uuid(), Uuid::new_v4());
                 restore_head(tx, org_uuid, employee_id, &original, undo).await?;

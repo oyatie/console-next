@@ -47039,7 +47039,8 @@ components:
         to_org_unit_id:
           description: TRANSFER with employee_ids or selection, required. An ACTIVE Site/Department/Team of this tenant;
             unknown or foreign is 404, dissolved is 422. An employee of a legal entity other than the unit's is refused
-            (transfer_cross_entity, field to_org_unit_id).
+            (transfer_cross_entity, field to_org_unit_id). An employee who never had a legal entity gets the unit's
+            with it, also when they already have the unit.
           $ref: '#/components/schemas/Uuid'
         to_position:
           type: string
@@ -49764,7 +49765,9 @@ components:
           description: TRANSFER or GROUP_TRANSFER (E-S3b). TRANSFER - a workplace of the employee's own legal entity to move them to (relocation); the
             employment_assignments row splits on effective_date. Without it, a to_org_unit_id placed at another
             workplace moves them there. A workplace of another legal entity is 422 transfer_cross_entity (field to_workplace_id; a group transfer);
-            no legal entity recorded is 409 employee_unassigned; a closed or voided workplace is 422 workplace_not_open; one
+            no legal entity recorded is 409 employee_unassigned, also for a unit at a workplace (a bulk TRANSFER writes the
+            first placement instead); an effective_date before the first day of their placement at another workplace is 422
+            effective_date_before_placement, its error.refusals entry naming placed_from; a closed or voided workplace is 422 workplace_not_open; one
             that is not the unit's is 422 org_unit_at_other_workplace; the workplace they already work at with no unit
             change is 422 lifecycle_noop. GROUP_TRANSFER (required then) - a workplace of another legal entity (group transfer); one of
             the employee's own legal entity is 422 group_transfer_same_entity, a workplace outside the caller's grant set is 403

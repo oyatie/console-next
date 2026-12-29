@@ -52,6 +52,15 @@ pub(super) struct Original {
     before: (ClassificationColumns, Option<Date>),
 }
 
+impl Original {
+    /// Whether it placed the person in `unit`, which they already had.
+    pub fn placed_in(&self, unit: Option<Uuid>) -> bool {
+        self.event_type == "TRANSFER"
+            && unit.is_some()
+            && [self.from_org_unit_id, self.to_org_unit_id] == [unit; 2]
+    }
+}
+
 /// Locks and loads the event, refusing anything but the latest effective one.
 pub(super) async fn load_voidable(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,

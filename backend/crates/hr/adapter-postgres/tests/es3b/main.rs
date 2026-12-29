@@ -16,6 +16,7 @@ mod insurance_loss;
 #[path = "../support/lifecycle_grant.rs"]
 mod lifecycle_grant;
 mod payment_plan;
+mod placed_again;
 mod placement_tree;
 mod previous_writer;
 mod settlement;
