@@ -33,7 +33,6 @@ import { CarriedPay, ExceptionAbout, ExceptionSummary } from "./exception-about"
 import { PensionQuestion } from "./pension-wish";
 import { PreflightFinding } from "./preflight-finding";
 import { DayLinks } from "./day-links";
-import { MembersLink } from "./membership-remedy";
 import { RunDeliveryPane } from "./run-delivery-pane";
 import { LockRunPeriod } from "./run-period-lock";
 import { UninsuredAnswer } from "./uninsured-answer";
@@ -232,7 +231,11 @@ export function RunLifecyclePane({
                           {t("payroll.run.openCard")}
                         </Link>
                       )}
-                      {exc.detail.no_pay_group && <MembersLink className={buttonClass("ghost", { size: "sm", className: s.nowrap })} />}
+                      {exc.detail.no_pay_group && (
+                        <Link to="/payroll/setup/members" className={buttonClass("ghost", { size: "sm", className: s.nowrap })}>
+                          {t("payroll.members.title")}
+                        </Link>
+                      )}
                       {exc.status === "OPEN" && (
                         <>
                           <DayLinks exc={exc} />
