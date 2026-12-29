@@ -32,7 +32,7 @@ fn kept(who: Uuid, status: &str, won: i64, changed: &[(&str, i64, i64)]) -> runs
 
 impl Shop {
     /// Records `value` for `day` in place of what is recorded.
-    async fn correct(&self, who: Uuid, day: Date, value: &str) {
+    pub(super) async fn correct(&self, who: Uuid, day: Date, value: &str) {
         let (store, hr) = (&self.w.store, self.w.hr());
         let read = store.person_month(&hr, who, day.to_string()[..7].into());
         let days = read.await.unwrap().days.into_iter();
@@ -52,7 +52,7 @@ impl Shop {
     }
 
     /// Enters `won` as the pay of `who`, over `revision`.
-    async fn enter(&self, run: Uuid, who: Uuid, revision: i64, won: i64) {
+    pub(super) async fn enter(&self, run: Uuid, who: Uuid, revision: i64, won: i64) {
         let row = json!({"employee_id": who, "source_ref": format!("PAY {revision}"), "expected_revision": revision,
             "payroll": {"monthly_gross_pay_won": won, "base_pay_won": won, "overtime_pay_won": 0,
                 "nts_tax_row": {"table_version": "verified", "monthly_income_tax_won": 19_520, "local_income_tax_won": 1_950}},
