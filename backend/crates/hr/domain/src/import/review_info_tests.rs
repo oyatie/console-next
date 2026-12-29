@@ -81,42 +81,6 @@ fn a_note_that_repeats_its_rows_refusal_is_one_item() {
     );
 }
 
-/// A home address or personal email the record already holds, and the uploader cannot read,
-/// is kept and named per person: never blocking, never a value.
-#[test]
-fn a_kept_staged_fact_is_named_and_never_blocks() {
-    let mut on_file = plan("on_file", "unchanged", None, None);
-    on_file.staged_kept = vec!["address".into(), "personal_email".into()];
-    let rows = [ImportRow {
-        source_key: "on_file".into(),
-        ..ImportRow::default()
-    }];
-    let queue = review_queue(&rows, &[on_file], &[], &|key, field| {
-        Some(format!("{key}:{field}"))
-    });
-    let kept: Vec<_> = (queue.items.iter())
-        .filter(|i| i.reason == "staged_fact_kept")
-        .map(|i| (i.id.as_str(), i.blocking, i.field, i.value.clone()))
-        .collect();
-    assert_eq!(
-        kept,
-        [
-            (
-                "on_file#staged_fact_kept:address",
-                false,
-                Some("address"),
-                None
-            ),
-            (
-                "on_file#staged_fact_kept:personal_email",
-                false,
-                Some("personal_email"),
-                None
-            ),
-        ]
-    );
-}
-
 /// A roster fact that did not read stays empty on the person, and the review list says so.
 #[test]
 fn a_fact_that_did_not_read_is_listed_for_its_row() {

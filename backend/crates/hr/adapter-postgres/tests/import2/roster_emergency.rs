@@ -15,7 +15,7 @@ use console_hr_domain::import::detect::WorkbookMappingRequest;
 use crate::harness::{Importer, decisions, importer, table};
 use crate::own_row_makers::sign_in;
 use crate::roster_sheet::staged;
-use crate::roster_staged_ttl::{kept, ledger_rows};
+use crate::roster_staged_ttl::{kept, ledger_rows, left_out};
 
 /// One contact row as stored: name, relation, phone, notified, basis, source, confirmed.
 type Stored = (
@@ -125,12 +125,21 @@ async fn an_imported_contact_fills_an_empty_record_is_kept_after_and_rolls_back(
     assert_eq!(live(&i, "EC-1").await, std::slice::from_ref(&imported));
     assert_eq!(staged(&i).await, 0);
 
-    // A later file names another contact: the one on record is kept, never compared.
+    // The same contact again says nothing new; another one is a change left out.
+    let (same, plan) = run(&i, ("EC-1", "Avery Stone", "Hana Lee/010-1234-5678")).await;
+    let row = serde_json::to_value(&plan.rows[0]).unwrap();
+    assert_eq!(
+        (&row["outcome"], &row["deferred"]),
+        (&json!("unchanged"), &serde_json::Value::Null),
+        "{row}"
+    );
+    assert!(kept(&plan).is_empty());
+    i.apply(same, &plan.dry_run_digest).await.unwrap();
     let (later, plan) = run(&i, ("EC-1", "Avery Stone", "Jin Park/PARENT/010-9999-0000")).await;
     let row = serde_json::to_value(&plan.rows[0]).unwrap();
     assert_eq!(
-        (&row["outcome"], &row["staged_kept"]),
-        (&json!("unchanged"), &json!(["emergency_contacts"])),
+        (&row["outcome"], &row["deferred"]),
+        (&json!("unchanged"), &left_out("emergency_contacts")),
         "{row}"
     );
     assert_eq!(kept(&plan), ["EC-1:emergency_contacts"]);
