@@ -101,6 +101,7 @@ export const enBulk = {
   "bulk.refusal.workplace_not_open_on_date": "The workplace isn’t open on that date yet · pick a date on or after opening, or another workplace",
   "bulk.recorded.TRANSFER.future": "Scheduled {count, plural, one {# transfer} other {# transfers}} for {date}",
   "bulk.recorded.TRANSFER.now": "Transferred {count, plural, one {# employee} other {# employees}} as of {date}",
+  "bulk.recorded.stays": "{count, plural, one {# employee stays} other {# employees stay}} in the present department because of a transfer of a later day",
   "bulk.recorded.PROMOTE.future": "Scheduled {count, plural, one {# promotion} other {# promotions}} for {date}",
   "bulk.recorded.PROMOTE.now": "Promoted {count, plural, one {# employee} other {# employees}} as of {date}",
   "bulk.lost.title": "No response came back. Check whether it was recorded",

@@ -41,8 +41,11 @@ const draftKey = (source: Source) => ("paste" in source ? "paste" : [...source.p
 const REASON_MAX = 1000;
 
 /** The message for what was recorded (the roster's receipt). */
-const recordedText = (kind: Kind, date: string, rs: Recorded[]) =>
-  t(`bulk.recorded.${kind}.${rs.some((r) => r.scheduled) ? "future" : "now"}`, { count: rs.reduce((n, r) => n + r.count, 0), date: fmtDate(date) });
+const recordedText = (kind: Kind, date: string, rs: Recorded[]) => {
+  const sum = (of: "count" | "stays") => rs.reduce((n, r) => n + r[of], 0);
+  const said = t(`bulk.recorded.${kind}.${rs.some((r) => r.scheduled) ? "future" : "now"}`, { count: sum("count"), date: fmtDate(date) });
+  return sum("stays") ? `${said} · ${t("bulk.recorded.stays", { count: sum("stays") })}` : said;
+};
 
 /**
  * Bulk appointment: one transfer or promotion for many people, from a roster selection or a paste keyed by employee number.

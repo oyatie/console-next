@@ -233,6 +233,7 @@ export const koPeople: Record<keyof typeof enPeople, string> = {
   "people.panel.sec.allHistory": "인사 이력 전체",
   "people.panel.sec.summary": "근태 · 급여 요약",
   "people.panel.worksite": "근무지",
+  "people.receipt.stays": "더 나중 날짜의 발령이 있어 현재 부서는 {unit} 그대로입니다",
   "people.panel.plannedTag": "예정",
   "people.panel.certsCount": "발급 증명서 {count, number}건",
   "people.panel.summary.monthAtt": "{month}월 근태",

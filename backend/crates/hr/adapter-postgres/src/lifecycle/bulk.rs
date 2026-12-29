@@ -160,7 +160,10 @@ impl HrService {
                     .bind(org.as_uuid()).bind(&event_ids).fetch_all(tx.as_mut()).await?;
                 let mut by_id=std::collections::BTreeMap::new();
                 for row in rows {
-                    let item=employee_lifecycle_event_from_row(row)?;
+                    let mut item=employee_lifecycle_event_from_row(row)?;
+                    if let Some(prepared) = loaded.get(&item.employee_id) {
+                        item.kept.clone_from(&prepared.event.target.kept);
+                    }
                     metrics::counter!("hr_employee_lifecycle_events_total", "event_type" => item.event_type.clone()).increment(1);
                     by_id.insert(item.id,item);
                 }

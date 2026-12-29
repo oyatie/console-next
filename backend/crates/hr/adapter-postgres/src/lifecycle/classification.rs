@@ -5,7 +5,7 @@
 //! rules: hr-domain `classification`.
 
 use console_hr_domain::lifecycle::classification::{
-    ClassificationColumns, EmploymentWindow, keeps_status,
+    ClassificationChange, ClassificationColumns, EmploymentWindow, keeps_status,
 };
 use console_hr_domain::lifecycle::event::{
     EmployeeForLifecycle, NormalizedEmployeeLifecycleTransition,
@@ -229,24 +229,47 @@ pub async fn load_before(
     ))
 }
 
-/// The head with a voided PROMOTE (grade), APPOINT or employment type change undone, in memory.
+/// The head with a voided PROMOTE (grade), APPOINT or employment type change undone, in memory. A
+/// value that is no longer the one the event wrote was put right since, and stays, unless the
+/// `replacement` of a correction names it: the history then needs the one before the event.
 pub fn restore_classification(
     head: &mut EmployeeForLifecycle,
     event_type: &str,
     (before, from_end): &(ClassificationColumns, Option<Date>),
+    replacement: Option<&ClassificationChange>,
 ) {
+    let named = |field: fn(&ClassificationChange) -> bool| replacement.is_some_and(field);
     match event_type {
-        "PROMOTE" if before.to_grade_id.is_some() => {
+        "PROMOTE"
+            if before.to_grade_id.is_some()
+                && (head.classification.grade_id == before.to_grade_id
+                    || named(|to| to.to_grade_id.is_some())) =>
+        {
             head.classification.grade_id = before.from_grade_id;
         }
         "APPOINT" => {
             let c = &mut head.classification;
-            c.position_kind_id = before.from_position_kind_id;
-            c.job_id = before.from_job_id;
-            c.job_family_id = before.from_job_family_id;
-            c.job.clone_from(&before.from_job);
+            if c.position_kind_id == before.to_position_kind_id
+                || named(|to| to.vacate_position_kind || to.to_position_kind_id.is_some())
+            {
+                c.position_kind_id = before.from_position_kind_id;
+            }
+            // The words of a catalog job may have changed with its entry; only a job without one is told by them.
+            if c.job_id == before.to_job_id && (c.job_id.is_some() || c.job == before.to_job)
+                || named(|to| to.to_job_id.is_some() || to.to_job.is_some())
+            {
+                c.job_id = before.from_job_id;
+                c.job.clone_from(&before.from_job);
+            }
+            if c.job_family_id == before.to_job_family_id
+                || named(|to| to.to_job_family_id.is_some())
+            {
+                c.job_family_id = before.from_job_family_id;
+            }
         }
-        "EMPLOYMENT_TYPE_CHANGE" => {
+        "EMPLOYMENT_TYPE_CHANGE"
+            if head.employment_type == before.to_employment_type || replacement.is_some() =>
+        {
             head.employment_type
                 .clone_from(&before.from_employment_type);
             head.contract_start_date = before.from_contract_start_date;

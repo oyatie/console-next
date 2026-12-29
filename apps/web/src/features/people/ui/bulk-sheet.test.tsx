@@ -7,10 +7,11 @@ import { bulkBlock, type Row } from "../domain/bulk";
 import type { Button, Form } from "../../../ui/button/button";
 import type { Sheet } from "../../../ui/sheet/sheet";
 import { BulkSheet } from "./bulk-sheet";
+import type { Recorded } from "./use-bulk-command";
 import { todayKst } from "../../../lib/pure/today";
 
 const view = vi.hoisted(() => ({
-  cursor: 0, draft: {}, ready: true, rows: [] as Row[],
+  cursor: 0, draft: {}, recorded: [] as Recorded[], ready: true, rows: [] as Row[],
   buttons: [] as Parameters<typeof Button>[0][], forms: [] as Parameters<typeof Form>[0][], send: vi.fn(), phase: "OPERATING",
 }));
 vi.mock("react", async (original) => {
@@ -20,9 +21,9 @@ vi.mock("react", async (original) => {
 vi.mock("@tanstack/react-query", () => ({ useQuery: () => ({ data: { items: [], entities: [], phase: view.phase }, isSuccess: true }) }));
 vi.mock("./use-bulk-rows", () => ({ useBulkRows: () => ({ rows: view.rows, lines: [], ready: view.ready, progress: { done: 0, total: 1 } }) }));
 vi.mock("../../../lib/reason-codes", () => ({ reasonCodesQuery: vi.fn(), useReasonCodesReady: () => true }));
-vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: [], recordedIds: new Set(), refused: new Map(), stale: new Set(), left: { done: 0, failed: null, unsent: 0 }, send: view.send }) }));
+vi.mock("./use-bulk-command", () => ({ useBulkCommand: () => ({ recorded: view.recorded, recordedIds: new Set(), refused: new Map(), stale: new Set(), left: { done: 0, failed: null, unsent: 0 }, send: view.send }) }));
 // React Aria portals are covered by E2E; keep this unit proof on the composer's actual footer.
-vi.mock("../../../ui/sheet/sheet", () => ({ Sheet: (p: Parameters<typeof Sheet>[0]) => <>{cloneElement(p.children as ReactElement, undefined, null)}{p.consequence}{p.actions}</> }));
+vi.mock("../../../ui/sheet/sheet", () => ({ Sheet: (p: Parameters<typeof Sheet>[0]) => <>{cloneElement(p.children as ReactElement, undefined, null)}{p.notice}{p.consequence}{p.actions}</> }));
 vi.mock("../../../ui/button/button", async (original) => {
   const actual = await original<typeof import("../../../ui/button/button")>();
   return { ...actual,
@@ -32,7 +33,7 @@ vi.mock("../../../ui/button/button", async (original) => {
 });
 beforeAll(() => loadCatalog("ko"));
 beforeEach(() => {
-  view.cursor = 0; view.phase = "OPERATING"; view.ready = true; view.rows = []; view.buttons = []; view.forms = []; view.send.mockClear();
+  view.cursor = 0; view.recorded = []; view.phase = "OPERATING"; view.ready = true; view.rows = []; view.buttons = []; view.forms = []; view.send.mockClear();
   view.draft = { text: "", kind: "TRANSFER", unitId: "unit", position: "", date: "2099-12-31", code: "OTHER", comment: "Assignment" };
 });
 const input = () => ({ missing: [] as string[], errorLines: 0, count: 1, checking: false, failed: false, progress: { done: 1, total: 1 } });
@@ -121,4 +122,14 @@ test("a bulk appointment in setup misses nothing for its date, reason or note", 
   const wait = (...ids: Parameters<typeof t>[0][]) => t("composer.missing", { fields: ids.map((id) => t(id)).join(", ") });
   expect(render("OPERATING")).toContain(wait("bulk.paste.label", "bulk.date", "lifecycle.reasonCode", "bulk.reason"));
   expect(render("SETUP")).toContain(`>${wait("bulk.paste.label")}<`);
+});
+
+test("the receipt counts whoever keeps the present department because of a later transfer", () => {
+  const batch = { ids: ["a", "b"], count: 2, scheduled: false, batchId: "batch" };
+  const drawn = (...recorded: Recorded[]) => {
+    Object.assign(view, { cursor: 0, recorded });
+    return renderToStaticMarkup(<BulkSheet source={{ picked: new Map([["c", "C"]]) }} onClose={vi.fn()} onDone={vi.fn()} />);
+  };
+  expect(drawn({ ...batch, stays: 1 }, { ...batch, stays: 2 })).toContain(t("bulk.recorded.stays", { count: 3 }));
+  expect(drawn({ ...batch, stays: 0 })).not.toContain(t("bulk.recorded.stays", { count: 0 }));
 });

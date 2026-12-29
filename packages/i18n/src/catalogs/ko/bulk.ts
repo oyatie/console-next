@@ -104,6 +104,7 @@ export const koBulk: Record<keyof typeof enBulk, string> = {
   "bulk.refusal.workplace_not_open_on_date": "적용일에 아직 개설되지 않은 사업장입니다 · 개설일 이후 날짜나 다른 사업장을 선택하십시오",
   "bulk.recorded.TRANSFER.future": "{count, plural, other {#명}} 전보를 {date}자로 예약했습니다",
   "bulk.recorded.TRANSFER.now": "{count, plural, other {#명}}을 {date}자로 전보했습니다",
+  "bulk.recorded.stays": "{count, number}명은 더 나중 날짜의 발령이 있어 현재 부서가 그대로입니다",
   "bulk.recorded.PROMOTE.future": "{count, plural, other {#명}} 승진을 {date}자로 예약했습니다",
   "bulk.recorded.PROMOTE.now": "{count, plural, other {#명}}을 {date}자로 승진 처리했습니다",
   "bulk.lost.title": "응답을 받지 못했습니다. 기록됐는지 확인하십시오",

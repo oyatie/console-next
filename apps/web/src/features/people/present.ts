@@ -64,6 +64,9 @@ const relocates = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) =>
 const places = (x: Pick<LifecycleEvent, "event_type" | "to_workplace_id" | "from_org_unit" | "to_org_unit">) => x.event_type === "TRANSFER" && !x.to_workplace_id && Boolean(x.to_org_unit) && (!x.from_org_unit || x.from_org_unit === x.to_org_unit);
 /** The receipt line a recorded lifecycle action reads with. */
 export const receiptKey = <K extends string>(kind: K, out: Pick<LifecycleEvent, "event_type" | "to_workplace_id">) => relocates(out) ? "lifecycle.receipt.RELOCATE" as const : `lifecycle.receipt.${kind}` as const;
+/** A receipt, and the present department when an order of a later day keeps the person there. */
+export const withStay = (said: string, { kept }: Pick<LifecycleEvent, "kept">) =>
+  kept?.length ? `${said} · ${t("people.receipt.stays", { unit: kept[0]?.value ?? "—" })}` : said;
 
 /**
  * How the history tells one event: who did what (scheduled or done), when it applies, and its outcome. `byId` finds

@@ -58,7 +58,7 @@ pub async fn apply_lifecycle_head<'c, H: LifecycleApplyHooks<sqlx::Transaction<'
             employee_id,
             employment::EmploymentChange {
                 company: &target.company,
-                org_unit: target.org_unit.as_deref(),
+                org_unit: target.present_org_unit.as_deref(),
                 position: target.position.as_deref(),
                 employment_status: &transition.to_status,
                 effective_date: &transition.effective_date,
@@ -113,7 +113,7 @@ pub(super) fn appointment_head<'a>(
             .midnight()
             .assume_offset(time::macros::offset!(+9)),
         company: &target.company,
-        org_unit: target.org_unit.as_deref(),
+        org_unit: target.present_org_unit.as_deref(),
         position: target.position.as_deref(),
         rebind: target.rebind,
         employment_status: &transition.to_status,
@@ -161,7 +161,8 @@ pub async fn record_lifecycle_event_with_hooks(
     let (id, audit) =
         super::record_write::record_in_tx(tx, org, actor, employee_id, prepared, batch_id, hooks)
             .await?;
-    let item = load_lifecycle_event(tx, *org.as_uuid(), id).await?;
+    let mut item = load_lifecycle_event(tx, *org.as_uuid(), id).await?;
+    item.kept.clone_from(&prepared.target.kept);
     metrics::counter!("hr_employee_lifecycle_events_total", "event_type" => item.event_type.clone()).increment(1);
     Ok((item, audit))
 }

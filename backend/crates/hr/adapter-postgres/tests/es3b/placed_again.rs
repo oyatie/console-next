@@ -33,7 +33,7 @@ fn transfer(unit: Uuid, on: &str) -> Value {
     event("TRANSFER", on, json!({ "to_org_unit_id": unit }))
 }
 
-async fn from_hire(f: &Fixture, unit: Uuid) -> Value {
+pub(super) async fn from_hire(f: &Fixture, unit: Uuid) -> Value {
     let mut body = request(&[f.employee], unit, &day(0));
     body.place_from_hire = true;
     f.hr.bulk_lifecycle_events(f.principal.clone(), Uuid::new_v4().to_string(), body)
@@ -43,7 +43,7 @@ async fn from_hire(f: &Fixture, unit: Uuid) -> Value {
 }
 
 /// Corrects an act of today to `unit`: the event that replaces it.
-async fn correct(f: &Fixture, act: &Value, unit: Uuid) -> Result<Uuid, &'static str> {
+pub(super) async fn correct(f: &Fixture, act: &Value, unit: Uuid) -> Result<Uuid, &'static str> {
     let id = Uuid::parse_str(act["id"].as_str().unwrap()).unwrap();
     let body = json!({"replacement": transfer(unit, &day(0)), "reason_code": "INPUT_ERROR"});
     let body = serde_json::from_value(body).unwrap();
