@@ -131,23 +131,29 @@ async fn a_run_goes_by_its_group_and_month_and_says_who_sent_it_back_and_why(poo
         .await;
     assert_eq!(status, StatusCode::OK, "{list}");
     assert_eq!(list["items"][0]["pay_run"], pay_run, "{list}");
-    let (status, inbox) = approver
-        .call("GET", "/api/v1/me/action-inbox?filter=turn", None)
-        .await;
-    assert_eq!(status, StatusCode::OK, "{inbox}");
-    let task = inbox["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|item| item["kind"] == "payroll")
-        .unwrap();
-    assert_eq!(
-        (&task["title"], &task["ref"]),
-        (
-            &json!("Monthly staff · 2026-12"),
-            &json!("Monthly staff · 2026-12")
-        )
-    );
+    // A run beside the regular one of the month goes by its pay date too.
+    for (kind, name) in [
+        ("OFF_CYCLE", "Monthly staff · 2026-12 · 2026-12-25"),
+        ("REGULAR", "Monthly staff · 2026-12"),
+    ] {
+        sqlx::query("UPDATE payroll_draft_runs SET kind = $2 WHERE id = $1")
+            .bind(run)
+            .bind(kind)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let (status, inbox) = approver
+            .call("GET", "/api/v1/me/action-inbox?filter=turn", None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{inbox}");
+        let task = inbox["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["kind"] == "payroll")
+            .unwrap();
+        assert_eq!((&task["title"], &task["ref"]), (&json!(name), &json!(name)));
+    }
 
     let uri = format!("/api/v1/approvals/payroll_run:{run}");
     let (status, doc) = approver.call("GET", &uri, None).await;
