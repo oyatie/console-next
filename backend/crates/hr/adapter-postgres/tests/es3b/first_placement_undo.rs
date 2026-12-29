@@ -3,6 +3,7 @@
 //! legal entity, as before it. Placed from the hire date, they are from then on the company's.
 use super::initial_placement::{request, target};
 use super::*;
+use console_entity_adapter_postgres::employment_hire_date::follow_hire_date_in_tx;
 use console_hr_domain::import::plan::ENTITY_UNDECIDED as UNDECIDED;
 
 /// An unplaced person of a company past go-live, and a department at an open workplace.
@@ -122,6 +123,12 @@ async fn a_closed_payroll_month_keeps_the_first_placement_it_read(pool: PgPool) 
     let (f, _, unit) = unplaced(pool, true).await;
     let (event, _) = placed(&f, unit, &day(-40)).await;
     close(&f, day(-35), day(-5)).await;
+    stays_placed(&f, &event).await;
+}
+
+/// The undo of `event` is refused, as a closed payroll has read the placement.
+async fn stays_placed(f: &Fixture, event: &Value) {
+    let live = f.live().await;
     let id = Uuid::parse_str(event["id"].as_str().unwrap()).unwrap();
     let undo =
         serde_json::from_value(json!({"reason_code": "INPUT_ERROR", "confirm_cascades": true}))
@@ -130,8 +137,52 @@ async fn a_closed_payroll_month_keeps_the_first_placement_it_read(pool: PgPool) 
         f.hr.rescind_lifecycle_event(f.principal.clone(), f.employee, id, undo)
             .await
             .unwrap_err();
-    assert_eq!(refused.code, "period_locked");
-    assert_eq!(f.live().await.len(), 1);
+    assert_eq!(refused.code, "placement_in_closed_payroll");
+    assert_eq!((live.len(), f.live().await), (1, live));
+}
+
+/// Its row is written anew by either; the payroll closed since the act has read it all the same.
+#[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
+async fn a_closed_payroll_keeps_a_first_placement_that_was_changed_since(pool: PgPool) {
+    let (f, workplace, unit) = unplaced(pool, true).await;
+    let hired = today() - Duration::days(40);
+    let set_hire = format!(
+        "UPDATE employees SET hire_date = '{hired}' WHERE id = '{}'",
+        f.employee
+    );
+    seed(&f.owner, f.org, set_hire).await;
+    let (event, _) = placed(&f, unit, &day(-40)).await;
+    close(&f, day(-35), day(-5)).await;
+
+    let second = Uuid::new_v4();
+    seed(&f.owner, f.org, format!(
+        "INSERT INTO workplaces (org_id, id, legal_entity_id, needs_confirmation, default_branch_id, created_change_mode) \
+         SELECT org_id, '{second}', legal_entity_id, false, gen_random_uuid(), 'MIGRATION' FROM workplaces WHERE id = '{workplace}'; \
+         INSERT INTO workplace_revisions (org_id,workplace_id,version,command_id,effective_from,name,status,change_mode,reason_code,payload_digest,settings_snapshot) \
+         VALUES ('{}','{second}',1,gen_random_uuid(),'2021-05-01','Second','CONTINUING','MIGRATION','TEST',sha256('x'::bytea),'{{}}')",
+        f.org
+    )).await;
+    let to = json!({ "to_workplace_id": second });
+    let moved = f
+        .record(super::event("TRANSFER", &day(0), to))
+        .await
+        .unwrap();
+    f.rescind(&moved).await;
+    stays_placed(&f, &event).await;
+
+    let mut tx = f.owner.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.current_org', $1, true)")
+        .bind(f.org.to_string())
+        .execute(tx.as_mut())
+        .await
+        .unwrap();
+    let to = hired + Duration::days(1);
+    follow_hire_date_in_tx(tx.as_mut(), f.org, f.employee, f.user, Some(hired), to)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(f.live().await[0].0, to.to_string());
+    stays_placed(&f, &event).await;
 }
 
 async fn close(f: &Fixture, from: String, to: String) {

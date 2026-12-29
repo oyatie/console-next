@@ -69,7 +69,7 @@ export function UnplacedPanes({
             onPlace={ws.place}
             onSite={ws.site ? () => ws.place(ws.site!.unit.id) : null}
             onSkip={() => ws.move(1)}
-            opensLater={ws.opensLater}
+            notes={ws.notes}
             pending={Boolean(ws.blockReason) || ws.placer.isPending}
             entity={ws.entity ? entityNameText(ws.entity) : null}
             value={sourceText(ws.group?.value ?? "")}

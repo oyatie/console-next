@@ -142,7 +142,10 @@ async fn payroll_open_since(
     if closed {
         return Err(HrError::from_kernel(
             KernelError::conflict("a payroll month since the placement's first day is closed")
-                .with_code(PERIOD_LOCKED),
+                .with_code(match written {
+                    Some(_) => "placement_in_closed_payroll",
+                    None => PERIOD_LOCKED,
+                }),
         ));
     }
     Ok(())

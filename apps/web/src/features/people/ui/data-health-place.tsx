@@ -15,7 +15,7 @@ import { commitLabel } from "../../../ui/composer/actions";
 import { isDate } from "../../../ui/date/days";
 import { PathPicker } from "../../../ui/path-picker/path-picker";
 import { placeOptions } from "../domain/register-place";
-import { placeRefusalText } from "../present";
+import { placeRefusalText, startNotes } from "../present";
 import { PlacePath } from "./place-path";
 import { placeText } from "./register-text";
 import { UnplacedStart } from "./unplaced-start";
@@ -48,6 +48,7 @@ export function PlaceForm({ c, department }: { c: Card; department: boolean }) {
         const to = options.find((o) => o.unit.id === unitId);
         const ready = to && (fromHire || (isDate(date) && !invalid));
         const refused = held?.refused[0];
+        const said = refused ? placeRefusalText(refused.code, held.fromHire) : hire?.on && !setup && to ? startNotes([c.e], [to], entities.data?.items ?? []).join(" ") : "";
         return (
           <Form
             className={s.form}
@@ -64,7 +65,7 @@ export function PlaceForm({ c, department }: { c: Card; department: boolean }) {
               openLabel={t("unplaced.target.open")}
             />
             {!setup && <UnplacedStart today={today} value={date} onChange={setDate} onInvalid={setInvalid} hire={hire} />}
-            {refused && <Banner tone="warn" live="assertive" title={placeRefusalText(refused.code, held.fromHire)} />}
+            {said && <Banner tone="warn" live="assertive" title={said} />}
             <CommandError error={placer.error} />
             <div className={s.save}><Button type="submit" variant="primary" size="sm" aria-disabled={ready ? undefined : true} disabled={placer.isPending}>{commitLabel(setup ? { kind: "profile", mode: "save" } : { kind: "appointment", mode: "apply" })}</Button></div>
           </Form>

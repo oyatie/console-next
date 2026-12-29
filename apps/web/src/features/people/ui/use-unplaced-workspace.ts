@@ -14,7 +14,7 @@ import { unitsQuery } from "../../../reference/org/api";
 import { isDate } from "../../../ui/date/days";
 import { placeOptions } from "../domain/register-place";
 import { groupBySource, suggest } from "../domain/unplaced";
-import { sourceText } from "../present";
+import { sourceText, startNotes } from "../present";
 import { placeText } from "./register-text";
 import { PlacePath } from "./place-path";
 import { usePlacePeople, type Held, type Placed } from "./use-place-people";
@@ -69,10 +69,8 @@ export function useUnplacedWorkspace() {
   const top = options.find((o) => o.unit.id === suggestions[0]?.unit.id);
   const site = sites.find((o) => top?.workplaceId && o.workplaceId === top.workplaceId) ?? (sites.length === 1 ? sites[0] : undefined);
 
-  // A workplace takes nobody before it opened: say so where that is after somebody's hire date.
-  const aim = options.find((o) => o.unit.id === chosen) ?? site;
-  const opens = hire?.on && aim ? entities.flatMap((e) => e.workplaces).find((w) => w.id === aim.workplaceId)?.placement_admits_from : null;
-  const late = opens ? picked.filter((e) => e.hire_date && e.hire_date < opens).length : 0;
+  // Every place one press away: the one found, the suggestions, the workplace itself.
+  const aims = [options.find((o) => o.unit.id === chosen), site, ...suggestions.map((x) => options.find((o) => o.unit.id === x.unit.id))];
 
   const placer = usePlacePeople(({ people, target, effectiveDate }: Placed) => {
     const unit = units.find((u) => u.id === target.unitId);
@@ -131,7 +129,7 @@ export function useUnplacedWorkspace() {
     setDate,
     setInvalidDate,
     hire,
-    opensLater: opens && late > 0 ? t("unplaced.opensLater", { site: aim?.site ?? "", date: fmtDate(opens), n: late }) : null,
+    notes: hire?.on ? startNotes(picked, aims, entities) : [],
     all,
     tabs,
     tab,
