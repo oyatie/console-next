@@ -3,9 +3,10 @@
 //! and after. Whoever may decide it reads an address, a birth date, a phone number and a personal
 //! e-mail in full, because the decision is about them; anybody else who sees the request, and
 //! everybody once it is closed, reads them masked. The access record commits before a full value is
-//! read. A request for another pay is decided, and its amounts are read, with the payroll right. Opening a request again
-//! is on the access log and counts once in the hour; past the limit whoever decides reads masked
-//! values too, and from when on they are shown again.
+//! read: one for the request, whatever it holds, and one for each such value. A request for another pay
+//! is decided, and its amounts are read, with the payroll right; what the worker register keeps for the
+//! whole company is shown without its old value to a narrower right. Opening a request again counts once
+//! in the hour; past the limit whoever decides reads masked values too, and from when on they are shown again.
 
 use console_hr_domain::profile::mask::RevealField;
 use console_hr_domain::requests::{ChangeRequestDecision, ChangeRequestKind, check_close};
@@ -21,8 +22,8 @@ use uuid::Uuid;
 
 use super::decide::not_found;
 use super::{ChangeRequestResponse, refusal};
-use crate::authz::{hr_reach, person_in_reach};
-use crate::corrections::{ledger_value, read_employee};
+use crate::authz::{authorize_hr_org_wide, hr_reach, person_in_reach};
+use crate::corrections::{ledger_value, only_in_register, read_employee};
 use crate::directory::access_log::{DirectoryAccess, access_event, actor_employee_id};
 use crate::pay_right::{is_pay_field, may_read_pay, pay_changeable};
 use crate::rrn::govern::one_at_a_time;
@@ -31,7 +32,8 @@ use crate::{HrError, HrService};
 #[derive(Serialize)]
 pub struct RequestedChange {
     pub field: String,
-    /// What the record holds now; absent where the reader may not decide or the request is closed.
+    /// What the record holds now; absent where the reader may not decide or may not read it in the
+    /// worker register, and once the request is closed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub before: Option<Value>,
     pub after: Value,
@@ -106,8 +108,8 @@ async fn readable_at(
     .await?)
 }
 
-/// Nobody approves a value they have not seen: refuse the approval of a correction whose values are
-/// masked for `principal` at the moment.
+/// Refuses the approval of a correction whose values are masked for `principal` at the moment. Whether
+/// they have opened it is the page's rule: a decision does not say yet which values it was made on.
 pub(super) async fn readable_to_approve(
     tx: &mut Transaction<'_, Postgres>,
     principal: &Principal,
@@ -135,6 +137,8 @@ impl HrService {
         request_id: Uuid,
     ) -> Result<RequestedChanges, HrError> {
         let reach = hr_reach(&principal, Feature::EmployeeDirectoryManage).ok();
+        let whole_company =
+            authorize_hr_org_wide(&principal, Feature::EmployeeDirectoryManage).is_ok();
         let me = *principal.user_id.as_uuid();
         let org = principal.org_id;
         let (decides, pay_open, readable_at) =
@@ -187,14 +191,17 @@ impl HrService {
                     } else {
                         readable_at(tx, &principal, request_id).await?
                     };
-                    let mut events = Vec::new();
+                    let own = actor_employee_id(tx, &principal).await?;
+                    let read = |access, details| {
+                        access_event(&principal, access, &[subject], own, details)
+                    };
+                    let mut events = vec![read(
+                        DirectoryAccess::Detail,
+                        json!({ "view": "change_request", "change_request_id": request_id }),
+                    )?];
                     for class in shown.into_iter().filter(|_| readable_at.is_none()) {
-                        let own = actor_employee_id(tx, &principal).await?;
-                        events.push(access_event(
-                            &principal,
+                        events.push(read(
                             DirectoryAccess::FieldReveal,
-                            &[subject],
-                            own,
                             json!({ "field": class, "change_request_id": request_id }),
                         )?);
                     }
@@ -224,6 +231,7 @@ impl HrService {
                     .map(|(field, after)| {
                         let before = stored
                             .as_ref()
+                            .filter(|_| whole_company || !only_in_register(&field))
                             .map(|record| ledger_value(&field, record.current(&field)));
                         // A pay the reader may not see is a change without its amounts.
                         let after = if pay_open || !is_pay_field(&field) {

@@ -13,7 +13,7 @@ properties:
         field:
           type: string
         before:
-          description: What the record holds now; null when it holds nothing, absent when the reader may not decide.
+          description: What the record holds now; null when it holds nothing, absent when the reader may not decide, or may not read it in the worker register (sex, careers, reason for leaving, register note).
         after:
           description: The value asked for; masked when the reader may not decide, null for a pay without the payroll right over the person.
   readable_at:
