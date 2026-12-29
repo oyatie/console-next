@@ -7,7 +7,8 @@ import { entitiesRef } from "../../../reference/entity/api/reads";
 import type { SelectOption } from "../../../ui/select/select-field";
 import type { SettingEntry } from "../domain/catalog";
 
-/** Where a setting can be set, and what a place is called by its id: a closed workplace keeps its name and is not offered. */
+/** Where a setting can be set, and what a place is called by its id: a closed one keeps its name and is not offered,
+ *  nor is the unit that stands for a workplace or for the whole company: each of these is offered as itself. */
 export function useSettingScopes(enabled = true) {
   const entities = useQuery({ ...entitiesRef, retry: false, enabled: joinLate(enabled) });
   const orgUnits = useQuery({ ...get("/api/v1/org-units"), retry: false, enabled: joinLate(enabled) });
@@ -15,15 +16,15 @@ export function useSettingScopes(enabled = true) {
     ...(entities.data?.items ?? []).flatMap((entity) => {
       const name = entityName(entity) || entity.id;
       return [
-        { id: entity.id, label: `${name} (${t("enum.orgChangeTarget.ENTITY")})`, closed: false },
-        ...entity.workplaces.map((wp) => ({ id: wp.id, label: `${name} › ${wp.current?.name ?? wp.id}`, closed: Boolean(wp.closed_on) })),
+        { id: entity.id, label: `${name} (${t("enum.orgChangeTarget.ENTITY")})`, offered: true },
+        ...entity.workplaces.map((wp) => ({ id: wp.id, label: `${name} › ${wp.current?.name ?? wp.id}`, offered: !wp.closed_on })),
       ];
     }),
-    ...(orgUnits.data?.items ?? []).map((unit) => ({ id: unit.id, label: unit.name, closed: false })),
+    ...(orgUnits.data?.items ?? []).map((unit) => ({ id: unit.id, label: unit.name, offered: unit.status === "ACTIVE" && (unit.kind === "DEPARTMENT" || unit.kind === "TEAM") })),
   ];
   const options: SelectOption[] = [
     { id: "tenant", label: t("settingsHub.workplace.tenantScope") },
-    ...places.filter((place) => !place.closed).map(({ id, label }) => ({ id, label })),
+    ...places.filter((place) => place.offered).map(({ id, label }) => ({ id, label })),
   ];
   /** Never the whole company for an id nobody here can name. */
   const nameOf = (id: string | null, entry?: SettingEntry) => {
