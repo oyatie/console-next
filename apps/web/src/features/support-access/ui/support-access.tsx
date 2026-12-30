@@ -91,7 +91,9 @@ function SessionDetails({ session: s, canApprove, onClose }: { session: SupportS
   const busy = decide.isPending || end.isPending;
   const approval = canApprove && s.state === "OPERATOR_APPROVED" && !s.tenant_approved_at;
   const terminable = canApprove && (s.state === "ACTIVE" || (s.state === "OPERATOR_APPROVED" && !!s.tenant_approved_at));
-  const composing = command === "approve" ? approval : command === "end" && terminable;
+  const approving = command === "approve";
+  // The list can show the decision before the save is answered: the sheet stays as it was sent until then.
+  const composing = !!command && (busy || (approving ? approval : terminable));
   const error = decide.error ?? end.error;
   const notice = useRef<HTMLDivElement>(null);
   // In the open sheet a refusal gives the cursor back to its button (useCommand). With the sheet gone, the refusal is what is left to read.
@@ -128,20 +130,20 @@ function SessionDetails({ session: s, canApprove, onClose }: { session: SupportS
         setCommand(approval ? "approve" : "end");
       }}>{t(approval ? "supportAccess.approve" : "supportAccess.end")}</Button>}
     >{receipt && <div ref={receiptBox}><Banner tone="ok" title={t(receipt)} /></div>}{!composing && refusal}{content}</SidePanel>
-    {composing && <Composer open title={s.ticket_ref} kicker={t(approval ? "supportAccess.approve" : "supportAccess.end")}
-    action={{ kind: approval ? "supportAccess" : "support", mode: approval ? "approve" : "end" }} tone={approval ? "primary" : "danger"}
-    onClose={() => setCommand(undefined)} pending={busy} consequence={t(approval ? "supportAccess.approvalHint" : "supportAccess.endConsequence")} notice={refusal}
-    secondary={approval && <Button variant="danger" disabled={busy} onClick={() => decide.mutate({ decision: "DENY", approved_duration_seconds: s.requested_duration_seconds, reveal_classes: [] })}>{commitLabel({ kind: "supportAccess", mode: "reject" })}</Button>}
+    {composing && <Composer open title={s.ticket_ref} kicker={t(approving ? "supportAccess.approve" : "supportAccess.end")}
+    action={{ kind: approving ? "supportAccess" : "support", mode: approving ? "approve" : "end" }} tone={approving ? "primary" : "danger"}
+    onClose={() => setCommand(undefined)} pending={busy} consequence={t(approving ? "supportAccess.approvalHint" : "supportAccess.endConsequence")} notice={refusal}
+    secondary={approving && <Button variant="danger" disabled={busy} onClick={() => decide.mutate({ decision: "DENY", approved_duration_seconds: s.requested_duration_seconds, reveal_classes: [] })}>{commitLabel({ kind: "supportAccess", mode: "reject" })}</Button>}
     onSubmit={() => {
-      if (approval) {
+      if (approving) {
         setTried(true);
         if (!validDuration) return false;
         decide.mutate({ decision: "APPROVE", approved_duration_seconds: Number(duration) * 60, reveal_classes: reveal ? ["personal"] : [] });
-      } else if (terminable) end.mutate(undefined);
+      } else end.mutate(undefined);
     }}
   >
     {facts}
-    {approval && <>
+    {approving && <>
       <Field label={t("supportAccess.durationMinutes")} required hint={durationText(s.requested_duration_seconds)} error={tried && !validDuration ? t("supportAccess.durationInvalid") : undefined}>
         {(p) => <NumberField {...p} variant="decimal" min={0} max={s.requested_duration_seconds / 60} step="any" value={duration} onChange={setDuration} />}
       </Field>
