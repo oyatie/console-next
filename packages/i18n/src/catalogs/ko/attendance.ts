@@ -199,6 +199,7 @@ export const koAttendance: Record<keyof typeof enAttendance, string> = {
   "attendance.issues.raisedDone": "근태 예외를 등록했습니다",
   "attendance.issues.resolvedDone": "근태 예외를 처리했습니다",
   "attendance.issues.invalidOvertime": "근거 번호와 0보다 큰 연장근로 시간을 입력하십시오.",
+  "attendance.issues.notPlaced": "이 직원은 그날 사업장이 없거나, 예외를 등록할 수 있는 사업장에 있지 않았습니다.",
   "attendance.issues.missingReason": "처리 사유를 입력하십시오.",
   "attendance.overtime.acked": "확인 완료",
   "attendance.overtime.unacked": "미확인",

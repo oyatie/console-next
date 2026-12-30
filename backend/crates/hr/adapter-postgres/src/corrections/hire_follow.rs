@@ -54,7 +54,7 @@ pub(super) async fn check(
         ));
     }
     // Moved back, the person gains days in months whose payroll may be closed; those runs keep the
-    // roster they paid, so the days are paid by a correction payroll, never by rewriting the start.
+    // roster they paid, so the days are paid with the next payroll, never by rewriting the start.
     // With no readable hire date on record the employment started with its first placement (the
     // import's apply day). The same advisory key a period lock's creation takes orders the two.
     console_platform_db::lock_period_lock_key(tx, PeriodLockDomain::Payroll, org).await?;
@@ -86,7 +86,7 @@ pub(super) async fn check(
         return Err(refusal(
             StatusCode::UNPROCESSABLE_ENTITY,
             "hire_date_payroll_closed",
-            "the earlier hire date falls in a closed payroll month; pay those days with a correction payroll",
+            "the earlier hire date falls in a closed payroll month; pay those days with the next payroll",
         ));
     }
     Ok(())

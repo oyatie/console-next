@@ -190,7 +190,7 @@ impl PgAttendanceStore {
             if let Some((_, _, existing_branch)) = existing.as_ref() {
                 app::ensure_scope(&caller, *existing_branch)?;
             }
-            let branch = active_employee_branch(tx, command.employee_id).await?;
+            let branch = schedule::branch_on(tx, command.employee_id, command.work_date).await?.ok_or(AttendanceStoreError::NotFound)?;
             if command.branch_id != Some(branch) { return Err(AttendanceStoreError::Conflict); }
             app::ensure_scope(&caller, Some(branch))?;
             let request=json!({"kind":command.kind,"employeeId":command.employee_id,"branchId":branch,"workDate":command.work_date,"detail":detail,"evidence":command.evidence}); let fp=fingerprint(&request);

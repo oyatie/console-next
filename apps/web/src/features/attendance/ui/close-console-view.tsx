@@ -7,6 +7,7 @@ import { fmtDateTime } from "@console/i18n/format";
 import { chunk } from "../../../lib/chunk-guard";
 import { useCommand } from "../../../lib/react/command";
 import { useAttendanceBranch } from "./use-attendance-branch";
+import { useAttendanceRights } from "./use-attendance-rights";
 import { useIsDesktop } from "../../../lib/react/use-desktop";
 import { Chip } from "../../../ui/chip";
 import { KeyValue, StatRow } from "../../../ui/key-value/key-value";
@@ -31,7 +32,8 @@ const route = getRouteApi("/app/attendance");
 export function CloseConsoleView() {
   const search = route.useSearch();
   const month = useShownMonth();
-  const scope = useAttendanceBranch(search.wp, true);
+  const { whole } = useAttendanceRights();
+  const scope = useAttendanceBranch(search.wp, true, !whole);
   return <CloseBoard key={JSON.stringify([month, search.wp, scope.branch])} month={month} scope={scope} />;
 }
 

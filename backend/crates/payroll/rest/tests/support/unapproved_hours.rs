@@ -6,6 +6,8 @@ use console_attendance_application::overtime::{OvertimeAction, OvertimeDecisionI
 
 #[path = "unapproved_hours_held.rs"]
 mod held;
+#[path = "hours_past_forty.rs"]
+mod past_forty;
 
 const OPEN_MINUTES: i64 = 180;
 

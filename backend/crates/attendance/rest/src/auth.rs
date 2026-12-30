@@ -1,11 +1,15 @@
 //! The signed principal of an attendance request (moved out of lib.rs).
 
 use axum::http::{HeaderMap, StatusCode};
+use console_attendance_adapter_postgres::AttendanceStoreError;
 use console_kernel_core::KernelError;
 use console_platform_authz::Principal;
 use console_platform_request_context::{RequestContextError, resolve_principal};
+use time::Date;
+use uuid::Uuid;
 
-use crate::{AttendanceRestState, RestError};
+use crate::{AttendanceRestState, EXCEPTION_MANAGE, RaiseBody, RestError};
+use crate::{parse_date, require_for_branch};
 
 pub(crate) async fn principal(
     state: &AttendanceRestState,
@@ -44,6 +48,29 @@ pub(crate) async fn principal(
                 "request principal could not be resolved",
             ),
         })
+}
+
+/// The branch and the day of an issue its caller may raise there: left out, the branch is that of
+/// the workplace the person had that day. One they may not raise at answers like none: which it
+/// was is not told.
+pub(crate) async fn raised_at(
+    state: &AttendanceRestState,
+    p: &Principal,
+    body: &RaiseBody,
+) -> Result<(Uuid, Date), RestError> {
+    let day = parse_date(&body.work_date, "workDate")?;
+    if let Some(named) = body.branch_id {
+        require_for_branch(p, EXCEPTION_MANAGE, Some(named))?;
+        return Ok((named, day));
+    }
+    let own = state
+        .store
+        .branch_on(*p.org_id.as_uuid(), body.employee_id, day)
+        .await
+        .map_err(|e| RestError::store(e.into()))?
+        .filter(|own| require_for_branch(p, EXCEPTION_MANAGE, Some(*own)).is_ok())
+        .ok_or_else(|| RestError::store(AttendanceStoreError::NotFound))?;
+    Ok((own, day))
 }
 
 pub(crate) fn idempotency(headers: &HeaderMap) -> Result<String, RestError> {

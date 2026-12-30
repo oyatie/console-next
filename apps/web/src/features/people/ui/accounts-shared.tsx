@@ -15,7 +15,14 @@ type AccountsModel = ReturnType<typeof useAccountsModel>;
 /** Shared server-searched account picker used by both the default and Design D Accounts screens. */
 export function AccountsSearchField({ model, sel }: { model: AccountsModel; sel?: string }) {
   return (
-    <div onCompositionStart={() => model.setComposing(true)} onCompositionEnd={() => model.setComposing(false)}>
+    <div
+      onCompositionStart={() => model.setComposing(true)}
+      onCompositionEnd={e => {
+        model.setComposing(false);
+        // Firefox ends the composition before it reports the text: drawn without it, the box would empty itself.
+        if (e.target instanceof HTMLInputElement) model.setQ(e.target.value);
+      }}
+    >
       <ServerPicker
         reserveError
         label={t("accounts.search.label")}

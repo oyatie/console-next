@@ -151,7 +151,17 @@ export function AccessLogPage() {
       }
       find={
         <div className={accessLogStyles.searchBox}>
-          <SearchField label={t("accessLog.search")} value={searchText} onChange={setSearchText} onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
+          <SearchField
+            label={t("accessLog.search")}
+            value={searchText}
+            onChange={setSearchText}
+            onCompositionStart={() => setComposing(true)}
+            onCompositionEnd={e => {
+              setComposing(false);
+              // Firefox ends the composition before it reports the text: drawn without it, the box would empty itself.
+              setSearchText(e.currentTarget.value);
+            }}
+          />
         </div>
       }
       stats={

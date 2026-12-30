@@ -71,6 +71,7 @@ pub(super) async fn people(
     now: OffsetDateTime,
 ) -> AccessResult<Vec<Person>> {
     let ids: Vec<Uuid> = wanted.iter().map(|e| e.employee_id).collect();
+    // LIMIT 1 asks for one person's place: joined, a database without statistics works out everybody's for each person.
     let mut people: Vec<Person> = sqlx::query_as(
         "SELECT w.id, e.name, e.employee_number, e.org_unit, \
                 COALESCE((SELECT r.name FROM workplace_revisions r \
@@ -92,7 +93,8 @@ pub(super) async fn people(
            FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) id) w \
            LEFT JOIN person_employees_current e ON e.org_id = $1 AND e.id = w.id \
                 AND e.voided_at IS NULL AND e.merged_into_employee_id IS NULL \
-           LEFT JOIN employment_resolved_assignments a ON a.org_id = $1 AND a.employee_id = e.id \
+           LEFT JOIN LATERAL (SELECT r.workplace_id FROM employment_resolved_assignments r \
+                WHERE r.org_id = $1 AND r.employee_id = e.id LIMIT 1) a ON true \
            LEFT JOIN users u ON u.org_id = $1 AND u.employee_id = e.id \
           ORDER BY workplace NULLS LAST, e.org_unit NULLS LAST, e.name, w.id",
     )

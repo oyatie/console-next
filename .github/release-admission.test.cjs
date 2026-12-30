@@ -14,6 +14,9 @@ function fixture() {
     commit: { sha: merge, parents: [{ sha: base }, { sha: head }] },
     prs: [{ number: 1, merged_at: '2026-10-23T01:00:00Z', merge_commit_sha: merge,
       base: { ref: 'dev', repo: { id: policy.repository_id } }, head: { sha: head } }],
+    // Merged by the same commit, because its commits were part of the other request.
+    containedPrs: [{ number: 2, merged_at: '2026-10-23T01:00:00Z', merge_commit_sha: merge,
+      base: { ref: 'dev', repo: { id: policy.repository_id } }, head: { sha: 'd'.repeat(40) } }],
     ruleset: { id: policy.ruleset_id, enforcement: 'active' },
     rules: [{ type: 'pull_request', ruleset_id: policy.ruleset_id },
       { type: 'required_status_checks', ruleset_id: policy.ruleset_id,
@@ -26,7 +29,7 @@ function fixture() {
     rest: { repos: { get: async () => ({ data: { id: policy.repository_id } }),
       getCommit: async () => ({ data: data.commit }) } },
     paginate: async (route, params) => {
-      if (route.endsWith('/pulls')) return data.prs;
+      if (route.endsWith('/pulls')) return params.commit_sha === head ? data.prs : data.containedPrs;
       if (route.endsWith('/rules/branches/{branch}')) {
         assert.equal(params.branch, 'dev');
         return data.rules;
@@ -49,6 +52,7 @@ function fixture() {
 test('attests one merged PR and its required head checks before merge using read-only token APIs', async () => {
   const { github } = fixture();
   const record = await collect(github, merge);
+  assert.equal(record.pr, 1);
   assert.equal(record.merge_sha, merge);
   assert.equal(record.after_sha, merge);
   assert.equal(record.head_sha, head);

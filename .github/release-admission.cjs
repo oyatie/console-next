@@ -31,7 +31,8 @@ async function collect(github, merge) {
   const { data: commit } = await github.rest.repos.getCommit({ ...params, ref: merge });
   if (commit.sha !== merge || commit.parents.length !== 2) throw new Error('Direct push is not a PR merge');
   const [base, head] = commit.parents.map(parent => parent.sha);
-  const prs = (await list('GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls', { commit_sha: merge }))
+  // Asked by the merged head: for the merge itself GitHub may name a request whose commits this one contained.
+  const prs = (await list('GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls', { commit_sha: head }))
     .filter(pr => pr.merged_at && pr.merge_commit_sha === merge);
   if (prs.length !== 1) throw new Error('Expected exactly one merged PR record');
   const [pr] = prs;

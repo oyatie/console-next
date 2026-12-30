@@ -15,7 +15,7 @@ import { CloseConsoleActions } from "./close-console-actions";
 import { CloseTab } from "./close-tab";
 
 type Row = components["schemas"]["AttendanceMonthCloseItem"];
-const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false, locks: true }));
+const state = vi.hoisted(() => ({ wp: undefined as string | undefined, items: [] as Row[], closeRead: "", desktop: false, locks: true, whole: true }));
 vi.mock("@tanstack/react-router", () => ({
   useLocation: () => "entry",
   getRouteApi: () => ({ useSearch: () => ({ month: "2026-10", wp: state.wp }), useNavigate: () => vi.fn() }),
@@ -34,7 +34,8 @@ vi.mock("@tanstack/react-query", async original => ({
       data: queryPath(q) === queryPath(branchesQuery)
         ? [{ id: "branch", name: "부산사업장" }]
         : queryPath(q) === queryPath(myAccessQuery)
-          ? { is_ops: false, entries: state.locks ? [{ grant_id: "grant", domain: "exceptions", level: "edit", enforcement: "ENFORCED", scope: { kind: "TENANT" } }] : [] }
+          ? { is_ops: false, entries: [...(state.locks ? [["exceptions", "edit", "TENANT"]] : []), ["hr_basic", "view", state.whole ? "TENANT" : "WORKPLACE"]]
+            .map(([domain, level, kind]) => ({ grant_id: domain, domain, level, enforcement: "ENFORCED", scope: { kind } })) }
         : queryPath(q)?.includes("closes")
           ? { month: "2026-10", items: state.items }
           : { nodes: [{ kind: "WORKPLACE", id: "workplace", branch_id: "branch", name: "Busan Office" }] },
@@ -52,6 +53,7 @@ beforeEach(() => {
   state.closeRead = "";
   state.desktop = false;
   state.locks = true;
+  state.whole = true;
   state.items = [{ branch_scope: "branch", closed: false, open_exceptions: 7, pending_leave: 2 }];
 });
 const render = () => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}><CloseTab /></QueryClientProvider>);
@@ -64,6 +66,12 @@ test("a workplace URL reads the backing branch and labels it with the picker's n
   state.wp = "workplace";
   expect(render()).toContain("Busan Office");
   expect(state.closeRead).toBe(readIdentity(closesQuery("2026-10", "branch")));
+});
+
+test.each([[true, undefined], [false, "branch"]])("without a workplace in the address the whole company is asked for only where it may be read (%s)", (whole, branch) => {
+  state.whole = whole;
+  render();
+  expect(state.closeRead).toBe(readIdentity(closesQuery("2026-10", branch)));
 });
 
 test("a different open branch never becomes the filtered workplace's close target", () => {

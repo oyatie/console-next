@@ -47,7 +47,7 @@ mod punch_parse;
 mod records;
 mod resolve_body;
 mod schedule;
-use auth::{idempotency, principal};
+use auth::{idempotency, principal, raised_at};
 use error::{AttendanceQuery, RestError};
 use resolve_body::{ResolveBody, parse_resolve_action};
 
@@ -638,7 +638,7 @@ async fn raise_exception(
     Json(body): Json<RaiseBody>,
 ) -> Result<(StatusCode, Json<ExceptionDto>), RestError> {
     let p = principal(&state, &headers).await?;
-    require_for_branch(&p, EXCEPTION_MANAGE, body.branch_id)?;
+    let (branch, work_date) = raised_at(&state, &p, &body).await?;
     let key = idempotency(&headers)?;
     let command = RaiseException {
         kind: ExceptionKind::parse(&body.kind).map_err(|e| {
@@ -649,8 +649,8 @@ async fn raise_exception(
             )
         })?,
         employee_id: body.employee_id,
-        branch_id: body.branch_id,
-        work_date: parse_date(&body.work_date, "workDate")?,
+        branch_id: Some(branch),
+        work_date,
         detail: body.detail,
         evidence: body.evidence,
         idempotency_key: key,

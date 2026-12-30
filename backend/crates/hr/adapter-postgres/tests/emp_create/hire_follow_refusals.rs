@@ -103,8 +103,8 @@ async fn a_pending_hire_whose_date_has_come_is_started_not_corrected(pool: PgPoo
     assert_eq!(hire, Some(start.to_string()));
 }
 
-/// After go-live a hire date moved back into a payroll month already closed is refused, pointing at a
-/// correction payroll for the earlier days; nothing is written. Moved back within open months it lands.
+/// After go-live a hire date moved back into a payroll month already closed is refused, pointing at the
+/// next payroll for the earlier days; nothing is written. Moved back within open months it lands.
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn a_hire_date_backdated_into_a_closed_payroll_month_is_refused(pool: PgPool) {
     let f = fixture(pool.clone()).await;
