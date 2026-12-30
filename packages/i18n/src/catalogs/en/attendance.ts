@@ -189,6 +189,7 @@ export const enAttendance = {
   "attendance.issues.raisedDone": "Recorded attendance exception",
   "attendance.issues.resolvedDone": "Resolved attendance exception",
   "attendance.issues.invalidOvertime": "Enter a work reference and positive overtime hours.",
+  "attendance.issues.notPlaced": "This person had no workplace on that day, or not one where you can raise exceptions.",
   "attendance.issues.missingReason": "Enter a resolution reason.",
   "attendance.overtime.acked": "Acknowledged",
   "attendance.overtime.unacked": "Pending ack",

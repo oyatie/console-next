@@ -5,10 +5,12 @@ import { branchesQuery } from "../../../reference/org/api";
 import { treeQuery } from "../api";
 
 /** Attendance URLs carry workplace ids. Only branch-based operations cross this boundary.
- * A legacy branch link must also name an actual branch. Never widen a missing binding to the organization. */
-export function useAttendanceBranch(wp?: string, needNames = false) {
+ * A legacy branch link must also name an actual branch. Never widen a missing binding to the organization.
+ * `one` is for a list the server gives a workplace at a time to whoever does not read the whole company: the first one until another is picked. */
+export function useAttendanceBranch(picked?: string, needNames = false, one = false) {
   const tree = useQuery(treeQuery());
   const places = tree.data?.nodes?.filter(node => node.kind === "WORKPLACE") ?? [];
+  const wp = picked ?? (one ? places.find(node => node.branch_id)?.id : undefined);
   const selected = places.find(node => node.id === wp) ?? (wp ? places.find(node => node.branch_id === wp) : undefined);
   // Current trees include the binding. Only old links or trees require
   // the branch directory, which a workplace reader may not be able to list.
@@ -22,8 +24,9 @@ export function useAttendanceBranch(wp?: string, needNames = false) {
   const name = (id: string) => workplace(id)?.name ?? known.find(item => item.id === id)?.name;
   const reads = fallback ? [tree, branches] : [tree];
   const ready = reads.every(query => !query.error && !query.isPending && !query.isPlaceholderData);
-  const unavailable = Boolean(wp && ready && !branch);
-  const enabled = !wp || (ready && Boolean(branch));
+  const bound = one || Boolean(wp);
+  const unavailable = bound && ready && !branch;
+  const enabled = !bound || (ready && Boolean(branch));
   return {
     branch, name, enabled, unavailable,
     picker: selected?.id ?? (wp && workplace(wp)?.id) ?? wp,
