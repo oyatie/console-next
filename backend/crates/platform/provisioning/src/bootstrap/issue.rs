@@ -212,7 +212,8 @@ pub(crate) async fn work_ends_at_tx(
                 FROM employee_person_bindings own \
                 JOIN employee_person_bindings other ON other.org_id = own.org_id AND other.person_id = own.person_id \
                WHERE own.org_id = u.org_id AND own.employee_id = u.employee_id) mine \
-          CROSS JOIN LATERAL (SELECT e.* FROM employees e WHERE e.org_id = u.org_id AND e.id = mine.id \
+          CROSS JOIN LATERAL (SELECT e.org_id, e.id, e.employment_status, e.exit_on FROM employees e \
+                WHERE e.org_id = u.org_id AND e.id = mine.id \
                 AND e.merged_into_employee_id IS NULL AND e.employment_status <> 'VOIDED' LIMIT 1) job \
            LEFT JOIN LATERAL (SELECT max(l.effective_date::date) AS last_day FROM employee_lifecycle_events l \
                 WHERE l.org_id = job.org_id AND l.employee_id = job.id AND l.state = 'SCHEDULED' \
