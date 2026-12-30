@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! Attendance preserves workplace admission and rejects filters beyond it.
+#[path = "attendance_issues.rs"]
+mod attendance_issues;
+
 use super::support::Ctx;
 use super::{FORBIDDEN, places, support, world};
 use http::StatusCode;

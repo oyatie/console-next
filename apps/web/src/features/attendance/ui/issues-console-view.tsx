@@ -195,7 +195,7 @@ export function IssuesConsoleView() {
         sheet ? (
           <Suspense fallback={null}>
             {sheet === "raise" ? (
-              <RaiseExceptionSheet defaultBranchId={scope.branch} onClose={() => setSheet(null)} />
+              <RaiseExceptionSheet onClose={() => setSheet(null)} />
             ) : detailQuery.data ? (
               <ResolveExceptionSheet exception={detailQuery.data} onClose={() => setSheet(null)} />
             ) : null}

@@ -19,13 +19,7 @@ type ExceptionKind = components["schemas"]["RaiseAttendanceExceptionRequest"]["k
 
 const KINDS: readonly ExceptionKind[] = ["LATE", "NO_SHOW", "UNAPPROVED_OVERTIME", "EARLY_LEAVE"];
 
-export function RaiseExceptionSheet({
-  defaultBranchId,
-  onClose,
-}: {
-  defaultBranchId?: string;
-  onClose: () => void;
-}) {
+export function RaiseExceptionSheet({ onClose }: { onClose: () => void }) {
   const [search, setSearch] = useState("");
   const [employeeId, setEmployeeId] = useState<string | null>(null);
   const [kind, setKind] = useState<ExceptionKind>("LATE");
@@ -45,7 +39,6 @@ export function RaiseExceptionSheet({
         {
           kind,
           employee_id: employeeId!,
-          ...(defaultBranchId ? { branch_id: defaultBranchId } : {}),
           work_date: workDate,
           detail: detail.trim(),
         },

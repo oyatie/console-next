@@ -18,7 +18,7 @@ vi.mock("./scope-picker", () => ({ ScopePicker: () => null }));
 vi.mock("./use-attendance-phase-line", () => ({ useAttendancePhaseLine: () => null }));
 vi.mock("@tanstack/react-query", async original => ({
   ...await original<object>(),
-  useQuery: (query: { queryKey: readonly unknown[] }) => ({
+  useQuery: (query: Parameters<typeof queryPath>[0]) => ({
     isPending: false, error: null, refetch: vi.fn(),
     data: queryPath(query) === queryPath(myAccessQuery)
       ? { is_ops: false, entries: [{ grant_id: "grant", domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: state.whole ? "TENANT" : "WORKPLACE" } }] }
