@@ -142,7 +142,7 @@ function Body({ e, view, place, onClose, onAct }: { e: LegalEntity; view: CloseP
       {locked.length > 0 && <div ref={lockedAt}><Refused view={view} refusals={locked} /></div>}
       <ClosePlan view={view} draft={draft} entity={place.entity} onDraft={setDraft} />
       {view.people.length > 0 && <PlanPeople view={view} draft={draft} entity={place.entity} date={date} onDraft={setDraft} />}
-      <ClosePreview view={view} draft={draft} entity={place.entity} date={date ? fmtDate(date) : t("workplace.close.dateUnset")} insurance={w.insurance.filter((r) => r.status === "ESTABLISHED" || r.status === "ESTABLISHED_NUMBER_PENDING").length} />
+      <ClosePreview view={view} draft={draft} entity={place.entity} date={date ? fmtDate(date) : t("workplace.close.dateUnset")} insurance={w.insurance} />
     </Sheet>
   );
 }

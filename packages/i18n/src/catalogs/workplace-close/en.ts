@@ -44,7 +44,7 @@ export const enWorkplaceClose = {
   "workplace.close.effects": "What changes on the closing date",
   "workplace.close.registration": "Business registration: the certificate's status does not change. File the closure on Hometax yourself; after closing, the workplace lists its filings under 「Workplace closure filings」",
   "workplace.close.register": "Employee register: this workplace's register of leavers is kept for 3 years from {date}",
-  "workplace.close.insurance": "{count, number} social insurance relations · file their termination yourself too; it is listed in the same place",
+  "workplace.close.insurance": "{count, number} social insurance relations · file their termination yourself too; it is listed under 「Workplace closure filings」",
   "workplace.close.chart": "Chart: from {date} on it shows as closed and takes no new placements",
   "workplace.close.blockedRoles": "Select another representative workplace or head office before closing.",
   "workplace.close.blockedDate": "Select a closure date to close.",

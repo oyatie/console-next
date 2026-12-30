@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { t } from "@console/i18n";
 import { fmtDate } from "@console/i18n/format";
 import { retirementDate } from "../../../lib/pure/employment";
-import type { StructureNode } from "@console/api/pending";
+import type { InsuranceRelation, StructureNode } from "@console/api/pending";
 import type { ClosePlanView } from "../../../reference/close/api";
 import { preview, settleBy, type Draft } from "../../../reference/close/domain/plan";
 import css from "../../../reference/org/ui/structure.module.css";
@@ -11,8 +11,10 @@ import css from "../../../reference/org/ui/structure.module.css";
  * Before the one confirm: exact counts per destination workplace and per exit reason, the department moved or dissolved, the open
  * exit cases of people still here with their final-settlement deadline (each linked), and what else changes on the closing date.
  */
-export function ClosePreview({ view, draft, entity, date, insurance }: { view: ClosePlanView; draft: Draft; entity: StructureNode; date: string; insurance: number }) {
+export function ClosePreview({ view, draft, entity, date, insurance }: { view: ClosePlanView; draft: Draft; entity: StructureNode; date: string; insurance: readonly InsuranceRelation[] }) {
   const p = preview(view, draft, entity);
+  // An insurance held by a main workplace goes on there: only the workplace's own ones get a termination filing.
+  const ending = insurance.filter((r) => r.unit_mode === "OWN" && (r.status === "ESTABLISHED" || r.status === "ESTABLISHED_NUMBER_PENDING")).length;
   const exits = p.exits.CLOSURE + p.exits.INSOLVENCY;
   const named = new Map(view.people.map((x) => [x.employee_id, x.name]));
   return (
@@ -46,7 +48,7 @@ export function ClosePreview({ view, draft, entity, date, insurance }: { view: C
         <ul className={css.list}>
           <li>{t("workplace.close.registration")}</li>
           <li>{t("workplace.close.register", { date })}</li>
-          <li>{t("workplace.close.insurance", { count: insurance })}</li>
+          {ending > 0 && <li>{t("workplace.close.insurance", { count: ending })}</li>}
           <li>{t("workplace.close.chart", { date })}</li>
         </ul>
       </section>
