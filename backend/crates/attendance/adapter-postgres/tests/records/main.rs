@@ -58,6 +58,7 @@ mod punch_import;
 mod reach;
 mod recognition_reads;
 mod recognition_rule;
+mod rule_from_december;
 mod save;
 mod scheduled_leave;
 mod security;
