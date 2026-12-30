@@ -15,7 +15,7 @@ use uuid::Uuid;
 
 use super::recognition_rule::weekly_limit_from;
 use super::save::{cell, save, scheduled};
-use super::support::{TestReads, World, key};
+use super::support::{TestReads, World, key, today};
 
 const SATURDAY: Date = date!(2026 - 10 - 17);
 
@@ -25,7 +25,7 @@ pub(super) async fn record_october(w: &World) {
     record_month(w, "2026-10", vec![cell(w, 0, SATURDAY, "9:00-17:00")]).await;
 }
 
-/// Every scheduled day of `month` for the two Pyeongtaek people as scheduled, and `more`.
+/// Every scheduled day of `month` that is over for the two Pyeongtaek people as scheduled, and `more`.
 pub(super) async fn record_month(w: &World, month: &str, more: Vec<CellInput>) {
     let grid = w
         .store
@@ -42,7 +42,8 @@ pub(super) async fn record_month(w: &World, month: &str, more: Vec<CellInput>) {
     let mut cells = more;
     for row in grid.rows.iter().filter(|r| r.employee_id != w.people[2]) {
         let who = w.people.iter().position(|p| *p == row.employee_id).unwrap();
-        for c in row.cells.iter().filter(|c| c.plan_kind == DayKind::Work) {
+        let over = row.cells.iter().filter(|c| c.date < today());
+        for c in over.filter(|c| c.plan_kind == DayKind::Work) {
             cells.push(cell(w, who, c.date, "="));
         }
     }
