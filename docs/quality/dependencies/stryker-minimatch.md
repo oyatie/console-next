@@ -1,13 +1,13 @@
 <!-- SPDX-License-Identifier: LicenseRef-Proprietary -->
 
-Reason: Stryker 10.1.1 requires minimatch ~10.2.4. The scoped override patches its glob matcher while retaining Stryker and its existing mutation-testing configuration.
+Reason: Stryker 10.2.0 requests minimatch ~10.2.4. Keep the override scoped to the mutation runner. Other minimatch versions resolve independently.
 
-Provenance: [minimatch 11.0.10 registry metadata](https://registry.npmjs.org/minimatch/11.0.10) supplies the version, tarball and SHA-512 integrity recorded in package-lock.json; its one changed dependency, @isaacs/nonrecursive-glob-match 1.1.0, comes from the same publisher and license. Both releases were over two weeks old when taken. Its Node engine (20 or 22 and later) supports the repository's Node 26 runtime.
+Provenance: The [minimatch 11.0.31 registry entry](https://registry.npmjs.org/minimatch/11.0.31) supplies the tarball and SHA-512 integrity in the lockfile. Its Node engine supports Node 26. Only two other development pins changed, [@isaacs/nonrecursive-glob-match 1.1.14](https://registry.npmjs.org/@isaacs%2Fnonrecursive-glob-match/1.1.14) and [brace-expansion 5.1.6](https://registry.npmjs.org/brace-expansion/5.1.6).
 
-License: BlueOak-1.0.0, as recorded in npm metadata and the lockfile.
+License: minimatch and @isaacs/nonrecursive-glob-match use BlueOak-1.0.0. brace-expansion uses MIT.
 
-Security: [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249) affects minimatch >=7.0.0 <11.0.1, [GHSA-cf2h-pxjq-68xw](https://github.com/advisories/GHSA-cf2h-pxjq-68xw) (quadratic compile time for long wildcard patterns) affects >=11.0.0 <=11.0.6, [GHSA-c859-jr93-m5j4](https://github.com/advisories/GHSA-c859-jr93-m5j4) (minimatch.escape output that does not match its literal input) affects >=7.4.0 <=11.0.7, and [GHSA-3924-r96c-gp9w](https://github.com/advisories/GHSA-3924-r96c-gp9w) affects >=11.0.6 <=11.0.9. This override is limited to the existing Stryker tooling dependency; it does not add an application dependency.
+Security: [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) affects the previous 11.0.10 pin. Its first fix in 11.0.25 still has a separate compile-time issue, [GHSA-j45f-28x4-x885](https://github.com/isaacs/minimatch/security/advisories/GHSA-j45f-28x4-x885), fixed in 11.0.31. This release also includes the earlier cache fixes for [GHSA-x3pc-7mcg-p4r2](https://github.com/isaacs/minimatch/security/advisories/GHSA-x3pc-7mcg-p4r2) and [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g).
 
-Removal condition: Remove once Stryker depends on minimatch >=11.0.10. Regenerate the lockfile and rerun the resolution test and a focused mutation run without the override.
+Removal condition: Remove the override when Stryker resolves a patched minimatch >=11.0.31 on its own. Regenerate the lockfile and repeat the checks below.
 
-Verification: scripts/dependency-overrides.test.ts checks the scoped manifest requirement, lock integrity, ledger and installed Stryker resolution. Run a focused Stryker mutation pass to verify its glob discovery and test execution with the patched matcher.
+Verification: After a clean install, run both npm audits, verify registry signatures and run `scripts/dependency-overrides.test.ts` to check Stryker's installed version against the lockfile and ledger. Run a focused Stryker pass on a domain file to exercise glob discovery and mutation testing.
