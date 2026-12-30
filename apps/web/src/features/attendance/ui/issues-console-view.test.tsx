@@ -4,10 +4,13 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { loadCatalog } from "@console/i18n";
 import { queryPath } from "../../../lib/query";
 import { myAccessQuery } from "../../../reference/authz/api";
-import { exceptionsQuery } from "../api";
 import { IssuesConsoleView } from "./issues-console-view";
 
-const state = vi.hoisted(() => ({ wp: undefined as string | undefined, whole: true, asked: undefined as unknown }));
+const state = vi.hoisted(() => ({ wp: undefined as string | undefined, whole: true, asked: undefined as unknown[] | undefined, enabled: false }));
+vi.mock("../api", async original => {
+  const api = await original<typeof import("../api")>();
+  return { ...api, exceptionsQuery: (...asked: Parameters<typeof api.exceptionsQuery>) => (state.asked = asked, api.exceptionsQuery(...asked)) };
+});
 vi.mock("@tanstack/react-router", () => ({
   Link: () => null,
   useLocation: () => "entry",
@@ -24,8 +27,8 @@ vi.mock("@tanstack/react-query", async original => ({
       ? { is_ops: false, entries: [{ grant_id: "grant", domain: "hr_basic", level: "view", enforcement: "ENFORCED", scope: { kind: state.whole ? "TENANT" : "WORKPLACE" } }] }
       : { nodes: ["first", "second"].map(name => ({ kind: "WORKPLACE", id: name, branch_id: `${name}-branch`, name })) },
   }),
-  useInfiniteQuery: (query: { queryKey: readonly unknown[]; enabled: boolean }) => {
-    state.asked = query.enabled && query.queryKey;
+  useInfiniteQuery: (query: { enabled: boolean }) => {
+    state.enabled = query.enabled;
     return { isPending: false, error: null, refetch: vi.fn(), data: { pages: [{ total: 0, items: [] }] } };
   },
 }));
@@ -38,5 +41,5 @@ test.each([
 ] as const)("the issues are asked for %s", (_, whole, wp, branch) => {
   Object.assign(state, { whole, wp });
   renderToStaticMarkup(<IssuesConsoleView />);
-  expect(state.asked).toEqual(exceptionsQuery("2026-10", branch).queryKey);
+  expect(state).toMatchObject({ asked: ["2026-10", branch], enabled: true });
 });
