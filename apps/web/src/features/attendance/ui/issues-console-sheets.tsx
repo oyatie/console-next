@@ -60,7 +60,7 @@ export function RaiseExceptionSheet({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       pending={cmd.isPending}
       error={cmd.error}
-      notice={<CommandError error={cmd.error} />}
+      notice={<CommandError error={cmd.error} own={(code) => (code === "not_found" ? t("attendance.issues.notPlaced") : undefined)} />}
       dirty={Boolean(employeeId || detail)}
       blocked={blocked ? { reason: t("attendance.issues.missingReason") } : undefined}
       onSubmit={() => {

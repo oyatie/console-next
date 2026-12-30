@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-Proprietary
 //! An issue belongs to the workplace the person had on its day, named by whoever raises it or not.
 use super::super::support::{Ctx, add_user, ctx};
-use super::super::world::{World, world};
+use super::super::world::{World, opaque, world};
 use http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -13,19 +13,24 @@ async fn raise(by: &Ctx, person: &str, day: &str, branch: Option<&str>) -> (Stat
         .await
 }
 
-async fn editor(w: &mut World, workplace: &str) -> Ctx {
-    let lines = json!([{ "domain": "hr_basic", "levels": ["view"] },
-        { "domain": "attendance", "levels": ["view", "edit"] }]);
-    let role = w.role("Attendance of one workplace", lines).await;
+/// Raises issues at `workplace` and only reads the staff records of `read`.
+async fn editor(w: &mut World, workplace: &str, read: &str) -> Ctx {
+    let view = json!({ "domain": "hr_basic", "levels": ["view"] });
+    let edits = json!([view, { "domain": "attendance", "levels": ["view", "edit"] }]);
+    let edits = w.role("Attendance of one workplace", edits).await;
+    let reads = w
+        .role("Staff records of one workplace", json!([view]))
+        .await;
     let user = add_user(&w.pool, w.org, &[]).await;
-    w.grant(user, &role, "WORKPLACE", Some(workplace)).await;
+    w.grant(user, &edits, "WORKPLACE", Some(workplace)).await;
+    w.grant(user, &reads, "WORKPLACE", Some(read)).await;
     ctx(&w.pool, w.org, user, &[], None).await
 }
 
 #[sqlx::test(migrator = "console_platform_test_support::MIGRATOR")]
 async fn an_issue_belongs_to_the_workplace_the_person_had_on_its_day(pool: PgPool) {
     let mut w = world(pool).await;
-    let (_, _, moved) = w.sibling().await;
+    let (plant_id, _, moved) = w.sibling().await;
     // At the head office until yesterday, at the sibling plant from today.
     let mut tx = w.pool.begin().await.unwrap();
     for sql in [
@@ -74,17 +79,22 @@ async fn an_issue_belongs_to_the_workplace_the_person_had_on_its_day(pool: PgPoo
     }
 
     let wp_a = w.wp_a.clone();
-    let of_a = editor(&mut w, &wp_a).await;
+    let of_a = editor(&mut w, &wp_a, &plant_id).await;
+    let mut unsaid = Vec::new();
     for (person, day, expected) in [
         (&w.a1, &today, StatusCode::CREATED),
         (&moved, &yesterday, StatusCode::CREATED),
+        // Read there but not raised there, elsewhere altogether, or nowhere that day: told alike.
         (&moved, &today, StatusCode::NOT_FOUND),
         (&w.b1, &today, StatusCode::NOT_FOUND),
-        // Nobody had a workplace then, or this person never had one.
         (&w.a1, &"2001-01-01".to_owned(), StatusCode::NOT_FOUND),
         (&w.a2, &today, StatusCode::NOT_FOUND),
     ] {
         let (status, body) = raise(&of_a, person, day, None).await;
         assert_eq!(status, expected, "{day}: {body}");
+        if status != StatusCode::CREATED {
+            unsaid.push(opaque(body));
+        }
     }
+    assert!(unsaid.windows(2).all(|two| two[0] == two[1]), "{unsaid:?}");
 }

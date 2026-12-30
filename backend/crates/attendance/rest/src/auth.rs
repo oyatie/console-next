@@ -9,7 +9,7 @@ use time::Date;
 use uuid::Uuid;
 
 use crate::{AttendanceRestState, EXCEPTION_MANAGE, RaiseBody, RestError};
-use crate::{parse_date, require_for_branch, require_resource_branch};
+use crate::{parse_date, require_for_branch};
 
 pub(crate) async fn principal(
     state: &AttendanceRestState,
@@ -51,7 +51,8 @@ pub(crate) async fn principal(
 }
 
 /// The branch and the day of an issue its caller may raise there: left out, the branch is that of
-/// the workplace the person had that day.
+/// the workplace the person had that day. One they may not raise at answers like none: which it
+/// was is not told.
 pub(crate) async fn raised_at(
     state: &AttendanceRestState,
     p: &Principal,
@@ -67,8 +68,8 @@ pub(crate) async fn raised_at(
         .branch_on(*p.org_id.as_uuid(), body.employee_id, day)
         .await
         .map_err(|e| RestError::store(e.into()))?
+        .filter(|own| require_for_branch(p, EXCEPTION_MANAGE, Some(*own)).is_ok())
         .ok_or_else(|| RestError::store(AttendanceStoreError::NotFound))?;
-    require_resource_branch(p, EXCEPTION_MANAGE, Some(own))?;
     Ok((own, day))
 }
 
